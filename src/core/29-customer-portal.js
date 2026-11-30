@@ -3834,7 +3834,7 @@ window.cpaRetryTicket=async function(id){
 const CPA_REFERRAL_STATUSES={submitted:'Submitted',contacted:'Contacted',interested:'Interested',visited_site:'Visited Site',booked:'Booked',not_interested:'Not Interested'};
 async function cpaRenderReferrals(host){
   await custRefProjects();
-  const {data}=await sb.schema('cust').from('referrals').select('*, units(unit_code), referral_projects(name)').order('created_at',{ascending:false}).limit(200);
+  const {data}=await sb.schema('cust').from('referrals').select('*, units(unit_code), referral_projects(name)').is('deleted_at',null).order('created_at',{ascending:false}).limit(200);
   const rows=(data||[]).map(r=>[esc((r.units&&r.units.unit_code)||'—'),esc(r.prospect_name),esc(r.prospect_phone||'—'),esc(r.prospect_email||'—'),
     esc(custRefProjectNames(r)||'—'),
     '<span style="font-size:12.5px;color:var(--slate)">'+esc(r.notes||'—')+'</span>',
