@@ -181,6 +181,32 @@ function shape(o: any) {
   };
 }
 
+// A second, text-only reply about a transcript already written: "rest" = languages, summary, decisions, tasks,
+// todos and notes (the same rules as the first prompt); "english" = the English copy only.
+async function fromText(rec: any, transcript: string, what: "rest" | "english") {
+  const head = prompt(rec).split("\nReply with ONE JSON object")[0]
+    .replace(/^This is the sound of/, "This is the transcript of")
+    .replace(/\nWHO IS SPEAKING[\s\S]*$/, "\nKeep the speaker labels exactly as they are in the transcript.");
+  const ask = what === "english"
+    ? `Reply with ONE JSON object, nothing else: {"transcript_en": "the transcript in English, turn by turn, one line per turn, with exactly the same labels on the same lines"}`
+    : `Reply with ONE JSON object, nothing else - the same fields as below, leaving out the transcripts:\n{` +
+      prompt(rec).split("\nReply with ONE JSON object, nothing else:\n{")[1]
+        .replace(/\s*"transcript": "[^\n]*\n/, "\n").replace(/\s*"transcript_en": "[^\n]*\n/, "\n");
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: `${head}\n\nTRANSCRIPT:\n${transcript}\n\n${ask}` }] }],
+      generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 },
+    }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Gemini ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`);
+  const cand = body?.candidates?.[0];
+  const text = (cand?.content?.parts || []).map((p: any) => p?.text || "").join("");
+  if (!text) throw new Error(`Gemini returned nothing (${cand?.finishReason || "no reason given"})`);
+  return shape(JSON.parse(text));
+}
+
 async function transcribe(rec: any) {
   if (!GKEY) throw new Error("GEMINI_API_KEY is not set");
   const { bytes, ext } = await joinParts(rec);
@@ -203,7 +229,22 @@ async function transcribe(rec: any) {
     try { o = JSON.parse(text); } catch (_) {
       throw new Error(cand?.finishReason === "MAX_TOKENS" ? "the meeting is too long for one reply - upload it in shorter pieces" : "Gemini's reply was not readable");
     }
-    return shape(o);
+    const s = shape(o);
+    // 28 Nov: a long meeting (the 56-minute Systems meeting) can fill the whole reply with the transcript as spoken,
+    // and Gemini then leaves the English copy, the summary and every suggestion empty. When that happens they are
+    // asked for again from the transcript text alone (no sound), in two smaller replies.
+    if (s.transcript && !s.summary && !s.tasks.length && !s.notes.length && !s.todos.length) {
+      try {
+        const f = await fromText(rec, s.transcript, "rest");
+        Object.assign(s, { summary: f.summary, decisions: f.decisions, tasks: f.tasks, todos: f.todos, notes: f.notes });
+        if (!s.languages) s.languages = f.languages;
+      } catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: suggestions from text failed: ${String((e as any)?.message || e)}`); }
+    }
+    if (s.transcript && !s.transcript_en && !/^\s*english\s*$/i.test(s.languages)) {
+      try { s.transcript_en = (await fromText(rec, s.transcript, "english")).transcript_en; }
+      catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: English copy failed: ${String((e as any)?.message || e)}`); }
+    }
+    return s;
   } finally {
     // the sound is not left with Google once it is read
     fetch(`https://generativelanguage.googleapis.com/v1beta/${up.name}`, { method: "DELETE", headers: { "x-goog-api-key": GKEY } }).catch(() => {});
