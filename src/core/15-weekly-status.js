@@ -714,6 +714,7 @@ function wmRecItem(k){ const g=(WM.recView.r.suggestions||{}), i=Number(k.slice(
 function wmRecRowHtml(k){
   const v=WM.recView, x=wmRecItem(k), rv=((v.r.suggestions||{}).review||{})[k], ed=v.edit===k, can=wmRecCanAct(), busy=v.busy===k;
   if(!x) return '';
+  if(v.dup&&v.dup.k===k) return `<div class="wm-rt-it ed" data-k="${k}">${wmRecDupHtml()}</div>`;
   const tag=k[0]==='n'?`<span class="wm-tdb-tag">${x.kind==='opportunity'?'Opportunity':'Obstacle'}</span>`:`<span class="wm-tdb-tag ${x.list}">${WM_RT_L[x.list]||'Target'}</span>`;
   if(ed){
     if(k[0]==='t'){
@@ -791,9 +792,10 @@ function wmRecTxHtml(t){
     if(!l.trim()) return `<div class="ln"><br></div>`;
     const d=rv[p+i], open=v.line===i, busy=v.busy===p+i;
     const tag=d&&d.s==='added'?`<span class="wm-rl-tag ${esc(d.kind||'task')}"><i class="fa-solid fa-check"></i> ${WM_RL_K[d.kind]||'Added'}</span>`
+      :d?`<span class="wm-rl-tag there" title="It was already in the meeting, so nothing new was added"><i class="fa-solid fa-clone"></i> Already there</span>`
       :busy?'<i class="fa-solid fa-spinner fa-spin wm-rl-sp"></i>'
       :can?`<button type="button" class="wm-rl-add${open?' on':''}" title="Make this a task, obstacle or opportunity" onclick="wmRecLine(${i})"><i class="fa-solid fa-plus"></i></button>`:'';
-    return `<div class="ln${open?' open':''}${d?' done':''}"><span class="t">${h}</span>${tag}</div>`+(open&&!d?wmRecLineForm(i,(x?x[3]:l).trim()):'');
+    return `<div class="ln${open?' open':''}${d?' done':''}"><span class="t">${h}</span>${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:l).trim()):'');
   }).join('')+'</div>';
 }
 function wmRecPaintTx(){ const v=WM.recView, h=$('wmRtTx'); if(h) h.innerHTML=wmRecTxHtml(v.txk==='en'?v.en:v.t); }
@@ -840,13 +842,78 @@ window.wmRecAdd=async function(k,fromEdit){
   } else if(k[0]==='t'){ const p=wmRecWho(x.person)||wmRecWho(x.person_said); title=x.title; email=p?p.email:null; due=x.due||''; list=x.list||'target'; }
   else { title=x.text; list=x.list; kind=x.kind; }
   if(!title){ toast('Type what it is first','err'); return; }
-  v.busy=k; v.edit=null; wmRecPaintSug();
+  v.edit=null;
+  await wmRecGo(k,k[0]==='t'?{task:true,title,email,due,list}:{sec:k[0]==='d'?list:kind,title},null);
+};
+/* 30 Nov: before anything is added from a recording, it is compared with what this meeting already has -
+   its tasks and unassigned lines (and tasks still open from earlier meetings of the same kind), and its
+   to-dos, obstacles and opportunities (with the unsolved ones carried over). If something looks the same
+   the starter is asked which to keep: the one already there (nothing is added; the suggestion or line is
+   marked as such), the new one (it is added and the old one removed - only a note or an unassigned line
+   written in this meeting can be removed; a real task stays, so then the choice is "keep both"), or both. */
+const WM_DUP_STOP=new Set('a an the to of for and or in on at by with from is are was be will we us our it this that these those has have do does did as up get got go make please also need needs should can all any'.split(' '));
+function wmDupWords(t){ return new Set((String(t||'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).map(w=>w.length>3&&w.endsWith('s')?w.slice(0,-1):w).filter(w=>!WM_DUP_STOP.has(w))); }
+function wmDupLike(a,b){
+  const A=wmDupWords(a), B=wmDupWords(b); if(!A.size||!B.size) return false;
+  let n=0; A.forEach(w=>{ if(B.has(w)) n++; });
+  if(n===A.size&&n===B.size) return true;
+  return n>=2&&n/Math.min(A.size,B.size)>=0.7;
+}
+// What this meeting already has that reads like t: [{id, what:'item'|'note', text, label, from, removable}].
+function wmRecDupes(m,t){
+  const out=[];
+  (WM.items||[]).filter(it=>it.meeting===m.id||(it.kind===m.kind&&String(it.date)<String(m.meeting_date)&&it.linked&&wmOpen(it))).forEach(it=>{
+    if(!wmDupLike(t,it.t)) return;
+    out.push({id:it.id,what:'item',text:it.t,label:it.linked?'Task for '+wmNames(it):it.draft?'Unassigned line':'Line'+(it.owner?' for '+it.owner:''),
+      from:it.meeting!==m.id?it.date:null,removable:it.meeting===m.id&&it.draft&&!it.linked});
+  });
+  ['target','trying','future','obstacle','opportunity'].forEach(s=>wmNotesFor(m,s).filter(n=>!n.solved).forEach(n=>{
+    if(!wmDupLike(t,n.body)) return;
+    out.push({id:n.id,what:'note',text:n.body,label:WM_SEC_H[n.section]||n.section,from:n.meeting_id!==m.id?n.meeting_date:null,removable:n.meeting_id===m.id});
+  }));
+  return out.slice(0,4);
+}
+// Add, or - if it looks like something already there - stop and ask (v.dup, painted on the row or line).
+async function wmRecGo(k,o,lineKind,force){
+  const v=WM.recView, m=wmMeeting(v.r.meeting_id); if(!m||!wmRecCanAct()||v.busy) return;
+  if(!force){ const d=wmRecDupes(m,o.title); if(d.length){ v.dup={k,o,lineKind,list:d}; wmRecRepaint(k); return; } }
+  v.dup=null; v.busy=k; wmRecRepaint(k);
   try{
-    const {ref,msg}=await wmRecPut(m,k[0]==='t'?{task:true,title,email,due,list}:{sec:k[0]==='d'?list:kind,title});
-    await wmRecSave(k,'added',ref);
+    const {ref,msg}=await wmRecPut(m,o);
+    if(lineKind) v.line=null;
+    await wmRecSave(k,'added',ref,lineKind);
     toast(msg,'ok'); await wmRecAfterAdd(m);
   }catch(e){ wmErr('Could not add that',e); }
-  finally{ v.busy=null; wmRecPaintSug(); }
+  finally{ v.busy=null; wmRecRepaint(k); }
+}
+function wmRecRepaint(k){ if(k[0]==='l') wmRecPaintTx(); else wmRecPaintSug(); }
+function wmRecDupHtml(){
+  const d=WM.recView.dup, t=d.lineKind?(WM_RL_K[d.lineKind]||'').toLowerCase():d.o.task?'task':(WM_SEC_L[d.o.sec]||'note');
+  return `<div class="wm-rt-dup"><div class="hd"><i class="fa-solid fa-clone"></i> This looks like ${d.list.length===1?'something':'things'} already in the meeting. Which one do you keep?</div>
+    <div class="nw"><div><span class="lb">New ${esc(t)}</span>${esc(d.o.title)}</div></div>
+    ${d.list.map((x,i)=>`<div class="ex"><div><span class="lb">${esc(x.label)}${x.from?' · from '+esc(wmFmtS(x.from)):''}</span>${esc(x.text)}</div>
+      ${x.removable?`<button class="wm-quiet" onclick="wmRecDupNew(${i})" title="Adds the new one and removes this one">Keep the new one, remove this</button>`:''}</div>`).join('')}
+    <div class="b"><button class="wm-btn wm-sm" onclick="wmRecDupOld()">Keep ${d.list.length===1?'the one':'what is'} already there</button>
+      <button class="wm-quiet" onclick="wmRecDupBoth()">Keep both</button><button class="wm-quiet" onclick="wmRecDupCancel()">Cancel</button></div></div>`;
+}
+window.wmRecDupCancel=function(){ const v=WM.recView, d=v.dup; if(!d) return; v.dup=null; wmRecRepaint(d.k); };
+window.wmRecDupBoth=function(){ const d=WM.recView.dup; if(d) wmRecGo(d.k,d.o,d.lineKind,true); };
+// Nothing new is added; the suggestion (Skipped) or line ("Already there") points at the one kept.
+window.wmRecDupOld=async function(){
+  const v=WM.recView, d=v.dup; if(!d||v.busy) return; v.dup=null; v.busy=d.k; wmRecRepaint(d.k);
+  try{ if(d.lineKind) v.line=null; await wmRecSave(d.k,'skipped',d.list[0].id,d.lineKind); toast('Kept the one already there - nothing new was added','ok'); }
+  catch(e){ wmErr('Could not save that',e); }
+  finally{ v.busy=null; wmRecRepaint(d.k); }
+};
+// The new one goes in and the old note / unassigned line is removed.
+window.wmRecDupNew=async function(i){
+  const v=WM.recView, d=v.dup, x=d&&d.list[i]; if(!x||!x.removable||v.busy) return;
+  const m=wmMeeting(v.r.meeting_id);
+  await wmRecGo(d.k,d.o,d.lineKind,true);
+  const rv=((v.r.suggestions||{}).review||{})[d.k]; if(!rv||rv.s!=='added') return; // the add did not go through
+  try{ const {error}=await sb.rpc(x.what==='note'?'ops_note_delete':'ops_item_delete_draft',{p_id:x.id}); if(error) throw error;
+    toast('Removed the old one','ok'); await wmRecAfterAdd(m); }
+  catch(e){ wmErr('The new one was added, but the old one could not be removed',e); }
 };
 /* Puts one item in the meeting through its own paths - a task: with a person a real Accountability task
    (wmCreateTask + ops_item_add), else an unassigned line, in its list; a to-do / obstacle / opportunity:
@@ -912,13 +979,7 @@ window.wmRecLineAdd=async function(i){
   const ty=v.lineKind||'task', k=wmRecLineKey(i), title=(($('wmRlText')||{}).value||'').replace(/\s+/g,' ').trim();
   if(!title){ toast('Type what it is first','err'); return; }
   const o=ty==='task'?{task:true,title,email:($('wmRlWho')||{}).value||null,due:($('wmRlDue')||{}).value||'',list:($('wmRlList')||{}).value||'target'}:{sec:ty,title};
-  v.busy=k; wmRecPaintTx();
-  try{
-    const {ref,msg}=await wmRecPut(m,o);
-    v.line=null; await wmRecSave(k,'added',ref,ty);
-    toast(msg,'ok'); await wmRecAfterAdd(m);
-  }catch(e){ wmErr('Could not add that',e); }
-  finally{ v.busy=null; wmRecPaintTx(); }
+  await wmRecGo(k,o,ty);
 };
 
 /* More → Upload a recording: a file recorded on a phone (or anywhere) for this meeting, any date. */
@@ -3059,6 +3120,13 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rl-sp{flex:none;color:#5B4BE8;margin-top:5px}'
   +'.wm-rl-tag{flex:none;font-size:11px;font-weight:700;border-radius:10px;padding:1px 8px;margin-top:3px;white-space:nowrap}'
   +'.wm-rl-tag.task{background:#EEF0FF;color:#4A3FC0}.wm-rl-tag.obstacle{background:#FFF4E5;color:#B45309}.wm-rl-tag.opportunity{background:#E9F8EF;color:#15803D}'
+  +'.wm-rl-tag.there{background:#F0F1F5;color:#5D6378}'
+  +'.wm-rt-dup{background:#FFFBEB;border:1px solid #FCD9A8;border-radius:8px;padding:8px 10px;margin:4px 0 8px;width:100%;box-sizing:border-box}'
+  +'.wm-rt-dup .hd{font-weight:700;color:#92400E;margin-bottom:6px}.wm-rt-dup .hd i{margin-right:4px}'
+  +'.wm-rt-dup .nw,.wm-rt-dup .ex{display:flex;align-items:flex-start;gap:10px;justify-content:space-between;background:#fff;border:1px solid #F1E3C8;border-radius:7px;padding:6px 8px;margin:4px 0}'
+  +'.wm-rt-dup .nw{border-color:#DDD8FF}.wm-rt-dup .lb{display:block;font-size:11px;font-weight:700;color:#7A8095;text-transform:uppercase;letter-spacing:.03em}'
+  +'.wm-rt-dup .ex .wm-quiet{flex:none;font-size:12px;white-space:nowrap}'
+  +'.wm-rt-dup .b{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}'
   +'.wm-rl-f{background:#fff;border:1px solid #DDD8FF;border-radius:8px;padding:8px 10px;margin:4px 0 8px}'
   +'.wm-rl-f .r.tk{display:none}.wm-rl-f.task .r.tk{display:flex}'
   +'.wm-rl-seg{display:inline-flex;border:1px solid #E3E5EC;border-radius:20px;padding:2px;margin-bottom:6px}'
