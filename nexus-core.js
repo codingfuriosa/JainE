@@ -30444,7 +30444,7 @@ window.cpaRetryTicket=async function(id){
 const CPA_REFERRAL_STATUSES={submitted:'Submitted',contacted:'Contacted',interested:'Interested',visited_site:'Visited Site',booked:'Booked',not_interested:'Not Interested'};
 async function cpaRenderReferrals(host){
   await custRefProjects();
-  const {data}=await sb.schema('cust').from('referrals').select('*, units(unit_code), referral_projects(name)').order('created_at',{ascending:false}).limit(200);
+  const {data}=await sb.schema('cust').from('referrals').select('*, units(unit_code), referral_projects(name)').is('deleted_at',null).order('created_at',{ascending:false}).limit(200);
   const rows=(data||[]).map(r=>[esc((r.units&&r.units.unit_code)||'—'),esc(r.prospect_name),esc(r.prospect_phone||'—'),esc(r.prospect_email||'—'),
     esc(custRefProjectNames(r)||'—'),
     '<span style="font-size:12.5px;color:var(--slate)">'+esc(r.notes||'—')+'</span>',
@@ -30634,7 +30634,7 @@ async function custLoadData(customerId,force){
   // any data has loaded) never flashes a badge it might have to immediately take back.
   let hasReferred;
   if(unitIds.length){
-    const {data:ref}=await sb.schema('cust').from('referrals').select('id').in('unit_id',unitIds).limit(1);
+    const {data:ref}=await sb.schema('cust').from('referrals').select('id').in('unit_id',unitIds).is('deleted_at',null).limit(1);
     hasReferred=!!(ref&&ref.length);
   }else hasReferred=false;
   // The section rules for these flats' projects plus the all-projects default. If they can't be read,
@@ -32882,7 +32882,7 @@ function custReferralCss(){
 
 async function custTabReferrals(unit){
   custReferralCss();
-  const {data:referrals}=await sb.schema('cust').from('referrals').select('*, referral_projects(name,location)').eq('unit_id',unit.id).order('created_at',{ascending:false});
+  const {data:referrals}=await sb.schema('cust').from('referrals').select('*, referral_projects(name,location)').eq('unit_id',unit.id).is('deleted_at',null).order('created_at',{ascending:false});
   const list=referrals||[];
   const stageIndex=function(k){ const i=CUST_REFERRAL_STAGES.findIndex(function(s){return s.k===k;}); return i<0?0:i; };
   const booked=list.filter(function(r){return r.status==='booked';}).length;
@@ -33110,7 +33110,7 @@ window.custNewReferralSave=async function(){
      from the same flat is one referral: the team would call them twice. */
   const last10=digits.slice(-10);
   try{
-    const {data:mine}=await sb.schema('cust').from('referrals').select('prospect_phone').eq('unit_id',unit.id);
+    const {data:mine}=await sb.schema('cust').from('referrals').select('prospect_phone').eq('unit_id',unit.id).is('deleted_at',null);
     if((mine||[]).some(function(r){ return String(r.prospect_phone||'').replace(/\D/g,'').slice(-10)===last10; })){
       toast('You have already referred this number','warn'); return; }
   }catch(_e){}
