@@ -7,7 +7,8 @@
    The sheet is read once into assets/wa-templates/flows.json (+ img/) - to change a flow, change the
    sheet and re-read it (scratch genflows.js).
    Tab 2 DELIVERIES: camp.wa_* filled nightly by the edge function wa-deliveries-sync.
-   Who sees it: everyone with Campaign Analytics ('campaigns'), plus a direct 'wa_templates' grant.
+   Who sees it: everyone with Campaign Analytics ('campaigns'), plus a direct 'wa_templates' grant. The whole Sales and
+   Pre Sales departments see the Templates tab only (27 Nov 2026, watTplOnly() in 06-nav.js).
    ============================================================================================= */
 const WAT_TABS=['Templates','Deliveries','Knocking','Replies'];   // Replies: 25 Nov 2026   // Knocking: 17 Nov 2026
 let WAT_DATA=null, WAT_PROJ=null, WAT_STAGE=0;
@@ -163,8 +164,15 @@ function watTemplates(){
 window.watPick=function(k){ WAT_PROJ=k; WAT_STAGE=0; WAD_STAGE=-1; renderPage(); };
 window.watStage=function(i){ WAT_STAGE=i; renderPage(); };
 
+// Sales / Pre Sales without Campaign Analytics: the Templates tab alone, no tab strip, nothing else loaded
+async function watTplOnlyView(v){
+  const head=WAT_CSS+mHead('fa-comments','#16a34a','WhatsApp Templates');
+  if(!WAT_DATA){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await watLoad(); if(PAGE!=='wa_templates') return; }
+  v.innerHTML=head+(WAT_DATA?watTemplates():watErrBox());
+}
 VIEWS.wa_templates=async function(v,seg){
   setCrumb(['Growth & Strategy','WhatsApp Templates']);
+  if(typeof watTplOnly==='function'&&watTplOnly()) return watTplOnlyView(v);
   const ti=mTab(seg,WAT_TABS.length);
   const head=WAT_CSS+mHead('fa-comments','#16a34a','WhatsApp Templates'), load=head+mTabs('wa_templates',WAT_TABS,ti)+'<div class="loader"><div class="spin"></div></div>';
   try{
@@ -173,7 +181,7 @@ VIEWS.wa_templates=async function(v,seg){
     if(!WAT_DATA&&ti<2){ v.innerHTML=head+mTabs('wa_templates',WAT_TABS,ti)+watErrBox(); return; }
     if(ti>0){
       if(!WAD){ v.innerHTML=load; await wadPrep(); if(PAGE!=='wa_templates') return; }
-      const acc=ti===1?wadAccFor(watProj().label):ti===3?warAcc():((WAD.acc||[]).filter(function(a){ return /ananta/i.test(a.name); })[0]||null);
+      const acc=ti===1?wadAccOf(wadProj()):ti===3?warAcc():((WAD.acc||[]).filter(function(a){ return /ananta/i.test(a.name); })[0]||null);
       if(acc&&!WAD.byAcc[acc.id]){ v.innerHTML=load; await wadLoadAcc(acc.id); if(PAGE!=='wa_templates') return; }
     }
     const body=ti===0?watTemplates():ti===1?watDeliveries():ti===3?watReplies():watKnocking();
@@ -299,7 +307,6 @@ const WAD_CSS='<style>'
 +'.wcal-foot{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 12px}'
 +'.wcal-foot .clr{border:0;background:transparent;padding:0;font:inherit;font-size:12px;color:var(--slate);cursor:pointer}.wcal-foot .clr:hover{color:#dc2626}'
 +'.wcal-foot .done{margin-left:auto;height:31px;padding:0 17px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.wcal-foot .done[disabled]{opacity:.45;cursor:not-allowed}'
-+'.wad-cost{display:flex;gap:10px;align-items:center;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px;color:#134e4a}.wad-cost i{color:#0f766e}'
 +'.war-row{display:grid;grid-template-columns:120px 200px minmax(0,1fr);gap:14px;padding:11px 16px;border-top:1px solid #f1f5f9;font-size:13px;align-items:start}.war-row .w{color:var(--slate);font-size:12px}.war-row .p{display:flex;flex-direction:column}.war-row .p span{color:var(--slate);font-size:12px}.war-row .t{white-space:pre-wrap;word-break:break-word}@media(max-width:720px){.war-row{grid-template-columns:1fr}}'
 +'.wad-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:0 0 14px}.wad-cards.c4{grid-template-columns:repeat(5,minmax(0,1fr))}'
 +'.wad-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px}'
@@ -311,8 +318,8 @@ const WAD_CSS='<style>'
 +'.wad-stg{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;scrollbar-width:none}.wad-stg::-webkit-scrollbar{display:none}'
 +'.wad-stg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;white-space:nowrap;font-family:inherit}'
 +'.wad-stg button.on{background:#0f172a;border-color:#0f172a;color:#fff}'
-+'.wad-row{display:grid;grid-template-columns:54px 40px minmax(0,1fr) repeat(6,minmax(62px,auto)) 16px;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid #f1f5f9;cursor:pointer}'
-+'.wad-row.kn{grid-template-columns:118px minmax(0,1fr) repeat(5,minmax(66px,auto)) 16px}'
++'.wad-row{display:grid;grid-template-columns:54px 40px minmax(0,1fr) repeat(6,88px) 16px;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid #f1f5f9;cursor:pointer}'
++'.wad-row.kn{grid-template-columns:118px minmax(0,1fr) repeat(5,88px) 16px}'
 +'.wad-row:hover{background:#f8fafc}'
 +'.wad-row.h{cursor:default;background:#f8fafc;font-size:11px;font-weight:600;color:var(--slate);text-transform:uppercase;letter-spacing:.03em;padding:9px 16px;border-top:0}'
 +'.wad-row .th{width:40px;height:40px;border-radius:8px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;color:#94a3b8;overflow:hidden}.wad-row .th img{width:100%;height:100%;object-fit:cover}'
@@ -433,13 +440,34 @@ async function wadLoadAcc0(accId){
   WAD.byAcc[accId]={daily:[].concat.apply([],res.slice(1))};
   // 25 Nov 2026: the number's daily cost (camp.wa_cost_daily) and the customers' messages (camp.wa_inbound) - empty until those
   // tables exist (25 Nov 20:03 IST) and, for messages, until the number is subscribed to JAIN-E's app at Meta
-  const ex=await Promise.all([
-    C.from('wa_cost_daily').select('day,category,pricing_type,volume,cost').eq('waba_id',accId).gte('day',WAD_Y0).order('day').range(0,4999).then(function(r){ return r.error?null:(r.data||[]); },function(){ return null; }),
+  const ex=await Promise.all([null,
     C.from('wa_inbound').select('id,ts,from_phone,from_name,kind,body,business_number').eq('waba_id',accId).gte('ts',WAD_Y0+'T00:00:00+05:30').order('ts',{ascending:false}).range(0,4999).then(function(r){ return r.error?null:(r.data||[]); },function(){ return null; })]);
-  WAD.byAcc[accId].cost=ex[0]; WAD.byAcc[accId].inbound=ex[1];
+  WAD.byAcc[accId].inbound=ex[1];
 }
 function wadAccFor(label){ const pn=function(x){ return String(x||'').toLowerCase().replace(/dream|by jain group/g,'').replace(/[^a-z0-9]/g,''); };
   return ((WAD&&WAD.acc)||[]).filter(function(a){ return pn(a.name)===pn(label); })[0]||null; }
+/* EVERY PROJECT IN DELIVERIES (30 Nov 2026, Ayush: "I wanted the WhatsApp Template Deliveries data for all Projects").
+   The drip sheet has only Gurukul, World City and Ananta (they keep its stages and days). Every other WhatsApp account with
+   templates is added after them - Dream Eco City, Dream Valley, Dream Exotica, Dream One, Dream Diamond ... - its templates
+   that sent anything this year in one "All templates" list, most sent first. Hotels and customer care are left out, and (30 Nov, Ayush) Dream Diamond, Dream Diamond Bungalow (Old) and The Jain Group. */
+let WAD_PROJ=null;
+function wadProjects(){ const sheet=WAT_DATA.projects; if(!WAD||!WAD.acc) return sheet;
+  const used={}; sheet.forEach(function(p){ const a=wadAccFor(p.label); if(a) used[a.id]=1; });
+  const extra=(WAD.acc||[]).filter(function(a){ return !used[a.id]&&!/holiday|golpo|durbaar|care|diamond|^the jain group$/i.test(a.name.trim())&&(WAD.tpl||[]).some(function(t){ return t.waba_id===a.id; }); })
+    .sort(function(a,b){ return a.name.localeCompare(b.name); })
+    .map(function(a){ return {key:'acc'+a.id,label:a.name,acc:a,extra:true}; });
+  return sheet.concat(extra); }
+function wadProj(){ const P=wadProjects(), k=WAD_PROJ||WAT_PROJ; return P.filter(function(x){ return x.key===k; })[0]||P[0]; }
+function wadAccOf(p){ return p.acc||wadAccFor(p.label); }
+function wadStagesOf(p,acc){
+  if(!p.extra) return p.stages.map(function(st){ return {name:st.name,steps:st.steps.filter(function(s){ return s.name; })}; }).filter(function(st){ return st.steps.length; });
+  const D=(WAD.byAcc[acc.id]||{}).daily||[], sent={}; D.forEach(function(x){ sent[x.template_id]=(sent[x.template_id]||0)+(+x.sent||0); });
+  const steps=(WAD.tpl||[]).filter(function(t){ return t.waba_id===acc.id&&!KN_RE.test(t.name)&&sent[t.id]>0; })
+    .sort(function(a,b){ return sent[b.id]-sent[a.id]; })
+    .map(function(t){ const c=t.components||[], b=c.filter(function(x){ return x.type==='BODY'; })[0], hd=c.filter(function(x){ return x.type==='HEADER'; })[0];
+      return {name:t.name,text:(b&&b.text)||'',type:String((hd&&hd.format)||'text').toLowerCase(),status:t.status||''}; });
+  return steps.length?[{name:'All templates',steps:steps}]:[]; }
+window.wadPick=function(k){ WAD_PROJ=k; WAD_STAGE=-1; if(WAT_DATA.projects.some(function(x){ return x.key===k; })){ WAT_PROJ=k; WAT_STAGE=0; } renderPage(); };
 function wadNoData(){ return '<div class="wad-empty"><i class="fa-brands fa-whatsapp" style="font-size:22px;color:#16a34a"></i><div><b style="color:#0f172a">No WhatsApp figures here yet.</b><br>They are read from Meta every morning at 06:15 IST, and today so far at 14:00 IST.</div></div>'; }
 function knBranch(n){ n=String(n).toLowerCase(); return /_yes_/.test(n)?1:/_no_/.test(n)?2:/_silent_/.test(n)?3:0; }
 function knStep(n){ const m=String(n).match(/q(\d+)/i); return m?+m[1]:0; }
@@ -449,6 +477,7 @@ function knButtons(t){ const c=(t.components||[]).filter(function(x){ return x.t
 function wadChips(btns,cnt){ return btns.length?'<div class="wad-btns">'+btns.map(function(b){ return /PHONE/i.test(b.type)?'<span class="off" title="Meta does not count clicks on call buttons">'+esc(b.text)+' · not counted</span>':'<span>'+esc(b.text)+' · '+wadN((cnt||{})[b.text]||0)+'</span>'; }).join('')+'</div>':''; }
 function wadCard(col,l,v,pc,ttl){ return '<div class="wad-card"'+(ttl?' title="'+esc(ttl)+'"':'')+'><div class="l"><i style="background:'+col+'"></i>'+l+'</div><div class="v">'+v+'</div><div class="p">'+(pc||'&nbsp;')+'</div></div>'; }
 const WAD_RP='Customers who answered this message by typing a reply (Meta counts them; it does not give what they wrote)';
+const WAD_RD='Read % = read out of delivered. Meta counts a read on the day it is read, so in a short period read can be a little above delivered (reads of messages delivered just before the period)';
 const WAD_ND='Meta does not report failed messages - this is sent minus delivered (failed, or not delivered yet)';
 // sums per template (in the range) and per day (for the chart) of the chosen templates
 function wadSum(daily,ids,r){
@@ -463,26 +492,27 @@ function wadSum(daily,ids,r){
 }
 
 function watDeliveries(){
-  const P=WAT_DATA.projects, p=watProj();
   if(!WAD) return '<div class="loader"><div class="spin"></div></div>';
-  const acc=wadAccFor(p.label), canRep=!!(acc&&WAD.byAcc[acc.id]&&!WAD.state.missing);
-  let h=WAD_CSS+'<div class="wat-top"><div class="wat-seg">'+P.map(function(x){ return '<button class="'+(x.key===p.key?'on':'')+'" onclick="watPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')+'</div>'
+  const P=wadProjects(), p=wadProj();
+  const acc=wadAccOf(p), canRep=!!(acc&&WAD.byAcc[acc.id]&&!WAD.state.missing);
+  let h=WAD_CSS+'<div class="wat-top"><div class="wat-seg">'+P.map(function(x){ return '<button class="'+(x.key===p.key?'on':'')+'" onclick="wadPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')+'</div>'
     +'<button class="btn" style="margin-left:auto;height:36px" id="wadRepBtn"'+(canRep?'':' disabled title="No figures for this project yet"')+' onclick="wadReport()"><i class="fa-solid fa-file-arrow-down"></i> Download report</button></div>';
   if(WAD.state.missing||!acc||!WAD.byAcc[acc.id]) return h+wadNoData();
   h+=wadBar();
   const r=wadRange(), D=WAD.byAcc[acc.id].daily;
   // the sheet's templates of this project, matched by name to its own account's templates
   const byName={}; WAD.tpl.forEach(function(t){ if(t.waba_id===acc.id) byName[t.name]=t; });
-  const stages=p.stages.map(function(st){ return {name:st.name,steps:st.steps.filter(function(s){ return s.name; })}; }).filter(function(st){ return st.steps.length; });
+  const stages=wadStagesOf(p,acc);
+  if(!stages.length) return h+wadNoData();
   if(WAD_STAGE>=stages.length) WAD_STAGE=-1;
   const shown=WAD_STAGE===-1?stages:[stages[WAD_STAGE]];
   const ids={}; shown.forEach(function(st){ st.steps.forEach(function(s){ const t=byName[s.name]; if(t) ids[t.id]=1; }); });
   const S=wadSum(D,ids,r), tot=S.tot, nd=Math.max(0,tot.sent-tot.delivered);
   h+='<div class="wad-cards">'+wadCard('#64748b','Sent',wadN(tot.sent))+wadCard('#2563eb','Delivered',wadN(tot.delivered),wadPct(tot.delivered,tot.sent)+(tot.sent?' of sent':''))
-    +wadCard('#16a34a','Read',wadN(tot.read),wadPct(tot.read,tot.delivered)+(tot.delivered?' of delivered':''))+wadCard('#7c3aed','Clicked',wadN(tot.clicked),wadPct(tot.clicked,tot.read)+(tot.read?' of read':''))
+    +wadCard('#16a34a','Read',wadN(tot.read),wadPct(tot.read,tot.delivered)+(tot.delivered?' of delivered':''),WAD_RD)
+    +wadCard('#dc2626','Not delivered',wadN(nd),wadPct(nd,tot.sent)+(tot.sent?' of sent':''),WAD_ND)
     +wadCard('#0891b2','Replied',WAD_REP?wadN(tot.replied):'NA',WAD_REP?wadPct(tot.replied,tot.read)+(tot.read?' of read':''):'from tonight',WAD_RP)
-    +wadCard('#dc2626','Not delivered',wadN(nd),wadPct(nd,tot.sent)+(tot.sent?' of sent':''),WAD_ND)+'</div>';
-  h+=wadCostBox(acc,r,tot);
+    +wadCard('#7c3aed','Clicked',wadN(tot.clicked),wadPct(tot.clicked,tot.read)+(tot.read?' of read':''),'Clicks on all the buttons together')+'</div>';
   h+=wadChartBox(S.perDay);
   h+='<div class="wad-stg"><button class="'+(WAD_STAGE===-1?'on':'')+'" onclick="wadStage(-1)">All stages</button>'+stages.map(function(st,i){ return '<button class="'+(WAD_STAGE===i?'on':'')+'" onclick="wadStage('+i+')">'+esc(st.name)+'</button>'; }).join('')+'</div>';
   window._watRows=[];
@@ -577,13 +607,15 @@ function watKnocking(){
    counts as the range): the four totals, a By stage table, then one table per stage - each template with its day, Sent,
    Delivered, Read and Not delivered, as Meta's template analytics give them. Built in the page; nothing is sent anywhere. */
 window.wadReport=async function(){
-  const p=watProj(), acc=wadAccFor(p.label); if(!acc||!WAD||!WAD.byAcc[acc.id]) return;
+  const p=wadProj(), acc=wadAccOf(p); if(!acc||!WAD||!WAD.byAcc[acc.id]) return;
   const btn=$('wadRepBtn'); if(btn){ btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Preparing…'; }
   try{
     const L=await loadPdfLib(); if(!L) throw new Error('The PDF library could not be loaded');
-    const r=wadRange(), D=WAD.byAcc[acc.id].daily;
+    // "Last N days" in the document ends 2 days before today (27 Nov 2026, Ayush), so Meta's late reads are in; other ranges as on screen
+    let r=wadRange(); const nq=+WAD_R.q; if(!WAD_R.day&&nq){ const t=wadIso(new Date()), e=wadAdd(t,-2); r={s:wadAdd(e,-(nq-1)),e:e}; }
+    const D=WAD.byAcc[acc.id].daily;
     const byName={}; WAD.tpl.forEach(function(t){ if(t.waba_id===acc.id) byName[t.name]=t; });
-    const stages=p.stages.map(function(st){ return {name:st.name,steps:st.steps.filter(function(s){ return s.name; })}; }).filter(function(st){ return st.steps.length; });
+    const stages=wadStagesOf(p,acc);
     const sum=function(steps){ const ids={}; steps.forEach(function(s){ const t=byName[s.name]; if(t) ids[t.id]=1; }); return wadSum(D,ids,r); };
     const all=sum([].concat.apply([],stages.map(function(st){ return st.steps; }))), T=all.tot;
     const N=function(n){ return Number(n||0).toLocaleString('en-IN'); }, P=function(a,b){ return b?Math.round(a/b*100)+'%':'–'; };
@@ -596,47 +628,61 @@ window.wadReport=async function(){
     let pg=doc.addPage([W,H]), y=H-M;
     const txt=function(t,x,yy,o){ o=o||{}; const f=o.bold?bold:reg, s=o.size||9, c=clean(t), tw=f.widthOfTextAtSize(c,s);
       pg.drawText(c,{x:o.align==='right'?x-tw:o.align==='center'?x-tw/2:x,y:yy,size:s,font:f,color:o.color||INK}); return tw; };
-    const wrap=function(t,w,f,s){ const out=[]; let ln=''; clean(t).split(/\s+/).filter(Boolean).forEach(function(wd){ const x=ln?ln+' '+wd:wd; if(f.widthOfTextAtSize(x,s)>w&&ln){ out.push(ln); ln=wd; } else ln=x; }); if(ln) out.push(ln); return out; };
+    const wrap=function(t,w,f,s){ const out=[]; let ln='';
+      clean(t).split(/\s+/).filter(Boolean).forEach(function(wd){
+        // 30 Nov 2026: a word wider than the column (template names such as dgn_madhushree_location_enq) is cut by characters
+        while(f.widthOfTextAtSize(wd,s)>w&&wd.length>1){ let k=wd.length-1; while(k>1&&f.widthOfTextAtSize(wd.slice(0,k),s)>w) k--; const u=wd.lastIndexOf('_',k-1); if(u>=k/2) k=u+1; if(ln){ out.push(ln); ln=''; } out.push(wd.slice(0,k)); wd=wd.slice(k); }
+        const x=ln?ln+' '+wd:wd; if(f.widthOfTextAtSize(x,s)>w&&ln){ out.push(ln); ln=wd; } else ln=x; });
+      if(ln) out.push(ln); return out; };
     const need=function(h){ if(y-h<M+20){ pg=doc.addPage([W,H]); y=H-M; } };
     // title
     txt(p.label+': WhatsApp templates, '+rangeTxt,M,y-14,{bold:true,size:15}); y-=26;
     wrap('Sends made '+(r.s===r.e?'on '+dl(r.s):'from '+dl(r.s)+' to '+dl(r.e))+' (Meta\'s days, 05:30-05:29 IST) - Source: Meta WhatsApp template analytics, account '+acc.name+' - Prepared '+dl(wadIso(new Date())),W-2*M,reg,8.5)
       .forEach(function(l){ txt(l,M,y-9,{size:8.5,color:SL}); y-=12; });
     y-=8;
-    // the four totals
-    const nd=Math.max(0,T.sent-T.delivered), bw=(W-2*M-18)/4;
-    [['Sent (accepted by Meta)',N(T.sent),'',INK],['Delivered',N(T.delivered),P(T.delivered,T.sent),BLU],['Read',N(T.read),P(T.read,T.sent),GRN],['Not delivered',N(nd),P(nd,T.sent),RED]].forEach(function(k,i){
-      const x=M+i*(bw+6); pg.drawRectangle({x:x,y:y-52,width:bw,height:52,borderColor:LINE,borderWidth:1,color:L.rgb(1,1,1)});
-      txt(k[0],x+10,y-15,{size:8,color:SL}); const tw=txt(k[1],x+10,y-38,{bold:true,size:17,color:k[3]}); if(k[2]) txt('('+k[2]+')',x+14+tw,y-37,{size:9,color:SL}); });
-    y-=70;
+    // the six totals: Sent, Delivered, Read, Not delivered, Replied, Clicked
+    const nd=Math.max(0,T.sent-T.delivered), bw=(W-2*M-25)/6, PUR=L.rgb(.49,.23,.93), CYA=L.rgb(.03,.57,.7);
+    [['Sent',N(T.sent),'',INK],['Delivered',N(T.delivered),P(T.delivered,T.sent)+' of sent',BLU],['Read',N(T.read),P(T.read,T.delivered)+' of delivered',GRN],
+     ['Not delivered',N(nd),P(nd,T.sent)+' of sent',RED],['Replied',N(T.replied),P(T.replied,T.read)+' of read',CYA],['Clicked',N(T.clicked),P(T.clicked,T.read)+' of read',PUR]].forEach(function(k,i){
+      const x=M+i*(bw+5); pg.drawRectangle({x:x,y:y-58,width:bw,height:58,borderColor:LINE,borderWidth:1,color:L.rgb(1,1,1)});
+      txt(k[0],x+8,y-14,{size:8,color:SL}); txt(k[1],x+8,y-35,{bold:true,size:15,color:k[3]}); if(k[2]) txt(k[2],x+8,y-49,{size:7.5,color:SL}); });
+    y-=76;
     // a table
     const table=function(title,cols,rows,foot){
-      need(40); txt(title,M,y-12,{bold:true,size:11.5}); y-=20;
+      need(60); txt(title,M,y-12,{bold:true,size:11.5}); y-=20;
       const widths=cols.map(function(c){ return c[1]; }), x0=M;
-      const drawRow=function(cells,o){ o=o||{}; const f=o.bold?bold:reg, s=8.2;
-        const lines=cells.map(function(c,i){ return cols[i][2]?[clean(c)]:wrap(c,widths[i]-8,f,s); }), h=Math.max(1,Math.max.apply(null,lines.map(function(l){ return l.length; })))*11+7;
+      let hdrOn=false;
+      const drawRow=function(cells,o){ o=o||{}; const f=o.bold?bold:reg, s=o.hdr?7.6:8;
+        const lines=cells.map(function(c,i){ return cols[i][2]&&!o.hdr?[clean(c)]:wrap(c,widths[i]-8,f,s); }), h=Math.max(1,Math.max.apply(null,lines.map(function(l){ return l.length; })))*11+7;
+        // a new page in the middle of a table starts with the table's header row again
+        if(!o.hdr&&hdrOn&&y-h<M+20){ pg=doc.addPage([W,H]); y=H-M; drawRow(cols.map(function(c){ return c[0]; }),{bold:true,fill:HEAD,color:SL,hdr:true}); }
         need(h); let x=x0;
         if(o.fill) pg.drawRectangle({x:x0,y:y-h,width:widths.reduce(function(a,b){ return a+b; },0),height:h,color:o.fill});
         lines.forEach(function(ls,i){ ls.forEach(function(ln,j){ const tw=f.widthOfTextAtSize(ln,s); pg.drawText(ln,{x:cols[i][2]?x+widths[i]-4-tw:x+4,y:y-11-j*11,size:s,font:f,color:o.color||INK}); }); x+=widths[i]; });
         pg.drawLine({start:{x:x0,y:y-h},end:{x:x0+widths.reduce(function(a,b){ return a+b; },0),y:y-h},thickness:.5,color:LINE}); y-=h; };
-      drawRow(cols.map(function(c){ return c[0]; }),{bold:true,fill:HEAD,color:SL});
+      drawRow(cols.map(function(c){ return c[0]; }),{bold:true,fill:HEAD,color:SL,hdr:true}); hdrOn=true;
       rows.forEach(function(rw){ drawRow(rw); });
       if(foot) drawRow(foot,{bold:true,fill:HEAD});
       y-=16; };
     // by stage
     const st=stages.map(function(s){ return {name:s.name,S:sum(s.steps).tot}; });
-    table('By stage',[['Stage',175],['Sent',62,1],['Delivered',72,1],['Deliv. %',58,1],['Read',58,1],['Not delivered',90,1]],
-      st.map(function(x){ const n=Math.max(0,x.S.sent-x.S.delivered); return [x.name,N(x.S.sent),N(x.S.delivered),P(x.S.delivered,x.S.sent),N(x.S.read),N(n)]; }),
-      ['Total',N(T.sent),N(T.delivered),P(T.delivered,T.sent),N(T.read),N(nd)]);
+    const row=function(a,m){ const n=Math.max(0,m.sent-m.delivered); return a.concat([N(m.sent),N(m.delivered),P(m.delivered,m.sent),N(m.read),P(m.read,m.delivered),N(n),P(n,m.sent),N(m.replied),N(m.clicked)]); };
+    // widths add up to the page's 515 pt (30 Nov 2026: names no longer run into the next column)
+    const numCols=[['Sent',32,1],['Delivered',46,1],['Deliv. %',36,1],['Read',32,1],['Read %',36,1],['Not delivered',44,1],['Not del. %',38,1],['Replied',38,1],['Clicked',38,1]];
+    table('By stage',[['Stage',175]].concat(numCols),st.map(function(x){ return row([x.name],x.S); }),row(['Total'],T));
     // one table per stage, each template
     stages.forEach(function(s){
       const S=sum(s.steps), tt=S.tot, n0=Math.max(0,tt.sent-tt.delivered);
-      table(s.name,[['Template',150],['When',58],['Sent',42,1],['Delivered',52,1],['Deliv. %',44,1],['Read',40,1],['Not delivered',62,1],['Not deliv. %',57,1]],
-        s.steps.map(function(x){ const t=byName[x.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0}, n=Math.max(0,m.sent-m.delivered);
-          return [x.name+(t?'':' (not on this number)'),x.day==null?'':'Day '+x.day,N(m.sent),N(m.delivered),P(m.delivered,m.sent),N(m.read),N(n),P(n,m.sent)]; }),
-        ['Total '+s.name,'',N(tt.sent),N(tt.delivered),P(tt.delivered,tt.sent),N(tt.read),N(n0),P(n0,tt.sent)]);
+      table(s.name,[['Template',139],['When',36]].concat(numCols),
+        s.steps.map(function(x){ const t=byName[x.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0,replied:0,clicked:0};
+          return row([x.name+(t?'':' (not on this number)'),x.day==null?'':'Day '+x.day],m); }),
+        row(['Total '+s.name,''],tt));
+      // clicks on all the buttons of the stage together, and per button
+      const bt={}; Object.keys(S.per).forEach(function(id){ const b=S.per[id].btn||{}; Object.keys(b).forEach(function(k){ bt[k]=(bt[k]||0)+b[k]; }); });
+      const bl=Object.keys(bt).sort(function(a,b){ return bt[b]-bt[a]; });
+      y+=8; need(14); wrap('Clicked in '+s.name+', all buttons together: '+N(tt.clicked)+(bl.length?' ('+bl.map(function(k){ return k+' '+N(bt[k]); }).join(', ')+')':''),W-2*M,bold,8.2).forEach(function(l){ txt(l,M,y-9,{bold:true,size:8.2}); y-=11; }); y-=14;
     });
-    need(30); wrap('Not delivered = sent minus delivered: Meta does not report failed messages separately, so this counts failed ones and any not delivered yet. Read is counted against sent.',W-2*M,reg,7.8).forEach(function(l){ txt(l,M,y-9,{size:7.8,color:SL}); y-=11; });
+    need(30); wrap('Delivered % and Not delivered % are of sent; Read % is of delivered; Replied and Clicked are counts (Meta gives replies as a count, not the text). Not delivered = sent minus delivered: Meta does not report failed messages separately, so this counts failed ones and any not delivered yet. Meta counts a read on the day it is read, so a template can show slightly more reads than deliveries in a period (reads of messages delivered just before it).',W-2*M,reg,7.8).forEach(function(l){ txt(l,M,y-9,{size:7.8,color:SL}); y-=11; });
     const pages=doc.getPages(); pages.forEach(function(pp,i){ const t='Page '+(i+1)+' of '+pages.length; pp.drawText(t,{x:W-M-reg.widthOfTextAtSize(t,7.5),y:22,size:7.5,font:reg,color:SL}); pp.drawText(clean(p.label+' - WhatsApp templates - '+rangeTxt),{x:M,y:22,size:7.5,font:reg,color:SL}); });
     const bytes=await doc.save();
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
@@ -645,20 +691,7 @@ window.wadReport=async function(){
   if(btn){ btn.disabled=false; btn.innerHTML='<i class="fa-solid fa-file-arrow-down"></i> Download report'; }
 };
 
-/* WHATSAPP COST (25 Nov 2026, Ayush: "I want 2"): what Meta charged this number in the range - every message it charged
-   for, not only the drip templates (the knocking messages and anything else sent from the number count too). Free
-   messages (replies inside the customer's 24-hour window, ad-started chats) are counted but cost nothing. */
-function wadCostBox(acc,r,tot){
-  const rows=(WAD.byAcc[acc.id]&&WAD.byAcc[acc.id].cost);
-  if(rows==null) return '<div class="wad-cost"><i class="fa-solid fa-indian-rupee-sign"></i><span><b>WhatsApp cost</b> - shown from tonight (8 PM), when Meta’s daily cost starts being stored.</span></div>';
-  let cost=0, paid=0, free=0; const cat={};
-  rows.forEach(function(x){ if(x.day<r.s||x.day>r.e) return; cost+=+x.cost||0; if(+x.cost>0){ paid+=+x.volume||0; const c=cat[x.category]=cat[x.category]||{n:0,c:0}; c.n+=+x.volume||0; c.c+=+x.cost||0; } else free+=+x.volume||0; });
-  const inr=function(v){ return '₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:v<100?2:0}); };
-  const per=function(n){ return n>0&&cost>0?inr(cost/n):'NA'; };
-  return '<div class="wad-cost"><i class="fa-solid fa-indian-rupee-sign"></i><span><b>WhatsApp cost '+inr(cost)+'</b> for this number in the period · '+wadN(paid)+' charged messages'
-    +Object.keys(cat).sort().map(function(k){ return ' ('+esc(k.charAt(0)+k.slice(1).toLowerCase())+' '+wadN(cat[k].n)+' · '+inr(cat[k].c)+')'; }).join('')
-    +' · '+wadN(free)+' free · <b>'+per(tot.replied)+'</b> per reply · <b>'+per(tot.read)+'</b> per read</span></div>';
-}
+/* WhatsApp cost line removed 27 Nov 2026 (Ayush: "Remove Cost"). camp.wa_cost_daily is still filled nightly. */
 /* REPLIES TAB (25 Nov 2026, Ayush: "I want ... 3"): what customers wrote back to each WhatsApp number, newest first, with
    their name and number. Filled by the wa-replies webhook once the numbers are subscribed to JAIN-E's app at Meta. */
 let WAR_ACC=null;

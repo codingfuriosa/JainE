@@ -1,0 +1,3176 @@
+{
+ "Pailan World School|22.4175,88.3052": [
+  {
+   "lat": 5.1513523,
+   "lng": 119.8651541,
+   "name": "Hadji Yahya I. Pailan Primary School, Silubog, Bongao",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.738278,
+   "lng": 88.4551829,
+   "name": "Adamas World School, adamas road, Barasat, Barasat - I, 700126",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 22.9774517,
+   "lng": 88.4551864,
+   "name": "Delhi World Public School, Kalyani, Kalyani, 741235",
+   "cls": "office/educational_institution"
+  },
+  {
+   "lat": 37.2851697,
+   "lng": 127.0417926,
+   "name": "창현고등학교, 월드컵로, 팔달구, 수원시, 16495",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.558316,
+   "lng": 126.902587,
+   "name": "서울동교초등학교, 월드컵로29길, 망원2동, 서울특별시, 03959",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5710264,
+   "lng": 126.9047273,
+   "name": "서울신북초등학교, 월드컵북로38가길, 성산2동, 서울특별시, 03941",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5607475,
+   "lng": 126.9010289,
+   "name": "망원 초등학교, 월드컵로31길, 망원2동, 서울특별시, 03955",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5534517,
+   "lng": 126.9110231,
+   "name": "서울성산초등학교, 월드컵로7길, 합정동, 서울특별시, 04022",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5670721,
+   "lng": 126.9048853,
+   "name": "서울성원초등학교, 월드컵로36길, 성산2동, 서울특별시, 03939",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5788266,
+   "lng": 126.8878662,
+   "name": "상암중학교, 월드컵북로, 상암동, 서울특별시, 03925",
+   "cls": "amenity/school"
+  }
+ ],
+ "Dream World City|22.4175,88.3052": [
+  {
+   "lat": 12.9961919,
+   "lng": 77.6115235,
+   "name": "Dream World, Saunders Road, Pulakeshi Nagar, Bangalore, Bangalore North, 560005",
+   "cls": "shop/gift"
+  },
+  {
+   "lat": 33.9989613,
+   "lng": -118.430438,
+   "name": "Dream World Comics, Washington Place, Culver City, Los Angeles, 90066",
+   "cls": "shop/collector"
+  },
+  {
+   "lat": 14.6545121,
+   "lng": 121.0303107,
+   "name": "Hotel Dream World North EDSA, EDSA, Project 7, Quezon City, Eastern Manila District, 1104",
+   "cls": "amenity/love_hotel"
+  },
+  {
+   "lat": 14.6545121,
+   "lng": 121.0303107,
+   "name": "Hotel Dream World North EDSA, EDSA, Project 7, Quezon City, Eastern Manila District, 1104",
+   "cls": "tourism/hotel"
+  },
+  {
+   "lat": 24.926435,
+   "lng": 66.9675257,
+   "name": "Dream World Internet Cafe, Sector 4-F Sector 4 Baldia, Karachi, Karachi City, Sindh, Pakistan, بلدیہ, karachi, 75700",
+   "cls": "amenity/internet_cafe"
+  },
+  {
+   "lat": 12.889269,
+   "lng": 77.6381228,
+   "name": "Uma Sree Dream World, Garvebavi Palya, Bangalore South",
+   "cls": "landuse/residential"
+  },
+  {
+   "lat": 12.9366746,
+   "lng": 77.6070683,
+   "name": "Nandini Dream World, Doctor M H Marigowda Road, S.G Palya, Bangalore South, 560029",
+   "cls": "shop/dairy"
+  },
+  {
+   "lat": 12.9963707,
+   "lng": 77.6116201,
+   "name": "Dream World for Home, Saunders Road, Pulakeshi Nagar, Bangalore, Bangalore North, 560005",
+   "cls": "shop/houseware"
+  },
+  {
+   "lat": 14.6211653,
+   "lng": 121.0519994,
+   "name": "Hotel DreamWorld, General Araneta Avenue, 3rd District, Quezon City, Eastern Manila District, 1109",
+   "cls": "tourism/hotel"
+  },
+  {
+   "lat": 27.6671896,
+   "lng": 85.331694,
+   "name": "मङ्गलबजार देखि ग्वार्को सडक, Lalitpur-07, ललितपुर, ललितपुर जिल्ला, 44702",
+   "cls": "shop/bookmaker"
+  }
+ ],
+ "Nepalgunj|22.4175,88.3052": [
+  {
+   "lat": 28.0358399,
+   "lng": 81.6442824,
+   "name": "Nepalgunj-13, बाँके",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0465194,
+   "lng": 81.6242079,
+   "name": "Nepalgunj-09, बाँके",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0601234,
+   "lng": 81.6263667,
+   "name": "Nepalgunj-03, बाँके, 27900",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0664824,
+   "lng": 81.6278229,
+   "name": "Nepalgunj-02, बाँके",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0091948,
+   "lng": 81.6751587,
+   "name": "Nepalgunj-23, बाँके",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0606729,
+   "lng": 81.635547,
+   "name": "Nepalgunj-05, बाँके",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0572605,
+   "lng": 81.6280077,
+   "name": "Nepalgunj-07, बाँके",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.084419,
+   "lng": 81.6422407,
+   "name": "Nepalgunj-18, बाँके, 22010",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0662008,
+   "lng": 81.6218042,
+   "name": "Nepalgunj-12, बाँके",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 28.0431688,
+   "lng": 81.6634894,
+   "name": "Nepalgunj-21, नेपालगञ्ज, बाँके",
+   "cls": "boundary/administrative"
+  }
+ ],
+ "Kalitala|22.4175,88.3052": [
+  {
+   "lat": 22.1094234,
+   "lng": 88.229711,
+   "name": "Kalitala, Kulpi, 743351",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.7421875,
+   "lng": 88.2078659,
+   "name": "Kalitala, Chanditala - I, 712306",
+   "cls": "place/village"
+  },
+  {
+   "lat": 22.9272561,
+   "lng": 88.6277039,
+   "name": "Kalitala, Nagarukhra, Haringhata, 741257",
+   "cls": "place/village"
+  },
+  {
+   "lat": 22.5063399,
+   "lng": 88.3985445,
+   "name": "Kalitala Road North, Kasbah North, Kolkata, Kolkata, 700107",
+   "cls": "highway/tertiary"
+  },
+  {
+   "lat": 22.6005576,
+   "lng": 88.304133,
+   "name": "Kalitala Playground, Howrah, Howrah",
+   "cls": "leisure/park"
+  },
+  {
+   "lat": 22.5057978,
+   "lng": 88.4008293,
+   "name": "Kalitala Road North, Mukundapur, Kolkata, Kolkata, 700107",
+   "cls": "highway/steps"
+  },
+  {
+   "lat": 22.5061073,
+   "lng": 88.3973606,
+   "name": "Kalitala Sporting, Kalitala Road North, Kasbah North, Kolkata, Kolkata, 700107",
+   "cls": "amenity/place_of_worship"
+  },
+  {
+   "lat": 22.5066134,
+   "lng": 88.3973012,
+   "name": "Kalitala Kali Mandir, Purbachal Road North, Haltu, Kasbah North, Kolkata, Kolkata, 700078",
+   "cls": "amenity/place_of_worship"
+  },
+  {
+   "lat": 22.3633437,
+   "lng": 88.4462827,
+   "name": "Kalitala Madarat, Masterpara Rd, Baruipur, Baruipur, 700144",
+   "cls": "amenity/place_of_worship"
+  },
+  {
+   "lat": 25.6152626,
+   "lng": 76.7883715,
+   "name": "Kalitalai, Sheopur Tahsil",
+   "cls": "boundary/administrative"
+  }
+ ],
+ "Nepalgunge Road|22.43,88.30": [
+  {
+   "lat": 28.0833443,
+   "lng": 81.6164565,
+   "name": "Nepalgung Gulariya Road, Manpur Gaun, Indragaun, बाँके, 27900",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 28.1107649,
+   "lng": 81.5912265,
+   "name": "Nepalgung Gulariya Road, Janki-04, Janki, बाँके, 21913",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 28.166714,
+   "lng": 81.5006536,
+   "name": "Nepalgung Gulariya Road, बढियाताल-०३, Badhaiyatal, बर्दिया",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 28.1244502,
+   "lng": 81.5777076,
+   "name": "Nepalgunj Gulariya Road, Khajura-03, Khajura, बाँके, 21913",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 28.224385,
+   "lng": 81.3282309,
+   "name": "Nepalgunj Gulariya road, गुलरिया-०३, गुलरिया, बर्दिया, 21800",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 28.1535875,
+   "lng": 81.5253786,
+   "name": "Nepalgunj Gulariya Road, Khajura-07, Khajura, बाँके",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 28.199189,
+   "lng": 81.6909254,
+   "name": "Nepalgunj Surkhet Road, Kohalpur-11, कोहलपुर, बाँके, 21900",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 28.0570959,
+   "lng": 81.6248379,
+   "name": "Nepalgung Udhyog Banijya Sangha, Rani Talau Road, Nepalgunj-08, नेपालगञ्ज, बाँके, 27900",
+   "cls": "office/ngo"
+  },
+  {
+   "lat": 28.1625721,
+   "lng": 81.5647565,
+   "name": "Nepalgunj outer Road., Khajura-08, Khajura, बाँके",
+   "cls": "highway/unclassified"
+  }
+ ],
+ "Daulatpur Pailan|22.43,88.30": [],
+ "Julien Day School Madhyamgram|22.70,88.46": [
+  {
+   "lat": 22.9637401,
+   "lng": 88.4596625,
+   "name": "Julien Day School, Kalyani To NH34 Road, Kalyani, Kalyani, 741235",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.9635724,
+   "lng": 88.458997,
+   "name": "Julien Day School Playground, School Area, Kalyani, Kalyani, 741235",
+   "cls": "leisure/playground"
+  },
+  {
+   "lat": 39.7529118,
+   "lng": -84.1930753,
+   "name": "Chaminade-Julienne Catholic High School, Franklin Street, Edgemont, Dayton, Montgomery, 45402",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 34.1583373,
+   "lng": -119.174144,
+   "name": "Julien Hathaway Elementary School, East Dollie Street, Oxnard, Ventura, 93033",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.4986976,
+   "lng": -120.8272601,
+   "name": "Julien Elementary School, East Canal Drive, Turlock, Stanislaus, 95380",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 36.1615455,
+   "lng": -96.0423815,
+   "name": "Calvary Temple Our Little Angel \"Julie\" Pre-School Day Care Center, West Edison Street North, Tulsa, Tulsa, 74127",
+   "cls": "amenity/childcare"
+  },
+  {
+   "lat": 39.7693173,
+   "lng": -86.0522172,
+   "name": "Irvington Community School, Julian Avenue, Irvington, Indianapolis, Marion County, 46219",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 41.7051238,
+   "lng": -87.6544811,
+   "name": "Percy L. Julian High School, South Elizabeth Street, Washington Heights, Chicago, Cook County, 60643",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.4093844,
+   "lng": -122.0913515,
+   "name": "San Ramon School, Saint Julien Way, Mountain View, Santa Clara, 94043",
+   "cls": "historic/school"
+  },
+  {
+   "lat": 39.7526017,
+   "lng": -84.1922429,
+   "name": "Chaminade Julienne Catholic High School, South Ludlow Street, Edgemont, Dayton, Montgomery, 45402",
+   "cls": "building/school"
+  }
+ ],
+ "Heartland Hospital|22.70,88.46": [
+  {
+   "lat": 27.3200682,
+   "lng": -81.3696664,
+   "name": "Florida Hospital Heartland Medical Center at Lake Placid, US Highway 27 North, Lake Placid, Highlands, 33852",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 37.7575425,
+   "lng": -97.2619814,
+   "name": "Heartland Animal Hospital, North Woodlawn Street, Arthur Heights, Bel Aire, Sedgwick, 67220",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 41.6006151,
+   "lng": -93.6734899,
+   "name": "Heartland Animal Hospital, University Avenue, Des Moines, Polk, 50311",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 37.724096,
+   "lng": -85.8797009,
+   "name": "Heartland Veterinary Hospital, Blue Heron Way, Elizabethtown, Hardin, 42701",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 37.7241066,
+   "lng": -85.879705,
+   "name": "Heartland Veterinary Hospital, Blue Heron Way, Elizabethtown, Hardin, 42701",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 43.9847871,
+   "lng": -80.7392429,
+   "name": "Heartland Animal Hospital, Main Street North, Mount Forest, Mount Forest, Wellington, N0G 2L1",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 42.0115202,
+   "lng": -91.6356708,
+   "name": "Heartland Animal Hospital, 1st Avenue East, Cedar Rapids, Linn, 52402",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 43.0711501,
+   "lng": -79.1266439,
+   "name": "Heartland Niagara Animal Hospital, Montrose Road, Niagara Falls, Niagara, L2H 0G5",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 53.6737633,
+   "lng": -113.2479409,
+   "name": "Heartland Fort Veterinary Hospital, Wilshire Boulevard, Fort Saskatchewan, T8L 0W9",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 35.0374955,
+   "lng": -81.9727476,
+   "name": "Heartland Animal Hospital, Boiling Springs Road, Boiling Springs, Spartanburg, 29316",
+   "cls": "amenity/veterinary"
+  }
+ ],
+ "Romalinda|22.70,88.46": [
+  {
+   "lat": 52.7884847,
+   "lng": -112.4433686,
+   "name": "Rosalind, Camrose",
+   "cls": "place/village"
+  },
+  {
+   "lat": 57.9251522,
+   "lng": 12.0288024,
+   "name": "Diseröd, Västra Götalands län, 442 77",
+   "cls": "place/village"
+  },
+  {
+   "lat": 36.7352234,
+   "lng": -119.9618199,
+   "name": "Rolinda, Fresno, 93706",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": 20.5174484,
+   "lng": -100.8348945,
+   "name": "Rosa Linda, Zona Urbana de Celaya, Celaya, 38060",
+   "cls": "place/quarter"
+  },
+  {
+   "lat": -10.0154259,
+   "lng": -67.7725554,
+   "name": "Rosa Linda, Rio Branco, 69908-080",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 26.6989542,
+   "lng": -107.072373,
+   "name": "Rosalinda, Guachochi",
+   "cls": "waterway/waterfall"
+  },
+  {
+   "lat": 20.712131,
+   "lng": -97.560276,
+   "name": "Rosalinda, Terrenos del Lote \"Ocotepec\", Tihuatlán",
+   "cls": "place/isolated_dwelling"
+  },
+  {
+   "lat": 25.5171031,
+   "lng": -103.1182632,
+   "name": "Rosalinda, Nueva Soledad, Hidalgo, Matamoros, 27475",
+   "cls": "place/isolated_dwelling"
+  },
+  {
+   "lat": 8.5173635,
+   "lng": -64.6132779,
+   "name": "Rosalinda, Santa Clara, Municipio Monagas, 6057",
+   "cls": "place/neighbourhood"
+  },
+  {
+   "lat": 56.3342972,
+   "lng": 27.6287991,
+   "name": "Rozalina, Kaunatas pagasts",
+   "cls": "place/hamlet"
+  }
+ ],
+ "Doltala|22.70,88.46": [
+  {
+   "lat": 22.9402249,
+   "lng": 88.4219805,
+   "name": "DOLTALA, Halisahar, Barrackpur - I, 743134",
+   "cls": "place/locality"
+  },
+  {
+   "lat": 22.7610838,
+   "lng": 88.3361139,
+   "name": "দোলতলা লেন, Serampore, Serampur Uttarpara, 712201",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 4.0429389,
+   "lng": 9.7062018,
+   "name": "Douala, Douala II, Wouri",
+   "cls": "place/city"
+  },
+  {
+   "lat": 45.1405815,
+   "lng": 25.7782075,
+   "name": "Doftana, Prahova, 107603",
+   "cls": "place/village"
+  },
+  {
+   "lat": 39.4641697,
+   "lng": 38.4977633,
+   "name": "Dostal, İliç",
+   "cls": "place/village"
+  },
+  {
+   "lat": 39.4970188,
+   "lng": 44.1995538,
+   "name": "Dostali, Doğubayazıt",
+   "cls": "place/village"
+  },
+  {
+   "lat": 30.176359,
+   "lng": 78.1246442,
+   "name": "Doiwāla, Dehradun, 248140",
+   "cls": "place/village"
+  },
+  {
+   "lat": 39.4108821,
+   "lng": 31.3711569,
+   "name": "Beyyazı, Sivrihisar",
+   "cls": "place/village"
+  },
+  {
+   "lat": 22.7610573,
+   "lng": 88.3358115,
+   "name": "চাতরা দোলতলা, দোলতলা লেন, Serampore, Serampur Uttarpara, 712201",
+   "cls": "amenity/place_of_worship"
+  },
+  {
+   "lat": 22.5591281,
+   "lng": 88.4952296,
+   "name": "Doiwala, Downtown Mall Block B, Action Area III, Kolkata, Rajarhat, 700156",
+   "cls": "shop/confectionery"
+  }
+ ],
+ "Abdalpur|22.70,88.46": [
+  {
+   "lat": 21.2661653,
+   "lng": 77.6926724,
+   "name": "Abdalpur, Chandurbazar",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 30.4400557,
+   "lng": 76.5060894,
+   "name": "Abdalpur, Rajpura Tahsil, 140701",
+   "cls": "place/village"
+  },
+  {
+   "lat": 30.2457588,
+   "lng": 76.5964222,
+   "name": "Abdalpur, Dudhan Sadhan Tahsil",
+   "cls": "place/village"
+  },
+  {
+   "lat": 12.1959365,
+   "lng": 52.2263187,
+   "name": "عبد الكوري, مديرية قلنسية وعبد الكوري",
+   "cls": "place/island"
+  },
+  {
+   "lat": 40.5833635,
+   "lng": 30.8829114,
+   "name": "Avdullar, Mudurnu",
+   "cls": "place/village"
+  },
+  {
+   "lat": 24.2598727,
+   "lng": 88.971789,
+   "name": "আব্দুলপুর জংশন, Chalampur-Lalpur Road, Pabna Rd, Lalpur, Natore, লালপুর, লালপুর উপজেলা, 6431",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 25.2157447,
+   "lng": 86.3228783,
+   "name": "Abhaipur, Piri Bazar, Lakhisarai, Surajgarha, 811112",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 25.6457518,
+   "lng": 88.7985237,
+   "name": "আব্দুলপুর, আব্দুলপুর ইউনিয়ন, চিরিরবন্দর উপজেলা",
+   "cls": "place/village"
+  },
+  {
+   "lat": 22.3369279,
+   "lng": 85.1352094,
+   "name": "Abhaypur, Manoharpur",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": 21.6880084,
+   "lng": 75.9821834,
+   "name": "Abhapur, Jhiranya Tahsil",
+   "cls": "boundary/administrative"
+  }
+ ],
+ "Madhyamgram Chowmatha|22.70,88.46": [
+  {
+   "lat": 22.6923929,
+   "lng": 88.4654062,
+   "name": "Madhyamgram Choumatha, Badu Road, Badu, Barasat - II, 700155",
+   "cls": "highway/motorway_junction"
+  }
+ ],
+ "Icon Healthcare|22.70,88.46": [],
+ "Calcutta Medical Research Institute|22.43,88.3": [
+  {
+   "lat": 22.5322506,
+   "lng": 88.3278955,
+   "name": "The Calcutta Medical Research Institute, Diamond Harbour Road, Alipore, Kolkata, Kolkata, 700027",
+   "cls": "amenity/hospital"
+  }
+ ],
+ "Asha Biryani House|22.43,88.3": [
+  {
+   "lat": 23.2753335,
+   "lng": 89.7857785,
+   "name": "Bhai Bhai Hotel & Biryani House, ঢাকা-খুলনা মহাসড়ক, মহেশপুর, কাশিয়ানী উপজেলা",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.7401777,
+   "lng": 90.4335106,
+   "name": "Rubel Biryani House, বাসাবো-মাদারটেক সড়ক, বাসাবো, ঢাকা, ঢাকা মহানগর, 1214",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.7475743,
+   "lng": 90.4297054,
+   "name": "Mamun Biryani House, Road No. 16, গোড়ান, ঢাকা, ঢাকা মহানগর, 1214",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.777222,
+   "lng": 90.4320593,
+   "name": "Shahadat Biryani House, Koborostan Road, বাড্ডা, ঢাকা, ঢাকা মহানগর, 1212",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.6848848,
+   "lng": 90.4405902,
+   "name": "Ma Biryani House, শ্যামপুর, Dhaka, ঢাকা মহানগর, 1204",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.7779743,
+   "lng": 90.3614625,
+   "name": "M-Haji Biryani House, মিরপুর রোড, কল্যাণপুর, ঢাকা, ঢাকা মহানগর, 1916",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.7145735,
+   "lng": 90.4084452,
+   "name": "Mayer Dua Biryani House, Nawab Yousuf Sarak, বংশাল, ঢাকা, ঢাকা মহানগর, 1100",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.6831179,
+   "lng": 90.4200101,
+   "name": "Jakariya Biryani House & Restaurant, ইকুরিয়া বেপারী পাড়া টু মিরেরবাগ রোড, ইকুরিয়া, মিরেরবাগ, কেরাণীগঞ্জ উপজেলা, 1204",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.7203006,
+   "lng": 90.4060243,
+   "name": "Modina Biryani House, Alauddin Road, বংশাল, ঢাকা, ঢাকা মহানগর, 1100",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.7999425,
+   "lng": 90.3507586,
+   "name": "Allah'r Dan Kabab and Biryani House, Road No. 7, বিশিল, Mirpur,Dhaka, ঢাকা মহানগর, 1216",
+   "cls": "amenity/restaurant"
+  }
+ ],
+ "Hatari Restaurant|22.43,88.3": [
+  {
+   "lat": 25.2701404,
+   "lng": 91.7324286,
+   "name": "Halari Restaurant, Mawpun, Sohkhmi, Shella Bholaganj, 793108",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 25.270113,
+   "lng": 91.7326955,
+   "name": "Halari Restaurant, Sokhmi / Wah Lyngngam (The Green River) Trekking Route, Sohkhmi, Shella Bholaganj, 793108",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 42.5118627,
+   "lng": 20.859619,
+   "name": "Restaurant Te Hamari, Ahmet Zogu, Kleçkë, Rajoni i Prishtinës / Prištinski okrug, 24050",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 25.2799796,
+   "lng": 51.4130809,
+   "name": "Habari Restaurant & Juice Stall, Al Muaither Street, Muaither North, الريان",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 15.062561,
+   "lng": 76.2169098,
+   "name": "Athithi Garden Restaurant, Hagaribommanahalli, Hagari Bommanahalli taluk, 583212",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 15.6239312,
+   "lng": 77.2798982,
+   "name": "balaji restaurant, Adoni Main Road, Havanapet, Adoni, Adoni Mandal, 518301",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 9.3108373,
+   "lng": 42.1285934,
+   "name": "Meat Restaurant, Shk Abubeker Street, Harar / ሐረር, Hareri, 3200",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 9.317061,
+   "lng": 42.1281998,
+   "name": "Fenaly Bar & Restaurant, Shenkor Road, Harar / ሐረር, Hareri, 3200",
+   "cls": "amenity/bar"
+  },
+  {
+   "lat": 9.3172229,
+   "lng": 42.1279111,
+   "name": "Meat Restaurant, Shenkor Road, Harar / ሐረር, Hareri, 3200",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 9.3107784,
+   "lng": 42.1287455,
+   "name": "Family Restaurant, Shk Abubeker Street, Harar / ሐረር, Hareri, 3200",
+   "cls": "amenity/restaurant"
+  }
+ ],
+ "Mughal|22.43,88.3": [
+  {
+   "lat": 31.3068679,
+   "lng": 74.8007998,
+   "name": "Mughal, Patti Tahsil",
+   "cls": "place/village"
+  },
+  {
+   "lat": 31.7240384,
+   "lng": 76.163143,
+   "name": "Mughal, Amb, 177210",
+   "cls": "place/village"
+  },
+  {
+   "lat": 23.7617653,
+   "lng": 90.4333481,
+   "name": "Mughal, Avenue 04, বনশ্রী, ঢাকা, ঢাকা মহানগর, 1219",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 23.7618273,
+   "lng": 90.43333,
+   "name": "Mughal, Road 3, বনশ্রী, ঢাকা, ঢাকা মহানগর, 1219",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 33.2096606,
+   "lng": 73.0002548,
+   "name": "Mughal, مغل, ضلع راولپنڈی",
+   "cls": "highway/unclassified"
+  },
+  {
+   "lat": 53.0403218,
+   "lng": -1.208377,
+   "name": "Mughal, Annesley Road, Hucknall, Nottingham, Nottinghamshire, NG15 7DR",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 51.2554487,
+   "lng": -1.6195787,
+   "name": "Mughal, Andover Road, Ludgershall, Wiltshire, SP11 9LU",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": -8.8046521,
+   "lng": 115.2331987,
+   "name": "Mughal, Benoa, Kuta Selatan, Badung, 80363",
+   "cls": "shop/clothes"
+  },
+  {
+   "lat": 48.4935525,
+   "lng": 12.0403072,
+   "name": "Mughal, Hofmark, Kronwinkl, Eching, Landkreis Landshut, 84174",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 22.621151,
+   "lng": 88.3998979,
+   "name": "Mughal Biryani, Dum Dum Road, Nagerbazar, South Dumdum, Barrackpur - II, 700005",
+   "cls": "amenity/fast_food"
+  }
+ ],
+ "Delhi Public School|22.43,88.3": [
+  {
+   "lat": 22.5127815,
+   "lng": 88.3816539,
+   "name": "Delhi Public School, Kasba Road, Kasbah North, Kolkata, Kolkata, 700078",
+   "cls": "amenity/fixme"
+  },
+  {
+   "lat": 22.5816768,
+   "lng": 88.4792925,
+   "name": "Delhi Public School, New Town Road, Action Area I, New Town, Rajarhat, 700160",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.5128657,
+   "lng": 88.381653,
+   "name": "Delhi Public School - DPS, Kasba Road, Kasbah North, Kolkata, Kolkata, 700078",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.5814784,
+   "lng": 88.4789177,
+   "name": "Delhi Public School, New Town, New Town Road, Action Area I, New Town, Rajarhat, 700160",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.5888658,
+   "lng": 88.4991072,
+   "name": "Delhi Public School, Megacity, Ecospace Seating Area Path2, New Town, Rajarhat, 700160",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.0619339,
+   "lng": 82.1373536,
+   "name": "Delhi Public School, Bilaspur, Bilaspur Tahsil, 495004",
+   "cls": "landuse/education"
+  },
+  {
+   "lat": 23.6715911,
+   "lng": 86.1501055,
+   "name": "Delhi Public School, Stadium Road, Bokaro Township, Bokaro, Chas, 827006",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 28.5378259,
+   "lng": 77.1480908,
+   "name": "Delhi Public School, Najafgarh, South West Delhi",
+   "cls": "landuse/education"
+  },
+  {
+   "lat": 23.9803071,
+   "lng": 85.3591866,
+   "name": "Delhi Public School, Hazaribagh Tandwa Tangar Road, Sirsi, Katamdag, 825301",
+   "cls": "office/educational_institution"
+  },
+  {
+   "lat": 22.2557003,
+   "lng": 84.8376956,
+   "name": "Delhi Public School, Ring Road, Chhend, Rourkela, 769015",
+   "cls": "amenity/school"
+  }
+ ],
+ "Joka DPS|22.43,88.3": [
+  {
+   "lat": -6.1876448,
+   "lng": 106.8576979,
+   "name": "Jalan DPS, Johar Baru, Jakarta, 10510",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 57.6980052,
+   "lng": 11.9300035,
+   "name": "DP.S Fritidsshop, Karl Johansgatan, Majorna, Göteborg, Västra Götalands län, 414 59",
+   "cls": "shop/bicycle"
+  },
+  {
+   "lat": 49.9689065,
+   "lng": 9.1275954,
+   "name": "DPSG-Stamm Johannisburg, Kleine Schönbuschallee, Nilkheim, Aschaffenburg, Aschaffenburg, 63741",
+   "cls": "information/board"
+  },
+  {
+   "lat": 49.9690005,
+   "lng": 9.127663,
+   "name": "DPSG - Stamm Johannisburg, Kleine Schönbuschallee, Nilkheim, Aschaffenburg, Aschaffenburg, 63741",
+   "cls": "club/scout"
+  },
+  {
+   "lat": 50.8113287,
+   "lng": 8.7737691,
+   "name": "DPSG Stamm St. Michael Marburg, Johannes-Müller-Straße, Campusviertel, Marburg, Marburg-Biedenkopf, 35037",
+   "cls": "club/scout"
+  },
+  {
+   "lat": 5.5384188,
+   "lng": 95.3142393,
+   "name": "DPD-ASPEKNAD, Jalan Sultan Alaidin Johan Syah, Lamlagang, Banda Aceh, 23231",
+   "cls": "building/government_office"
+  },
+  {
+   "lat": 48.2405185,
+   "lng": 12.6879112,
+   "name": "DPD Paketshop, Ludwigstraße, Sankt Johann, Neuötting, Landkreis Altötting, 84524",
+   "cls": "amenity/post_office"
+  },
+  {
+   "lat": 51.4492874,
+   "lng": 6.702038,
+   "name": "Myflexbox-DPD Pickup Paketstation, Moerser Straße, Homberg, Duisburg, 47198",
+   "cls": "amenity/parcel_locker"
+  },
+  {
+   "lat": 51.4408262,
+   "lng": 7.3428409,
+   "name": "DPD, Ardeystraße, Mitte, Witten, Ennepe-Ruhr-Kreis, 58452",
+   "cls": "amenity/post_office"
+  }
+ ],
+ "Pailan World School|22.43,88.3": [
+  {
+   "lat": 5.1513523,
+   "lng": 119.8651541,
+   "name": "Hadji Yahya I. Pailan Primary School, Silubog, Bongao",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.738278,
+   "lng": 88.4551829,
+   "name": "Adamas World School, adamas road, Barasat, Barasat - I, 700126",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 22.9774517,
+   "lng": 88.4551864,
+   "name": "Delhi World Public School, Kalyani, Kalyani, 741235",
+   "cls": "office/educational_institution"
+  },
+  {
+   "lat": 37.2851697,
+   "lng": 127.0417926,
+   "name": "창현고등학교, 월드컵로, 팔달구, 수원시, 16495",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.558316,
+   "lng": 126.902587,
+   "name": "서울동교초등학교, 월드컵로29길, 망원2동, 서울특별시, 03959",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5710264,
+   "lng": 126.9047273,
+   "name": "서울신북초등학교, 월드컵북로38가길, 성산2동, 서울특별시, 03941",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5607475,
+   "lng": 126.9010289,
+   "name": "망원 초등학교, 월드컵로31길, 망원2동, 서울특별시, 03955",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5534517,
+   "lng": 126.9110231,
+   "name": "서울성산초등학교, 월드컵로7길, 합정동, 서울특별시, 04022",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5670721,
+   "lng": 126.9048853,
+   "name": "서울성원초등학교, 월드컵로36길, 성산2동, 서울특별시, 03939",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.5788266,
+   "lng": 126.8878662,
+   "name": "상암중학교, 월드컵북로, 상암동, 서울특별시, 03925",
+   "cls": "amenity/school"
+  }
+ ],
+ "Mount Litera Zee School|22.43,88.3": [
+  {
+   "lat": 25.4136618,
+   "lng": 86.0942035,
+   "name": "Mount Litera Zee School, Barauni, Barauni, 851112",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 29.8972974,
+   "lng": 77.5092468,
+   "name": "Mount Litera Zee School, Saharanpur, Saharanpur, 247001",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 18.399927,
+   "lng": 76.5451761,
+   "name": "Mount Litera Zee School, New Barshi Road, MIDC, Latur, Latur, 413512",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 13.0028277,
+   "lng": 77.7422715,
+   "name": "Mount Litera Zee School, Kumbena Agrahara Main Road, Belathur, K Dommasandra, Bangalore East, 560067",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 30.2871256,
+   "lng": 76.3729098,
+   "name": "Mount Litera Zee School, Near Gurudwara Sahib, Khusropur, Patiala, Punjab, Patiala Tahsil, 147001",
+   "cls": "office/educational_institution"
+  },
+  {
+   "lat": 23.1498447,
+   "lng": 79.905919,
+   "name": "Mount Litera Zee School, Dhanvantri Nagar, GorakhpurTahsil, 482003",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 28.9457852,
+   "lng": 79.4360452,
+   "name": "Mount Litera Zee School, Lalpur, Kichha, 263153",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 17.4034815,
+   "lng": 78.3728151,
+   "name": "Mount Litera Zee School, Hanuman temple road, Manikonda, Gandipet mandal, 500089",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 29.4745802,
+   "lng": 77.7167168,
+   "name": "Mount litera zee school, Link road, Muzaffarnagar, Muzaffarnagar, 251001",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 10.8200513,
+   "lng": 78.6595138,
+   "name": "Mount Litera Zee School, Vayalur Road, Natchikurichy, Malliyampathu, Srirangam, 620017",
+   "cls": "amenity/school"
+  }
+ ],
+ "Vivekananda Mission|22.43,88.3": [
+  {
+   "lat": 22.1434566,
+   "lng": 88.0901521,
+   "name": "Vivekananda Mission Asram Muktidham, Brajalalchak-Kukrahati Road, Haldia, Sutahata, 721645",
+   "cls": "amenity/place_of_worship"
+  },
+  {
+   "lat": 22.1423439,
+   "lng": 88.0905806,
+   "name": "Vivekananda Mission Asram Netra Niramay Niketan, Brajalalchak-Kukrahati Road, Haldia, Sutahata, 721645",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.1442268,
+   "lng": 88.0870317,
+   "name": "Vivekananda Mission Mahavidyalaya, Brajalalchak-Kukrahati Road, Haldia, Sutahata, 721645",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.6295686,
+   "lng": 88.353687,
+   "name": "Ramakrishna Mission Vivekananda university, Grand Trunk Road, Howrah, Howrah, 711202",
+   "cls": "amenity/university"
+  },
+  {
+   "lat": 22.7636009,
+   "lng": 88.3491708,
+   "name": "Ramakrishna Vivekananda Mission, Riverside Road, Serampore, Barrackpur - II, 743101",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.7638875,
+   "lng": 88.351152,
+   "name": "Ramakrishna Vivekananda Mission, Park Road, Palta, Serampore, Barrackpur - II, 743101",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.7691313,
+   "lng": 88.3412785,
+   "name": "Ramakrishna Vivekananda Mission, Riverside Road, Serampore, Barrackpur - II, 743101",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.7276204,
+   "lng": 88.3836176,
+   "name": "Vivekananda Hall, Rahara Mission Para, Khardaha, Barrackpur - II, 700117",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 24.9956636,
+   "lng": 88.1475571,
+   "name": "Ramakrishna Mission Vivekananda Vidyamandir, Malda, R. K. Mission Road, Mokdumpur, Malda, English Bazar, 732101",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 24.9960952,
+   "lng": 88.1478044,
+   "name": "Ramakrishna Mission Vivekananda Vidyamandir, Malda, R. K. Mission Road, Mokdumpur, Malda, English Bazar, 732101",
+   "cls": "building/school"
+  }
+ ],
+ "Globsyn Knowledge Campus|22.43,88.3": [
+  {
+   "lat": 22.4964795,
+   "lng": 88.3387967,
+   "name": "NSHM Knowledge Campus, Basanta Lal Saha Road, Tollygunge, Kolkata, Kolkata, 700053",
+   "cls": "amenity/college"
+  },
+  {
+   "lat": 25.1044783,
+   "lng": 55.1671169,
+   "name": "Zayed University - Knowledge Village Campus, شارع عبدالله عمران تريم, الصفوح",
+   "cls": "amenity/university"
+  },
+  {
+   "lat": 26.7328204,
+   "lng": 88.3899992,
+   "name": "Inspiria Knowledge Campus, Siliguri, জাতীয় সড়ক ১০, Siliguri, Matigara block, 734010",
+   "cls": "amenity/college"
+  },
+  {
+   "lat": 24.8702182,
+   "lng": 67.0183367,
+   "name": "The School of Knowledge new campus, , Gazdarabad Garden Police Quarters,, لیاری, Karachi, 74550",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 30.8109649,
+   "lng": 73.4452524,
+   "name": "The Knowledge School SMT Campus, Tehsil Road, Model Cooperative Housing Society, اوکاڑہ, ضلع اوکاڑہ, 56300",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 11.1334751,
+   "lng": 76.1854121,
+   "name": "Eranad Knowledge City Technical Campus, Elankur (PO),Cherukulam ,Manjeri, Cherukulam,Manjeri, Ernad, 676122",
+   "cls": "building/college"
+  },
+  {
+   "lat": 51.7522384,
+   "lng": -1.2141942,
+   "name": "Knowledge Centre, Roosevelt Drive, Headington, Oxford, Oxfordshire, OX3 7DQ",
+   "cls": "amenity/library"
+  },
+  {
+   "lat": 37.431901,
+   "lng": -122.1757716,
+   "name": "Li Ka Shing Center, Campus Drive West, Stanford, Santa Clara, 94305",
+   "cls": "building/school"
+  },
+  {
+   "lat": 23.3544542,
+   "lng": 113.537334,
+   "name": "中山大学附属第六医院(知识城院区), 知明路, 龙湖街道, 广州市",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 23.3128955,
+   "lng": 113.5493315,
+   "name": "华南师范大学附属中学(知识城校区), 博华六路, 龙湖街道, 广州市",
+   "cls": "amenity/school"
+  }
+ ],
+ "Calcutta Business School Bishnupur|22.43,88.3": [
+  {
+   "lat": 22.5184388,
+   "lng": 88.4167038,
+   "name": "Heritage Business School, Chowbaga Rd, Anandapur, Kolkata, Kolkata, 700107",
+   "cls": "building/college"
+  }
+ ],
+ "D.A.V.|22.43,88.3": [
+  {
+   "lat": 39.7837304,
+   "lng": -100.445882,
+   "name": "United States",
+   "cls": "place/country"
+  },
+  {
+   "lat": 22.2948829,
+   "lng": 86.7096685,
+   "name": "T.P.S. D.A.V. Public School, Baharagora, Mahuli, Baharagora, 832101",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 51.4968838,
+   "lng": -0.1716372,
+   "name": "Victoria and Albert Museum, Cromwell Road, Brompton, London, SW7 2RL",
+   "cls": "tourism/museum"
+  },
+  {
+   "lat": 50.0816826,
+   "lng": 14.41321,
+   "name": "Filmová a televizní fakulta Akademie múzických umění v Praze, Staré Město, Praha 1, Praha, 110 00",
+   "cls": "amenity/university"
+  },
+  {
+   "lat": 50.0816826,
+   "lng": 14.41321,
+   "name": "Filmová a televizní fakulta Akademie múzických umění v Praze, Smetanovo nábřeží, Praha 1, Praha, 110 00",
+   "cls": "amenity/university"
+  },
+  {
+   "lat": 48.0249947,
+   "lng": 7.568945,
+   "name": "Grand Canal d'Alsace, Vogelgrun, Haut-Rhin, 68600",
+   "cls": "waterway/canal"
+  },
+  {
+   "lat": 48.0177967,
+   "lng": 7.580418,
+   "name": "Grand Canal d'Alsace, Vogelgrun, Haut-Rhin, 68600",
+   "cls": "waterway/canal"
+  },
+  {
+   "lat": 48.011726,
+   "lng": 7.5851103,
+   "name": "Grand Canal d'Alsace, Vogelgrun, Haut-Rhin, 68600",
+   "cls": "waterway/canal"
+  },
+  {
+   "lat": 50.443157,
+   "lng": 30.5046023,
+   "name": "Ботанічний сад імені Олександра Фоміна, Центр, Київ",
+   "cls": "leisure/garden"
+  },
+  {
+   "lat": 22.4577394,
+   "lng": 89.3367413,
+   "name": "V.K. S. A. GILA BARI P.G. UNITED ACADEMY, Road Junction Infront Of Shikari House, কয়রা উপজেলা",
+   "cls": "office/educational_institution"
+  }
+ ],
+ "Gurukul|22.43,88.3": [
+  {
+   "lat": 24.4914805,
+   "lng": 86.6877683,
+   "name": "gurukul, Deoghar, Deoghar, 814112",
+   "cls": "office/educational_institution"
+  },
+  {
+   "lat": 29.920537,
+   "lng": 78.1240396,
+   "name": "Gurukul Kangri University, Bhagwatipuram Colony, Haridwār, Hardwar, 249401",
+   "cls": "amenity/university"
+  },
+  {
+   "lat": 23.1261857,
+   "lng": 72.6132422,
+   "name": "Gurukul, Gandhinagar Taluka",
+   "cls": "landuse/education"
+  },
+  {
+   "lat": 26.5224324,
+   "lng": 88.7201298,
+   "name": "Gurukul, Kadamtala Road, Jalpaiguri, Jalpaiguri, 735101",
+   "cls": "amenity/prep_school"
+  },
+  {
+   "lat": 28.6789024,
+   "lng": 77.5057936,
+   "name": "Gurukul, Ghaziabad, Ghaziabad, 201001",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 4.8715502,
+   "lng": 114.8494886,
+   "name": "Gurukul, Simpang 113, Mulaut, Mulaut, Brunei-Muara, BG2121",
+   "cls": "office/company"
+  },
+  {
+   "lat": 28.7448775,
+   "lng": 77.5571493,
+   "name": "Gurukul, Noorpur, Muradnagar, Ghaziabad, 201206",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 19.0444851,
+   "lng": 72.8729746,
+   "name": "Gurukul, Prateeksha Nagar Road, F/N Ward, Mumbai City District, 400022",
+   "cls": "building/apartments"
+  },
+  {
+   "lat": 23.0457058,
+   "lng": 72.5268056,
+   "name": "Gurukul, Drive-in Road, Bodakdev, Ghatlodiya Taluka, 380054",
+   "cls": "amenity/place_of_worship"
+  },
+  {
+   "lat": 18.2975689,
+   "lng": 75.9446979,
+   "name": "GURUKUL, Demrewadi, Barshi, 413404",
+   "cls": "amenity/university"
+  }
+ ],
+ "Khosla|22.43,88.3": [
+  {
+   "lat": 22.8750137,
+   "lng": 88.0119072,
+   "name": "Khosla, Tarkeshwar, Tarakeswar, 712410",
+   "cls": "shop/appliance"
+  },
+  {
+   "lat": 22.179864,
+   "lng": 88.4248948,
+   "name": "Khosla Electronics, Kulpi Road, Uttar Sultanpur, Jaynagar Majilpur, Mandirbazar, 743337",
+   "cls": "shop/electronics"
+  },
+  {
+   "lat": 22.6934876,
+   "lng": 88.462664,
+   "name": "Khosla electronics, Basunagar 1 No. Lane, Madhyamgram, Barasat - II, 700129",
+   "cls": "shop/electronics"
+  },
+  {
+   "lat": 22.7420865,
+   "lng": 88.3505354,
+   "name": "Khosla Electronics, Grand Trunk Road, Hindmotor, Serampore, Serampur Uttarpara, 712235",
+   "cls": "shop/electronics"
+  },
+  {
+   "lat": 22.8814373,
+   "lng": 87.7893995,
+   "name": "Khosla Electronics, Link Road, Arambagh, Arambag, 712601",
+   "cls": "shop/appliance"
+  },
+  {
+   "lat": 51.0769904,
+   "lng": -1.321591,
+   "name": "Khosla Road, Headbourne Worthy, Winchester, Hampshire, SO22 6GR",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 12.9188741,
+   "lng": 77.6702697,
+   "name": "Khosla Labs, Sarjapur Road, Kasavanahalli, Bangalore, Bangalore South, 560103",
+   "cls": "office/company"
+  },
+  {
+   "lat": 29.8615344,
+   "lng": 77.8986719,
+   "name": "Khosla International House, Indian Institute of Technology, Roorkee, Roorkee, Roorkee, 247667",
+   "cls": "building/residential"
+  },
+  {
+   "lat": 51.0764475,
+   "lng": -1.3218848,
+   "name": "Khosla Road, Headbourne Worthy, Winchester, Hampshire, SO22 6GR",
+   "cls": "highway/service"
+  },
+  {
+   "lat": 31.190844,
+   "lng": 75.994178,
+   "name": "Khosla Hosptial, Banga, Banga Tahsil, 144505",
+   "cls": "amenity/hospital"
+  }
+ ],
+ "Great Eastern Appliances|22.43,88.3": [
+  {
+   "lat": 14.5979842,
+   "lng": 120.9766682,
+   "name": "Great World Appliances Center, Dasmariñas Street, Binondo, Manila, Capital District, 1006",
+   "cls": "shop/electronics"
+  },
+  {
+   "lat": 14.6357002,
+   "lng": 121.0151245,
+   "name": "Western Appliances, San Francisco del Monte, Quezon City, Eastern Manila District",
+   "cls": "landuse/industrial"
+  },
+  {
+   "lat": 14.6350776,
+   "lng": 121.0148383,
+   "name": "American Home Appliances, San Francisco del Monte, Quezon City, Eastern Manila District",
+   "cls": "landuse/industrial"
+  },
+  {
+   "lat": -36.9465859,
+   "lng": 174.8456687,
+   "name": "CASA Beds & Appliances, Great South Road, Ōtāhuhu, Māngere-Ōtāhuhu, 1062",
+   "cls": "shop/bed"
+  },
+  {
+   "lat": 9.8936022,
+   "lng": 76.7071951,
+   "name": "bismi home appliances, Main Eastern Highway, Thodupuzha, Thodupuzha, 685584",
+   "cls": "shop/yes"
+  },
+  {
+   "lat": 52.9818716,
+   "lng": -2.1697411,
+   "name": "Glen Dimplex Home Appliances, Eastern Rise, Sideway, Stoke-on-Trent, Staffordshire, ST4 8WG",
+   "cls": "building/industrial"
+  },
+  {
+   "lat": 14.6406943,
+   "lng": 121.039227,
+   "name": "680 Home Appliances, EDSA, Diliman, Quezon City, Eastern Manila District, 1103",
+   "cls": "shop/electronics"
+  },
+  {
+   "lat": 14.6663157,
+   "lng": 121.042572,
+   "name": "Saver's Appliances, Visayas Avenue, Project 7, Quezon City, Eastern Manila District, 1128",
+   "cls": "shop/electronics"
+  },
+  {
+   "lat": 22.5684154,
+   "lng": 88.3495141,
+   "name": "The Lalit Great Eastern Kolkata, Marx Engels Beethi Road, B. B. D. Bagh, Kolkata, Kolkata, 700069",
+   "cls": "tourism/hotel"
+  },
+  {
+   "lat": 22.8814855,
+   "lng": 87.7898744,
+   "name": "Great Eastern, Link Road, Arambagh, Arambag, 712601",
+   "cls": "shop/appliance"
+  }
+ ],
+ "Spencer|22.43,88.3": [
+  {
+   "lat": 38.0288806,
+   "lng": -86.9976446,
+   "name": "Spencer",
+   "cls": "place/county"
+  },
+  {
+   "lat": 22.4548532,
+   "lng": 88.3865975,
+   "name": "Spencer, Garia Main Road, Laskarpur, Rajpur Sonarpur, Sonarpur, 700150",
+   "cls": "shop/convenience"
+  },
+  {
+   "lat": 22.624238,
+   "lng": 88.3536655,
+   "name": "Spencer, Ground Floor, 212, Girish Ghosh Road Belur Math Forum Rangoli Mall, Howrah, West Bengal, Kolkata, Howrah, 711202",
+   "cls": "shop/supermarket"
+  },
+  {
+   "lat": 22.4708571,
+   "lng": 88.3876536,
+   "name": "Spencers, Eastern Metropolitan Bypass, Baghajatin, Kolkata, Kolkata, 700086",
+   "cls": "shop/supermarket"
+  },
+  {
+   "lat": 22.4754386,
+   "lng": 88.4010331,
+   "name": "Spencer's, Budherhat Main Road, Mukundapur, Kolkata, Kolkata, 700094",
+   "cls": "shop/supermarket"
+  },
+  {
+   "lat": 22.5041825,
+   "lng": 88.4001019,
+   "name": "Spencer's, Kalikapur Road (Prince Anwar Shah Bypass Connector), Mukundapur, kolkata, Kolkata, 700078",
+   "cls": "shop/supermarket"
+  },
+  {
+   "lat": 22.598962,
+   "lng": 88.4041787,
+   "name": "Spencers, Kazi Nazrul Islam Avenue, Lake Town, South Dumdum, Barrackpur - II, 700089",
+   "cls": "shop/department_store"
+  },
+  {
+   "lat": 22.5799144,
+   "lng": 88.4597448,
+   "name": "Spencer's, Biswa Bangla Sarani, Action Area I, New Town, Rajarhat, 700162",
+   "cls": "shop/department_store"
+  },
+  {
+   "lat": 22.5587788,
+   "lng": 88.4961259,
+   "name": "Spencers, Action Area III, Kolkata, Rajarhat, 700156",
+   "cls": "shop/supermarket"
+  },
+  {
+   "lat": 22.6234089,
+   "lng": 88.4425926,
+   "name": "Spencer's, Rajarhat Road, Rajarhat Gopalpur, Bidhannagar, Rajarhat, 700136",
+   "cls": "shop/supermarket"
+  }
+ ],
+ "Bazar|22.43,88.3": [
+  {
+   "lat": 22.1509458,
+   "lng": 88.272387,
+   "name": "Bazar, Kulpi, 743332",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.1436571,
+   "lng": 88.405143,
+   "name": "Bazar, Jaynagar - II, 743354",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 51.2960501,
+   "lng": 19.6432482,
+   "name": "Bazar, powiat piotrkowski, 97-340",
+   "cls": "place/village"
+  },
+  {
+   "lat": 22.1568708,
+   "lng": 89.9295317,
+   "name": "Bazar, Earthen Road, Kanthaltali, পাথরঘাটা উপজেলা",
+   "cls": "amenity/marketplace"
+  },
+  {
+   "lat": 22.1050967,
+   "lng": 89.9728829,
+   "name": "Bazar, Earthen Road, পাথরঘাটা উপজেলা",
+   "cls": "amenity/marketplace"
+  },
+  {
+   "lat": 22.029245,
+   "lng": 89.9908952,
+   "name": "Bazar, Kacha road, বরগুনা, বরগুনা সদর উপজেলা, 8720",
+   "cls": "amenity/marketplace"
+  },
+  {
+   "lat": 22.2097766,
+   "lng": 88.241865,
+   "name": "Bazarbaria Krishnarampur, Diamond Harbour - I",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.4571959,
+   "lng": 88.5794727,
+   "name": "Bazarati, Bhangar - I",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.9401312,
+   "lng": 88.6335136,
+   "name": "Bazarpara, Nagarukhra I, Nagarukhra, Haringhata, 741257",
+   "cls": "place/locality"
+  },
+  {
+   "lat": 51.045311,
+   "lng": 29.29393,
+   "name": "Базар, Коростенський район, 11452",
+   "cls": "place/village"
+  }
+ ],
+ "Pailan Hat|22.43,88.3": [
+  {
+   "lat": 5.1513523,
+   "lng": 119.8651541,
+   "name": "Hadji Yahya I. Pailan Primary School, Silubog, Bongao",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 18.4177571,
+   "lng": -73.1455991,
+   "name": "Paillant, Commune Paillant, Arrondissement de Miragoâne",
+   "cls": "place/village"
+  },
+  {
+   "lat": 61.3968748,
+   "lng": 25.4167548,
+   "name": "Päijänteen kansallispuisto, Padasjoki",
+   "cls": "boundary/national_park"
+  },
+  {
+   "lat": 60.2476252,
+   "lng": 24.9132154,
+   "name": "Viaporin maarintaman rauniot: Pakilanmetsä, Maununpellonpolku, Tuomarinkylä, Helsinki, 00675",
+   "cls": "historic/fort"
+  },
+  {
+   "lat": 61.1444196,
+   "lng": 25.6872502,
+   "name": "Päijät-Hämeen ilmailumuseo, Lentotie, Vesivehmaa, Vesivehmaa, 17130",
+   "cls": "tourism/museum"
+  },
+  {
+   "lat": 7.004172,
+   "lng": 100.4684427,
+   "name": "Choke Paisan, ถนนรัถการ, หาดใหญ่, อำเภอหาดใหญ่",
+   "cls": "shop/interior_decoration"
+  },
+  {
+   "lat": 18.4165686,
+   "lng": -73.18257,
+   "name": "Commune Paillant, Arrondissement de Miragoâne",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 60.2433206,
+   "lng": 24.9350179,
+   "name": "Pakilan peruskoulu, Halkosuontie, Pakila, Helsinki, 00660",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 47.5517167,
+   "lng": 13.3917833,
+   "name": "Pailwand, Abtenau, Bezirk Hallein, 5441",
+   "cls": "natural/peak"
+  },
+  {
+   "lat": 33.9226138,
+   "lng": 72.7805896,
+   "name": "Paidane, ضلع اٹک, 22661",
+   "cls": "place/village"
+  }
+ ],
+ "ESI|22.43,88.3": [
+  {
+   "lat": 22.4932337,
+   "lng": 88.219478,
+   "name": "ESI Hospital, Budge Budge Trunk Road, Batanagar, Maheshtala, Thakurpukur Maheshtala, 700139",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.4652166,
+   "lng": 88.1678893,
+   "name": "ESI Hospital, Budge Budge Trunk Road, Budge Budge, Budge Budge - I, 700137",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.5728574,
+   "lng": 88.3730073,
+   "name": "ESI HOSPITAL, SEALDAH, Acharya Jagadish Chandra Bose Road, Baitakkhana North, KOLKATA, Kolkata, 700009",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.5727868,
+   "lng": 88.3734864,
+   "name": "ESI OFFICE, Acharya Jagadish Chandra Bose Road, Baitakkhana North, KOLKATA, Kolkata, 700009",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.5753189,
+   "lng": 88.407202,
+   "name": "ESI Head Office, Sector III, Bidhannagar, Rajarhat, 700097",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.5856734,
+   "lng": 88.3919547,
+   "name": "ESI Hospital, Maniktala, Kolkata, Kolkata, 700054",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.5855786,
+   "lng": 88.392433,
+   "name": "ESI Hospital Maniktala, CIT Road, Maniktala, Kolkata, Kolkata, 700054",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.5856663,
+   "lng": 88.392521,
+   "name": "ESI HOSPITAL, Bagmari Road, Maniktala, Kolkata, Kolkata, 700054",
+   "cls": "building/hospital"
+  },
+  {
+   "lat": 22.5760314,
+   "lng": 88.4081235,
+   "name": "ESI HEAD OFFICE, Block HA Sector 3, Sector III, Bidhannagar, Rajarhat, 700097",
+   "cls": "office/government"
+  },
+  {
+   "lat": 22.585747,
+   "lng": 88.3925548,
+   "name": "ESI Hospital, Maniktala Blood Bank, CIT Road, Maniktala, Kolkata, Kolkata, 700054",
+   "cls": "amenity/blood_bank"
+  }
+ ],
+ "Esi Hospital Joka|22.43,88.3": [
+  {
+   "lat": 22.4526082,
+   "lng": 88.3009011,
+   "name": "ESIC Hospital's Blood Bank, Diamond Harbour Road, Joka, Kolkata, Thakurpukur Maheshtala, 700104",
+   "cls": "amenity/blood_bank"
+  }
+ ],
+ "Narayana Superspeciality Hospital Howrah|22.43,88.3": [
+  {
+   "lat": 22.5620539,
+   "lng": 88.3076285,
+   "name": "N H Narayana Superspeciality Hospital, Andul Road, Shibpur, Howrah, Howrah, 711103",
+   "cls": "highway/bus_stop"
+  }
+ ],
+ "Behala|22.43,88.3": [
+  {
+   "lat": 22.501572,
+   "lng": 88.3209435,
+   "name": "Behala, Kolkata, Kolkata, 700034",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.5054448,
+   "lng": 88.2940087,
+   "name": "Behala Airport, Mahendra Banerjee Road, Thakurpukur Maheshtala, 700060",
+   "cls": "aeroway/aerodrome"
+  },
+  {
+   "lat": 22.4987585,
+   "lng": 88.3173872,
+   "name": "Behala Bazar, Diamond Harbour Road, Behala, Kolkata, Kolkata, 700034",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 22.4873548,
+   "lng": 88.3133794,
+   "name": "Behala Chowrasta, Diamond Harbour Road, Behala, Kolkata, Kolkata, 700034",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 22.4987631,
+   "lng": 88.3173828,
+   "name": "Behala Bazar, Diamond Harbour Road, Behala, Kolkata, Kolkata, 700034",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 22.5090717,
+   "lng": 88.299707,
+   "name": "Behala Flying Club Road, Maheshtala, Thakurpukur Maheshtala, 700060",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 22.4998157,
+   "lng": 88.3169689,
+   "name": "Behala Notun Bajar, Behala, Kolkata, Kolkata",
+   "cls": "landuse/retail"
+  },
+  {
+   "lat": 22.5116821,
+   "lng": 88.3084955,
+   "name": "behala central govt quarters compound, Behala, Kolkata, Kolkata, 700060",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 22.5119213,
+   "lng": 88.3076456,
+   "name": "behala central govt compound, Behala, Kolkata, Kolkata, 700060",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 22.4870962,
+   "lng": 88.3133777,
+   "name": "Behala Chowrasta Gate E, Diamond Harbour Road, Behala, Kolkata, Kolkata, 700008",
+   "cls": "railway/subway_entrance"
+  }
+ ],
+ "Thakurpukur|22.43,88.3": [
+  {
+   "lat": 22.4643677,
+   "lng": 88.3075322,
+   "name": "Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 22.4625369,
+   "lng": 88.3155256,
+   "name": "Thakurpukur, Kolkata, Kolkata, 700063",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.4644198,
+   "lng": 88.3074846,
+   "name": "Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063",
+   "cls": "railway/stop"
+  },
+  {
+   "lat": 22.464368,
+   "lng": 88.3075294,
+   "name": "Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063",
+   "cls": "building/train_station"
+  },
+  {
+   "lat": 22.4644079,
+   "lng": 88.307532,
+   "name": "Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063",
+   "cls": "railway/stop"
+  },
+  {
+   "lat": 22.4777574,
+   "lng": 88.2525869,
+   "name": "Thakurpukur Maheshtala",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 22.9421425,
+   "lng": 88.6365761,
+   "name": "Thakurpukur, Nagarukhra I, Nagarukhra, Haringhata, 741257",
+   "cls": "water/pond"
+  },
+  {
+   "lat": 22.4600867,
+   "lng": 88.3057608,
+   "name": "Thakurpukur Pond, Purba Barisha, Kolkata, Kolkata",
+   "cls": "water/pond"
+  },
+  {
+   "lat": 22.4600243,
+   "lng": 88.3076441,
+   "name": "Thakurpukur Station Rd, Purba Barisha, Kolkata, Kolkata, 700063",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 22.464802,
+   "lng": 88.307768,
+   "name": "Thakurpukur Gate D, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063",
+   "cls": "railway/subway_entrance"
+  }
+ ],
+ "Mughal Cafe Joka|22.43,88.3": [
+  {
+   "lat": -27.6190188,
+   "lng": 153.1266646,
+   "name": "Mughal Cafe & Restaurant, Pacific Highway, Springwood, Brisbane, 4127",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 34.1499333,
+   "lng": 74.83629,
+   "name": "Grills Cafe, Mughal Lane, Zakura, Srinagar, Srinagar, 190020",
+   "cls": "amenity/cafe"
+  },
+  {
+   "lat": 31.4594119,
+   "lng": 74.2869844,
+   "name": "Royal Fort Marquees by Mughal-e-Azam, Wattoo Street, جوہر ٹاؤن, سمسانی کھوئی, ضلع لاہور, 54880",
+   "cls": "tourism/hotel"
+  },
+  {
+   "lat": 24.9271465,
+   "lng": 67.137586,
+   "name": "Mughal Hazara Goth Gulshan e Iqbal, Johar Road, گلستان جوہر, Karachi, 75270",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 24.9286557,
+   "lng": 67.138692,
+   "name": "Mosque Mughal Hazara, Johar Road, گلستان جوہر, Karachi, 75270",
+   "cls": "amenity/place_of_worship"
+  },
+  {
+   "lat": 34.7753662,
+   "lng": 138.0171807,
+   "name": "Creeks Cafe, 大手町通り, 掛川, 掛川市, 436-0054",
+   "cls": "amenity/cafe"
+  },
+  {
+   "lat": 31.2,
+   "lng": 35.75,
+   "name": "ظهرة المغار, المنشية, Karak Sub-District, 61110",
+   "cls": "natural/peak"
+  },
+  {
+   "lat": 31.4,
+   "lng": 35.766667,
+   "name": "المغير, قضاء الموجب",
+   "cls": "place/village"
+  },
+  {
+   "lat": 36.17568,
+   "lng": -5.4371319,
+   "name": "Cafetería Joka, Calle Guadiana, Palmones, Los Barrios, Campo de Gibraltar, 11379",
+   "cls": "amenity/cafe"
+  },
+  {
+   "lat": 53.8167969,
+   "lng": -1.5165907,
+   "name": "Mughals Grill, Roundhay Road, Harehills, Leeds, West Yorkshire, LS8 5RL",
+   "cls": "amenity/fast_food"
+  }
+ ],
+ "Punjabi Dhaba|22.43,88.3": [
+  {
+   "lat": 17.12445,
+   "lng": 81.2681869,
+   "name": "punjabi dhaba, Jangareddygudem, Jangareddygudem Mandal, 534400",
+   "cls": "landuse/retail"
+  },
+  {
+   "lat": 29.1570645,
+   "lng": 79.1485803,
+   "name": "Punjabi Dhaba, Moradabad-Kaladhungi Road, Bajpur, Bajpur, 262401",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 40.6900125,
+   "lng": -73.825281,
+   "name": "Punjabi Dhaba, 101st Avenue, Queens, New York, 11419",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 55.6620537,
+   "lng": 12.5198928,
+   "name": "Punjabi Dhaba, Vigerslev Allé, Valby, København, 1805",
+   "cls": "amenity/fast_food"
+  },
+  {
+   "lat": 42.3738746,
+   "lng": -71.1007933,
+   "name": "Punjabi Dhaba, Hampshire Street, Mid-Cambridge, Cambridge, Middlesex, 02139",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 15.481885,
+   "lng": 73.809135,
+   "name": "Punjabi dhaba, Dr. Jack Sequeira Road, Miramar, Panaji, Tiswadi, 403002",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 32.0825886,
+   "lng": 76.5875401,
+   "name": "Punjabi Dhaba, Dramman, Palampur, 176081",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 40.7455946,
+   "lng": -113.9694204,
+   "name": "Punjabi Dhaba, Bonneville Speedway Access Road, Tooele, 84083",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 24.8255926,
+   "lng": 81.6569452,
+   "name": "Punjabi Dhaba, NH30, Agdal, Garh, Mangawan Tahsil",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 21.2526873,
+   "lng": 81.5984613,
+   "name": "Punjabi Dhaba, GE Road, raipur, Raipur Tahsil, 493332",
+   "cls": "amenity/restaurant"
+  }
+ ],
+ "Dhaba|22.43,88.3": [
+  {
+   "lat": 22.528216,
+   "lng": 88.3657893,
+   "name": "Dhaba, Gariahat Road, Ballygunge, Kolkata, Kolkata, 700019",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 24.4190172,
+   "lng": 75.0323567,
+   "name": "Dhaba, Neemuch Tehsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 21.6807186,
+   "lng": 75.2633502,
+   "name": "Dhaba, Sendhwa Tahsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 24.4806257,
+   "lng": 75.86573,
+   "name": "Dhaba, Bhanpura Tahsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 24.381632,
+   "lng": 75.6085435,
+   "name": "Dhaba, Garoth Tahsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 22.5544674,
+   "lng": 78.0884559,
+   "name": "Dhaba, Sohagpur Tahsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 21.4174868,
+   "lng": 77.6398461,
+   "name": "Dhaba, Bhainsdehi Tahsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 22.8345138,
+   "lng": 77.3877634,
+   "name": "Dhaba, Rehti Tahsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 24.543603,
+   "lng": 75.0209823,
+   "name": "Dhaba, Jawad Tehsil",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 22.8378617,
+   "lng": 77.3787903,
+   "name": "Dhaba, Rehti Tahsil",
+   "cls": "place/village"
+  }
+ ],
+ "Mall|22.43,88.3": [
+  {
+   "lat": 22.3965862,
+   "lng": 88.4331223,
+   "name": "Mallikpur, Garia Main Road, Harinavi, Rajpur Sonarpur, Sonarpur, 700150",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 22.3933394,
+   "lng": 88.4391852,
+   "name": "Mallikpur, Baruipur, 700145",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.2459487,
+   "lng": 88.357453,
+   "name": "Mallarchak Ishwaripur, Magrahat - II, 743609",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.3244809,
+   "lng": 88.1278663,
+   "name": "Mallikpur, Falta, 743504",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.6245199,
+   "lng": 88.4198803,
+   "name": "Mall Road, Nagerbazar, South Dumdum, Barrackpur - II, 700080",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 22.2033714,
+   "lng": 88.3172346,
+   "name": "Mallikpratap, Mandirbazar",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.161027,
+   "lng": 88.310016,
+   "name": "Mallikpur, Magrahat - I, 743336",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.1463529,
+   "lng": 88.4708303,
+   "name": "Mallar Chak, Jaynagar - II, 743338",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.4617141,
+   "lng": 88.6589946,
+   "name": "Mallik Kati, Canning - II",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.5467962,
+   "lng": 88.3613998,
+   "name": "Mallick Bazaar, Ripon Street, Kolkata, Kolkata, 700017",
+   "cls": "place/neighbourhood"
+  }
+ ],
+ "Trends|22.43,88.3": [
+  {
+   "lat": 22.5173023,
+   "lng": 88.3530866,
+   "name": "Trends, Rash Behari Avenue, Manoharpukur, Kolkata, Kolkata, 700029",
+   "cls": "shop/clothes"
+  },
+  {
+   "lat": 22.6198144,
+   "lng": 88.3947595,
+   "name": "Trends, Dum Dum Road, Nagerbazar, Kolkata, Barrackpur - II, 700030",
+   "cls": "shop/department_store"
+  },
+  {
+   "lat": 22.6154797,
+   "lng": 88.4125373,
+   "name": "Trends, Jessore Road, Bangur, Kolkata, Barrackpur - II, 700055",
+   "cls": "shop/clothes"
+  },
+  {
+   "lat": 23.7510184,
+   "lng": 90.3900961,
+   "name": "Trends, Prantapath, পান্থপথ, Dhaka, ঢাকা মহানগর, 1215",
+   "cls": "shop/clothes"
+  },
+  {
+   "lat": 25.6942374,
+   "lng": 85.2124542,
+   "name": "Trends, Cinema Road, Hajipur, Hajipur, 844101",
+   "cls": "shop/yes"
+  },
+  {
+   "lat": 27.3278724,
+   "lng": 88.6124635,
+   "name": "Trends, Mahatma Gandhi Marg, Upper M G Marg, Gangtok, Gangtok subdivision, 737101",
+   "cls": "shop/clothes"
+  },
+  {
+   "lat": 24.7592312,
+   "lng": 84.3653535,
+   "name": "TRENDS, OLD GT Road, Aurangabad, Aurangabad, 824123",
+   "cls": "shop/clothes"
+  },
+  {
+   "lat": 25.621251,
+   "lng": 85.1235574,
+   "name": "trends, Atal Path, Patna, Patna, Patna Rural, 803210",
+   "cls": "shop/clothes"
+  },
+  {
+   "lat": 26.755497,
+   "lng": 83.3672286,
+   "name": "trends, bank road, Gorakhpur, Gorakhpur, 273001",
+   "cls": "shop/supermarket"
+  },
+  {
+   "lat": 25.4519162,
+   "lng": 81.8341628,
+   "name": "Trends, Sardar Patel Marg, Civil Lines, Prayagraj, Allahabad, 211001",
+   "cls": "shop/clothes"
+  }
+ ],
+ "Netaji Subhash Chandra Bose International Airport|22.7,88.46": [
+  {
+   "lat": 22.6564623,
+   "lng": 88.4467245,
+   "name": "Netaji Subhash Chandra Bose International Airport, Old Jessore Road, Madhyamgram, Barasat - II, 700132",
+   "cls": "aeroway/aerodrome"
+  }
+ ],
+ "Kolkata Airport|22.7,88.46": [
+  {
+   "lat": 22.6231943,
+   "lng": 88.4437332,
+   "name": "Holiday Inn Kolkata Airport, Service Road, Rajarhat Gopalpur, Bidhannagar, Rajarhat, 700157",
+   "cls": "tourism/hotel"
+  },
+  {
+   "lat": 22.5625693,
+   "lng": 88.3495988,
+   "name": "Esplanade Bus Stand to Airport (line VS2), Dufferin Road, Esplanade, Kolkata, Kolkata, 700001",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.5339297,
+   "lng": 88.3966483,
+   "name": "New Garia - Airport (Line 6), Basanti Highway, Makaltala, Kolkata, Kolkata, 700100",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.5338013,
+   "lng": 88.3966779,
+   "name": "New Garia - Airport (Line 6), Basanti Highway, Makaltala, Kolkata, Kolkata, 700100",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.5153781,
+   "lng": 88.401256,
+   "name": "New Garia - Airport (Line 6), Eastern Metropolitan Bypass, Kasbah North, Kolkata, Kolkata, 700107",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.5152863,
+   "lng": 88.4013471,
+   "name": "New Garia - Airport (Line 6), Eastern Metropolitan Bypass, Kasbah North, Kolkata, Kolkata, 700107",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.4908597,
+   "lng": 88.3958557,
+   "name": "New Garia - Airport (Line 6), Rash Behari Avenue Connector, Kushtia, Kolkata, Kolkata, 700039",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.490878,
+   "lng": 88.3959356,
+   "name": "New Garia - Airport (Line 6), Rash Behari Avenue Connector, Kushtia, Kolkata, Kolkata, 700039",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.6435066,
+   "lng": 88.4312173,
+   "name": "Airport 1 No. Children's Park, Rajarhat Gopalpur, Dum Dum, Barrackpur - II",
+   "cls": "leisure/park"
+  },
+  {
+   "lat": 22.653524,
+   "lng": 88.4390752,
+   "name": "AIRPORT AREA ENTRY GATE#3, Belghoria Expressway, Birati, Dum Dum, Barrackpur - II, 700081",
+   "cls": "historic/city_gate"
+  }
+ ],
+ "Heartland Hospital Madhyamgram|22.7,88.46": [
+  {
+   "lat": 22.6936701,
+   "lng": 88.4634043,
+   "name": "Madhyamgram municiplity Hospital, Hopital road, Madhyamgram, Barasat - II, 700129",
+   "cls": "building/hospital"
+  },
+  {
+   "lat": 22.6916649,
+   "lng": 88.4665779,
+   "name": "Madhyamgram Rural Hospital, Badu Road, Badu, Barasat - II, 700129",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.6920894,
+   "lng": 88.4497437,
+   "name": "Dr. B.C Roy General Hospital and Maternity Home, Main Road W, Madhyamgram, Barasat - II, 700123",
+   "cls": "building/hospital"
+  },
+  {
+   "lat": 22.705331,
+   "lng": 88.472242,
+   "name": "Narayana Multi Speciality Hospital, Madhyamgram, Barasat - II, 700129",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 22.6936652,
+   "lng": 88.4634443,
+   "name": "Netaji Subhash Chandra Bose Specialised Hospital and Research Centre, Hopital road, Madhyamgram, Barasat - II, 700129",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 27.3200682,
+   "lng": -81.3696664,
+   "name": "Florida Hospital Heartland Medical Center at Lake Placid, US Highway 27 North, Lake Placid, Highlands, 33852",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 37.7575425,
+   "lng": -97.2619814,
+   "name": "Heartland Animal Hospital, North Woodlawn Street, Arthur Heights, Bel Aire, Sedgwick, 67220",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 41.6006151,
+   "lng": -93.6734899,
+   "name": "Heartland Animal Hospital, University Avenue, Des Moines, Polk, 50311",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 37.724096,
+   "lng": -85.8797009,
+   "name": "Heartland Veterinary Hospital, Blue Heron Way, Elizabethtown, Hardin, 42701",
+   "cls": "amenity/veterinary"
+  },
+  {
+   "lat": 37.7241066,
+   "lng": -85.879705,
+   "name": "Heartland Veterinary Hospital, Blue Heron Way, Elizabethtown, Hardin, 42701",
+   "cls": "amenity/veterinary"
+  }
+ ],
+ "Icon Healthcare|22.7,88.46": [],
+ "Romalinda Hospital|22.7,88.46": [
+  {
+   "lat": 52.617428,
+   "lng": 1.2201732,
+   "name": "Norfolk and Norwich University Hospital, Rosalind Franklin Road, Colney, South Norfolk, Norfolk, NR4 7UQ",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": 31.9971096,
+   "lng": -102.0996476,
+   "name": "Midland Memorial Hospital, Rosalind Redfern Grover Parkway, Midland, Midland, 79703",
+   "cls": "amenity/hospital"
+  },
+  {
+   "lat": -20.0982248,
+   "lng": -40.5267414,
+   "name": "Hospital Nossa Senhora da Penha, Ladeira Vereadora Rosalina Ribeiro Nunes, Centro, Santa Leopoldina, 29640-000",
+   "cls": "amenity/hospital"
+  }
+ ],
+ "Julien Day|22.7,88.46": [
+  {
+   "lat": 22.9635724,
+   "lng": 88.458997,
+   "name": "Julien Day School Playground, School Area, Kalyani, Kalyani, 741235",
+   "cls": "leisure/playground"
+  },
+  {
+   "lat": 22.9637401,
+   "lng": 88.4596625,
+   "name": "Julien Day School, Kalyani To NH34 Road, Kalyani, Kalyani, 741235",
+   "cls": "building/school"
+  },
+  {
+   "lat": 46.2806011,
+   "lng": 13.1096898,
+   "name": "Nice Day, Via Trasaghis, Ospedaletto, Gemona del Friuli, Udine, 33013",
+   "cls": "shop/newsagent"
+  },
+  {
+   "lat": 45.6790338,
+   "lng": 13.3862287,
+   "name": "Dance Al Day, Piazza Vittore Carpaccio, Grado, Gorizia, 34073",
+   "cls": "leisure/dance"
+  },
+  {
+   "lat": 45.685057,
+   "lng": 13.1311036,
+   "name": "Happy Day, Viale Centrale, Lignano Pineta, Lignano Sabbiadoro, Udine, 33054",
+   "cls": "information/board"
+  },
+  {
+   "lat": 46.2806011,
+   "lng": 13.1096898,
+   "name": "Nice Day, Via Trasaghis, Ospedaletto, Gemona del Friuli, Udine, 33013",
+   "cls": "amenity/pub"
+  },
+  {
+   "lat": 39.7529118,
+   "lng": -84.1930753,
+   "name": "Chaminade-Julienne Catholic High School, Franklin Street, Edgemont, Dayton, Montgomery, 45402",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 39.7526017,
+   "lng": -84.1922429,
+   "name": "Chaminade Julienne Catholic High School, South Ludlow Street, Edgemont, Dayton, Montgomery, 45402",
+   "cls": "building/school"
+  }
+ ],
+ "Day School|22.7,88.46": [
+  {
+   "lat": 22.6049719,
+   "lng": 88.3864773,
+   "name": "Blue Bell Day School, Belgachia Road, Paikpara, Kolkata, Kolkata, 700037",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.7689139,
+   "lng": 88.3439312,
+   "name": "St Augustine's Day School, Base Hospital Road, Serampore, Barrackpur - II, 743101",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.600984,
+   "lng": 88.36931,
+   "name": "ST. PAUL'S K.G.& DAY SCHOOL, Ram Kanta Bose Street, Shyam Bazar, Kolkata, Kolkata, 700003",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 22.819533,
+   "lng": 88.4011162,
+   "name": "Happy Day School, Feeder Road, Shyamnagar, Kolkata, Barrackpur - I, 743127",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.8206576,
+   "lng": 88.3765556,
+   "name": "St Augustines Day School, Store Bazar, Bhatpara, Barrackpur - I, 743125",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.564924,
+   "lng": 88.3540555,
+   "name": "Loreto Day School Dharamtala Kolkata, Lenin Sarani, Chandni Chowk, Kolkata, Kolkata, 700013",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.5525146,
+   "lng": 88.3621813,
+   "name": "St.Augustine's Day School, Muzaffar Ahmed Street, Ripon Street, Kolkata, Kolkata, 700016",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.8892552,
+   "lng": 88.4169971,
+   "name": "St. Luke's Day School, Store Bazar, Bhatpara, Barrackpur - I, 743125",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.8890838,
+   "lng": 88.4166363,
+   "name": "St. Luke's Day School, Store Bazar, Bhatpara, Barrackpur - I, 743125",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.5346299,
+   "lng": 88.3262343,
+   "name": "St Paul's Boarding and Day School, Diamond Harbour Road, Watganj, Kolkata, Kolkata, 700023",
+   "cls": "amenity/school"
+  }
+ ],
+ "New Barrackpore Metro Station|22.7,88.46": [
+  {
+   "lat": 22.6766204,
+   "lng": 88.4349985,
+   "name": "birati railway station, ডঃ বি আর আম্বেদকর রোড, Pratapgarh, New Barrackpore, Barrackpur - II, 700131",
+   "cls": "railway/halt"
+  },
+  {
+   "lat": 22.6889234,
+   "lng": 88.452067,
+   "name": "Noapara-Barasat Metro (Line-4), সূর্য সেন রোড, Pratapgarh, New Barrackpore, Barrackpur - II, 700131",
+   "cls": "railway/construction"
+  },
+  {
+   "lat": 22.6889426,
+   "lng": 88.4519932,
+   "name": "Noapara-Barasat Metro (Line-4), সূর্য সেন রোড, Pratapgarh, New Barrackpore, Barrackpur - II, 700131",
+   "cls": "railway/construction"
+  },
+  {
+   "lat": 22.6031979,
+   "lng": 88.4703104,
+   "name": "Mother's Wax Museum Metro Station, Biswa Bangla Sarani, Action Area II, New Town, Rajarhat, 700162",
+   "cls": "building/construction"
+  },
+  {
+   "lat": 28.6706449,
+   "lng": 77.4154736,
+   "name": "Shaheed Sthal, Grand Trunk Road, Ghaziabad, Ghaziabad, 201001",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 54.9828792,
+   "lng": -1.6056618,
+   "name": "Jesmond Metro Station, Eslington Road, Jesmond, Newcastle upon Tyne, Tyne and Wear, NE2 4DG",
+   "cls": "building/train_station"
+  },
+  {
+   "lat": 28.5890885,
+   "lng": 77.3015085,
+   "name": "New Ashok Nagar, Metro Station Road, Shahdara South, East Delhi, 110091",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 49.20137,
+   "lng": -122.9127416,
+   "name": "New Westminster, McNeely Street, Downtown, New Westminster, Metro Vancouver, V3M 0G3",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 49.2000482,
+   "lng": -122.949045,
+   "name": "22nd Street, 22nd St Station Loop, Connaught Heights, New Westminster, Metro Vancouver, V3M 4W6",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 28.6718164,
+   "lng": 77.2776882,
+   "name": "Welcome Metro Station (Red Line), GT Road, Shahdara South, Welcome near Shyam Lal College, Shahdara, East Delhi, 110032",
+   "cls": "building/transportation"
+  }
+ ],
+ "Madhyamgram Metro Station|22.7,88.46": [
+  {
+   "lat": 22.6938701,
+   "lng": 88.4524569,
+   "name": "Madhyamgram station Playground, Sodepur-Barasat Road, Madhyamgram, Barasat - II, 700130",
+   "cls": "leisure/playground"
+  },
+  {
+   "lat": 22.691755,
+   "lng": 88.4668208,
+   "name": "Madhyamgram Fire Station, Badu Road, Badu, Barasat - II, 700155",
+   "cls": "amenity/fire_station"
+  },
+  {
+   "lat": 22.691717,
+   "lng": 88.4671554,
+   "name": "Madhyamgram Police Station, Badu Road, Badu, Barasat - II, 700155",
+   "cls": "amenity/police"
+  },
+  {
+   "lat": 22.7101263,
+   "lng": 88.4713218,
+   "name": "Hridaypur Station road, Madhyamgram, Barasat - II, 700127",
+   "cls": "highway/tertiary"
+  },
+  {
+   "lat": 22.6948309,
+   "lng": 88.4668301,
+   "name": "Trinath Service Station & Indian Oil Petrol Pump, Madhyamgram, Barasat - II, 700129",
+   "cls": "amenity/fuel"
+  },
+  {
+   "lat": 22.4659705,
+   "lng": 88.3916357,
+   "name": "Shahid Khudiram Metro, Garia Station Road, Garia, Rajpur Sonarpur, Sonarpur, 700150",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 22.5508203,
+   "lng": 88.4037863,
+   "name": "Beleghata Metro Station Road, Tapuriaghat, Kolkata, Kolkata, 700105",
+   "cls": "highway/service"
+  },
+  {
+   "lat": 22.5438903,
+   "lng": 88.3995052,
+   "name": "Barun Sengupta Metro Station Road, Tapuriaghat, Kolkata, Kolkata, 700105",
+   "cls": "highway/service"
+  },
+  {
+   "lat": 22.6031979,
+   "lng": 88.4703104,
+   "name": "Mother's Wax Museum Metro Station, Biswa Bangla Sarani, Action Area II, New Town, Rajarhat, 700162",
+   "cls": "building/construction"
+  },
+  {
+   "lat": 22.5733404,
+   "lng": 88.4212209,
+   "name": "Nalban Metro Station, Salt Lake Bypass, Sector III, Bidhannagar, Rajarhat, 700106",
+   "cls": "railway/station"
+  }
+ ],
+ "Birati|22.7,88.46": [
+  {
+   "lat": 22.6632119,
+   "lng": 88.4271269,
+   "name": "Birati, North Dumdum, Barrackpur - II, 700051",
+   "cls": "place/suburb"
+  },
+  {
+   "lat": 22.6643198,
+   "lng": 88.4274959,
+   "name": "Birati, Birati Station Road, Birati, North Dumdum, Barrackpur - II, 700051",
+   "cls": "railway/station"
+  },
+  {
+   "lat": 22.6589755,
+   "lng": 88.4413791,
+   "name": "Birati, Birati, Dum Dum, Barrackpur - II, 700081",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 22.6630756,
+   "lng": 88.4298281,
+   "name": "Birati Flyover, Birati, North Dumdum, Barrackpur - II, 700051",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 22.6662974,
+   "lng": 88.4289539,
+   "name": "Birati Station Road, Birati, North Dumdum, Barrackpur - II, 700051",
+   "cls": "highway/tertiary"
+  },
+  {
+   "lat": 22.6766204,
+   "lng": 88.4349985,
+   "name": "birati railway station, ডঃ বি আর আম্বেদকর রোড, Pratapgarh, New Barrackpore, Barrackpur - II, 700131",
+   "cls": "railway/halt"
+  },
+  {
+   "lat": 22.6639501,
+   "lng": 88.4265019,
+   "name": "Birati Nursing Home Pvt. Ltd., Madhusudhan Bangerjee Road, Birati, North Dumdum, Barrackpur - II, 700051",
+   "cls": "amenity/clinic"
+  },
+  {
+   "lat": 22.6625837,
+   "lng": 88.4287604,
+   "name": "Birati High School, Sahid Ganesh Dutta Road , Khalisha Kota, Birati, Birati, Kolkata, Barrackpur - II, 700051",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.662685,
+   "lng": 88.4308703,
+   "name": "Birati Minibus, Madhusudan Banerjee Road, Birati, North Dumdum, Barrackpur - II, 700051",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.6625837,
+   "lng": 88.4287604,
+   "name": "Birati High School, Sahid Ganesh Dutta Rd, Khalisha Kota, Birati, Birati, Kolkata, Barrackpur - II, 700051",
+   "cls": "building/school"
+  }
+ ],
+ "Doltala More|22.7,88.46": [
+  {
+   "lat": 62.799685,
+   "lng": 8.0579772,
+   "name": "Døftavatnet, Molde, Møre og Romsdal",
+   "cls": "natural/water"
+  },
+  {
+   "lat": 49.5939513,
+   "lng": 18.0069188,
+   "name": "Dostála Bystřiny, Nový Jičín, okres Nový Jičín, 742 42",
+   "cls": "highway/residential"
+  },
+  {
+   "lat": 49.3157105,
+   "lng": 16.7864177,
+   "name": "Památník Bohumila Doležala, Singletrail Moravský Kras - Rakovecký, Jedovnice, okres Blansko, 679 05",
+   "cls": "historic/memorial"
+  },
+  {
+   "lat": 49.2015342,
+   "lng": 16.6870912,
+   "name": "Základní umělecká škola Antonína Doležala, Heydukova, Líšeň, Brno, okres Brno-město, 628 00",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 43.6708801,
+   "lng": -79.385058,
+   "name": "Dollarama, Bloor Street East, Rosedale-Moore Park, Toronto, M4W 1A7",
+   "cls": "shop/variety_store"
+  }
+ ],
+ "Sodepur Road|22.7,88.46": [
+  {
+   "lat": 22.69608,
+   "lng": 88.4500875,
+   "name": "Sodepur Road, Madhyamgram, Barasat - II, 700130",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 22.6969528,
+   "lng": 88.4434215,
+   "name": "Sodepur Road, Madhyamgram, Barasat - II, 700131",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 22.6965138,
+   "lng": 88.4192595,
+   "name": "Sodepur Road, Panihati, Barrackpur - II, 700111",
+   "cls": "highway/primary"
+  },
+  {
+   "lat": 22.6982054,
+   "lng": 88.3875396,
+   "name": "Sodepur Road, Sodepur, Khardaha, Barrackpur - II, 700110",
+   "cls": "highway/primary"
+  }
+ ],
+ "Shoolofoot|22.7,88.46": [],
+ "Shulofoot|22.7,88.46": [],
+ "Abdalpur Bus Stop|22.7,88.46": [
+  {
+   "lat": 22.5416326,
+   "lng": 88.3983896,
+   "name": "Bus stop, Tapuriaghat, Kolkata, Kolkata, 700105",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.651989,
+   "lng": 88.4022307,
+   "name": "Mathkal bus stop, Belghoria Expressway, Belgharia, Baranagar, Barrackpur - II, 700056",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.7239265,
+   "lng": 88.3867904,
+   "name": "Rahara bazar bus stop, R N Avenue, Sodepur, Khardaha, Barrackpur - II, 700112",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.66159,
+   "lng": 88.3926796,
+   "name": "Badamtala Bus Stop, Madhusudhan Banerjee Road, Belgharia, Baranagar, Barrackpur - II, 700056",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.6367514,
+   "lng": 88.4126906,
+   "name": "30D Bus Stop, Dr. S P Mukherjee Road, Gorabazar, South Dumdum, Barrackpur - II, 700028",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.6605501,
+   "lng": 88.3853168,
+   "name": "Belgharia Bata Bus Stop, 96 Feeder Road, Dunlop, Baranagar, Barrackpur - II, 700056",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.5979353,
+   "lng": 88.4186932,
+   "name": "Tank 5 bus stop, 1st Avenue, Sector I, Bidhannagar, Rajarhat, 700064",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.7666584,
+   "lng": 88.3695145,
+   "name": "lalkuti  bus stop, Palta, Barrackpore, Barrackpur - II, 700122",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.6314049,
+   "lng": 88.3520589,
+   "name": "Belur Math Bus stop, Grand Trunk Road, Howrah, Howrah, 711202",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.5819947,
+   "lng": 88.4243526,
+   "name": "Matri Sadan Bus Stop, Street Number 13, Sector V, Bidhannagar, Rajarhat, 700091",
+   "cls": "highway/bus_stop"
+  }
+ ],
+ "St. Xavier's|23.5041,87.353": [
+  {
+   "lat": 23.2183608,
+   "lng": 87.8748191,
+   "name": "St. Xavier's School,Burdwan, St Xaviers Road, Jagatberh, Bardhaman, Burdwan - I, 713103",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 22.5604079,
+   "lng": 88.4880111,
+   "name": "St. Xavier's University, Action Area III B, Action Area III, New Town, Kolkata, Rajarhat, 700160",
+   "cls": "amenity/university"
+  },
+  {
+   "lat": 23.6898878,
+   "lng": 86.9627239,
+   "name": "St. Xavier's College, Grand Trunk Road, Asansol, Asansol Kulti Township, 713300",
+   "cls": "building/college"
+  },
+  {
+   "lat": 23.2182729,
+   "lng": 87.8758687,
+   "name": "St. Xavier's College, St. Xavier's Road, P.O, Sripally, Police Lize Bazar, Jagatberh, Bardhaman, Burdwan - I, 713103",
+   "cls": "building/college"
+  },
+  {
+   "lat": 22.5624573,
+   "lng": 88.4877786,
+   "name": "St. Xavier's, New Town Road, Action Area III, New Town, Rajarhat, 700156",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 22.7030184,
+   "lng": 88.3711205,
+   "name": "St. Xavier's Institution, Barrackpore Trunk Road, Sodepur, Khardaha, Barrackpur - II, 700115",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 22.5476505,
+   "lng": 88.3549729,
+   "name": "St. Xavier's Collegiate School (Primary Section), Wood Street, Ho Chi Minh Sarani, Kolkata, Kolkata, 700016",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.3252034,
+   "lng": 114.1631467,
+   "name": "聖芳濟書院 St. Francis Xavier's College, 詩歌舞街 Sycamore Street, 油尖旺區 Yau Tsim Mong District",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 23.7086132,
+   "lng": 90.4134831,
+   "name": "St. Francis Xavier's Girls High School, Municipal Street, লক্ষ্মীবাজার, ঢাকা, ঢাকা মহানগর, 1100",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 53.3827477,
+   "lng": -2.8816994,
+   "name": "St Francis Xavier's Catholic Academy, Woolton Hill Road, Woolton, Liverpool, Liverpool City Region, L25 6EG",
+   "cls": "amenity/school"
+  }
+ ],
+ "Xavier|23.5041,87.353": [
+  {
+   "lat": 20.3110237,
+   "lng": -76.1156464,
+   "name": "Xavier, Contramaestre",
+   "cls": "place/village"
+  },
+  {
+   "lat": -6.2008001,
+   "lng": -37.694521,
+   "name": "Xavier, Catolé do Rocha",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": -3.0010916,
+   "lng": -54.4652581,
+   "name": "Xavier, Mojuí dos Campos",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": -12.6187297,
+   "lng": -40.1976443,
+   "name": "Xavier, Itaberaba, 46880-000",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": -20.2877521,
+   "lng": 57.4044767,
+   "name": "Xavier, Cascavelle VCA West",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": -12.8944907,
+   "lng": -40.3113387,
+   "name": "Xavier, Iaçu",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": -12.114648,
+   "lng": -41.49121,
+   "name": "Xavier, Souto Soares",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": -13.5364832,
+   "lng": -42.0744312,
+   "name": "Xavier, Érico Cardoso",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": -20.2872931,
+   "lng": 57.4040712,
+   "name": "Xavier, Xavier, Cascavelle VCA West, 90512",
+   "cls": "place/quarter"
+  },
+  {
+   "lat": -12.2034623,
+   "lng": -45.2411199,
+   "name": "Xavier, Barreiras",
+   "cls": "place/hamlet"
+  }
+ ],
+ "St Xavier's School Durgapur|23.5041,87.353": [
+  {
+   "lat": 23.5273421,
+   "lng": 87.3398441,
+   "name": "St.Xaviers School, St. Xaviers Road, Durgapur, Faridpur Durgapur, 713200",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 23.5375129,
+   "lng": 87.3366748,
+   "name": "Carmel Convent High School, St. Xaviers Road, Durgapur, Faridpur Durgapur, 713200",
+   "cls": "amenity/school"
+  }
+ ],
+ "Muchipara Bazar|23.5041,87.353": [
+  {
+   "lat": 23.8826858,
+   "lng": 90.4034985,
+   "name": "Tongi Bazar Durga Mondir, MUnshipara Road, টঙ্গী, গাজীপুর সদর উপজেলা, 1276",
+   "cls": "building/yes"
+  },
+  {
+   "lat": 23.8826577,
+   "lng": 90.403491,
+   "name": "Tongi Bazar Durga Mondir, MUnshipara Road, টঙ্গী, গাজীপুর সদর উপজেলা, 1276",
+   "cls": "amenity/place_of_worship"
+  }
+ ],
+ "Market|23.5041,87.353": [
+  {
+   "lat": 22.1609884,
+   "lng": 86.405969,
+   "name": "Market, Bisoi, Bisoi",
+   "cls": "landuse/retail"
+  },
+  {
+   "lat": 4.6005246,
+   "lng": 9.0361376,
+   "name": "Market, Route Kumba-Mundemba, Masore, Ekondo-Titi, Ndian",
+   "cls": "amenity/marketplace"
+  },
+  {
+   "lat": -8.4841335,
+   "lng": 126.4536954,
+   "name": "market, Lutumut, Baucau, Baukau",
+   "cls": "tourism/attraction"
+  },
+  {
+   "lat": 22.3425011,
+   "lng": 88.4562019,
+   "name": "Market, Baruipur-Canning Road, Kalabaru, Baruipur, 700144",
+   "cls": "shop/bakery"
+  },
+  {
+   "lat": 60.3008168,
+   "lng": 19.1321755,
+   "name": "Märket, Hammarland, Åland",
+   "cls": "place/islet"
+  },
+  {
+   "lat": 51.3405529,
+   "lng": 12.3746831,
+   "name": "Markt, Zentrum, Leipzig",
+   "cls": "place/square"
+  },
+  {
+   "lat": 50.851485,
+   "lng": 5.6906812,
+   "name": "Markt, Maastricht, 6211 CK",
+   "cls": "place/square"
+  },
+  {
+   "lat": 50.851485,
+   "lng": 5.6906812,
+   "name": "Markt, Maastricht, 6211 CH",
+   "cls": "place/square"
+  },
+  {
+   "lat": 36.4224866,
+   "lng": 9.2185064,
+   "name": "سوق, حمام بياضة الجنوبية, 9040",
+   "cls": "building/ruins"
+  },
+  {
+   "lat": 45.7039797,
+   "lng": 25.4482203,
+   "name": "piață, Codlea, Brașov",
+   "cls": "landuse/retail"
+  }
+ ],
+ "Police Phari Bus Stop|22.5955,88.4718": [
+  {
+   "lat": 23.7916428,
+   "lng": 90.4006961,
+   "name": "Banani Police Station Bus stop, Banani Foot Over Brg., গুলশান, ঢাকা, ঢাকা মহানগর, 2467",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 23.8002012,
+   "lng": 90.3822983,
+   "name": "Mirpur Police Line, Bus stop, মিরপুর ১৪, সেনপাড়া পর্বতা, ঢাকা, ঢাকা মহানগর, 1216",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 23.8020179,
+   "lng": 90.3800211,
+   "name": "Police Staff College Bus stop, মিরপুর রোড-১৪, সেনপাড়া পর্বতা, ঢাকা, ঢাকা মহানগর, 1216",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 23.6067638,
+   "lng": 90.988732,
+   "name": "Debidwar Police Station Bus Stop, ঢাকা-সিলেট মহাসড়ক, দেবিদ্বার, দেবিদ্বার উপজেলা",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 17.7527056,
+   "lng": 83.3436618,
+   "name": "Police Quarters Bus Stop, Kailasgiri Road, Jodugullapalem, Visakhapatnam, Visakhapatnam Urban Mandal, 530001",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 11.9216459,
+   "lng": 79.8157577,
+   "name": "Police station bus stop, Mill Road, Mudaliarpet, Puducherry, Puducherry Taluk, 605001",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 17.4368679,
+   "lng": 78.4235911,
+   "name": "police line bus stop, Street Number 4, Ward 99 Vengal Rao Nagar, Khairatabad mandal, 500045",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 24.2206233,
+   "lng": 55.7767899,
+   "name": "Bus Stop 90427B Beside Police Station After Al Ain Mall, شارع عثمان بن عفان, وسط المدينة, العين",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 13.9500524,
+   "lng": 75.560851,
+   "name": "Police Chowki Bus Stop, 100 ft Ring Road, Police Chowki, Gandhinagara, Shivamogga taluk, 577200",
+   "cls": "highway/bus_stop"
+  },
+  {
+   "lat": 10.7364948,
+   "lng": 78.7655062,
+   "name": "Police colony Bus stop, Police colony main road, Cholamanagar, Thiruverumbur, 620013",
+   "cls": "highway/bus_stop"
+  }
+ ],
+ "Phari|22.5955,88.4718": [
+  {
+   "lat": 30.87708,
+   "lng": 78.23502,
+   "name": "Phari, Rajgarhi, 249141",
+   "cls": "place/village"
+  },
+  {
+   "lat": 31.1161124,
+   "lng": 77.2751069,
+   "name": "Phari, Kufri, Shimla ( Rural ), 171007",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": 24.574203,
+   "lng": 69.7331969,
+   "name": "Phari, تعلقہ ڈیپلو, ضلع تھرپارکر, 69280",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": 55.066667,
+   "lng": -6.35,
+   "name": "Pharis, Causeway Coast and Glens District",
+   "cls": "place/locality"
+  },
+  {
+   "lat": 43.1738848,
+   "lng": 16.4311439,
+   "name": "Pharia, Put Podstina, Hvar, Hvar, Splitsko-dalmatinska županija, 21450",
+   "cls": "tourism/hotel"
+  },
+  {
+   "lat": 40.3453373,
+   "lng": -83.30353,
+   "name": "Pharisburg, Leesburg Township, Union, 43036",
+   "cls": "place/hamlet"
+  },
+  {
+   "lat": 25.0506959,
+   "lng": 87.7960848,
+   "name": "Pharia Bazar, Rajmahal",
+   "cls": "boundary/administrative"
+  },
+  {
+   "lat": 43.183543,
+   "lng": 16.5969781,
+   "name": "Pharia, Vagonj, Stari Grad, Stari Grad, Splitsko-dalmatinska županija, 21460",
+   "cls": "amenity/restaurant"
+  },
+  {
+   "lat": 7.6808175,
+   "lng": -5.0188757,
+   "name": "Pharis, Rue 19, Air France I, Bouaké, Gbêkê",
+   "cls": "shop/funeral_directors"
+  },
+  {
+   "lat": 45.8090956,
+   "lng": 15.9882505,
+   "name": "Pharia, Ulica kneza Višeslava, Donji grad, Zagreb, 10151",
+   "cls": "amenity/cafe"
+  }
+ ],
+ "Kadampukur More|22.5955,88.4718": [],
+ "Julien Day School Ganganagar|22.68,88.45": [
+  {
+   "lat": 22.9637401,
+   "lng": 88.4596625,
+   "name": "Julien Day School, Kalyani To NH34 Road, Kalyani, Kalyani, 741235",
+   "cls": "building/school"
+  },
+  {
+   "lat": 22.9635724,
+   "lng": 88.458997,
+   "name": "Julien Day School Playground, School Area, Kalyani, Kalyani, 741235",
+   "cls": "leisure/playground"
+  },
+  {
+   "lat": 39.7529118,
+   "lng": -84.1930753,
+   "name": "Chaminade-Julienne Catholic High School, Franklin Street, Edgemont, Dayton, Montgomery, 45402",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 34.1583373,
+   "lng": -119.174144,
+   "name": "Julien Hathaway Elementary School, East Dollie Street, Oxnard, Ventura, 93033",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.4986976,
+   "lng": -120.8272601,
+   "name": "Julien Elementary School, East Canal Drive, Turlock, Stanislaus, 95380",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 36.1615455,
+   "lng": -96.0423815,
+   "name": "Calvary Temple Our Little Angel \"Julie\" Pre-School Day Care Center, West Edison Street North, Tulsa, Tulsa, 74127",
+   "cls": "amenity/childcare"
+  },
+  {
+   "lat": 29.4690696,
+   "lng": 73.6455968,
+   "name": "Gurudwara to School, Dabla, Raisinghnagar Tehsil, 335039",
+   "cls": "highway/unclassified"
+  },
+  {
+   "lat": 29.4690092,
+   "lng": 73.6449428,
+   "name": "Gurudwara to School, Dabla, Raisinghnagar Tehsil, 335039",
+   "cls": "highway/tertiary"
+  },
+  {
+   "lat": 41.7051238,
+   "lng": -87.6544811,
+   "name": "Percy L. Julian High School, South Elizabeth Street, Washington Heights, Chicago, Cook County, 60643",
+   "cls": "amenity/school"
+  },
+  {
+   "lat": 37.4093844,
+   "lng": -122.0913515,
+   "name": "San Ramon School, Saint Julien Way, Mountain View, Santa Clara, 94043",
+   "cls": "historic/school"
+  }
+ ],
+ "Kolkata airport terminal|22.64,88.44": [
+  {
+   "lat": 22.6015146,
+   "lng": 88.3822061,
+   "name": "Kolkata Station Bus Terminal, Near Railway Station, Station Rd, Ultadanga, Kolkata, Kolkata, 700004",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.6231943,
+   "lng": 88.4437332,
+   "name": "Holiday Inn Kolkata Airport, Service Road, Rajarhat Gopalpur, Bidhannagar, Rajarhat, 700157",
+   "cls": "tourism/hotel"
+  },
+  {
+   "lat": 22.4814551,
+   "lng": 88.3464227,
+   "name": "CSTC Bus Terminal, Chandi Ghosh Road, Ashok Nagar, Kolkata, Kolkata, 700041",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.4740654,
+   "lng": 88.3109547,
+   "name": "WBTC Bus Terminal, Diamond Harbour Road, Thakurpukur, Kolkata, Kolkata, 700008",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.4956603,
+   "lng": 88.3705633,
+   "name": "Jadavpur 8b Bus Terminal, Raja Subodh Chandra Mullick Road, Jadavpur, Kolkata, Kolkata, 700032",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.5625693,
+   "lng": 88.3495988,
+   "name": "Esplanade Bus Stand to Airport (line VS2), Dufferin Road, Esplanade, Kolkata, Kolkata, 700001",
+   "cls": "amenity/bus_station"
+  },
+  {
+   "lat": 22.5153781,
+   "lng": 88.401256,
+   "name": "New Garia - Airport (Line 6), Eastern Metropolitan Bypass, Kasbah North, Kolkata, Kolkata, 700107",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.5339297,
+   "lng": 88.3966483,
+   "name": "New Garia - Airport (Line 6), Basanti Highway, Makaltala, Kolkata, Kolkata, 700100",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.5338013,
+   "lng": 88.3966779,
+   "name": "New Garia - Airport (Line 6), Basanti Highway, Makaltala, Kolkata, Kolkata, 700100",
+   "cls": "railway/subway"
+  },
+  {
+   "lat": 22.5152863,
+   "lng": 88.4013471,
+   "name": "New Garia - Airport (Line 6), Eastern Metropolitan Bypass, Kasbah North, Kolkata, Kolkata, 700107",
+   "cls": "railway/subway"
+  }
+ ]
+}

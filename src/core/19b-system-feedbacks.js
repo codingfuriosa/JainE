@@ -108,6 +108,9 @@ const SF_CSS=`<style id="sfCss">
 .sf-two{display:grid;grid-template-columns:1fr;gap:0}
 /* rating */
 .sf-view{border:1px solid var(--line);border-radius:10px;padding:14px;background:#fafbfc;margin-bottom:18px}
+.sf-cm{border-left:3px solid #c7d2fe;padding:6px 0 6px 10px;margin-top:8px}.sf-cm .w{font-size:11.5px;color:var(--slate)}.sf-cm .b{font-size:12.5px;color:#334155;white-space:pre-wrap;margin-top:2px}
+.sf-cm-add{display:flex;flex-direction:column;gap:8px;margin-top:12px}.sf-cm-add textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;resize:vertical}
+
 .sf-rate{display:flex;gap:4px;flex-wrap:wrap}
 .sf-rate button{border:none;background:none;padding:2px;cursor:pointer;font-size:24px;color:#e2e8f0;line-height:1}
 .sf-rate button.on{color:#f59e0b}
@@ -586,6 +589,27 @@ window.sfSave=async function(){
   }catch(e){ btn.disabled=false; toast('Could not save: '+(e.message||e),'err'); }
 };
 
+/* ---- LATER COMMENTS (28 Nov 2026, Ayush): a given feedback's rating and remarks stay locked, but the same person can add
+   dated comments under it later (their Archive). Systems see them on the feedback's page. Table
+   feedback.system_response_comments (cron sf_comments_once 20:15 IST 28 Nov); until it exists nothing breaks - SF_CM_OK=false. */
+let SF_CM_OK=true;
+async function sfLoadComments(ids){
+  const out={}; if(!ids.length) return out;
+  const r=await sb.schema('feedback').from('system_response_comments').select('id,response_id,author_email,body,created_at').in('response_id',ids).order('created_at',{ascending:true});
+  if(r.error){ SF_CM_OK=false; return out; }
+  SF_CM_OK=true; (r.data||[]).forEach(function(c){ (out[c.response_id]=out[c.response_id]||[]).push(c); }); return out;
+}
+function sfCommentsHtml(list,showWho){
+  return (list||[]).map(function(c){ return '<div class="sf-cm"><div class="w">'+(showWho?esc(nameOf(c.author_email))+' · ':'')+esc(new Date(c.created_at).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}))+'</div><div class="b">'+esc(c.body)+'</div></div>'; }).join('');
+}
+window.sfAddComment=async function(respId,itemId){
+  const ta=$('sfCmText'), t=ta?ta.value.trim():''; if(!t){ toast('Write a comment first','err'); return; }
+  const btn=$('sfCmBtn'); if(btn) btn.disabled=true;
+  const{error}=await sb.schema('feedback').from('system_response_comments').insert({response_id:respId,author_email:fhMe(),body:t.slice(0,2000)});
+  if(error){ if(btn) btn.disabled=false; toast(/system_response_comments|schema cache|does not exist/i.test(error.message)?'Comments switch on tonight (8:15 PM)':'Could not add: '+error.message,'err'); return; }
+  toast('Comment added','ok'); navTo('feedback_hub/give/'+itemId);
+};
+
 /* ---- Systems: one item and every rating it got ---- */
 async function sfItemPage(v,id){
   v.innerHTML=FH_CSS+SF_CSS+'<div class="loader"><div class="spin"></div></div>';
@@ -596,6 +620,7 @@ async function sfItemPage(v,id){
     if(!item){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-circle-question','This System Feedback no longer exists'); return; }
     const r=await sb.schema('feedback').from('system_responses').select('*').eq('item_id',id).order('submitted_at',{ascending:false}); if(r.error) throw r.error; rows=r.data||[];
   }catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
+  const cms=await sfLoadComments(rows.map(function(r){ return r.id; }));
   setCrumb(['Feedback','Feedback Hub','System Feedbacks']);
   const sysTab=fhCanQrForms()?2:0; // System Feedbacks' place among this person's tabs
   SF_FORM=null; window.__sfItem=item;
@@ -613,7 +638,7 @@ async function sfItemPage(v,id){
     :'<table class="sf-tbl"><thead><tr><th>Person</th><th>Rating</th><th>Remarks</th><th class="hide-m">Date</th></tr></thead><tbody>'
       +rows.map(function(r){ const n=nameOf(r.rater_email), p=(PEOPLE||[]).find(function(x){ return x.email&&x.email.toLowerCase()===r.rater_email; });
         return '<tr><td><span style="display:inline-flex;align-items:center;gap:8px">'+avatar(n)+'<span><b style="font-weight:600">'+esc(n)+'</b><br><span style="font-size:11.5px;color:var(--slate)">'+esc(((p&&p.depts)||[]).filter(function(d){ return d==='Sales'||d==='Pre Sales'; }).join(', '))+'</span></span></span></td>'
-          +'<td style="white-space:nowrap">'+sfStars(r.rating)+' <b style="margin-left:4px">'+r.rating+'</b></td><td style="white-space:pre-wrap">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</td><td class="hide-m" style="white-space:nowrap;color:var(--slate)">'+esc(sfDate(r.updated_at||r.submitted_at))+'</td></tr>'; }).join('')
+          +'<td style="white-space:nowrap">'+sfStars(r.rating)+' <b style="margin-left:4px">'+r.rating+'</b></td><td><div style="white-space:pre-wrap">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</div>'+(cms[r.id]?'<div style="margin-top:6px;font-size:11px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.03em">Later comments</div>'+sfCommentsHtml(cms[r.id],false):'')+'</td><td class="hide-m" style="white-space:nowrap;color:var(--slate)">'+esc(sfDate(r.updated_at||r.submitted_at))+'</td></tr>'; }).join('')
       +'</tbody></table>');
 }
 window.sfToggle=async function(id,on){
@@ -709,12 +734,15 @@ async function sfRatePage(v,arg){
     // not given yet: feedback is given module by module, so go to its module
     if(!r){ navTo('feedback_hub/give/m'+i.module_id); return; }
     setCrumb(['Feedback','Feedback Hub','Archive']);
+    const cm=(await sfLoadComments([r.id]))[r.id]||[];
     v.innerHTML=FH_CSS+SF_CSS+'<div class="sf-page">'+head(i.module_id,i.title)+'<div class="sf-form" style="margin-top:14px">'
       +'<div class="sf-view" style="background:#fff">'+sfKindTag(i.kind)+'<div class="sf-desc" style="margin-top:8px">'+esc(i.description)+'</div>'
       +'<div class="sf-lbl" style="margin-top:14px">Executed by</div><div class="sf-by" style="margin-top:6px">'+sfPeople(i.executed_by)+'</div></div>'
       +'<div class="sf-view" style="background:#fff"><div class="sf-lbl">Your rating</div><div style="margin-top:6px;display:flex;align-items:center;gap:8px">'+sfStars(r.rating).replace('font-size:12px','')+'<b style="font-size:15px">'+r.rating+'</b><span style="color:var(--slate);font-size:12.5px">/ 10 · '+esc(SF_RATE_WORDS[r.rating])+'</span></div>'
       +'<div class="sf-lbl" style="margin-top:14px">Remarks</div><div class="sf-desc" style="margin-top:4px">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</div>'
-      +'<div style="margin-top:14px;font-size:12px;color:var(--slate)"><i class="fa-solid fa-lock" style="margin-right:6px"></i>Submitted on '+esc(sfDate(r.submitted_at))+'. Feedback cannot be changed once submitted.</div></div>'
+      +'<div style="margin-top:14px;font-size:12px;color:var(--slate)"><i class="fa-solid fa-lock" style="margin-right:6px"></i>Submitted on '+esc(sfDate(r.submitted_at))+'. The rating and remarks cannot be changed - add a comment below if you have more to say.</div></div>'
+      +'<div class="sf-view" style="background:#fff"><div class="sf-lbl">Later comments</div>'+(cm.length?sfCommentsHtml(cm,false):'<div style="font-size:12.5px;color:var(--slate);margin-top:6px">No comments yet.</div>')
+      +'<div class="sf-cm-add"><textarea id="sfCmText" maxlength="2000" placeholder="Anything to add since you gave this feedback - is it working better or worse now?"></textarea><div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" id="sfCmBtn" onclick="sfAddComment('+r.id+','+i.id+')"><i class="fa-solid fa-comment"></i> Add comment</button></div></div></div>'
       +'<div style="display:flex;justify-content:flex-end"><button class="btn" onclick="'+back+'"><i class="fa-solid fa-arrow-left"></i> Back</button></div></div></div>';
     return;
   }

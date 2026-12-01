@@ -1,0 +1,14 @@
+{
+ "rows": 53,
+ "partners": 21,
+ "bookings": 51,
+ "consideration": 307412385.4,
+ "brokerage": 9789689.89,
+ "incentive": 944000,
+ "gurukulToAnanta": 16,
+ "skipped": [
+  "Partner \"asx\" (test row, no bookings)",
+  "Entry row 6: 2026-05-02 | Get My Ghar | Dream World City | MD WAJID KHAN | 1\\1-2E - not a booking (visit / \"Booking? = No\")",
+  "Entry row 56: 2026-11-23 | Get My Ghar - not a booking (visit / \"Booking? = No\")"
+ ]
+}

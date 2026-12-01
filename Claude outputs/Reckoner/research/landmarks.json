@@ -1,0 +1,732 @@
+[
+    {
+        "address":  "Kalitala, Nepalgunj, Kolkata 700104, near Pailan World School",
+        "city":  "Kolkata",
+        "landmarks":  [
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "700ba697-ea50-4378-a23e-b4afb03f259d",
+                              "name":  "Aminia",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "f37bf4a7-872c-4b85-a185-decfb0bfc3df",
+                              "name":  "Arsalan",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "867b17ef-ab51-42e1-8663-c614caac9328",
+                              "name":  "Asha Biryani House",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "17bed49d-54ae-4759-b313-9d5305939cc8",
+                              "name":  "Azad Hind Dhaba",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "818ff9e4-4843-4cbc-a887-d819075b19a5",
+                              "name":  "Haldiram",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "f0364d3a-a21e-4b3e-a1e5-808f7d697805",
+                              "name":  "Hatari",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "fd3ed038-bf68-40ad-ab90-f846ff6ee4e3",
+                              "name":  "New La-jawaab",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "19dcd5e5-41a5-472b-bb1e-068ae6d75850",
+                              "name":  "New Panjabi Hotel",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "6f8318d6-c195-48c8-ad09-ef51d2ef49b6",
+                              "name":  "The Mughal Cafe",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "c0eebc2e-cc86-4e2c-9e2f-d61ecf8e8200",
+                              "name":  "Bharat Sevasram Sangha",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "598471fd-5cef-4e44-95ef-7f5601acad09",
+                              "name":  "BM Birla",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "d98b8ff3-cd5f-4bc2-9646-4855b60c6e54",
+                              "name":  "BP Poddar",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "d5e2dc48-0d76-42a8-b40b-6e981966e7ad",
+                              "name":  "CMRI",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "590b3dd1-63ad-4ad8-b75b-2a2b7148d5ec",
+                              "name":  "ESI - 2.5",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "c1db4b48-dc05-47ff-aff1-b9cdc3d57a9c",
+                              "name":  "Narayan Hospital",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "1f952dcf-9f10-447e-9901-beacfe699ccb",
+                              "name":  "Thakurpukur Cancer Hospital",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "ca89688a-f665-46b1-8b81-10a8951717bd",
+                              "name":  "Vidhyasagar State General Hospital",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "8dfff09c-da89-43a5-aba0-3d66449eeb82",
+                              "name":  "Woodland",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "3c243640-7f9f-40e8-913a-9e71e8c8da1e",
+                              "name":  "Calcutta Business School",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "47cd4916-549d-4c56-a8cd-997acb663f91",
+                              "name":  "D. A. V. Public School",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "036f4993-9afc-441d-aaf4-60eaea707080",
+                              "name":  "DPS Joka",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "8aac0d50-da0e-43c4-bc98-a95633964d96",
+                              "name":  "Globsyn",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "732ec249-3d6c-46e3-af93-224c0910ba22",
+                              "name":  "Gurukul Vidhya Mandir",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "09e9543a-6d91-4998-bb87-9fc0ad82dac0",
+                              "name":  "Kendriya Vidyalaya",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "a2601bfe-aeff-4677-b518-da3eae9881e5",
+                              "name":  "M P Birla",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "42a7611d-a188-4a92-bebf-6ef84aa8acb0",
+                              "name":  "Mount Litera School",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "d5f1842b-bd8f-459f-a7b3-19a267930c79",
+                              "name":  "Pailan International School",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "72e9c20f-0f13-4876-96de-a0806ab0fb1e",
+                              "name":  "Vivekananda Mission School",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "8ee620ad-8e7a-4e85-a8c2-e2160ca3f6fa",
+                              "name":  "Great Eastern",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "8f33e60d-6cf1-4d1a-a7b3-abfa5a44880c",
+                              "name":  "Khosla Electronics",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "2448487c-5a1b-40f4-9eaa-ef480a81702e",
+                              "name":  "M Bazar",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "8f2314d5-7759-4f29-9c43-f998cfe82edf",
+                              "name":  "Pailan Bazar",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "94a2111b-41f8-454a-ad08-115581552e83",
+                              "name":  "Reliance Trends",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "0cabccee-366f-48ae-8560-c73080a037b9",
+                              "name":  "Sales Emporium",
+                              "travel_min":  1
+                          }
+                      ],
+        "locality":  "Joka (Kalitala, Nepalgunj)",
+        "pin":  "700104",
+        "project":  "Dream Diamond"
+    },
+    {
+        "address":  "Kalitala, Nepalgunj, Kolkata 700104, near Pailan World School",
+        "city":  "Kolkata",
+        "landmarks":  [
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "f6790f0b-5062-4e27-99ad-47dce8dae5e7",
+                              "name":  "Aminia",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "f44b56bd-afbe-4681-9a66-9abee2cb8783",
+                              "name":  "Arsalan",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "52256587-42ea-4ebb-88c4-fd685c63e37a",
+                              "name":  "Asha Biryani House",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "6e89e991-2381-4815-a5a7-7ef9d0de57ab",
+                              "name":  "Azad Hind Dhaba",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "50c1b513-186d-4c26-b708-9a7be2ba72ac",
+                              "name":  "Haldiram",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "2ed97365-ad56-422e-92ad-a6089ea4a191",
+                              "name":  "Hatari",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "5ebedc87-36d5-40e5-bce8-a71b0f9ca03c",
+                              "name":  "New La-jawaab",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "d256f75b-9a17-4e07-a7bb-a4547e4e7072",
+                              "name":  "New Panjabi Hotel",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Dining",
+                              "distance_km":  null,
+                              "id":  "8c015794-8d81-4892-8a4f-ae8054f9122c",
+                              "name":  "The Mughal Cafe",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "84a43b05-507d-4bc5-afde-0e05b20e7072",
+                              "name":  "Bharat Sevasram Sangha",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "0922ac2c-4b56-4f3d-8e62-dea82d8fc0f5",
+                              "name":  "BM Birla",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "ccf5faa0-8811-4c45-9072-676354b136cd",
+                              "name":  "BP Poddar",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "0e8345c9-500d-4691-8159-1bc897ad1bc8",
+                              "name":  "CMRI",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "618d4328-8565-46b8-8eb9-416370cd9d53",
+                              "name":  "ESI - 2.5",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "dd8a83e8-b254-417e-aebe-9072d5591b36",
+                              "name":  "Narayan Hospital",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "a05c1aec-8b2a-4ee2-9d88-cb737ebb5c8f",
+                              "name":  "Thakurpukur Cancer Hospital",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "4698c7f7-6854-423e-a8ac-533939ff49a3",
+                              "name":  "Vidhyasagar State General Hospital",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "1afcbb12-007b-4423-a330-5351694acddd",
+                              "name":  "Woodland",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Metro Station",
+                              "distance_km":  3.5,
+                              "id":  "b1e5d92e-9a2b-4f8f-b5f4-84dcaf432794",
+                              "name":  "Joka Metro",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "60f15c9e-0f78-4056-8f05-17128b0ab4de",
+                              "name":  "Calcutta Business School",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "5f9e75de-6a02-47a3-903f-e1fbbc78d87f",
+                              "name":  "D. A. V. Public School",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "34bbc42d-a2ce-4c5c-a605-c602310f01a2",
+                              "name":  "DPS Joka",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "bf7f372f-9bf9-4374-97bd-8107cca152ca",
+                              "name":  "Globsyn",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "831643f4-ea8e-4f11-8e82-4163cb44ae8b",
+                              "name":  "Gurukul Vidhya Mandir",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "b136a86f-fff7-4b18-b2bb-3025d85b9662",
+                              "name":  "Kendriya Vidyalaya",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "68c80238-7c4e-4496-9379-8212238f759a",
+                              "name":  "M P Birla",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "09529b56-4e77-4c97-8f44-7d10ae43e7a7",
+                              "name":  "Mount Litera School",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "89376a16-87f3-4191-ab57-5673f68fb956",
+                              "name":  "Pailan International School",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "dec1fd7d-3b0e-499e-af65-f52d3ea08893",
+                              "name":  "Vivekananda Mission School",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "5c869dd2-ecfa-4f47-a3e0-9d524960d322",
+                              "name":  "Great Eastern",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "cadb319e-303e-4147-98ad-b4c0c93cc81e",
+                              "name":  "Khosla Electronics",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "1f60e303-0558-432d-906d-c333eba746b0",
+                              "name":  "M Bazar",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "6708e2be-3479-4be6-9f13-a41af0e38c4c",
+                              "name":  "Pailan Bazar",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "3f3e04c5-a436-410c-a635-718d30340eb8",
+                              "name":  "Reliance Trends",
+                              "travel_min":  1
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "e9d684a6-6689-40d3-b249-9147e064e76b",
+                              "name":  "Sales Emporium",
+                              "travel_min":  1
+                          }
+                      ],
+        "locality":  "Joka (Kalitala, Nepalgunj)",
+        "pin":  "700104",
+        "project":  "Dream World City"
+    },
+    {
+        "address":  "Dagapur, Hill Cart Road, beside Viramma Resort and Savin Kingdom, Siliguri",
+        "city":  "Siliguri",
+        "landmarks":  [
+                          {
+                              "category":  "Landmark",
+                              "distance_km":  1.5,
+                              "id":  "f1cbcddf-15e2-441b-bfd3-9354a9d62264",
+                              "name":  "Darjeeling More",
+                              "travel_min":  null
+                          }
+                      ],
+        "locality":  "Dagapur, Hill Cart Road",
+        "pin":  "",
+        "project":  "Dream Valley"
+    },
+    {
+        "address":  "Jessore Road, Doltala crossing, near Julien Day School",
+        "city":  "Madhyamgram",
+        "landmarks":  [
+                          {
+                              "category":  "Airport",
+                              "distance_km":  null,
+                              "id":  "e8e0fbe4-2ea7-492f-af47-c6e84a08cb36",
+                              "name":  "NSCBI Airport",
+                              "travel_min":  15
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "f20441f7-36c3-4527-a350-072cbee339f4",
+                              "name":  "Care \u0026 Cure Hospital, Barasat",
+                              "travel_min":  16
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "947307e0-df4a-4698-9f6b-cd47a8e02885",
+                              "name":  "Heartland Hospital",
+                              "travel_min":  2
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "e5241030-45c0-491d-9166-bc233182a591",
+                              "name":  "Icon Healthcare Multispeciality Hospital, Madhyamgram",
+                              "travel_min":  3
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "7815c47c-6fe8-4293-afaf-e71f08850a5c",
+                              "name":  "Madhyamgram Government Hospital",
+                              "travel_min":  5
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "2cdcac74-00b3-4151-a2d5-e596a37c52f9",
+                              "name":  "Narayana Multispeciality Hospital",
+                              "travel_min":  8
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "efeb4f8a-3f61-4307-bd96-4924f54dbc55",
+                              "name":  "Romalinda Multispeciality Hospital",
+                              "travel_min":  2
+                          },
+                          {
+                              "category":  "Metro Station",
+                              "distance_km":  null,
+                              "id":  "18808d09-a2c2-43c3-ac3e-16a475f2cf8d",
+                              "name":  "Madhyamgram Metro Station (upcoming)",
+                              "travel_min":  9
+                          },
+                          {
+                              "category":  "Metro Station",
+                              "distance_km":  null,
+                              "id":  "d338a0cb-58da-4460-9e24-320808c4d110",
+                              "name":  "New Barrackpore Metro Station (upcoming)",
+                              "travel_min":  3
+                          },
+                          {
+                              "category":  "Railway Station",
+                              "distance_km":  null,
+                              "id":  "b4f4b580-8186-47bc-9f23-ea7a582fa10b",
+                              "name":  "Madhyamgram Railway Station",
+                              "travel_min":  15
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "633ed8e4-45d0-48ab-a35c-475536cea8be",
+                              "name":  "Julien Day School",
+                              "travel_min":  null
+                          }
+                      ],
+        "locality":  "Doltala, Jessore Road",
+        "pin":  "",
+        "project":  "Dream Gurukul"
+    },
+    {
+        "address":  "Old Jessore Road, Doltala crossing",
+        "city":  "Madhyamgram",
+        "landmarks":  [
+                          {
+                              "category":  "Airport",
+                              "distance_km":  null,
+                              "id":  "5feeb3ef-2617-46ec-b92c-c42ce1c7724c",
+                              "name":  "Airport",
+                              "travel_min":  10
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  0.3,
+                              "id":  "6c5d8052-7ac6-43b2-afb5-56154c9a551e",
+                              "name":  "Julien Day School",
+                              "travel_min":  null
+                          }
+                      ],
+        "locality":  "Doltala, Old Jessore Road",
+        "pin":  "",
+        "project":  "Dream Ananta"
+    },
+    {
+        "address":  "Market, Muchipara, Durgapur, Bamunara, West Bengal 713212",
+        "city":  "Durgapur",
+        "landmarks":  [
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "7e84ff20-b36f-41e9-a9b4-4b70a3a7e5f5",
+                              "name":  "Mission Hospital",
+                              "travel_min":  2
+                          },
+                          {
+                              "category":  "Hospital",
+                              "distance_km":  null,
+                              "id":  "4510bc13-de6b-43ac-8c4c-5c1857b8827a",
+                              "name":  "Vivekananda Hospital",
+                              "travel_min":  4
+                          },
+                          {
+                              "category":  "Landmark",
+                              "distance_km":  null,
+                              "id":  "3d3e9240-cfad-49cd-a710-e5a7098e6750",
+                              "name":  "Muchipara bus stop",
+                              "travel_min":  null
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "9f6a43fc-aee6-47c7-a621-25b8be2c0f13",
+                              "name":  "St. Michael\u0027s School",
+                              "travel_min":  2
+                          },
+                          {
+                              "category":  "School",
+                              "distance_km":  null,
+                              "id":  "5182939d-3ad7-4ef7-a9f9-81514c10a68d",
+                              "name":  "St. Xavier\u0027s School",
+                              "travel_min":  2
+                          },
+                          {
+                              "category":  "Shopping",
+                              "distance_km":  null,
+                              "id":  "a3ea28ee-72fe-42f4-a31c-2507fc7519e8",
+                              "name":  "Muchipara Market",
+                              "travel_min":  2
+                          }
+                      ],
+        "locality":  "Muchipara, Bamunara",
+        "pin":  "713212",
+        "project":  "Dream EcoCity"
+    },
+    {
+        "address":  "Badu Road, beside West Bengal electricity power house, Madhyamgram",
+        "city":  "Madhyamgram",
+        "landmarks":  [
+                          {
+                              "category":  "Landmark",
+                              "distance_km":  null,
+                              "id":  "49a41299-0588-4752-b777-750989545ea0",
+                              "name":  "Abdalpur Shoolofoot bus stop",
+                              "travel_min":  null
+                          },
+                          {
+                              "category":  "Landmark",
+                              "distance_km":  null,
+                              "id":  "5e846aba-b9eb-4e6c-a666-e0a31ef2bb3e",
+                              "name":  "Madhyamgram Chowmatha",
+                              "travel_min":  null
+                          }
+                      ],
+        "locality":  "Badu Road, Abdalpur",
+        "pin":  "",
+        "project":  "Dream Exotica"
+    },
+    {
+        "address":  "Kadampukur - Jhalgachhi Rd, Patharghata, New Town Action Area 2, Kolkata, Kadampukur, West Bengal 700156",
+        "city":  "Kolkata",
+        "landmarks":  [
+                          {
+                              "category":  "Landmark",
+                              "distance_km":  null,
+                              "id":  "46813525-421c-474b-a40c-2435b209d83e",
+                              "name":  "Eco Park Gate No. 1",
+                              "travel_min":  null
+                          },
+                          {
+                              "category":  "Landmark",
+                              "distance_km":  null,
+                              "id":  "389e6b98-2a8d-43c7-a3e1-c9df7b91b189",
+                              "name":  "Police Phari bus stop",
+                              "travel_min":  null
+                          },
+                          {
+                              "category":  "Landmark",
+                              "distance_km":  null,
+                              "id":  "7ac8284e-b6cb-4510-b9cb-8d3db1174684",
+                              "name":  "Westin Hotel",
+                              "travel_min":  null
+                          }
+                      ],
+        "locality":  "New Town Action Area 2",
+        "pin":  "700156",
+        "project":  "Dream One"
+    }
+]

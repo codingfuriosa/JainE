@@ -28,6 +28,11 @@
     "page": "channel_partners"
   },
   {
+    "file": "monitoring.html",
+    "title": "Monitoring · JAIN-E · Jain Group",
+    "page": "monitoring"
+  },
+  {
     "file": "competitors.html",
     "title": "Competitor Data · JAIN-E · Jain Group",
     "page": "competitors"
@@ -41,6 +46,11 @@
     "file": "reckoner.html",
     "title": "Reckoner · JAIN-E · Jain Group",
     "page": "reckoner"
+  },
+  {
+    "file": "cp_monitor.html",
+    "title": "CP Monitoring · JAIN-E · Jain Group",
+    "page": "cp_monitor"
   },
   {
     "file": "market_watch.html",

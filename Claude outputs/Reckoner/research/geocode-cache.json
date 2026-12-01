@@ -1,0 +1,1998 @@
+{
+ "Pailan World School": [],
+ "Nepalgunj, Kolkata": [],
+ "Amgachia": [
+  {
+   "lat": 22.4175116,
+   "lng": 88.3051752,
+   "name": "Amgachia, Greater Kolkata, Bishnupur - I, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "place",
+   "type": "suburb"
+  }
+ ],
+ "Julien Day School, Madhyamgram": [],
+ "Doltala, Madhyamgram": [],
+ "Muchipara, Durgapur": [
+  {
+   "lat": 23.5041197,
+   "lng": 87.3530115,
+   "name": "মুচিপাড়া, NH19, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  }
+ ],
+ "Badu Road, Madhyamgram": [
+  {
+   "lat": 22.6951367,
+   "lng": 88.4957613,
+   "name": "Badu Road, Madhyamgram, Badu, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700155, India",
+   "cls": "highway",
+   "type": "primary"
+  }
+ ],
+ "Eco Park Gate 1, New Town": [
+  {
+   "lat": 22.6029772,
+   "lng": 88.4691955,
+   "name": "Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "place",
+   "type": "neighbourhood"
+  }
+ ],
+ "Dagapur, Siliguri": [],
+ "Pailan": [],
+ "Joka": [
+  {
+   "lat": 22.4533503,
+   "lng": 88.3025205,
+   "name": "Joka, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "place",
+   "type": "suburb"
+  }
+ ],
+ "Kalitala": [
+  {
+   "lat": 22.7421875,
+   "lng": 88.2078659,
+   "name": "Kalitala, Chanditala - I, Hooghly, West Bengal, 712306, India",
+   "cls": "place",
+   "type": "village"
+  },
+  {
+   "lat": 22.1094234,
+   "lng": 88.229711,
+   "name": "Kalitala, Kulpi, South 24 Parganas, West Bengal, 743351, India",
+   "cls": "place",
+   "type": "suburb"
+  },
+  {
+   "lat": 22.9272561,
+   "lng": 88.6277039,
+   "name": "Kalitala, Nagarukhra, Greater Kolkata, Haringhata, Nadia, West Bengal, 741257, India",
+   "cls": "place",
+   "type": "village"
+  }
+ ],
+ "Pailan World School, Kolkata": [],
+ "Julien Day School": [
+  {
+   "lat": 22.9637401,
+   "lng": 88.4596625,
+   "name": "Julien Day School, Kalyani To NH34 Road, A-9X, Kalyani City, Greater Kolkata, Kalyani, Nadia, West Bengal, 741235, India",
+   "cls": "building",
+   "type": "school"
+  }
+ ],
+ "Doltala": [
+  {
+   "lat": 22.9402249,
+   "lng": 88.4219805,
+   "name": "DOLTALA, Halisahar, Greater Kolkata, Barrackpur - I, North 24 Parganas, West Bengal, 743134, India",
+   "cls": "place",
+   "type": "locality"
+  }
+ ],
+ "Madhyamgram": [
+  {
+   "lat": 22.6947839,
+   "lng": 88.4530183,
+   "name": "Madhyamgram, Sodepur-Barasat Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700130, India",
+   "cls": "railway",
+   "type": "station"
+  },
+  {
+   "lat": 22.6988821,
+   "lng": 88.4676873,
+   "name": "Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "place",
+   "type": "town"
+  },
+  {
+   "lat": 22.6903109,
+   "lng": 88.4647658,
+   "name": "Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, India",
+   "cls": "landuse",
+   "type": "residential"
+  }
+ ],
+ "Muchipara": [
+  {
+   "lat": 23.5041197,
+   "lng": 87.3530115,
+   "name": "মুচিপাড়া, NH19, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.566664,
+   "lng": 88.3653411,
+   "name": "Muchipara Police Station, Refugee Lane, Chandni Chowk East, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700009, India",
+   "cls": "amenity",
+   "type": "police"
+  }
+ ],
+ "Dagapur": [
+  {
+   "lat": 33.7271148,
+   "lng": 74.8980045,
+   "name": "Dagapur, Kotah Pora, Shopian, Jammu and Kashmir, 192303, India",
+   "cls": "place",
+   "type": "hamlet"
+  }
+ ],
+ "Viramma Resort": [],
+ "Savin Kingdom": [
+  {
+   "lat": 26.7395603,
+   "lng": 88.4027176,
+   "name": "Savin Kingdom, Hill Cart Road, Siliguri, Matigara block, Darjeeling, West Bengal, 734003, India",
+   "cls": "tourism",
+   "type": "theme_park"
+  }
+ ],
+ "Eco Park Gate 1": [
+  {
+   "lat": 22.6029772,
+   "lng": 88.4691955,
+   "name": "Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "place",
+   "type": "neighbourhood"
+  },
+  {
+   "lat": 22.5953923,
+   "lng": 88.4717421,
+   "name": "Gate 1 ticket counter, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "shop",
+   "type": "ticket"
+  },
+  {
+   "lat": 22.5955189,
+   "lng": 88.4718382,
+   "name": "Eco Park Gate No. 1, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "amenity",
+   "type": "ticket_validator"
+  }
+ ],
+ "Kadampukur": [],
+ "Patharghata": [
+  {
+   "lat": 25.050448,
+   "lng": 87.610815,
+   "name": "Patharghata, Borio, Sahibganj, Jharkhand, India",
+   "cls": "boundary",
+   "type": "administrative"
+  },
+  {
+   "lat": 25.0508977,
+   "lng": 87.6145012,
+   "name": "Patharghāta, Patharghata, Borio, Sahibganj, Jharkhand, 816120, India",
+   "cls": "place",
+   "type": "hamlet"
+  },
+  {
+   "lat": 26.7401045,
+   "lng": 88.3843364,
+   "name": "Patharghata, Matigara, Salbari, Matigara block, Darjeeling, West Bengal, India",
+   "cls": "landuse",
+   "type": "forest"
+  }
+ ],
+ "Abdalpur": [
+  {
+   "lat": 21.2661653,
+   "lng": 77.6926724,
+   "name": "Abdalpur, Chandurbazar, Amravati, Maharashtra, India",
+   "cls": "boundary",
+   "type": "administrative"
+  },
+  {
+   "lat": 30.4400557,
+   "lng": 76.5060894,
+   "name": "Abdalpur, Rajpura Tahsil, Patiala, Punjab, 140701, India",
+   "cls": "place",
+   "type": "village"
+  },
+  {
+   "lat": 30.2457588,
+   "lng": 76.5964222,
+   "name": "Abdalpur, Dudhan Sadhan Tahsil, Patiala, Punjab, India",
+   "cls": "place",
+   "type": "village"
+  }
+ ],
+ "Jessore Road Madhyamgram": [
+  {
+   "lat": 22.680491,
+   "lng": 88.4579219,
+   "name": "Jessore Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700132, India",
+   "cls": "highway",
+   "type": "trunk"
+  },
+  {
+   "lat": 22.6967474,
+   "lng": 88.4681646,
+   "name": "Jessore Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "highway",
+   "type": "trunk"
+  },
+  {
+   "lat": 22.7054053,
+   "lng": 88.4726479,
+   "name": "Jessore Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700127, India",
+   "cls": "highway",
+   "type": "trunk"
+  }
+ ],
+ "Darjeeling More": [
+  {
+   "lat": 26.7323831,
+   "lng": 88.4076932,
+   "name": "Darjeeling More, NH10, Siliguri, Matigara block, Darjeeling, West Bengal, 734003, India",
+   "cls": "junction",
+   "type": "yes"
+  }
+ ],
+ "Bengal Pailan Park|88.2220,22.5021,88.3780,22.3579": [],
+ "Pailan Park|88.2220,22.5021,88.3780,22.3579": [],
+ "Indian Institute of Management Calcutta|88.2220,22.5021,88.3780,22.3579": [
+  {
+   "lat": 22.4440967,
+   "lng": 88.3017146,
+   "name": "Indian Institute of Management Calcutta, Diamond Harbour Road, Sarmaster Chak, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "amenity",
+   "type": "college"
+  }
+ ],
+ "Joka metro|88.2220,22.5021,88.3780,22.3579": [
+  {
+   "lat": 22.4693477,
+   "lng": 88.3095872,
+   "name": "Joka-Esplanade Metro (Line-3), Rabindranath Tagore Rd, Thakurpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700063, India",
+   "cls": "railway",
+   "type": "subway"
+  },
+  {
+   "lat": 22.4990719,
+   "lng": 88.3174036,
+   "name": "Joka-Esplanade Metro (Line-3), Netaji Subhash Road, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "railway",
+   "type": "subway"
+  },
+  {
+   "lat": 22.4483954,
+   "lng": 88.2939579,
+   "name": "Joka-Esplanade Metro (Line-3), Diamond Harbour Road, Joka, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "railway",
+   "type": "subway"
+  },
+  {
+   "lat": 22.4874116,
+   "lng": 88.3132901,
+   "name": "Joka-Esplanade Metro (Line-3), Janakalyan Rd, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700008, India",
+   "cls": "railway",
+   "type": "subway"
+  },
+  {
+   "lat": 22.4874012,
+   "lng": 88.3133382,
+   "name": "Joka-Esplanade Metro (Line-3), Diamond Harbour Road, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700008, India",
+   "cls": "railway",
+   "type": "subway"
+  },
+  {
+   "lat": 22.4525518,
+   "lng": 88.3019144,
+   "name": "Joka-Esplanade Metro (Line-3), Diamond Harbour Road, Joka, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700063, India",
+   "cls": "railway",
+   "type": "subway"
+  },
+  {
+   "lat": 22.4492223,
+   "lng": 88.2821358,
+   "name": "Joka-BBD Bagh Metro (Line-3), Diamond Harbour Road, Sarmaster Chak, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "railway",
+   "type": "subway"
+  },
+  {
+   "lat": 22.4523456,
+   "lng": 88.3018275,
+   "name": "Joka Metro Station, Diamond Harbour Road, Joka, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "building",
+   "type": "train_station"
+  }
+ ],
+ "Nepalganj|88.2220,22.5021,88.3780,22.3579": [],
+ "school|88.2220,22.5021,88.3780,22.3579": [
+  {
+   "lat": 22.490566,
+   "lng": 88.3156629,
+   "name": "Behala Blind School, Diamond Harbour Road, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4923812,
+   "lng": 88.3461385,
+   "name": "Montclair School, Netaji Subhash Chandra Bose Road, Regent Colony, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700040, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4850465,
+   "lng": 88.3583777,
+   "name": "Gandhi Colony High School, Minapara Road, Aswini Nagar, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700092, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4972777,
+   "lng": 88.3645548,
+   "name": "The Calcutta Emmanuel School, 56A, Prince Golam Hossain Shah Road, Bikramgarh, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700032, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4915501,
+   "lng": 88.3180566,
+   "name": "National Gems Higher Secondary School, P15 Mitra Colony, Behala, James Long Sarani, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4647949,
+   "lng": 88.3778875,
+   "name": "SB girls High School, Garia Main Road, Barhans Fartabad, Kolkata, Greater Kolkata, Sonarpur, Kolkata, West Bengal, 700150, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4674766,
+   "lng": 88.3778406,
+   "name": "BD Memorial Primary School, INST Of Health Science, Baghajatin, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700084, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4911829,
+   "lng": 88.3158083,
+   "name": "Behla Blind School, Diamond Harbour Road, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "amenity",
+   "type": "school"
+  }
+ ],
+ "Dream|88.2220,22.5021,88.3780,22.3579": [
+  {
+   "lat": 22.4156564,
+   "lng": 88.2541148,
+   "name": "Dream Institute of Technology, Diamond Harbour Road, Khariberia, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "amenity",
+   "type": "college"
+  }
+ ],
+ "Nepalgunge Road|88.2025,22.5201,88.3975,22.3399": [],
+ "Nepalganj Road|88.2025,22.5201,88.3975,22.3399": [],
+ "Daulatpur|88.2025,22.5201,88.3975,22.3399": [
+  {
+   "lat": 22.4352191,
+   "lng": 88.306922,
+   "name": "Daulatpur, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700139, India",
+   "cls": "place",
+   "type": "suburb"
+  }
+ ],
+ "Pailan|88.2025,22.5201,88.3975,22.3399": [],
+ "Amgachia|88.2025,22.5201,88.3975,22.3399": [
+  {
+   "lat": 22.4175116,
+   "lng": 88.3051752,
+   "name": "Amgachia, Greater Kolkata, Bishnupur - I, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "place",
+   "type": "suburb"
+  }
+ ],
+ "Bishnupur|88.2025,22.5201,88.3975,22.3399": [
+  {
+   "lat": 22.381184,
+   "lng": 88.2680173,
+   "name": "Bishnupur, Greater Kolkata, Bishnupur - I, South 24 Parganas, West Bengal, 743503, India",
+   "cls": "place",
+   "type": "suburb"
+  },
+  {
+   "lat": 22.3786111,
+   "lng": 88.3175824,
+   "name": "Bishnupur - I, South 24 Parganas, West Bengal, India",
+   "cls": "boundary",
+   "type": "administrative"
+  },
+  {
+   "lat": 22.3875197,
+   "lng": 88.2268068,
+   "name": "Bishnupur - II, South 24 Parganas, West Bengal, 743377, India",
+   "cls": "boundary",
+   "type": "administrative"
+  }
+ ],
+ "Julien Day School|88.3428,22.8081,88.5772,22.5919": [],
+ "Doltala|88.3428,22.8081,88.5772,22.5919": [],
+ "Dolotala|88.3428,22.8081,88.5772,22.5919": [],
+ "Badu Road|88.3428,22.8081,88.5772,22.5919": [
+  {
+   "lat": 22.6951367,
+   "lng": 88.4957613,
+   "name": "Badu Road, Madhyamgram, Badu, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700155, India",
+   "cls": "highway",
+   "type": "primary"
+  }
+ ],
+ "Abdalpur|88.3428,22.8081,88.5772,22.5919": [],
+ "Madhyamgram Chowmatha|88.3428,22.8081,88.5772,22.5919": [],
+ "Chowmatha|88.3428,22.8081,88.5772,22.5919": [
+  {
+   "lat": 22.6270395,
+   "lng": 88.4888484,
+   "name": "Rajarhat Chowmatha Shani Kali Mandir, Rajarhat Road, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700161, India",
+   "cls": "amenity",
+   "type": "place_of_worship"
+  },
+  {
+   "lat": 22.6266867,
+   "lng": 88.4889817,
+   "name": "Rajarhat Chowmatha, SH3, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700161, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  }
+ ],
+ "power house|88.3428,22.8081,88.5772,22.5919": [],
+ "Heartland Hospital|88.3428,22.8081,88.5772,22.5919": [],
+ "Romalinda|88.3428,22.8081,88.5772,22.5919": [],
+ "Icon Hospital|88.3428,22.8081,88.5772,22.5919": [],
+ "Aminia|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.6150903,
+   "lng": 88.4119743,
+   "name": "Aminia, 166, Jessore Road, Bangur, Kolkata, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700055, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  },
+  {
+   "lat": 22.4655285,
+   "lng": 88.3767125,
+   "name": "Aminia, Netaji Subhash Chandra Bose Road, Bansdroni, Shanti Nagar, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700047, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  },
+  {
+   "lat": 22.5622659,
+   "lng": 88.3537378,
+   "name": "Aminia, Hogg St, Dharmatala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700087, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  },
+  {
+   "lat": 22.5168146,
+   "lng": 88.3668699,
+   "name": "Aminia, Fern Road, Dhakuria, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700029, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  }
+ ],
+ "Arsalan|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5539364,
+   "lng": 88.354238,
+   "name": "Arsalan, Muzaffar Ahmed Street, Ripon Street, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700016, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  },
+  {
+   "lat": 22.5438718,
+   "lng": 88.3659522,
+   "name": "Arsalan Restaurant, Monaranjan Roychoudhury Rd, Mallick Bazaar, Beniapukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700017, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  }
+ ],
+ "Asha Biryani|88.0563,22.6552,88.5437,22.2048": [],
+ "Azad Hind Dhaba|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5778988,
+   "lng": 88.4820497,
+   "name": "Azad Hind Dhaba, New Town Road, Action Area I, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700160, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  },
+  {
+   "lat": 22.4733053,
+   "lng": 88.3101728,
+   "name": "Azad Hind Dhaba, Diamond Harbour Road, Thakurpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700008, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  },
+  {
+   "lat": 22.5807228,
+   "lng": 88.4379726,
+   "name": "Azad Hind Dhaba, Thakdari Road, AP Block, Sector V, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700102, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  },
+  {
+   "lat": 22.5171756,
+   "lng": 88.3613853,
+   "name": "Azad Hind Dhaba, Purna Das Road, Manoharpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700029, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  }
+ ],
+ "Haldiram|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.6281186,
+   "lng": 88.4328401,
+   "name": "Haldiram's, Biswa Bangla Sarani Flyover, Rajarhat Gopalpur, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700052, India",
+   "cls": "amenity",
+   "type": "fast_food"
+  },
+  {
+   "lat": 22.5413815,
+   "lng": 88.347533,
+   "name": "Haldiram, Acharya Jagadish Chandra Bose Road, Bhowanipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700020, India",
+   "cls": "building",
+   "type": "yes"
+  },
+  {
+   "lat": 22.5829429,
+   "lng": 88.3910929,
+   "name": "Haldiram's, P20, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "amenity",
+   "type": "fast_food"
+  },
+  {
+   "lat": 22.6277514,
+   "lng": 88.4335135,
+   "name": "Haldiram, Kazi Nazrul Islam Avenue, Rajarhat Gopalpur, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700052, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.5603623,
+   "lng": 88.3515937,
+   "name": "Haldiram's, Eat Street, Dharmatala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700087, India",
+   "cls": "amenity",
+   "type": "fast_food"
+  },
+  {
+   "lat": 22.6019332,
+   "lng": 88.3422407,
+   "name": "Haldiram's, Sri Arabind Road, Haora, Greater Kolkata, Howrah, West Bengal, 711106, India",
+   "cls": "amenity",
+   "type": "fast_food"
+  },
+  {
+   "lat": 22.5671227,
+   "lng": 88.3714662,
+   "name": "Haldiram's Prabhuji Factory Outlet, Bepin Behari Ganguly Street, Sealdah, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700009, India",
+   "cls": "shop",
+   "type": "confectionery"
+  },
+  {
+   "lat": 22.5413443,
+   "lng": 88.3474005,
+   "name": "Rabindra Sadan Gate 1, Haldiram, Ashutosh Mukhejee Road, Bhowanipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700020, India",
+   "cls": "railway",
+   "type": "subway_entrance"
+  }
+ ],
+ "Hatari|88.0563,22.6552,88.5437,22.2048": [],
+ "La-jawaab|88.0563,22.6552,88.5437,22.2048": [],
+ "Lajawab|88.0563,22.6552,88.5437,22.2048": [],
+ "Panjabi Hotel|88.0563,22.6552,88.5437,22.2048": [],
+ "Punjabi Hotel|88.0563,22.6552,88.5437,22.2048": [],
+ "Mughal Cafe|88.0563,22.6552,88.5437,22.2048": [],
+ "Bharat Sevashram Sangha|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5219862,
+   "lng": 88.3698775,
+   "name": "Bharat Sevashram Sangha Hospital, Jamir Lane, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700042, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.4398748,
+   "lng": 88.293448,
+   "name": "Bharat Sevashram Sangha Hospital, Diamond Harbour Road, Sarmaster Chak, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Bharat Sevasram Sangha Hospital|88.0563,22.6552,88.5437,22.2048": [],
+ "B M Birla Heart|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5326258,
+   "lng": 88.3283944,
+   "name": "B.M. Birla Heart Research Centre Blood Bank, Sterndale Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India",
+   "cls": "amenity",
+   "type": "blood_bank"
+  }
+ ],
+ "BM Birla|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5327858,
+   "lng": 88.3283256,
+   "name": "BM Birla Heart Research Centre, Sterndale Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "B P Poddar Hospital|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5117693,
+   "lng": 88.3324303,
+   "name": "B.P. Poddar Hospital, Alipore Road, New Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700053, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "CMRI|88.0563,22.6552,88.5437,22.2048": [],
+ "ESI Hospital Joka|88.0563,22.6552,88.5437,22.2048": [],
+ "ESI Hospital|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5856663,
+   "lng": 88.392521,
+   "name": "ESI HOSPITAL, bagmari road, Ghose Bagan, Bagmari Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "building",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5856734,
+   "lng": 88.3919547,
+   "name": "ESI Hospital, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.5856554,
+   "lng": 88.3921008,
+   "name": "ESI Hospital, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.637624,
+   "lng": 88.327889,
+   "name": "ESI Hospital, Belghoria Expressway, Bally, Greater Kolkata, Bally Jagachha, Howrah, West Bengal, 711227, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.4932337,
+   "lng": 88.219478,
+   "name": "ESI Hospital, Budge Budge Trunk Road, Batanagar, Maheshtala, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700139, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.4652166,
+   "lng": 88.1678893,
+   "name": "ESI Hospital, Budge Budge Trunk Road, Budge Budge, Greater Kolkata, Budge Budge - I, South 24 Parganas, West Bengal, 700137, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Narayana Hospital|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5677228,
+   "lng": 88.270405,
+   "name": "Narayana Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  }
+ ],
+ "Narayana Superspeciality|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5620539,
+   "lng": 88.3076285,
+   "name": "N H Narayana Superspeciality Hospital, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  }
+ ],
+ "Thakurpukur Cancer|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4592477,
+   "lng": 88.3197114,
+   "name": "Saroj Gupta Cancer Centre And Research Institute, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West Bengal, 700063, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.4592855,
+   "lng": 88.3197022,
+   "name": "Saroj Gupta Cancer Centre and Research Institute Blood Bank, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West Bengal, 700063, India",
+   "cls": "amenity",
+   "type": "blood_bank"
+  },
+  {
+   "lat": 22.4590152,
+   "lng": 88.3195026,
+   "name": "Thakur Pukur Cancer Hospital, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West Bengal, 700104, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Cancer Research Institute Thakurpukur|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4592855,
+   "lng": 88.3197022,
+   "name": "Saroj Gupta Cancer Centre and Research Institute Blood Bank, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West Bengal, 700063, India",
+   "cls": "amenity",
+   "type": "blood_bank"
+  },
+  {
+   "lat": 22.4592477,
+   "lng": 88.3197114,
+   "name": "Saroj Gupta Cancer Centre And Research Institute, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West Bengal, 700063, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Vidyasagar Hospital|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4987178,
+   "lng": 88.3163322,
+   "name": "Vidyasagar State General Hospital, Brahmo Samaj Road, Behala, Kolkata, Greater Kolkata, South 24 Parganas, West Bengal, 700034, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Vidyasagar State General Hospital|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4987178,
+   "lng": 88.3163322,
+   "name": "Vidyasagar State General Hospital, Brahmo Samaj Road, Behala, Kolkata, Greater Kolkata, South 24 Parganas, West Bengal, 700034, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Woodlands Hospital|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5322444,
+   "lng": 88.3291881,
+   "name": "Woodlands Multispeciality Hospital, Woodland Road (Bhanu Bhakta Sarani), Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5322518,
+   "lng": 88.329239,
+   "name": "Woodlands Multispeciality Hospital, 8/5, Alipore Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Calcutta Business School|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5184388,
+   "lng": 88.4167038,
+   "name": "Heritage Business School, 994, Anandapur High Road, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700107, India",
+   "cls": "building",
+   "type": "college"
+  }
+ ],
+ "DAV Public School|88.0563,22.6552,88.5437,22.2048": [],
+ "DAV|88.0563,22.6552,88.5437,22.2048": [],
+ "Delhi Public School Joka|88.0563,22.6552,88.5437,22.2048": [],
+ "DPS Joka|88.0563,22.6552,88.5437,22.2048": [],
+ "Globsyn|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5718357,
+   "lng": 88.4333527,
+   "name": "Globsyn Crystals, Street Number 13, EN Block, Sector V, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700091, India",
+   "cls": "building",
+   "type": "office"
+  },
+  {
+   "lat": 22.5715496,
+   "lng": 88.4335976,
+   "name": "Globsyn Business School, Street Number 13, EN Block, Sector V, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700091, India",
+   "cls": "amenity",
+   "type": "school"
+  }
+ ],
+ "Gurukul Vidya Mandir|88.0563,22.6552,88.5437,22.2048": [],
+ "Kendriya Vidyalaya|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4416465,
+   "lng": 88.3045097,
+   "name": "Kendriya Vidyalaya Joka, KV Joka, Daulatpur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.5848443,
+   "lng": 88.4065528,
+   "name": "Kendriya Vidyalaya Saltlake No.1, 1st Cross Road, FB Block, Sector III, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700097, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.5708737,
+   "lng": 88.4183742,
+   "name": "Kendriya Vidyalaya, IC Block, Salt Lake Bypass, KC Block, Sector IV, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700106, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.5306664,
+   "lng": 88.3582804,
+   "name": "Kendriya Vidyalaya, Transit Camp Road, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.5294941,
+   "lng": 88.327096,
+   "name": "Kendriya Vidyalaya, Diamond Harbour Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India",
+   "cls": "amenity",
+   "type": "school"
+  }
+ ],
+ "M P Birla|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4936682,
+   "lng": 88.3195716,
+   "name": "Road Adjacent M.P Birla School, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "highway",
+   "type": "service"
+  },
+  {
+   "lat": 22.4929097,
+   "lng": 88.3196666,
+   "name": "M.P. Birla Foundation Higher Secondary School, James Long Sarani, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "building",
+   "type": "school"
+  }
+ ],
+ "Birla Foundation|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4930679,
+   "lng": 88.3195578,
+   "name": "MP Birla Foundation Higher Secondary School, James Long Sarani, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.4929097,
+   "lng": 88.3196666,
+   "name": "M.P. Birla Foundation Higher Secondary School, James Long Sarani, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "building",
+   "type": "school"
+  }
+ ],
+ "Mount Litera|88.0563,22.6552,88.5437,22.2048": [],
+ "Pailan International|88.0563,22.6552,88.5437,22.2048": [],
+ "Vivekananda Mission School|88.0563,22.6552,88.5437,22.2048": [],
+ "Great Eastern|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5684154,
+   "lng": 88.3495141,
+   "name": "The Lalit Great Eastern Kolkata, Marx Engels Beethi Road, B. B. D. Bagh, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700069, India",
+   "cls": "tourism",
+   "type": "hotel"
+  },
+  {
+   "lat": 22.462822,
+   "lng": 88.3796396,
+   "name": "Great Eastern Trading Co., Garia Main Road, Kolkata, Greater Kolkata, Sonarpur, Kolkata, West Bengal, 700084, India",
+   "cls": "shop",
+   "type": "electronics"
+  },
+  {
+   "lat": 22.5921057,
+   "lng": 88.4004121,
+   "name": "Great es, AB-17, 1st Avenue, AB Block, Sector I, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700064, India",
+   "cls": "shop",
+   "type": "electronics"
+  }
+ ],
+ "Khosla Electronics|88.0563,22.6552,88.5437,22.2048": [],
+ "Bazar Kolkata|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5731374,
+   "lng": 88.3647355,
+   "name": "Kolkata, Surya Sen Street, Baithakkhana, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700073, India",
+   "cls": "building",
+   "type": "yes"
+  },
+  {
+   "lat": 22.5673975,
+   "lng": 88.3418801,
+   "name": "Directorate of Ordnance (Coordination & Services) Kolkata, B. B. D. Bagh, Kolkata, Greater Kolkata, Kolkata, West Bengal, India",
+   "cls": "office",
+   "type": "government"
+  }
+ ],
+ "Pailan Bazar|88.0563,22.6552,88.5437,22.2048": [],
+ "Pailan|88.0563,22.6552,88.5437,22.2048": [],
+ "Reliance Trends|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.6198172,
+   "lng": 88.3947561,
+   "name": "Reliance Trends, 85, Dum Dum Road, Chhatakal, Nagerbazar, Kolkata, Greater Kolkata, Barrackpur - II, Kolkata, West Bengal, 700030, India",
+   "cls": "shop",
+   "type": "clothes"
+  },
+  {
+   "lat": 22.5799367,
+   "lng": 88.459828,
+   "name": "Reliance Trends, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "shop",
+   "type": "department_store"
+  }
+ ],
+ "Sales Emporium|88.0563,22.6552,88.5437,22.2048": [],
+ "Joka|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4533503,
+   "lng": 88.3025205,
+   "name": "Joka, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India",
+   "cls": "place",
+   "type": "suburb"
+  }
+ ],
+ "Netaji Subhas Chandra Bose International Airport|88.2159,22.9252,88.7041,22.4748": [],
+ "Care and Cure Hospital|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.7238798,
+   "lng": 88.4738003,
+   "name": "Care and Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, Howrah, West Bengal, 711204, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.7236754,
+   "lng": 88.4737083,
+   "name": "Care And Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, North 24 Parganas, West Bengal, 700126, India",
+   "cls": "amenity",
+   "type": "clinic"
+  }
+ ],
+ "Care & Cure|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.5927864,
+   "lng": 88.3238551,
+   "name": "Care and Cure Polyclinic Cum Nursing Home, Belilious Road, Howrah Maidan, Haora, Greater Kolkata, Howrah, West Bengal, 711101, India",
+   "cls": "amenity",
+   "type": "clinic"
+  },
+  {
+   "lat": 22.7236754,
+   "lng": 88.4737083,
+   "name": "Care And Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, North 24 Parganas, West Bengal, 700126, India",
+   "cls": "amenity",
+   "type": "clinic"
+  },
+  {
+   "lat": 22.7238798,
+   "lng": 88.4738003,
+   "name": "Care and Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, Howrah, West Bengal, 711204, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Barasat|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.7191072,
+   "lng": 88.4826229,
+   "name": "Barasat, Barasat - I, North 24 Parganas, West Bengal, 700124, India",
+   "cls": "place",
+   "type": "city"
+  }
+ ],
+ "Heartland|88.2159,22.9252,88.7041,22.4748": [],
+ "Icon|88.2159,22.9252,88.7041,22.4748": [],
+ "Madhyamgram Hospital|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6920894,
+   "lng": 88.4497437,
+   "name": "Dr. B.C Roy General Hospital and Maternity Home, Main Road W, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700123, India",
+   "cls": "building",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.6916649,
+   "lng": 88.4665779,
+   "name": "Madhyamgram Rural Hospital, Badu Road, Madhyamgram, Badu, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.6936701,
+   "lng": 88.4634043,
+   "name": "Madhyamgram municiplity Hospital, Hopital road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "building",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.6936652,
+   "lng": 88.4634443,
+   "name": "Netaji Subhash Chandra Bose Specialised Hospital and Research Centre, Hopital road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.705331,
+   "lng": 88.472242,
+   "name": "Narayana Multi Speciality Hospital, NH12, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Madhyamgram Rural Hospital|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6916649,
+   "lng": 88.4665779,
+   "name": "Madhyamgram Rural Hospital, Badu Road, Madhyamgram, Badu, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Narayana Multispeciality Hospital Barasat|88.2159,22.9252,88.7041,22.4748": [],
+ "Narayana|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.5645412,
+   "lng": 88.3247387,
+   "name": "Raj Narayan Roychowdhury Lane, Howrah Maidan, Haora, Greater Kolkata, Howrah, West Bengal, 711102, India",
+   "cls": "highway",
+   "type": "secondary"
+  },
+  {
+   "lat": 22.5624646,
+   "lng": 88.307907,
+   "name": "West Bank Hospital & NH Narayana Heart Research Institute, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5672287,
+   "lng": 88.2705017,
+   "name": "NH Narayana Multispecility Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India",
+   "cls": "building",
+   "type": "yes"
+  },
+  {
+   "lat": 22.5353788,
+   "lng": 88.3518905,
+   "name": "Sri Lakshmi Narayana Trust Maternity Home and Hospital, Justice Chandra Madhab Road, Bhowanipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700020, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5677228,
+   "lng": 88.270405,
+   "name": "Narayana Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.5673073,
+   "lng": 88.2704237,
+   "name": "N H Narayana Multispeciality Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5620539,
+   "lng": 88.3076285,
+   "name": "N H Narayana Superspeciality Hospital, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.5776362,
+   "lng": 88.4335618,
+   "name": "Rotary Narayana Nethralaya, Street Number 13, DN Block, Sector V, Bidhannagar, Greater Kolkata, Rajarhat, Kolkata, West Bengal, 700091, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Romalinda|88.2159,22.9252,88.7041,22.4748": [],
+ "Madhyamgram metro|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6889426,
+   "lng": 88.4519932,
+   "name": "Noapara-Barasat Metro (Line-4), hemanta Basu sarani, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, India",
+   "cls": "railway",
+   "type": "construction"
+  }
+ ],
+ "New Barrackpore metro|88.2159,22.9252,88.7041,22.4748": [],
+ "New Barrackpore|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6860681,
+   "lng": 88.4446406,
+   "name": "New Barrackpore, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700131, India",
+   "cls": "place",
+   "type": "city"
+  }
+ ],
+ "Madhyamgram railway station|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6947839,
+   "lng": 88.4530183,
+   "name": "Madhyamgram, Sodepur-Barasat Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700130, India",
+   "cls": "railway",
+   "type": "station"
+  }
+ ],
+ "Julien Day School|88.2159,22.9252,88.7041,22.4748": [],
+ "Abdalpur|88.2159,22.9252,88.7041,22.4748": [],
+ "Shoolofoot|88.2159,22.9252,88.7041,22.4748": [],
+ "Sulofut|88.2159,22.9252,88.7041,22.4748": [],
+ "Madhyamgram Chowmatha|88.2159,22.9252,88.7041,22.4748": [],
+ "Doltala|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.7610838,
+   "lng": 88.3361139,
+   "name": "দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India",
+   "cls": "highway",
+   "type": "residential"
+  },
+  {
+   "lat": 22.7610573,
+   "lng": 88.3358115,
+   "name": "চাতরা দোলতলা, দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India",
+   "cls": "amenity",
+   "type": "place_of_worship"
+  }
+ ],
+ "Dolatala|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.7610838,
+   "lng": 88.3361139,
+   "name": "দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India",
+   "cls": "highway",
+   "type": "residential"
+  },
+  {
+   "lat": 22.7610573,
+   "lng": 88.3358115,
+   "name": "চাতরা দোলতলা, দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India",
+   "cls": "amenity",
+   "type": "place_of_worship"
+  }
+ ],
+ "Mission Hospital|87.1074,23.7293,87.5986,23.2789": [
+  {
+   "lat": 23.5200264,
+   "lng": 87.3553296,
+   "name": "The Mission Hospital, Ashabari Sarani, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713212, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 23.5200566,
+   "lng": 87.3554237,
+   "name": "The Mission Hospital Blood Bank, Ashabari Sarani, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713212, India",
+   "cls": "amenity",
+   "type": "blood_bank"
+  }
+ ],
+ "Vivekananda Hospital|87.1074,23.7293,87.5986,23.2789": [
+  {
+   "lat": 23.5230593,
+   "lng": 87.3394818,
+   "name": "Vivekananda Hospital, Dr. Zakir Hussain Avenue, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713212, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Muchipara|87.1074,23.7293,87.5986,23.2789": [
+  {
+   "lat": 23.5041197,
+   "lng": 87.3530115,
+   "name": "মুচিপাড়া, NH19, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  }
+ ],
+ "St. Michael's School|87.1074,23.7293,87.5986,23.2789": [
+  {
+   "lat": 23.5104888,
+   "lng": 87.3487922,
+   "name": "St. Michael's School, Astronaut's Avenue, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India",
+   "cls": "amenity",
+   "type": "school"
+  }
+ ],
+ "St Michael|87.1074,23.7293,87.5986,23.2789": [
+  {
+   "lat": 23.5431643,
+   "lng": 87.2973345,
+   "name": "Michael Faraday Street, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India",
+   "cls": "highway",
+   "type": "residential"
+  },
+  {
+   "lat": 23.5104888,
+   "lng": 87.3487922,
+   "name": "St. Michael's School, Astronaut's Avenue, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India",
+   "cls": "amenity",
+   "type": "school"
+  }
+ ],
+ "St. Xavier's School|87.1074,23.7293,87.5986,23.2789": [],
+ "St Xavier|87.1074,23.7293,87.5986,23.2789": [],
+ "Muchipara Market|87.1074,23.7293,87.5986,23.2789": [],
+ "Bamunara|87.1074,23.7293,87.5986,23.2789": [
+  {
+   "lat": 23.5125683,
+   "lng": 87.3796278,
+   "name": "Bamunara Children Park, Kanksa, Paschim Bardhaman, West Bengal, India",
+   "cls": "leisure",
+   "type": "park"
+  }
+ ],
+ "Eco Park Gate 1|88.2278,22.8207,88.7158,22.3703": [
+  {
+   "lat": 22.6029772,
+   "lng": 88.4691955,
+   "name": "Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "place",
+   "type": "neighbourhood"
+  },
+  {
+   "lat": 22.5953923,
+   "lng": 88.4717421,
+   "name": "Gate 1 ticket counter, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "shop",
+   "type": "ticket"
+  },
+  {
+   "lat": 22.5955189,
+   "lng": 88.4718382,
+   "name": "Eco Park Gate No. 1, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "amenity",
+   "type": "ticket_validator"
+  }
+ ],
+ "Police Phari|88.2278,22.8207,88.7158,22.3703": [
+  {
+   "lat": 22.5634712,
+   "lng": 88.3016089,
+   "name": "Amtala Phari, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India",
+   "cls": "amenity",
+   "type": "police"
+  }
+ ],
+ "Westin|88.2278,22.8207,88.7158,22.3703": [
+  {
+   "lat": 22.5922529,
+   "lng": 88.4752122,
+   "name": "The Westin, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700156, India",
+   "cls": "landuse",
+   "type": "commercial"
+  },
+  {
+   "lat": 22.5997252,
+   "lng": 88.471732,
+   "name": "the westin, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "tourism",
+   "type": "hotel"
+  }
+ ],
+ "Kadampukur|88.2278,22.8207,88.7158,22.3703": [],
+ "Patharghata|88.2278,22.8207,88.7158,22.3703": [
+  {
+   "lat": 22.5684582,
+   "lng": 88.5018975,
+   "name": "PHC, Patharghata, Society Lane, SukhoBrishti, Action Area III, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700135, India",
+   "cls": "healthcare",
+   "type": "centre"
+  }
+ ],
+ "Darjeeling More|88.1528,26.9602,88.6572,26.5098": [
+  {
+   "lat": 26.7323831,
+   "lng": 88.4076932,
+   "name": "Darjeeling More, NH10, Siliguri, Matigara block, Darjeeling, West Bengal, 734003, India",
+   "cls": "junction",
+   "type": "yes"
+  }
+ ],
+ "Dagapur|88.1528,26.9602,88.6572,26.5098": [],
+ "Viramma|88.1528,26.9602,88.6572,26.5098": [],
+ "Savin Kingdom|88.1528,26.9602,88.6572,26.5098": [
+  {
+   "lat": 26.7395603,
+   "lng": 88.4027176,
+   "name": "Savin Kingdom, Hill Cart Road, Siliguri, Matigara block, Darjeeling, West Bengal, 734003, India",
+   "cls": "tourism",
+   "type": "theme_park"
+  }
+ ],
+ "Calcutta Medical Research Institute|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5322506,
+   "lng": 88.3278955,
+   "name": "The Calcutta Medical Research Institute, Woodland Road (Bhanu Bhakta Sarani), Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India",
+   "cls": "amenity",
+   "type": "hospital"
+  }
+ ],
+ "Asha Biryani House|88.0563,22.6552,88.5437,22.2048": [],
+ "Hatari Restaurant|88.0563,22.6552,88.5437,22.2048": [],
+ "Mughal|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.621151,
+   "lng": 88.3998979,
+   "name": "Mughal Biryani, Dum Dum Road, Chhatakal, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700005, India",
+   "cls": "amenity",
+   "type": "fast_food"
+  }
+ ],
+ "Delhi Public School|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5816768,
+   "lng": 88.4792925,
+   "name": "Delhi Public School, New Town Road, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700160, India",
+   "cls": "building",
+   "type": "school"
+  },
+  {
+   "lat": 22.5127815,
+   "lng": 88.3816539,
+   "name": "Delhi Public School, Kasba Road, Ruby Park, Kasbah North, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700078, India",
+   "cls": "amenity",
+   "type": "fixme"
+  }
+ ],
+ "Joka DPS|88.0563,22.6552,88.5437,22.2048": [],
+ "Pailan World School|88.0563,22.6552,88.5437,22.2048": [],
+ "Mount Litera Zee School|88.0563,22.6552,88.5437,22.2048": [],
+ "Vivekananda Mission|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.6295686,
+   "lng": 88.353687,
+   "name": "Ramakrishna Mission Vivekananda university, Grand Trunk Road, Haora, Greater Kolkata, Howrah, West Bengal, 711202, India",
+   "cls": "amenity",
+   "type": "university"
+  }
+ ],
+ "Globsyn Knowledge Campus|88.0563,22.6552,88.5437,22.2048": [],
+ "Calcutta Business School Bishnupur|88.0563,22.6552,88.5437,22.2048": [],
+ "D.A.V.|88.0563,22.6552,88.5437,22.2048": [],
+ "Gurukul|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5742147,
+   "lng": 88.4336852,
+   "name": "Institute of Engineering and Management, Y2, Street Number 13, EN Block, Sector V, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700091, India",
+   "cls": "amenity",
+   "type": "college"
+  }
+ ],
+ "Khosla|88.0563,22.6552,88.5437,22.2048": [],
+ "Great Eastern Appliances|88.0563,22.6552,88.5437,22.2048": [],
+ "Spencer|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4548532,
+   "lng": 88.3865975,
+   "name": "Spencer, Garia Main Road, Laskarpur, Rajpur Sonarpur, Greater Kolkata, Sonarpur, South 24 Parganas, West Bengal, 700150, India",
+   "cls": "shop",
+   "type": "convenience"
+  },
+  {
+   "lat": 22.624238,
+   "lng": 88.3536655,
+   "name": "Spencer, 212, Grand Trunk Road, Kolkata, Greater Kolkata, Howrah, West Bengal, 711202, India",
+   "cls": "shop",
+   "type": "supermarket"
+  }
+ ],
+ "Bazar|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.576884,
+   "lng": 88.4605871,
+   "name": "বাবা লোকনাথ ভান্ডার, Street 202, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "shop",
+   "type": "variety_store"
+  },
+  {
+   "lat": 22.6220993,
+   "lng": 88.4131349,
+   "name": "Sinha brothers, Dum Dum Road, Chhatakal, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700074, India",
+   "cls": "shop",
+   "type": "variety_store"
+  },
+  {
+   "lat": 22.553175,
+   "lng": 88.3525146,
+   "name": "Mumuso, Park Street, Dharmatala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700016, India",
+   "cls": "shop",
+   "type": "variety_store"
+  },
+  {
+   "lat": 22.6309964,
+   "lng": 88.378722,
+   "name": "Appayan Variety Store, KC Ghosh Road, Cossipore, Kolkata, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700050, India",
+   "cls": "shop",
+   "type": "variety_store"
+  },
+  {
+   "lat": 22.6217675,
+   "lng": 88.4131427,
+   "name": "Smriti tea house, Jessore Road, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700074, India",
+   "cls": "shop",
+   "type": "variety_store"
+  },
+  {
+   "lat": 22.6218214,
+   "lng": 88.413167,
+   "name": "New saha brothers, Jessore Road, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700074, India",
+   "cls": "shop",
+   "type": "variety_store"
+  },
+  {
+   "lat": 22.5979916,
+   "lng": 88.3694857,
+   "name": "Shyam Bazar, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700004, India",
+   "cls": "place",
+   "type": "suburb"
+  },
+  {
+   "lat": 22.5940341,
+   "lng": 88.362514,
+   "name": "Shobha Bazar, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700003, India",
+   "cls": "place",
+   "type": "suburb"
+  }
+ ],
+ "Pailan Hat|88.0563,22.6552,88.5437,22.2048": [],
+ "ESI|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5855786,
+   "lng": 88.392433,
+   "name": "ESI Hospital Maniktala, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5856663,
+   "lng": 88.392521,
+   "name": "ESI HOSPITAL, bagmari road, Ghose Bagan, Bagmari Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "building",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5727868,
+   "lng": 88.3734864,
+   "name": "ESI OFFICE, 301, Acharya Jagadish Chandra Bose Road, Baitakkhana North, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700009, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5753828,
+   "lng": 88.407277,
+   "name": "ESI Head Office, GB Block, Sector III, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700097, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.637624,
+   "lng": 88.327889,
+   "name": "ESI Hospital, Belghoria Expressway, Bally, Greater Kolkata, Bally Jagachha, Howrah, West Bengal, 711227, India",
+   "cls": "amenity",
+   "type": "hospital"
+  },
+  {
+   "lat": 22.5856734,
+   "lng": 88.3919547,
+   "name": "ESI Hospital, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.5856554,
+   "lng": 88.3921008,
+   "name": "ESI Hospital, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.5760314,
+   "lng": 88.4081235,
+   "name": "ESI HEAD OFFICE, Block HA Sector 3, HA Block, Sector III, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700097, India",
+   "cls": "office",
+   "type": "government"
+  }
+ ],
+ "Esi Hospital Joka|88.0563,22.6552,88.5437,22.2048": [],
+ "Narayana Superspeciality Hospital Howrah|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5620539,
+   "lng": 88.3076285,
+   "name": "N H Narayana Superspeciality Hospital, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  }
+ ],
+ "Behala|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.501572,
+   "lng": 88.3209435,
+   "name": "Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India",
+   "cls": "place",
+   "type": "suburb"
+  }
+ ],
+ "Thakurpukur|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.4643677,
+   "lng": 88.3075322,
+   "name": "Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West Bengal, 700063, India",
+   "cls": "railway",
+   "type": "station"
+  },
+  {
+   "lat": 22.4625369,
+   "lng": 88.3155256,
+   "name": "Thakurpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700063, India",
+   "cls": "place",
+   "type": "suburb"
+  },
+  {
+   "lat": 22.4777574,
+   "lng": 88.2525869,
+   "name": "Thakurpukur Maheshtala, South 24 Parganas, West Bengal, India",
+   "cls": "boundary",
+   "type": "administrative"
+  }
+ ],
+ "Mughal Cafe Joka|88.0563,22.6552,88.5437,22.2048": [],
+ "Punjabi Dhaba|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.5498352,
+   "lng": 88.3499431,
+   "name": "Russell Punjabi Dhaba, 41, Chowringhee Road, Ho Chi Minh Sarani, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700071, India",
+   "cls": "amenity",
+   "type": "fast_food"
+  }
+ ],
+ "Dhaba|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.528216,
+   "lng": 88.3657893,
+   "name": "Dhaba, Gariahat Road, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India",
+   "cls": "amenity",
+   "type": "restaurant"
+  }
+ ],
+ "Mall|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.6232796,
+   "lng": 88.4503983,
+   "name": "City Centre 2, Rajarhat Gopalpur, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700157, India",
+   "cls": "shop",
+   "type": "mall"
+  },
+  {
+   "lat": 22.5795016,
+   "lng": 88.459921,
+   "name": "Axis Mall, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "shop",
+   "type": "mall"
+  },
+  {
+   "lat": 22.559642,
+   "lng": 88.495205,
+   "name": "Downtown Mall Block C, Private Entrance - Downtown Mall for Uniworld Residents, Uniworld City, Action Area III, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700160, India",
+   "cls": "shop",
+   "type": "mall"
+  },
+  {
+   "lat": 22.5384775,
+   "lng": 88.3510435,
+   "name": "Forum Courtyard Mall, 10/3, Elgin Lane, Bhowanipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700020, India",
+   "cls": "shop",
+   "type": "mall"
+  },
+  {
+   "lat": 22.6172736,
+   "lng": 88.4312848,
+   "name": "O-Zone Mall, Kazi Nazrul Islam Avenue, Baguiati, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700059, India",
+   "cls": "shop",
+   "type": "mall"
+  },
+  {
+   "lat": 22.5214633,
+   "lng": 88.3709077,
+   "name": "Gariahat Mall, Rashbehari Avenue, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700042, India",
+   "cls": "shop",
+   "type": "mall"
+  },
+  {
+   "lat": 22.5419081,
+   "lng": 88.3478811,
+   "name": "Mall, Acharya Jagadish Chandra Bose Road, Ho Chi Minh Sarani, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700020, India",
+   "cls": "place",
+   "type": "house"
+  },
+  {
+   "lat": 22.5823869,
+   "lng": 88.4626606,
+   "name": "Terminus Mall, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India",
+   "cls": "shop",
+   "type": "mall"
+  }
+ ],
+ "Trends|88.0563,22.6552,88.5437,22.2048": [
+  {
+   "lat": 22.6198144,
+   "lng": 88.3947595,
+   "name": "Trends, Dum Dum Road, Chhatakal, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700005, India",
+   "cls": "shop",
+   "type": "department_store"
+  },
+  {
+   "lat": 22.5173023,
+   "lng": 88.3530866,
+   "name": "Trends, 138, Rash Behari Avenue, Manoharpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700029, India",
+   "cls": "shop",
+   "type": "clothes"
+  },
+  {
+   "lat": 22.6154797,
+   "lng": 88.4125373,
+   "name": "Trends, 68, Jessore Road, Bangur, Kolkata, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700055, India",
+   "cls": "shop",
+   "type": "clothes"
+  }
+ ],
+ "Netaji Subhash Chandra Bose International Airport|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6564623,
+   "lng": 88.4467245,
+   "name": "Netaji Subhash Chandra Bose International Airport, Madhusudan Banerjee Road, Birati, North Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700051, India",
+   "cls": "aeroway",
+   "type": "aerodrome"
+  }
+ ],
+ "Kolkata Airport|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6564623,
+   "lng": 88.4467245,
+   "name": "Netaji Subhash Chandra Bose International Airport, NH12, Birati, Dum Dum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700081, India",
+   "cls": "aeroway",
+   "type": "aerodrome"
+  }
+ ],
+ "Heartland Hospital Madhyamgram|88.2159,22.9252,88.7041,22.4748": [],
+ "Icon Healthcare|88.2159,22.9252,88.7041,22.4748": [],
+ "Romalinda Hospital|88.2159,22.9252,88.7041,22.4748": [],
+ "Julien Day|88.2159,22.9252,88.7041,22.4748": [],
+ "Day School|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.5346299,
+   "lng": 88.3262343,
+   "name": "St Paul's Boarding and Day School, 68, Diamond Harbour Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700023, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.564924,
+   "lng": 88.3540555,
+   "name": "Loreto Day School Dharamtala Kolkata, Lenin Sarani, Chandni Chowk, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700013, India",
+   "cls": "building",
+   "type": "school"
+  },
+  {
+   "lat": 22.600984,
+   "lng": 88.36931,
+   "name": "ST. PAUL'S K.G.& DAY SCHOOL, 16/1A, Ram Kanta Bose Street, Shyam Bazar, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700003, India",
+   "cls": "building",
+   "type": "yes"
+  },
+  {
+   "lat": 22.5525146,
+   "lng": 88.3621813,
+   "name": "St.Augustine's Day School, Muzaffar Ahmed Street, Ripon Street, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700016, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.5664256,
+   "lng": 88.2771292,
+   "name": "Maria's Day School, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.6049719,
+   "lng": 88.3864773,
+   "name": "Blue Bell Day School, Radha Gobinda Kar Road, Paikpara, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700037, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.7689139,
+   "lng": 88.3439312,
+   "name": "St Augustine's Day School, SN Banerjee Road / Barrack Road, Palta Water Works, Serampore, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 743101, India",
+   "cls": "amenity",
+   "type": "school"
+  },
+  {
+   "lat": 22.8206576,
+   "lng": 88.3765556,
+   "name": "St Augustines Day School, SH1, Store Bazar, Bhatpara, Greater Kolkata, Barrackpur - I, North 24 Parganas, West Bengal, 743125, India",
+   "cls": "amenity",
+   "type": "school"
+  }
+ ],
+ "New Barrackpore Metro Station|88.2159,22.9252,88.7041,22.4748": [],
+ "Madhyamgram Metro Station|88.2159,22.9252,88.7041,22.4748": [],
+ "Birati|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6632119,
+   "lng": 88.4271269,
+   "name": "Birati, North Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700051, India",
+   "cls": "place",
+   "type": "suburb"
+  },
+  {
+   "lat": 22.6643198,
+   "lng": 88.4274959,
+   "name": "Birati, Birati Station Road, Birati, North Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700051, India",
+   "cls": "railway",
+   "type": "station"
+  }
+ ],
+ "Doltala More|88.2159,22.9252,88.7041,22.4748": [],
+ "Sodepur Road|88.2159,22.9252,88.7041,22.4748": [
+  {
+   "lat": 22.6970306,
+   "lng": 88.4096024,
+   "name": "Sodepur Road, Panihati, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700111, India",
+   "cls": "highway",
+   "type": "primary"
+  },
+  {
+   "lat": 22.6987277,
+   "lng": 88.4310098,
+   "name": "Sodepur Road, New Barrackpore, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700131, India",
+   "cls": "highway",
+   "type": "primary"
+  },
+  {
+   "lat": 22.6958668,
+   "lng": 88.3958808,
+   "name": "Sodepur Road, Sodepur, Panihati, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700111, India",
+   "cls": "highway",
+   "type": "primary"
+  },
+  {
+   "lat": 22.6982054,
+   "lng": 88.3875396,
+   "name": "Sodepur Road, Sodepur, Khardaha, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700110, India",
+   "cls": "highway",
+   "type": "primary"
+  },
+  {
+   "lat": 22.6966132,
+   "lng": 88.445945,
+   "name": "Sodepur Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700131, India",
+   "cls": "highway",
+   "type": "primary"
+  },
+  {
+   "lat": 22.696345,
+   "lng": 88.4485131,
+   "name": "Sodepur Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700130, India",
+   "cls": "highway",
+   "type": "primary"
+  }
+ ],
+ "Shulofoot|88.2159,22.9252,88.7041,22.4748": [],
+ "Abdalpur Bus Stop|88.2159,22.9252,88.7041,22.4748": [],
+ "St. Xavier's|87.1074,23.7293,87.5986,23.2789": [],
+ "Xavier|87.1074,23.7293,87.5986,23.2789": [],
+ "St Xavier's School Durgapur|87.1074,23.7293,87.5986,23.2789": [],
+ "Muchipara Bazar|87.1074,23.7293,87.5986,23.2789": [],
+ "Market|87.1074,23.7293,87.5986,23.2789": [],
+ "Police Phari Bus Stop|88.2278,22.8207,88.7158,22.3703": [],
+ "Phari|88.2278,22.8207,88.7158,22.3703": [
+  {
+   "lat": 22.5248807,
+   "lng": 88.3658114,
+   "name": "Ballygunge Phari, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India",
+   "cls": "place",
+   "type": "locality"
+  },
+  {
+   "lat": 22.5634712,
+   "lng": 88.3016089,
+   "name": "Amtala Phari, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India",
+   "cls": "amenity",
+   "type": "police"
+  },
+  {
+   "lat": 22.5276708,
+   "lng": 88.3661028,
+   "name": "Ballygunj Phari, Gariahat Road, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  },
+  {
+   "lat": 22.5641295,
+   "lng": 88.2991527,
+   "name": "Amtala Phari, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India",
+   "cls": "highway",
+   "type": "bus_stop"
+  }
+ ],
+ "Kadampukur More|88.2278,22.8207,88.7158,22.3703": [],
+ "Ganganagar|88.3623,22.7901,88.5577,22.6099": [],
+ "Ganganagar Madhyamgram|88.3623,22.7901,88.5577,22.6099": [],
+ "New Barrackpore railway station|88.3623,22.7901,88.5577,22.6099": [
+  {
+   "lat": 22.6867642,
+   "lng": 88.444617,
+   "name": "New Barrackpore, Surya Sen Road, New Barrackpore, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700131, India",
+   "cls": "railway",
+   "type": "station"
+  }
+ ],
+ "Hridaypur|88.3623,22.7901,88.5577,22.6099": [
+  {
+   "lat": 22.7109969,
+   "lng": 88.4699989,
+   "name": "Hridaypur, Hridaypur Station road, Barasat, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700127, India",
+   "cls": "railway",
+   "type": "station"
+  }
+ ],
+ "Durganagar|88.3623,22.7901,88.5577,22.6099": [
+  {
+   "lat": 22.6504966,
+   "lng": 88.4192153,
+   "name": "Durganagar, N.S.Sarani Road, Birati, Dum Dum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700079, India",
+   "cls": "railway",
+   "type": "station"
+  }
+ ],
+ "Bisharpara|88.3623,22.7901,88.5577,22.6099": [
+  {
+   "lat": 22.676678,
+   "lng": 88.4349544,
+   "name": "Bisharpara Kodalia, ডঃ বি আর আম্বেদকর রোড, Pratapgarh, New Barrackpore, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700131, India",
+   "cls": "railway",
+   "type": "station"
+  }
+ ],
+ "নেপালগঞ্জ|88.2220,22.5021,88.3780,22.3579": [],
+ "কালীতলা|88.2220,22.5021,88.3780,22.3579": [],
+ "আমগাছিয়া|88.2220,22.5021,88.3780,22.3579": [],
+ "পৈলান|88.2220,22.5021,88.3780,22.3579": [],
+ "Nepalganj Road|88.2220,22.5021,88.3780,22.3579": [],
+ "Pailan More|88.2220,22.5021,88.3780,22.3579": [],
+ "WBSEDCL|88.4314,22.7441,88.5486,22.6359": [],
+ "substation|88.4314,22.7441,88.5486,22.6359": [],
+ "Sub Station|88.4314,22.7441,88.5486,22.6359": [],
+ "Badu|88.4314,22.7441,88.5486,22.6359": [
+  {
+   "lat": 22.694457,
+   "lng": 88.5116744,
+   "name": "Badu, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700128, India",
+   "cls": "place",
+   "type": "village"
+  }
+ ],
+ "Police Fari|88.1562,22.7252,88.6438,22.2748": [],
+ "Kadampukur|88.1562,22.7252,88.6438,22.2748": [],
+ "Pailan World|88.1562,22.7252,88.6438,22.2748": [],
+ "Mount Litera|88.1562,22.7252,88.6438,22.2748": [],
+ "Vivekananda Mission School|88.1562,22.7252,88.6438,22.2748": [],
+ "Viramma|88.3041,26.8251,88.5059,26.6449": [],
+ "Dagapur|88.3041,26.8251,88.5059,26.6449": [],
+ "Integrated Terminal Kolkata Airport|88.3912,22.6950,88.4888,22.6050": [],
+ "Terminal 2 Kolkata|88.3912,22.6950,88.4888,22.6050": [
+  {
+   "lat": 22.6546116,
+   "lng": 88.4249902,
+   "name": "Kendriya Vihar Kolkata Phase 2, 169, Birati, Kolkata, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700051, India",
+   "cls": "landuse",
+   "type": "residential"
+  }
+ ],
+ "terminal|88.4107,22.6720,88.4693,22.6180": [
+  {
+   "lat": 22.6422872,
+   "lng": 88.4393705,
+   "name": "Integrated Terminal, Flyover, Rajarhat Gopalpur, Dum Dum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700081, India",
+   "cls": "aeroway",
+   "type": "terminal"
+  },
+  {
+   "lat": 22.6456565,
+   "lng": 88.4398992,
+   "name": "Domestic Terminal, Jessore Road, Rajarhat Gopalpur, Dum Dum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700081, India",
+   "cls": "aeroway",
+   "type": "terminal"
+  },
+  {
+   "lat": 22.6488052,
+   "lng": 88.4402026,
+   "name": "International Terminal, Flyover, Birati, Dum Dum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700081, India",
+   "cls": "aeroway",
+   "type": "terminal"
+  }
+ ],
+ "Departure|88.4107,22.6720,88.4693,22.6180": [],
+ "Kolkata Airport Terminal|88.4107,22.6720,88.4693,22.6180": [],
+ "Old Jessore Road|88.3769,22.7521,88.5331,22.6079": [
+  {
+   "lat": 22.6770516,
+   "lng": 88.458971,
+   "name": "Old Jessore Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700132, India",
+   "cls": "highway",
+   "type": "tertiary"
+  },
+  {
+   "lat": 22.6705267,
+   "lng": 88.4535263,
+   "name": "Old Jessore Road, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700133, India",
+   "cls": "highway",
+   "type": "tertiary"
+  },
+  {
+   "lat": 22.6721964,
+   "lng": 88.4553815,
+   "name": "Old Jessore Road, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700132, India",
+   "cls": "highway",
+   "type": "tertiary"
+  }
+ ],
+ "Old Jessore Road, Madhyamgram|88.3769,22.7521,88.5331,22.6079": [
+  {
+   "lat": 22.6770516,
+   "lng": 88.458971,
+   "name": "Old Jessore Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700132, India",
+   "cls": "highway",
+   "type": "tertiary"
+  }
+ ],
+ "Old Jessore Road 700132|88.3769,22.7521,88.5331,22.6079": [
+  {
+   "lat": 22.6770516,
+   "lng": 88.458971,
+   "name": "Old Jessore Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700132, India",
+   "cls": "highway",
+   "type": "tertiary"
+  },
+  {
+   "lat": 22.6721964,
+   "lng": 88.4553815,
+   "name": "Old Jessore Road, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700132, India",
+   "cls": "highway",
+   "type": "tertiary"
+  }
+ ]
+}

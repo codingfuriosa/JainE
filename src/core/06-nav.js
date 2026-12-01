@@ -19,6 +19,8 @@ const NAV=[
     {id:'lead_map',label:'Lead Map',icon:'fa-map-location-dot'},
     // project information for Pre-Sales and Sales calls (21 Nov 2026, rebuilt 23 Nov) - 60/62-reckoner
     {id:'reckoner',label:'Reckoner',icon:'fa-book-bookmark'},
+    // Channel Partner bookings, brokerage, payouts (26 Nov 2026, replaces the Channel Sales Excel tracker) - 63-cp-monitor
+    {id:'cp_monitor',label:'CP Monitoring',icon:'fa-handshake-angle'},
   ]},
   {group:'Operations',items:[
     {id:'projects',label:'Projects',icon:'fa-building'},
@@ -80,7 +82,7 @@ const NAV=[
     {id:'network',label:'Internet Speed',icon:'fa-wifi'},
   ]},
 ];
-const LABELS={};const ICONS={};NAV.forEach(g=>g.items.forEach(i=>{LABELS[i.id]=i.label;ICONS[i.id]=i.icon;}));LABELS.security='Control Panel';ICONS.security='fa-sliders';LABELS.daily_checks='Daily Checks';ICONS.daily_checks='fa-list-check';LABELS.usability='Usability';ICONS.usability='fa-chart-simple';
+const LABELS={};const ICONS={};NAV.forEach(g=>g.items.forEach(i=>{LABELS[i.id]=i.label;ICONS[i.id]=i.icon;}));LABELS.security='Control Panel';ICONS.security='fa-sliders';LABELS.daily_checks='Daily Checks';ICONS.daily_checks='fa-list-check';LABELS.usability='Usability';ICONS.usability='fa-chart-simple';LABELS.monitoring='Monitoring';ICONS.monitoring='fa-wave-square';
 const MODLIST=[];NAV.forEach(g=>g.items.forEach(i=>MODLIST.push([i.id,i.label])));
 const MODSET=new Set(MODLIST.map(m=>m[0]));
 const LEVELS=['Manager','Employee','New','Intern'];
@@ -121,8 +123,10 @@ function expandModules(ss){
   });
   if(ss.has('custportal_photos')||ss.has('custportal_photo_approver')||ss.has('custportal_photo_backup')) ss.add('custportal_admin');
   if(ss.has('campaigns')) ss.add('wa_templates');   // WhatsApp Templates: everyone with Campaign Analytics (17 Nov 2026)
+  if(watTplDept()) ss.add('wa_templates');   // ...and its Templates tab for the whole Sales and Pre Sales departments (27 Nov 2026) - see watTplOnly()
   if(ss.has('competitors_jg')) ss.add('competitors');   // Competitor Data, Jain Group tabs only (18 Nov 2026) - see cdJgOnly()
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
+  if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
   ALWAYS_ON.forEach(function(id){ ss.add(id); });
   return ss;
 }
@@ -134,7 +138,16 @@ const CD_ADMIN_NO_COMPETITORS=false;
 /* 'crm_perf' = CRM & Sales limited to its Performance Report tab (25 Nov 2026, Ayush: "Give Campaign Analytics and
    Performance Report to Riya Dey" - Performance Report only). Someone who also holds 'crm' sees every tab. The database lets
    'crm_perf' type the Spent amounts (acc.crm_perf_spend write policy). */
+/* WhatsApp Templates for the Sales and Pre Sales departments (27 Nov 2026, Ayush: "Template Tab will be given access to full Pre Sales
+   and Sales Dept"). By department, so new joiners get it too. Someone with only this sees the Templates tab alone; holding
+   'campaigns' or 'wa_templates' still gives every tab. */
+function watTplDept(){ return typeof fhMyDepts==='function'&&fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'; }); }
+function watTplOnly(){ if(state.super) return false; const m=(state.roles&&state.roles.modules)||[]; return watTplDept()&&m.indexOf('campaigns')===-1&&m.indexOf('wa_templates')===-1; }
 function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_perf')!==-1&&m.indexOf('crm')===-1; }
+/* 'crm_ql' = CRM & Sales limited to its Qualified Leads tab (30 Nov 2026, Ayush: "give CRM & Sales Module with only Qualified Leads tab
+   to Suchandra Das"). Someone who also holds 'crm' sees every tab; with 'crm_perf' as well, those two tabs. acc.crm_qualified_report
+   is readable by every signed-in person, so the database needs nothing more. */
+function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
 function cdJgOnly(){ if(state.super)return CD_ADMIN_NO_COMPETITORS; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('competitors_jg')!==-1&&m.indexOf('competitors')===-1; }
 /* 'custportal_photos' = Customer Portal Admin limited to its Photos & Videos tab. The database
    enforces the same boundary (app.is_custportal_media_editor): such an account can write the four
@@ -336,9 +349,12 @@ function effectiveNav(){const allow=allowedSet();let groups=NAV.map(g=>({group:g
   if(state.super) admItems.push({id:'security',label:'Control Panel',icon:'fa-sliders'});
   if(hasUsability()) admItems.push({id:'usability',label:'Usability',icon:'fa-chart-simple'});
   if(hasUsability()||wfHealthOnly()) admItems.push({id:'daily_checks',label:'Daily Checks',icon:'fa-list-check'});
+  // Build Trap (26 Nov 2026): the Administrator only - not other super admins (see 64-build-trap.js)
+  // Monitoring (30 Nov 2026) replaced Build Trap - the Administrator (Ayush) only, not the other super admins
+  if(typeof canMonitor==='function'&&canMonitor()) admItems.push({id:'monitoring',label:'Monitoring',icon:'fa-wave-square'});
   if(admItems.length) groups=[{group:'Administration',items:admItems}].concat(groups);
   return groups;}
-function pageAllowed(id){if(state.isCustomer||state.impersonating)return id==='customer';if(id==='legal2')return canLegal2();if(id==='feedback_hub')return canFeedbackHub();if(id==='inventory')return canInventory();if(id==='accounts')return canAccounts();if(id==='weekly_status')return canWeeklyStatus();if(state.super)return true;if(id==='security')return false;if(id==='usability')return hasUsability();if(id==='daily_checks')return hasUsability()||wfHealthOnly();if(id==='placeholder'||ALWAYS_ON.includes(id))return true;const m=state.roles&&state.roles.modules;if(m===null||m===undefined)return DEFAULT_MODULES.includes(id);if(Array.isArray(m)&&m.length)return expandModules(new Set(m)).has(id);return false;}
+function pageAllowed(id){if(state.isCustomer||state.impersonating)return id==='customer';if(id==='legal2')return canLegal2();if(id==='feedback_hub')return canFeedbackHub();if(id==='inventory')return canInventory();if(id==='accounts')return canAccounts();if(id==='weekly_status')return canWeeklyStatus();if(id==='monitoring')return typeof canMonitor==='function'&&canMonitor();if(state.super)return true;if(id==='security')return false;if(id==='usability')return hasUsability();if(id==='daily_checks')return hasUsability()||wfHealthOnly();if(id==='placeholder'||ALWAYS_ON.includes(id))return true;const m=state.roles&&state.roles.modules;if(m===null||m===undefined)return DEFAULT_MODULES.includes(id);if(Array.isArray(m)&&m.length)return expandModules(new Set(m)).has(id);return false;}
 
 function buildSidebarNav(){
   const nav=$('sbNav');nav.innerHTML='';
@@ -618,6 +634,8 @@ function notifGeneralMeta(n){
   if(n.kind==='media_published')return {icon:'fa-circle-check',cls:'t-green',text:'Photos published',taskId:null,go:"notifOpenMedia('upload')"};
   // Every 15 days: Dream Gurukul flats, blocks and project whose progress photos are 15+ days old (cust.photo_update_reminder_tick).
   if(n.kind==='media_update_due')return {icon:'fa-camera',cls:'t-amber',text:'Progress photos due for an update',taskId:null,go:"notifOpenMedia('upload')"};
+  // 28 Nov 2026: a rater's later comment on a System Feedback, to the people who executed it (feedback.sf_comment_notify; project_id = item id)
+  if(n.kind==='sf_comment')return {icon:'fa-comment-dots',cls:'t-blue',text:'Comment on a System Feedback',taskId:null,go:"$('notifDd').classList.remove('show');navTo('feedback_hub/sys/"+(Number(n.project_id)||0)+"')"};
   return {icon:'fa-bell',cls:'t-gray',text:n.body||'Notification',taskId:n.task_id||null};
 }
 // Opens Customer Portal Admin > Photos & Videos: Review for an approver's "to approve", the upload

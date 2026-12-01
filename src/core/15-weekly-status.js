@@ -111,7 +111,8 @@ async function wmReloadMeetings(){
   WM.meetings=(data||[]).slice().sort((a,b)=>a.meeting_date<b.meeting_date?1:a.meeting_date>b.meeting_date?-1:b.id-a.id);
 }
 // Sees every meeting (the database says the same in app.ws_sees_all).
-const WS_OWNERS=['businessanalyst@thejaingroup.com'];
+// 28 Nov 2026: Administrator (ayushruia1@) added on the user's word; also in ops.ws_owners.
+const WS_OWNERS=['businessanalyst@thejaingroup.com','ayushruia1@gmail.com'];
 const wmMeeting=id=>(WM.meetings||[]).find(m=>m.id===id);
 const wmSeries=kind=>(WM.meetings||[]).filter(m=>m.kind===kind);
 

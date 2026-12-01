@@ -1,0 +1,232 @@
+<title>Builder Portfolio One-Pager</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout concept: a system-map portfolio. A blueprint-grid hero with the connected systems drawn as a diagram, then one compact module card per system. */
+:root{
+  --bg:#EDF1F6; --surface:#FFFFFF; --ink:#0D1B2A; --muted:#55657A; --line:#D5DDE8;
+  --accent:#2B4DFF; --on-accent:#FFFFFF; --accent-soft:#E3E8FF; --go:#12A150; --grid:rgba(13,27,42,.06);
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"Inter","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0B1320; --surface:#111C2E; --ink:#E8EEF7; --muted:#9BAABF; --line:#22314A;
+  --accent:#8CA3FF; --on-accent:#0B1320; --accent-soft:#1A2748; --go:#3DD68C; --grid:rgba(232,238,247,.06); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0B1320; --surface:#111C2E; --ink:#E8EEF7; --muted:#9BAABF; --line:#22314A;
+  --accent:#8CA3FF; --on-accent:#0B1320; --accent-soft:#1A2748; --go:#3DD68C; --grid:rgba(232,238,247,.06); color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1120px;margin:0 auto}
+a{color:inherit}
+h1,h2,h3{font-family:var(--f-display);line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(2.3rem,6vw,4.1rem);font-weight:800}
+h2{font-size:clamp(1.6rem,3.4vw,2.3rem);font-weight:800}
+h3{font-size:1.12rem;font-weight:600}
+p{margin:0}
+.tag{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+
+/* top bar */
+.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:20px}
+.logo{font-family:var(--f-display);font-weight:800;font-size:1.15rem}
+.logo span{color:var(--accent)}
+.bar nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.bar nav a{font-size:.9rem;font-weight:500;text-decoration:none;padding:7px 12px;border-radius:999px;color:var(--muted)}
+.bar nav a:hover{background:var(--accent-soft);color:var(--ink)}
+
+/* hero */
+.hero{position:relative;border:1px solid var(--line);border-radius:22px;background:
+  linear-gradient(var(--grid) 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/28px 28px,var(--surface);
+  display:grid;grid-template-columns:1.05fr .95fr;gap:24px;padding:clamp(24px,5vw,56px);align-items:center;overflow:hidden}
+.hero .lead{display:flex;flex-direction:column;gap:20px;min-width:0}
+.hero p.sub{font-size:1.1rem;color:var(--muted);max-width:52ch}
+.pill{display:inline-flex;align-items:center;gap:8px;width:max-content;max-width:100%;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--go);flex:none}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;font:600 .95rem var(--f-body);text-decoration:none;padding:12px 20px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn:hover{transform:translateY(-1px)}
+.map{width:100%;height:auto;max-width:480px;justify-self:center}
+.map .node rect{fill:var(--surface);stroke:var(--line)}
+.map .node text{fill:var(--ink);font:500 12px var(--f-mono)}
+.map .core circle{fill:var(--accent)}
+.map .core text{fill:var(--on-accent);font:700 13px var(--f-display)}
+.map line{stroke:var(--accent);stroke-width:1.6;stroke-dasharray:4 5;opacity:.75}
+@media (prefers-reduced-motion:no-preference){.map line{animation:flow 2.4s linear infinite}}
+@keyframes flow{to{stroke-dashoffset:-18}}
+
+/* facts */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
+.fact{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.fact b{display:block;font:800 1.9rem var(--f-display);color:var(--accent)}
+.fact span{color:var(--muted);font-size:.92rem}
+
+/* sections */
+section{padding-block:clamp(44px,7vw,84px)}
+.head{display:flex;flex-direction:column;gap:10px;margin-bottom:28px;max-width:62ch}
+.head p{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px;min-width:0;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.card p{color:var(--muted);font-size:.95rem}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+.chip{font:500 .72rem var(--f-mono);background:var(--accent-soft);color:var(--ink);border-radius:6px;padding:3px 8px}
+.card .tag b{color:var(--accent)}
+
+/* two column feature rows */
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.feature{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.feature ul{margin:0;padding-left:1.1em;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+.feature.hi{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.feature.hi ul,.feature.hi p{color:inherit;opacity:.85}
+.feature.hi .tag{color:inherit;opacity:.7}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
+.step{padding:22px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.step:last-child{border-right:0}
+.step p{color:var(--muted);font-size:.95rem}
+@media (max-width:700px){.step{border-right:0;border-bottom:1px solid var(--line)}.step:last-child{border-bottom:0}}
+
+/* stack + contact */
+.stack{display:flex;flex-wrap:wrap;gap:8px}
+.stack span{font:500 .82rem var(--f-mono);border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px}
+.contact{background:var(--ink);color:var(--bg);border-radius:22px;padding:clamp(28px,5vw,56px);display:grid;grid-template-columns:1.2fr .8fr;gap:24px;align-items:center}
+.contact p{opacity:.8;max-width:48ch;margin-top:12px}
+.contact .box{display:flex;flex-direction:column;gap:10px}
+.mail{display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:12px 14px;font:500 .95rem var(--f-mono);overflow-wrap:anywhere}
+.mail button{font:600 .8rem var(--f-body);border:0;border-radius:8px;padding:7px 12px;background:var(--bg);color:var(--ink);cursor:pointer;flex:none}
+footer{padding-block:28px 40px;color:var(--muted);font-size:.85rem;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+@media (max-width:860px){.hero,.contact{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+  <header class="bar">
+    <div class="logo">Your Name<span>.</span></div>
+    <nav aria-label="Sections">
+      <a href="#systems">Systems</a><a href="#build">Web &amp; software</a><a href="#ai">AI &amp; automation</a><a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="lead">
+        <div class="pill tag"><i></i>Open to freelance work</div>
+        <h1>I build the software a business runs on.</h1>
+        <p class="sub">ERP, CRM and workflow systems, automations and AI tools, designed and shipped end to end. I work inside a real company every day, so everything I build has to survive real users.</p>
+        <div class="btns"><a class="btn pri" href="#systems">See the systems</a><a class="btn" href="#contact">Get in touch</a></div>
+      </div>
+      <svg class="map" viewBox="0 0 520 420" role="img" aria-label="Diagram of ten business systems connected to one shared core">
+        <g>
+          <line x1="260" y1="210" x2="96" y2="64"/><line x1="260" y1="210" x2="260" y2="40"/><line x1="260" y1="210" x2="424" y2="64"/>
+          <line x1="260" y1="210" x2="470" y2="210"/><line x1="260" y1="210" x2="424" y2="356"/><line x1="260" y1="210" x2="260" y2="380"/>
+          <line x1="260" y1="210" x2="96" y2="356"/><line x1="260" y1="210" x2="50" y2="210"/>
+        </g>
+        <g class="node">
+          <rect x="44" y="46" width="104" height="36" rx="10"/><text x="96" y="69" text-anchor="middle">Bookings</text>
+          <rect x="208" y="22" width="104" height="36" rx="10"/><text x="260" y="45" text-anchor="middle">Reminders</text>
+          <rect x="372" y="46" width="104" height="36" rx="10"/><text x="424" y="69" text-anchor="middle">Invoices</text>
+          <rect x="418" y="192" width="92" height="36" rx="10"/><text x="464" y="215" text-anchor="middle">Legal</text>
+          <rect x="372" y="338" width="104" height="36" rx="10"/><text x="424" y="361" text-anchor="middle">Ads data</text>
+          <rect x="208" y="362" width="104" height="36" rx="10"/><text x="260" y="385" text-anchor="middle">Tasks</text>
+          <rect x="44" y="338" width="104" height="36" rx="10"/><text x="96" y="361" text-anchor="middle">HR</text>
+          <rect x="10" y="192" width="92" height="36" rx="10"/><text x="56" y="215" text-anchor="middle">Partners</text>
+        </g>
+        <g class="core"><circle cx="260" cy="210" r="46"/><text x="260" y="206" text-anchor="middle">One shared</text><text x="260" y="222" text-anchor="middle">database</text></g>
+      </svg>
+    </div>
+
+    <div class="facts">
+      <div class="fact"><b>10</b><span>connected business systems</span></div>
+      <div class="fact"><b>45+</b><span>screens in one ERP</span></div>
+      <div class="fact"><b>Daily</b><span>and weekly automations that run unattended</span></div>
+      <div class="fact"><b>Claude</b><span>as my day-to-day build partner</span></div>
+    </div>
+
+    <section id="systems">
+      <div class="head"><span class="tag">What I have built</span><h2>Ten systems, one connected platform</h2><p>Each one replaced a spreadsheet, a chat thread or a manual routine. They share one database, so a booking, a payment and a reminder all tell the same story.</p></div>
+      <div class="grid">
+        <article class="card"><span class="tag"><b>01</b> Operations</span><h3>Accountability System</h3><p>Tasks, recurring work, deadlines and approvals in one place. Owners get reminders, managers get a live scoreboard.</p><div class="chips"><span class="chip">recurring tasks</span><span class="chip">due-date picker</span><span class="chip">scoreboard</span></div></article>
+        <article class="card"><span class="tag"><b>02</b> Finance</span><h3>Invoice Processing System</h3><p>Every bill follows a fixed approval path, and its documents are filed automatically at each step.</p><div class="chips"><span class="chip">approval flow</span><span class="chip">document filing</span></div></article>
+        <article class="card"><span class="tag"><b>03</b> Sales</span><h3>Booking Form Flow</h3><p>Customers fill a digital booking form, confirm with an OTP and receive a PDF copy by email. Staff upload the signed form and AI reads it to draft the welcome letters.</p><div class="chips"><span class="chip">OTP</span><span class="chip">PDF generation</span><span class="chip">AI reading</span></div></article>
+        <article class="card"><span class="tag"><b>04</b> Collections</span><h3>Reminder System</h3><p>Outstanding-payment reminders on a daily, weekly, fortnightly or monthly schedule, each with its own PDF letter and a full sent log.</p><div class="chips"><span class="chip">scheduler</span><span class="chip">PDF letters</span><span class="chip">sent log</span></div></article>
+        <article class="card"><span class="tag"><b>05</b> Sales</span><h3>Channel Partner Monitoring</h3><p>Follows every booking that comes through brokers and channel partners, and flags what needs a follow-up.</p><div class="chips"><span class="chip">partner tracking</span><span class="chip">alerts</span></div></article>
+        <article class="card"><span class="tag"><b>06</b> People</span><h3>Recruitment &amp; HR System</h3><p>Openings, candidates, interviews and overdue follow-ups, with an archive of past hiring.</p><div class="chips"><span class="chip">pipeline</span><span class="chip">overdue emails</span></div></article>
+        <article class="card"><span class="tag"><b>07</b> Compliance</span><h3>Legal System</h3><p>Cases, hearings and documents in one register, with reminder emails ahead of every date.</p><div class="chips"><span class="chip">case register</span><span class="chip">hearing reminders</span></div></article>
+        <article class="card"><span class="tag"><b>08</b> Growth</span><h3>Marketing Intelligence</h3><p>Google and Facebook ads side by side: spend, leads, qualified leads, impression share, plus daily checklists that email what needs fixing.</p><div class="chips"><span class="chip">Google Ads API</span><span class="chip">Meta API</span><span class="chip">alerts</span></div></article>
+        <article class="card"><span class="tag"><b>09</b> Quality</span><h3>Transcription</h3><p>Call and meeting recordings turned into transcripts and reviewed against a checklist.</p><div class="chips"><span class="chip">speech to text</span><span class="chip">AI review</span></div></article>
+        <article class="card"><span class="tag"><b>10</b> Core</span><h3>ERP &amp; CRM</h3><p>Post-sales, bookings, receipts and outstanding balances imported from the accounting system every morning and turned into MIS reports.</p><div class="chips"><span class="chip">daily import</span><span class="chip">MIS reports</span></div></article>
+      </div>
+    </section>
+
+    <section id="build">
+      <div class="head"><span class="tag">Front end</span><h2>Websites, landing pages and software</h2><p>I also build the part people see. Pages are hand-built, fast and designed for the product, not dropped into a template.</p></div>
+      <div class="split">
+        <div class="feature"><span class="tag">Landing pages &amp; sites</span><h3>Stylish, fast, memorable</h3><ul><li>Smooth scrolling with Lenis on selected builds</li><li>Scroll-driven animation and careful typography</li><li>Responsive from phone to wide screen, light and dark themes</li></ul></div>
+        <div class="feature"><span class="tag">Software &amp; unique tech</span><h3>Tools with a distinctive idea</h3><ul><li>A walkable 3D tour of a residential project, built with Three.js</li><li>An interactive map that plots leads by PIN code</li><li>Public report pages that share live ad results with a single link</li></ul></div>
+      </div>
+    </section>
+
+    <section id="ai">
+      <div class="head"><span class="tag">AI &amp; automation</span><h2>Work that runs while I sleep</h2><p>I automate the repeating parts of a business and use AI where it saves real hours.</p></div>
+      <div class="split">
+        <div class="feature hi"><span class="tag">Automations</span><h3>Reports and updates, unattended</h3><ul><li>Daily CRM updates pulled and organised automatically</li><li>A weekly MIS report, built and delivered by a Cowork workflow</li><li>Scheduled emails, imports and alerts with a log of what went out</li></ul></div>
+        <div class="feature"><span class="tag">Claude &amp; generative AI</span><h3>Expert-level Claude workflows</h3><ul><li>Prompting, agents, tools and connected data sources</li><li>Image, document and video generation with AI</li><li>A stylish, interactive channel-partner presentation, designed end to end</li></ul></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="head"><span class="tag">How I work</span><h2>Small first version, then keep improving</h2></div>
+      <div class="steps">
+        <div class="step"><h3>1. Understand the routine</h3><p>I watch how the work really happens before I touch a screen.</p></div>
+        <div class="step"><h3>2. Ship a thin version</h3><p>A first working version in days, so you can react to something real.</p></div>
+        <div class="step"><h3>3. Automate and refine</h3><p>Reminders, imports and reports take over the repeating steps.</p></div>
+        <div class="step"><h3>4. Stay close</h3><p>I check the logs, fix what breaks and keep improving the system.</p></div>
+      </div>
+      <div class="head" style="margin-top:36px;margin-bottom:14px"><span class="tag">Tools I use</span></div>
+      <div class="stack"><span>Postgres</span><span>Supabase</span><span>JavaScript</span><span>Serverless functions</span><span>Scheduled jobs</span><span>Google Ads API</span><span>Meta Marketing API</span><span>PDF generation</span><span>Email (SMTP)</span><span>Claude</span><span>Gemini</span><span>Three.js</span><span>Lenis</span></div>
+    </section>
+
+    <section id="contact">
+      <div class="contact">
+        <div><h2>Let us build the system your team keeps wishing it had.</h2><p>Tell me about the routine that eats your week. I will reply with how I would automate it and what a first version could look like.</p></div>
+        <div class="box">
+          <div class="mail"><span id="mail">your.email@example.com</span><button type="button" id="copy">Copy</button></div>
+          <span class="tag" style="color:inherit;opacity:.7">Typical projects: business systems, automations, dashboards, landing pages</span>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer><span>Your Name</span><span>Systems, automation and AI. Built with Claude as a coding partner.</span></footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+<script>
+(function(){
+  // smooth scrolling with Lenis; the page works the same without it
+  try{
+    if(typeof Lenis==='function' && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      var lenis=new Lenis({lerp:0.1});
+      function raf(t){ lenis.raf(t); requestAnimationFrame(raf); }
+      requestAnimationFrame(raf);
+      document.querySelectorAll('a[href^="#"]').forEach(function(a){
+        a.addEventListener('click',function(e){ var el=document.querySelector(a.getAttribute('href')); if(el){ e.preventDefault(); lenis.scrollTo(el,{offset:-12}); } });
+      });
+    }
+  }catch(e){}
+  var b=document.getElementById('copy'), m=document.getElementById('mail');
+  b.addEventListener('click',function(){
+    var t=m.textContent;
+    function done(){ b.textContent='Copied'; setTimeout(function(){ b.textContent='Copy'; },1500); }
+    try{ navigator.clipboard.writeText(t).then(done,function(){ sel(); }); }catch(e){ sel(); }
+    function sel(){ var r=document.createRange(); r.selectNodeContents(m); var s=getSelection(); s.removeAllRanges(); s.addRange(r); }
+  });
+})();
+</script>

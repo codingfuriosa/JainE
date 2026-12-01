@@ -11,6 +11,10 @@
 const CP_DIG=['Facebook','Google','Social Media','ChatGPT','Others'], CP_NON=['Agent','Hoarding','Walk In','Newspaper','Others'];
 const CP_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 let CP={month:null,bu:'all',rows:null,spend:null,open:{},range:null,rangeRows:null,rangeSpend:null};
+/* ADD SWITCH (28 Nov 2026, Ayush: "a switch button which when off the Add button won't show ... a proper report which can be shown
+   to the seniors"). On = the Add buttons / amount boxes; Off = figures only. Remembered in this browser. */
+CP.edit=(function(){ try{ return localStorage.getItem('cp_edit')!=='0'; }catch(_e){ return true; } })();
+window.cpEdit=function(on){ CP.edit=!!on; try{ localStorage.setItem('cp_edit',on?'1':'0'); }catch(_e){} cpPaint(); };
 // 25 Nov 2026 (Ayush): "make a -, NA instead" - every empty figure reads NA
 const CP_NA='NA';
 function cpMonLabel(m){ if(m==='custom') return cpRangeLabel(); const p=String(m).split('-'); return CP_MON[+p[1]-1]+" '"+p[0].slice(2); }
@@ -60,6 +64,14 @@ function cpPaint(){
       if(r.leads!=null) o.leads=(o.leads||0)+r.leads; if(r.auto_spend!=null) autoBu[r.bu_id]=(autoBu[r.bu_id]||0)+Number(r.auto_spend);
       if(r.sub){ const s=o.subs[r.sub]||(o.subs[r.sub]={l:0,ql:0,sv:0,bk:0}); s.l+=r.leads||0; s.ql+=r.ql; s.sv+=r.sv; s.bk+=r.bk; } });
     new Set(Object.keys(autoBu).concat(Object.keys(typedBu))).forEach(b=>{ if(typedBu[b]!=null){ o.spend+=typedBu[b]; o.manual=true; } else o.spend+=autoBu[b]||0; });
+    o.own=o.spend;
+    /* NON DIGITAL OTHERS' SOURCES (28 Nov 2026, Ayush: "in Non-Digital the Others there is No Add button for Others"): each
+       source inside Others (Exhibition, Reference ...) takes its own amount, channel key 'N:Others:<source>' / 'D:Others:<source>'
+       (Digital too, and no Add on the Others row itself - Ayush 28 Nov: "only for the rows inside Others"); Others' Spent is
+       its own amount plus its sources'. */
+    o.subSp={};
+    if(ch==='Others') spends.filter(sp=>sp.channel.indexOf(key+':')===0).forEach(sp=>{ const nm=sp.channel.slice(key.length+1); o.subSp[nm]=(o.subSp[nm]||0)+(Number(sp.amount)||0); o.spend+=Number(sp.amount)||0;
+      if(!o.subs[nm]) o.subs[nm]={l:0,ql:0,sv:0,bk:0}; });
     // EVERY CHANNEL IS ALWAYS LISTED (23 Nov 2026), so spend can be typed for one that had nothing yet this month and
     // Non Digital "Others" is never missing.
     o.show=true;
@@ -73,17 +85,17 @@ function cpPaint(){
   /* SPENT (25 Nov 2026, Ayush: "where data will be added will not have NA instead a small field to add amt and no field
      for Facebook"): every channel except Facebook / Google gets a small amount box, for one project and one month (the
      amount is kept per project and month). All Projects and a custom range show the total only. */
-  const boxOk=!isRange&&CP.bu!=='all';
+  const boxOk=CP.edit&&!isRange&&CP.bu!=='all';
   const cells=function(o){
     const hasL=o.total?o.leads>0:o.leads!=null;
     const lead=hasL?(o.leads||0).toLocaleString('en-IN'):CP_NA;
     const cpl=o.total?(o.leads>0?cpDiv(o.lspend,o.leads):CP_NA):(hasL?cpDiv(o.spend,o.leads):CP_NA);
     const qlp=o.total?(o.leads>0?cpPct(o.lql,o.leads):CP_NA):(hasL?cpPct(o.ql,o.leads):CP_NA);
     const key=o.total?'':(o.grp==='digital'?'D:':'N:')+o.ch;
-    const spent=(!o.total&&boxOk&&!cpAutoCh(o.ch))
-      ?'<input class="cp-in" type="number" min="0" step="1" inputmode="numeric" placeholder="Add ₹" data-k="'+esc(key)+'" value="'+(o.manual?Math.round(o.spend):'')+'" onclick="event.stopPropagation()" onchange="cpSpendSet(this)" onkeydown="if(event.key===\'Enter\')this.blur()">'
+    const spent=(!o.total&&boxOk&&!cpAutoCh(o.ch)&&o.ch!=='Others')
+      ?'<input class="cp-in" type="number" min="0" step="1" inputmode="numeric" placeholder="Add ₹" data-k="'+esc(key)+'" value="'+(o.manual?Math.round(o.own):'')+'" onclick="event.stopPropagation()" onchange="cpSpendSet(this)" onkeydown="if(event.key===\'Enter\')this.blur()">'
       // All Projects (25 Nov 2026, Ayush: "I can't add anything"): the total, and an Add button that asks for the project
-      :(!o.total&&!isRange&&CP.bu==='all'&&!cpAutoCh(o.ch))
+      :(CP.edit&&!o.total&&!isRange&&CP.bu==='all'&&!cpAutoCh(o.ch)&&o.ch!=='Others')
         ?(o.spend>0?cpInr(o.spend)+' ':'')+'<button class="cp-add" title="Add the amount spent this month for one project" onclick="event.stopPropagation();cpSpendAsk(\''+o.grp+'\',\''+esc(o.ch).replace(/'/g,"\\'")+'\')">+ Add ₹</button>'
       :(o.spend>0?cpInr(o.spend):CP_NA);
     return '<td>'+spent+'</td><td>'+lead+'</td><td>'+cpl+'</td><td>'+o.ql+'</td><td>'+qlp+'</td><td>'+cpDiv(o.spend,o.ql)+'</td><td>'+o.sv+'</td><td>'+o.bk+'</td><td>'+cpPct(o.sv,o.ql)+'</td><td>'+cpPct(o.bk,o.sv)+'</td>';
@@ -92,7 +104,7 @@ function cpPaint(){
     const subs=Object.keys(o.subs).sort((a,b)=>(o.subs[b].ql+o.subs[b].sv+o.subs[b].l)-(o.subs[a].ql+o.subs[a].sv+o.subs[a].l)||a.localeCompare(b));
     const k=o.grp+'|'+o.ch, isO=o.ch==='Others'&&subs.length, op=!!CP.open[k];
     return '<tr'+(isO?' class="cp-op" onclick="cpToggle(\''+k+'\')"':'')+'><td class="cp-ch">'+(isO?'<i class="fa-solid fa-caret-'+(op?'down':'right')+'" style="width:12px;color:#94a3b8"></i> ':'<span style="display:inline-block;width:16px"></span>')+esc(o.ch)+'</td>'+cells(o)+'</tr>'
-      +(isO&&op?subs.map(s=>{ const x=o.subs[s]; return '<tr class="cp-sub"><td class="cp-ch" style="padding-left:40px">'+esc(s)+'</td><td>'+CP_NA+'</td><td>'+(x.l||0).toLocaleString('en-IN')+'</td><td>'+CP_NA+'</td><td>'+x.ql+'</td><td>'+cpPct(x.ql,x.l)+'</td><td>'+CP_NA+'</td><td>'+x.sv+'</td><td>'+x.bk+'</td><td>'+cpPct(x.sv,x.ql)+'</td><td>'+cpPct(x.bk,x.sv)+'</td></tr>'; }).join(''):''); }).join(''); };
+      +(isO&&op?subs.map(s=>{ const x=o.subs[s], sp=o.subSp[s]||0, nd=true; return '<tr class="cp-sub"><td class="cp-ch" style="padding-left:40px">'+esc(s)+'</td><td>'+cpSubSpent(o.grp,s,sp,isRange,boxOk)+'</td><td>'+(x.l||0).toLocaleString('en-IN')+'</td><td>'+(nd?cpDiv(sp,x.l):CP_NA)+'</td><td>'+x.ql+'</td><td>'+cpPct(x.ql,x.l)+'</td><td>'+(nd?cpDiv(sp,x.ql):CP_NA)+'</td><td>'+x.sv+'</td><td>'+x.bk+'</td><td>'+cpPct(x.sv,x.ql)+'</td><td>'+cpPct(x.bk,x.sv)+'</td></tr>'; }).join(''):''); }).join(''); };
   const totRow=function(t,cls){ return '<tr class="'+cls+'"><td class="cp-ch">'+esc(t.ch)+'</td>'+cells(t)+'</tr>'; };
   const last=CP.rows.reduce((m,r)=>r.refreshed_at>m?r.refreshed_at:m,'');
   const fk=document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains('cp-in')?document.activeElement.getAttribute('data-k'):null;
@@ -114,7 +126,8 @@ function cpBarHtml(months,projects){
   return '<div class="cp-bar"><div class="cq-tabs cp-mon">'+months.slice(0,12).map(m=>'<button type="button" class="'+(m===CP.month?'on':'')+'" onclick="cpMonth(\''+m+'\')">'+cpMonLabel(m)+'</button>').join('')
       +'<button type="button" class="'+(isRange?'on':'')+'" onclick="cpMonth(\'custom\')"><i class="fa-regular fa-calendar"></i> Custom</button></div>'
     // 25 Nov 2026 (Ayush): months and the project picker on ONE row, the months scroll sideways; the custom dates go under them
-    +'<select class="sel" style="height:36px;margin-left:auto" onchange="cpBu(this.value)">'+projOpts.map(p=>'<option value="'+p[0]+'"'+(String(CP.bu)===String(p[0])?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select></div>'+(isRange?'<div class="cp-rng"><label>From <input type="date" id="cpFrom" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.from:'')+'"></label><label>To <input type="date" id="cpTo" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.to:'')+'"></label><button class="btn btn-primary" style="height:34px" onclick="cpRangeApply()">Apply</button></div>':'');
+    +'<label class="cp-sw" title="Off: no Add buttons - a clean report to show"><input type="checkbox"'+(CP.edit?' checked':'')+' onchange="cpEdit(this.checked)"><span class="tr"><span class="kn"></span></span>Add</label>'
+    +'<select class="sel" style="height:36px" onchange="cpBu(this.value)">'+projOpts.map(p=>'<option value="'+p[0]+'"'+(String(CP.bu)===String(p[0])?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select></div>'+(isRange?'<div class="cp-rng"><label>From <input type="date" id="cpFrom" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.from:'')+'"></label><label>To <input type="date" id="cpTo" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.to:'')+'"></label><button class="btn btn-primary" style="height:34px" onclick="cpRangeApply()">Apply</button></div>':'');
 }
 window.cpMonth=function(m){ CP.month=m; cpPaint(); };
 /* CUSTOM DATE RANGE (25 Nov 2026, Ayush: "there will be a custom as well for date range"). Built in the page from the
@@ -157,6 +170,12 @@ async function cpRangeLoad(f,t){
     return {month:'custom',bu_id:s.bu_id,channel:s.channel,amount:Number(s.amount)*(((b-a)/864e5)+1)/dim}; }).filter(Boolean);
   CP.rangeRows=Object.values(acc);
 }
+function cpSubSpent(grp,src,sp,isRange,boxOk){
+  const key=(grp==='digital'?'D:':'N:')+'Others:'+src;
+  if(boxOk) return '<input class="cp-in" type="number" min="0" step="1" inputmode="numeric" placeholder="Add ₹" data-k="'+esc(key)+'" value="'+(sp?Math.round(sp):'')+'" onclick="event.stopPropagation()" onchange="cpSpendSet(this)" onkeydown="if(event.key===\'Enter\')this.blur()">';
+  if(CP.edit&&!isRange&&CP.bu==='all') return (sp>0?cpInr(sp)+' ':'')+'<button class="cp-add" title="Add the amount spent this month for one project" onclick="event.stopPropagation();cpSpendAsk(\''+grp+'\',\'Others\',\''+esc(src).replace(/'/g,"\\'")+'\')">+ Add ₹</button>';
+  return sp>0?cpInr(sp):CP_NA;
+}
 window.cpSpendSet=async function(el){
   const key=el.getAttribute('data-k'), bu=Number(CP.bu), raw=String(el.value||'').trim();
   if(!bu||CP.month==='custom') return;
@@ -174,12 +193,12 @@ window.cpSpendSet=async function(el){
 };
 window.cpBu=function(b){ CP.bu=b; cpPaint(); };
 window.cpToggle=function(k){ CP.open[k]=!CP.open[k]; cpPaint(); };
-window.cpSpendAsk=function(grp,ch){
-  const key=(grp==='digital'?'D:':'N:')+ch;
+window.cpSpendAsk=function(grp,ch,sub){
+  const key=(grp==='digital'?'D:':'N:')+ch+(sub?':'+sub:'');
   const list=CP.projList||[];
   const bu=CP.bu!=='all'?String(CP.bu):((list[0]||[])[0]||'');
   window._cpSpendKey=key;
-  openModal('<div class="modal-head"><h3><i class="fa-solid fa-indian-rupee-sign"></i> Spend - '+esc(ch)+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-indian-rupee-sign"></i> Spend - '+esc(sub?ch+' › '+sub:ch)+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
     +'<div class="modal-body" style="width:min(92vw,420px);font-size:13.5px">'+esc(cpMonLabel(CP.month))+' &middot; '+(grp==='digital'?'Digital':'Non Digital')
       +'<div style="margin-top:12px">Project</div><select id="cpSpendBu" class="sel" style="width:100%;height:38px;margin-top:6px" onchange="cpSpendFill()">'
       +list.map(p=>'<option value="'+p[0]+'"'+(String(p[0])===bu?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select>'
@@ -215,7 +234,7 @@ window.cpSpendSave=async function(){
   CP.spend=CP.spend.filter(s=>!(s.month===row.month&&s.bu_id===row.bu_id&&s.channel===key)).concat([row]);
   closeModal(); toast('Spend saved','ok'); cpPaint();
 };
-const CP_CSS='<style>.cp-bar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;margin:0 0 12px}.cp-bar .sel{flex:0 0 auto;margin-left:auto;max-width:240px}@media(max-width:760px){.cp-bar .sel{max-width:42%}}'
+const CP_CSS='<style>.cp-bar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;margin:0 0 12px}.cp-bar .sel{flex:0 0 auto;max-width:240px}.cp-sw{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;flex:0 0 auto;margin-left:auto;white-space:nowrap}.cp-sw input{display:none}.cp-sw .tr{width:34px;height:20px;border-radius:20px;background:#cbd5e1;position:relative;transition:background .15s}.cp-sw .kn{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .15s}.cp-sw input:checked+.tr{background:#2563eb}.cp-sw input:checked+.tr .kn{left:16px}@media(max-width:760px){.cp-bar .sel{max-width:42%}}'
   +'.cp-mon{margin:0;flex:1 1 auto;min-width:0;flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.cp-mon>button{flex:0 0 auto;white-space:nowrap}.cp-rng{margin:-4px 0 12px}'
   +'.cp-t{width:100%;border-collapse:collapse;font-size:13px}.cp-t th{position:sticky;top:0;z-index:1;background:#f8fafc;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--slate);padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}'
   +'.cp-t td{padding:8px 10px;border-bottom:1px solid #eef1f4;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.cp-t td.cp-ch{text-align:left;font-weight:600}'

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#b3171d">
+<title>Executive Incentive Claim · The Jain Group</title>
+<!-- Executive Incentive Claim (26 Nov 2026): the JainE version of the Google Apps Script form, for executives only (CPs get
+     no form). Public page - no login, no Supabase key; it posts to the exec-claim edge function, which checks everything
+     again, keeps the documents in the private S3 bucket and fills the CP Booking Monitoring module. -->
+<link href="vendor/inter/inter.css?v=20261300" rel="stylesheet">
+<style>
+  :root{--ink:#111827;--ink2:#374151;--slate:#6b7280;--line:#dfe2e6;--line2:#eceef1;--bg:#f4f5f7;--card:#fff;--brand:#b3171d;--brand-d:#8f1217;--soft:#fbf3f3;--ok:#15803d;--focus:rgba(179,23,29,.14)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:'Inter',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  .top{background:linear-gradient(120deg,#c41e24 0%,#a3151b 55%,#7f1015 100%);color:#fff;position:relative;overflow:hidden}
+  .top:after{content:"";position:absolute;right:-120px;top:-160px;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,0) 70%);pointer-events:none}
+  .top .in{padding:28px 40px 30px;display:flex;gap:28px;align-items:center;position:relative;z-index:1}
+  /* the real Jain Group logo (transparent PNG) turned white for the red header */
+  .logo{height:54px;width:auto;flex:none;filter:brightness(0) invert(1)}
+  .top h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.015em}
+  .top p{margin:6px 0 0;opacity:.92;font-size:14px;max-width:720px}
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.chips span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:500}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:26px;padding:26px 40px 60px;align-items:start}
+  .wrap{min-width:0}
+  .side{position:sticky;top:20px;display:flex;flex-direction:column;gap:16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .card h3{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--slate)}
+  .sum .row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line2);font-size:13.5px}
+  .sum .row span{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sum .row b{flex:none}.sum .row i{font-style:normal;color:var(--slate);font-weight:400;font-size:12.5px}
+  .sum .tot{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 16px}.sum .tot small{font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--slate)}.sum .tot strong{font-size:24px;color:var(--brand)}
+  .sum .empty{color:var(--slate);font-size:13px;padding:4px 0 8px}
+  .sum .go{width:100%}
+  .chk{list-style:none;margin:0;padding:0}.chk li{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:13.5px;color:var(--ink2)}
+  .chk li i{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;color:#fff}
+  .chk li.ok i{background:var(--ok);border-color:var(--ok)}
+  .how{margin:0;padding:0 0 0 18px;font-size:13px;color:var(--ink2);line-height:1.6}.how li{margin-bottom:6px}
+  .contact{font-size:13px;color:var(--ink2);line-height:1.7}.contact a{color:var(--brand);font-weight:600;text-decoration:none}
+  .sec{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:18px;overflow:hidden}
+  .sh{display:flex;gap:12px;align-items:flex-start;padding:18px 22px 4px}
+  .sh .n{width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
+  .sh h2{margin:0;font-size:16px;font-weight:700}.sh p{margin:2px 0 0;color:var(--slate);font-size:13px}
+  .sb{padding:14px 22px 22px}
+  .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.full{grid-column:1/-1}
+  label{display:block;font-size:13px;font-weight:600;color:var(--ink2);margin-bottom:6px}label em{font-style:normal;font-weight:400;color:var(--slate)}
+  input,select,textarea{width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 13px;font:inherit;font-size:14.5px;color:var(--ink);background:#fff;transition:.15s}
+  textarea{height:78px;padding:10px 13px;resize:vertical}
+  select{appearance:none;-webkit-appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%236b7280' stroke-width='1.6'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:36px}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--focus)}
+  .bad{border-color:var(--brand)!important;background:#fffafa}
+  .hint{font-size:12px;color:var(--slate);margin-top:5px}
+  .bk{border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+  .bk .bh{display:flex;align-items:center;justify-content:space-between;background:#f8f9fa;padding:11px 16px;border-bottom:1px solid var(--line2);font-size:13px;font-weight:700;letter-spacing:.3px}
+  .bk .bh b{color:var(--brand);font-size:14px;letter-spacing:0}.bk .bh button{border:0;background:none;color:var(--slate);cursor:pointer;font:inherit;font-size:12.5px}
+  .bk .bb{padding:16px}
+  .sub{font-size:11.5px;font-weight:700;letter-spacing:.5px;color:var(--slate);text-transform:uppercase;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--line2)}.sub.first{margin-top:4px;padding-top:0;border:0}
+  .stg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stg label{margin:0;border:1.5px solid var(--line);border-radius:11px;padding:12px 14px;cursor:pointer;font-weight:400;transition:.15s;background:#fff}
+  .stg label:hover{border-color:#d8a5a7}.stg input{display:none}
+  .stg .p{font-size:20px;font-weight:700;color:#9ca3af}.stg .t{font-weight:700;color:var(--ink);font-size:14px}.stg .d{font-size:12px;color:var(--slate)}
+  .stg input:checked+div .p{color:var(--brand)}.stg label:has(input:checked){border-color:var(--brand);background:var(--soft)}
+  .add{width:100%;height:48px;border:1.5px dashed #d8a5a7;border-radius:12px;background:#fff;color:var(--brand);font:inherit;font-weight:600;cursor:pointer}.add:hover{background:var(--soft)}
+  .docs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .doc{border:1.5px dashed var(--line);border-radius:12px;padding:16px;text-align:center;cursor:pointer;transition:.15s;position:relative;min-height:128px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  .doc:hover{border-color:var(--brand);background:var(--soft)}.doc.has{border-style:solid;border-color:var(--ok);background:#f0fdf4}
+  .doc .ic{width:38px;height:38px;border-radius:50%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--slate)}.doc.has .ic{background:#dcfce7;color:var(--ok)}
+  .doc b{font-size:14px}.doc span{font-size:12px;color:var(--slate)}.doc input{display:none}
+  .decl{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--ink2);cursor:pointer;font-weight:400;margin:0}
+  .decl input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--brand)}
+  .note{font-size:12.5px;color:var(--slate);line-height:1.6;padding:0 4px}
+  .amt{display:inline-block;margin-left:8px;font-size:12.5px;font-weight:600;color:var(--ok)}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.05);z-index:10}
+  .bar .in{padding:12px 24px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .bar small{display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--slate)}.bar strong{font-size:20px}.bar .sm{font-size:13px;color:var(--slate);font-weight:500}
+  .go{height:48px;padding:0 30px;border:0;border-radius:11px;background:var(--brand);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}.go:hover{background:var(--brand-d)}.go:disabled{opacity:.6;cursor:wait}
+  .err{background:#fff1f1;border:1px solid #f3c2c4;color:#8f1217;border-radius:10px;padding:12px 16px;font-size:13.5px;margin-bottom:16px;display:none}
+  .done{max-width:640px;margin:40px auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:34px;text-align:center}
+  .done .ok{width:64px;height:64px;border-radius:50%;background:#dcfce7;color:var(--ok);font-size:32px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+  .done table{width:100%;border-collapse:collapse;margin:18px 0;font-size:14px;text-align:left}.done td{padding:8px 6px;border-bottom:1px solid var(--line2)}.done td:last-child{text-align:right;font-weight:600}
+  .hp{position:absolute;left:-9999px}
+  .bar{display:none}.go{white-space:nowrap}
+  @media(max-width:520px){.bar .sm{font-size:12px}.bar small{font-size:10px}.go{padding:0 18px;height:44px;font-size:14px}}
+  @media(max-width:1100px){.layout{grid-template-columns:1fr;padding:20px 24px 140px}.side{display:none}.bar{display:block}}
+  @media(max-width:720px){.top .in{flex-direction:column;align-items:flex-start;padding:20px 16px 22px;gap:16px}.top h1{font-size:22px}.layout{padding:16px 12px 150px}.sh{padding:16px 16px 2px}.sb{padding:12px 16px 18px}
+    .g,.g3{grid-template-columns:1fr}.stg,.docs{grid-template-columns:1fr}.bar .in{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}.go{padding:0 20px}}
+</style>
+</head>
+<body>
+<div class="top"><div class="in"><img class="logo" src="assets/brand/jaingroup-logo.png" alt="The Jain Group - Caring for your dreams">
+  <div><h1>Executive Incentive Claim</h1><p>Add every booking you are claiming for: one form covers all of them, and each gets its own invoice number. Your incentive is worked out from the applicable slab as you fill this in.</p>
+  <div class="chips"><span>One form, many bookings</span><span>Paid within 7 days of a valid invoice</span><span>Documents stored securely</span></div></div></div></div>
+
+<div class="layout" id="app">
+<div class="wrap">
+  <div class="err" id="err"></div>
+  <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+  <div class="sec"><div class="sh"><div class="n">1</div><div><h2>Your details</h2><p>These print on every invoice, so please check the spelling.</p></div></div>
+    <div class="sb g">
+      <div><label>Your name (executive / advisor)</label><input id="exec_name" autocomplete="name"></div>
+      <div><label>Company name <em>— if any</em></label><input id="company" autocomplete="organization"></div>
+      <div class="full"><label>Address</label><textarea id="address" autocomplete="street-address"></textarea></div>
+      <div><label>Contact no</label><input id="phone" inputmode="numeric" maxlength="10" placeholder="10 digits" autocomplete="tel-national"></div>
+      <div><label>Email</label><input id="email" type="email" autocomplete="email"></div>
+      <div><label>PAN no</label><input id="pan" maxlength="10" placeholder="ABCDE1234F" style="text-transform:uppercase"><div class="hint">10 characters, as printed on the card.</div></div>
+      <div><label>Aadhaar no</label><input id="aadhaar" inputmode="numeric" maxlength="12" placeholder="12 digits"></div>
+    </div></div>
+
+  <div class="sec"><div class="sh"><div class="n">2</div><div><h2>Bank account</h2><p>Payment for every booking below goes to this one account. It must match the cancelled cheque you upload.</p></div></div>
+    <div class="sb g g3">
+      <div><label>Bank name &amp; branch</label><input id="bank_name"></div>
+      <div><label>Account no</label><input id="account_no" inputmode="numeric"></div>
+      <div><label>IFSC code</label><input id="ifsc" maxlength="11" placeholder="SBIN0001234" style="text-transform:uppercase"></div>
+    </div></div>
+
+  <div class="sec"><div class="sh"><div class="n">3</div><div><h2>Bookings</h2><p>One block per booking. Each one gets its own invoice number and can be at a different claim stage.</p></div></div>
+    <div class="sb"><div id="bks"></div><button class="add" type="button" onclick="addBk()">+ Add another booking</button></div></div>
+
+  <div class="sec"><div class="sh"><div class="n">4</div><div><h2>Documents</h2><p>Uploaded once and used for every booking. Phone photos are fine: they are made smaller on your device before uploading. PDFs up to 8 MB.</p></div></div>
+    <div class="sb docs">
+      <label class="doc" id="d_pan"><input type="file" accept="image/*,application/pdf" onchange="pick('pan',this)"><div class="ic">↑</div><b>PAN Card</b><span>Front side, all 10 characters readable</span></label>
+      <label class="doc" id="d_aadhaar"><input type="file" accept="image/*,application/pdf" onchange="pick('aadhaar',this)"><div class="ic">↑</div><b>Aadhaar Card</b><span>Front side</span></label>
+      <label class="doc" id="d_cheque"><input type="file" accept="image/*,application/pdf" onchange="pick('cheque',this)"><div class="ic">↑</div><b>Cancelled Cheque / Passbook</b><span>Name, account number and IFSC visible</span></label>
+    </div></div>
+
+  <div class="sec"><div class="sh"><div class="n">5</div><div><h2>Declaration</h2></div></div>
+    <div class="sb"><label class="decl"><input type="checkbox" id="declared"> I hereby declare that this invoice is raised towards incentive earned as per agreed terms, and that the details and documents submitted above are true and correct.</label></div></div>
+
+  <p class="note">Disbursal within 7 days of a valid invoice. Where 50% is claimed first, the balance 50% is payable after minimum 20% of consideration is received from the client and the agreement is signed by the client. Incentive amounts are as per the applicable slab. Queries: marketing@thejaingroup.com · 9903821111</p>
+</div>
+<aside class="side">
+  <div class="card sum"><h3>Your claim</h3><div id="sumRows"></div>
+    <div class="tot"><small>TOTAL PAYABLE</small><strong id="sumTot">₹0</strong></div>
+    <button class="go" id="go2" onclick="send()">Submit claim</button></div>
+  <div class="card"><h3>Before you submit</h3><ul class="chk" id="chk"></ul></div>
+  <div class="card"><h3>How it works</h3><ol class="how">
+    <li><b>1st 50%</b> once the booking cheque has cleared.</li>
+    <li><b>2nd 50%</b> once 20% is received from the client and the agreement is signed.</li>
+    <li><b>Full 100%</b> in one claim when both are done.</li>
+    <li>The CP team checks your claim; payment within 7 days of a valid invoice.</li></ol></div>
+  <div class="card contact"><h3>Need help?</h3><a href="mailto:marketing@thejaingroup.com">marketing@thejaingroup.com</a><br><a href="tel:+919903821111">99038 21111</a></div>
+</aside>
+</div>
+
+<div class="bar"><div class="in"><div><small>TOTAL PAYABLE ON THIS CLAIM</small><strong id="tot"><span class="sm">Complete a booking to see the amount</span></strong></div>
+  <button class="go" id="go" onclick="send()">Submit claim</button></div></div>
+
+<script>
+const FN='https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/exec-claim';
+let OPT=[], BK=[], FILES={};
+const STG=[['first50','50%','1st claim','After booking cheque cleared'],['second50','50%','2nd claim','After 20% received & agreement signed'],['full','100%','Full claim','Entire incentive in one payout']];
+const UNIT_ANY=['1 BHK','2 BHK','3 BHK','4 BHK','Bungalow','Other'];
+const $=id=>document.getElementById(id), esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'options'})}).then(r=>r.json()).then(d=>{ OPT=(d&&d.projects)||[]; render(); }).catch(()=>render());
+function newBk(){ return {stage:'',project:'',unit_type:'',flat:'',block:'',booking_date:'',cheque_utr:'',cheque_clear_date:'',agreement_date:'',client_name:'',client_phone:'',client_email:''}; }
+BK.push(newBk());
+function units(p){ const o=OPT.find(x=>x.project===p); if(!o) return UNIT_ANY; const u=o.units.map(x=>x.unit_type); return u.indexOf('Any')!==-1?UNIT_ANY:u; }
+function rate(b){ const o=OPT.find(x=>x.project===b.project); if(!o||!b.booking_date) return null;
+  const c=o.units.filter(x=>(x.unit_type===b.unit_type||x.unit_type==='Any')&&b.booking_date>=x.from&&(!x.to||b.booking_date<=x.to));
+  if(!c.length) return null; c.sort((a,z)=>(z.unit_type===b.unit_type)-(a.unit_type===b.unit_type)); return Number(c[0].amount); }
+function amount(b){ const r=rate(b); if(r==null||!b.stage) return null; return b.stage==='full'?r:r/2; }
+function fld(i,k,lab,attrs){ return '<div><label>'+lab+'</label><input '+(attrs||'')+' value="'+esc(BK[i][k])+'" oninput="setB('+i+',\''+k+'\',this.value)"></div>'; }
+function render(){
+  $('bks').innerHTML=BK.map((b,i)=>{ const a=amount(b);
+    return '<div class="bk"><div class="bh"><span>BOOKING '+(i+1)+(a!=null?'<span class="amt">'+inr(a)+'</span>':'')+'</span>'+(BK.length>1?'<button type="button" onclick="delBk('+i+')">Remove</button>':'')+'</div><div class="bb">'
+      +'<div class="sub first">Claim stage</div><div class="stg">'+STG.map(s=>'<label><input type="radio" name="st'+i+'" value="'+s[0]+'"'+(b.stage===s[0]?' checked':'')+' onchange="setB('+i+',\'stage\',this.value,1)"><div><div class="p">'+s[1]+'</div><div class="t">'+s[2]+'</div><div class="d">'+s[3]+'</div></div></label>').join('')+'</div>'
+      +'<div class="sub">Unit &amp; booking</div><div class="g g3">'
+      +'<div><label>Project</label><select onchange="setB('+i+',\'project\',this.value,1)"><option value="">Select a project…</option>'+OPT.map(o=>'<option'+(o.project===b.project?' selected':'')+'>'+esc(o.project)+'</option>').join('')+'</select></div>'
+      +'<div><label>Unit type</label><select onchange="setB('+i+',\'unit_type\',this.value,1)"'+(b.project?'':' disabled')+'><option value="">'+(b.project?'Select…':'Select the project first')+'</option>'+(b.project?units(b.project).map(u=>'<option'+(u===b.unit_type?' selected':'')+'>'+esc(u)+'</option>').join(''):'')+'</select></div>'
+      +fld(i,'flat','Unit / flat no','placeholder="e.g. 1204"')
+      +fld(i,'block','Block / tower <em>— if any</em>','placeholder="e.g. B"')
+      +'<div><label>Booking date</label><input type="date" value="'+esc(b.booking_date)+'" onchange="setB('+i+',\'booking_date\',this.value,1)"></div>'
+      +fld(i,'cheque_utr','Booking cheque / UTR no <em>— optional</em>')
+      +'<div><label>Cheque clearance date <em>— optional</em></label><input type="date" value="'+esc(b.cheque_clear_date)+'" onchange="setB('+i+',\'cheque_clear_date\',this.value)"></div>'
+      +'<div><label>Agreement signed date <em>— optional</em></label><input type="date" value="'+esc(b.agreement_date)+'" onchange="setB('+i+',\'agreement_date\',this.value)"></div></div>'
+      +'<div class="sub">Client</div><div class="g g3">'
+      +fld(i,'client_name','Client name')+fld(i,'client_phone','Client contact no','inputmode="numeric" maxlength="10" placeholder="10 digits"')+fld(i,'client_email','Client email <em>— optional</em>','type="email"')+'</div>'
+      +'</div></div>'; }).join('');
+  total();
+}
+function setB(i,k,v,re){ BK[i][k]=v; if(k==='project') BK[i].unit_type=''; if(re) render(); else total(); }
+function addBk(){ BK.push(newBk()); render(); }
+function delBk(i){ BK.splice(i,1); render(); }
+function side(){ const r=$('sumRows'); if(!r) return; const STN={first50:'1st 50%',second50:'2nd 50%',full:'Full'};
+  const rows=BK.map((b,i)=>{ const x=amount(b); return '<div class="row"><span>'+esc(b.client_name||('Booking '+(i+1)))+(b.stage?' <i>· '+STN[b.stage]+'</i>':'')+'</span><b>'+(x!=null?inr(x):'<i>—</i>')+'</b></div>'; });
+  r.innerHTML=BK.some(b=>b.stage||b.project||b.client_name)?rows.join(''):'<div class="empty">Your bookings and amounts appear here as you fill them in.</div>';
+  const known=BK.map(amount).filter(x=>x!=null); $('sumTot').textContent=inr(known.reduce((s,x)=>s+x,0));
+  const v=id=>($(id)&&$(id).value||'').trim();
+  const items=[['Your details',v('exec_name').length>1&&/^[6-9]d{9}$/.test(v('phone'))&&/@/.test(v('email'))&&/^[A-Za-z]{5}d{4}[A-Za-z]$/.test(v('pan'))&&/^d{12}$/.test(v('aadhaar'))&&v('address').length>7],
+    ['Bank account',v('bank_name').length>2&&/^d{6,20}$/.test(v('account_no'))&&/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(v('ifsc'))],
+    ['Bookings complete',BK.every(b=>b.stage&&b.project&&b.flat&&b.booking_date&&b.client_name.length>1&&/^[6-9]d{9}$/.test(b.client_phone))],
+    ['PAN, Aadhaar & cheque uploaded',!!(FILES.pan&&FILES.aadhaar&&FILES.cheque)],['Declaration ticked',!!($('declared')&&$('declared').checked)]];
+  $('chk').innerHTML=items.map(x=>'<li class="'+(x[1]?'ok':'')+'"><i>'+(x[1]?'✓':'')+'</i>'+x[0]+'</li>').join(''); }
+function total(){ side(); const a=BK.map(amount); const known=a.filter(x=>x!=null);
+  $('tot').innerHTML=known.length?inr(known.reduce((s,x)=>s+x,0))+(known.length<a.length?' <span class="sm">+ amounts to be confirmed</span>':''):(BK.some(b=>b.stage&&b.project&&b.booking_date)?'<span class="sm">To be confirmed by the CP team</span>':'<span class="sm">Complete a booking to see the amount</span>');
+  BK.forEach((b,i)=>{ const h=document.querySelectorAll('.bk .bh span')[i]; if(!h) return; const x=amount(b); const s=h.querySelector('.amt'); if(s) s.remove(); if(x!=null) h.insertAdjacentHTML('beforeend','<span class="amt">'+inr(x)+'</span>'); }); }
+// photos are made smaller here (longest side 1800 px, JPEG) so a phone camera picture uploads quickly
+async function shrink(f){ if(!/^image\/(jpeg|png|webp)$/.test(f.type)) return f;
+  try{ const img=await createImageBitmap(f); const s=Math.min(1,1800/Math.max(img.width,img.height)); const c=document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height); const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.82)); return blob&&blob.size<f.size?new File([blob],f.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):f; }catch(e){ return f; } }
+async function pick(k,inp){ const f=inp.files&&inp.files[0]; if(!f) return;
+  if(!/^(image\/|application\/pdf)/.test(f.type)){ alert('Please choose a photo or a PDF.'); inp.value=''; return; }
+  const g=await shrink(f); if(g.size>8*1024*1024){ alert('This file is bigger than 8 MB. Please choose a smaller one.'); inp.value=''; return; }
+  FILES[k]=g; const d=$('d_'+k); d.classList.add('has'); d.querySelector('.ic').textContent='✓'; d.querySelector('span').textContent=g.name+' · '+Math.round(g.size/1024)+' KB'; side(); }
+function val(id){ return ($(id).value||'').trim(); }
+async function send(){
+  const err=$('err'); err.style.display='none'; document.querySelectorAll('.bad').forEach(x=>x.classList.remove('bad'));
+  const data={exec_name:val('exec_name'),company:val('company'),address:val('address'),phone:val('phone'),email:val('email'),pan:val('pan').toUpperCase(),aadhaar:val('aadhaar'),
+    bank_name:val('bank_name'),account_no:val('account_no'),ifsc:val('ifsc').toUpperCase(),declared:$('declared').checked,items:BK};
+  const miss=[]; const need=(id,ok)=>{ if(!ok){ $(id).classList.add('bad'); miss.push(id); } };
+  need('exec_name',data.exec_name.length>1); need('address',data.address.length>7); need('phone',/^[6-9]\d{9}$/.test(data.phone)); need('email',/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email));
+  need('pan',/^[A-Z]{5}\d{4}[A-Z]$/.test(data.pan)); need('aadhaar',/^\d{12}$/.test(data.aadhaar)); need('bank_name',data.bank_name.length>2); need('account_no',/^\d{6,20}$/.test(data.account_no)); need('ifsc',/^[A-Z]{4}0[A-Z0-9]{6}$/.test(data.ifsc));
+  BK.forEach((b,i)=>{ if(!b.stage||!b.project||!b.flat||!b.booking_date||b.client_name.length<2||!/^[6-9]\d{9}$/.test(b.client_phone)) miss.push('booking '+(i+1)); });
+  ['pan','aadhaar','cheque'].forEach(k=>{ if(!FILES[k]) miss.push(k+' document'); });
+  if(!data.declared) miss.push('declaration');
+  if(miss.length){ err.innerHTML='Please complete: '+miss.map(m=>({exec_name:'your name',bank_name:'bank name',account_no:'account no',ifsc:'IFSC',pan:'PAN',aadhaar:'Aadhaar',phone:'contact no'}[m]||m)).join(', ')+'.'; err.style.display='block'; window.scrollTo({top:0,behavior:'smooth'}); return; }
+  const fd=new FormData(); fd.append('data',JSON.stringify(data)); fd.append('website',$('website').value); Object.keys(FILES).forEach(k=>fd.append(k,FILES[k]));
+  const go=$('go'), go2=$('go2'); [go,go2].forEach(b=>{ if(b){ b.disabled=true; b.textContent='Submitting…'; } });
+  try{ const r=await fetch(FN,{method:'POST',body:fd}); const d=await r.json();
+    if(!r.ok||!d.ok) throw new Error(d.error||'Could not submit');
+    document.querySelector('.bar').remove(); const sd=document.querySelector('.side'); if(sd) sd.remove(); $('app').style.display='block';
+    $('app').innerHTML='<div class="done"><div class="ok">✓</div><h2 style="margin:0">Claim submitted</h2><p style="color:var(--slate)">Reference <b>'+esc(d.ref)+'</b>. Please keep it for any query.</p>'
+      +'<table>'+(d.items||[]).map(x=>'<tr><td>'+esc(x.invoice_no)+'<br><span style="color:var(--slate);font-size:12.5px">'+esc(x.client)+'</span></td><td>'+(x.amount!=null?inr(x.amount):'<span style="color:var(--slate);font-weight:400">'+esc(x.amount_note||'To be confirmed')+'</span>')+'</td></tr>').join('')
+      +(d.total?'<tr><td><b>Total</b></td><td>'+inr(d.total)+'</td></tr>':'')+'</table><p class="note">The CP team will check your claim. Disbursal is within 7 days of a valid invoice.</p></div>';
+    window.scrollTo({top:0});
+  }catch(e){ err.textContent=e.message; err.style.display='block'; [go,go2].forEach(b=>{ if(b){ b.disabled=false; b.textContent='Submit claim'; } }); window.scrollTo({top:0,behavior:'smooth'}); }
+}
+document.addEventListener('input',()=>side()); document.addEventListener('change',()=>side());
+render();
+</script>
+</body>
+</html>

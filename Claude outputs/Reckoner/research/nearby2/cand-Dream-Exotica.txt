@@ -1,0 +1,168 @@
+airport                  5.57  Netaji Subhash Chandra Bose International Airport | way/64689452 22.65636,88.44481 Airport Authority of India CCU https://www.kolkatainternationalairport.com/index.php/
+airport                 88.29  যশোর বিমানবন্দর | way/533133982 23.18458,89.15876 JSR
+building=retail          3.30  reliance digital | way/556222142 22.72320,88.48164 
+college                  2.63  Barasat Government College | way/904574707 22.71712,88.48088 https://bgc.ac.in/
+college                  4.39  Acharya Prafulla Chandra College | node/10026250535 22.69758,88.43859 https://apccollege.ac.in/
+hospital                 1.51  Spectra Eye Foundation | node/7065232703 22.69358,88.46648 drananyabratadas.in
+hospital                 1.52  Madhyamgram Rural Hospital | relation/5388865 22.69169,88.46645 hospital
+hospital                 1.60  Narayana Multi Speciality Hospital | node/7668176294 22.70533,88.47224 
+hospital                 1.82  Netaji Subhash Chandra Bose Specialised Hospital and Research Centre | node/7074312580 22.69367,88.46344 
+hospital                 1.84  Renuka Eye Institute | node/7074312614 22.70892,88.47475 https://www.renukaeyeinstitute.org/
+hospital                 2.80  Rog Mookti | node/7071390541 22.71453,88.46622 
+hospital                 3.35  Barasat District Hospital | node/7199742783 22.72176,88.49252 Government of West Bengal hospital
+hospital                 3.46  Care and Cure Hospital | node/7071390579 22.72388,88.47380 
+hospital                 3.47  Dr.Sarkar Day Eye Care | node/7071466623 22.72406,88.47435 
+hospital                 3.58  Eco Hospital and Diagnostics | node/7051046032 22.72392,88.49261 ecohospital.co.in
+hospital                 3.93  New Barrackpur Nursing Home Nursing home | node/7071458834 22.68543,88.44387 hospital
+hospital                 4.28  Bengal Neuro Institute Hospital | node/7668176331 22.67399,88.44520 
+hospital                 5.75  Netram Eye Hospital | node/7069117911 22.64471,88.46249 
+hospital                 5.92  North Dum Dum Municipality Hospital | node/6397702885 22.66095,88.43551 hospital
+hospital                 6.21  Bhattacharya Orthopaedics and Related Research Centre Pvt Ltd | node/7071466630 22.63954,88.46562 hospital https://www.borrc.org.in/
+hospital                 6.38  Aditya Medical Park (A Unit Of Aditya Health Research Foundation Pvt. Ltd.) - Barsat | node/7074312521 22.70901,88.54109 
+hospital                 6.68  Chhota Jagulia Hospital | node/7199743021 22.73126,88.53183 
+leisure=park             1.16  Digberia Playground | way/824892391 22.69380,88.49247 
+leisure=park             1.47  Netaji Sangha Children's Park | way/855773828 22.69802,88.46776 
+leisure=park             1.52  Ranipark | way/1107638476 22.69327,88.46637 
+leisure=park             1.60  Netaji Subhas maidan | way/612034249 22.69324,88.46554 
+leisure=park             1.80  Busunagar Pukur Garden | way/612047411 22.69619,88.46385 
+leisure=park             1.96  Mukherjee Bagan | way/612040136 22.70099,88.46385 
+leisure=park             2.03  Basunagar Playground | way/855775008 22.69742,88.46188 Barasat Barrackpore Sporting Association
+leisure=park             2.05  Buri r Maath | way/855780707 22.68981,88.46163 
+leisure=park             2.13  Mahendrasriti playground | way/612045450 22.70192,88.46254 
+leisure=park             2.15  L.I.C. Golpark | way/961822546 22.69751,88.46066 
+leisure=park             2.18  Artisan Park | way/961821223 22.69975,88.46105 
+leisure=park             2.20  Kalyan Samity Park | way/855778132 22.69496,88.45976 Kalyan Samity
+leisure=park             2.37  Nehru shishu Uddyan | way/770012420 22.70179,88.45991 Adi Yubak Sangha
+leisure=park             2.70  Janakalyan Maidan | way/855778591 22.69516,88.45493 
+leisure=park             2.74  Bondhu Mahal Park | way/899962091 22.71637,88.47112 Bondhu Mahal club
+leisure=park             2.96  Neelachal Children's Park | way/750237062 22.71035,88.45879 Udayani Sangha
+leisure=park             3.05  Chandigarh All star Playground | way/777884377 22.70047,88.45241 Chandigarh All star club
+leisure=park             3.08  Chandigarh All Star Children's Park | way/777884447 22.70043,88.45206 Chandigarh All Star club
+leisure=park             3.09  Sukanta Sayar Children's Park | way/855779374 22.69687,88.45131 
+leisure=park             3.17  Ghaser Math | way/1416242188 22.68589,88.45138 
+leisure=park             3.20  Harisava Children Park | way/751660278 22.70387,88.45207 Harisava Club
+leisure=park             3.23  Purbachal Park | way/777884587 22.70636,88.45295 Purbachal Sporting Club
+leisure=park             3.33  Children's Park | way/793449751 22.68578,88.44984 
+leisure=park             3.33  Purvachal Park | way/751508296 22.70792,88.45270 
+leisure=park             3.40  Pioneer park | way/556220603 22.72404,88.48161 
+leisure=park             3.62  shishu uddan | way/556213786 22.72585,88.48513 
+leisure=park             4.21  Children's Park | way/1095373822 22.69463,88.44017 
+leisure=park             5.57  Sports Ground | way/1076251880 22.73774,88.45571 Soumak Roy
+leisure=park             6.30  Median island park | way/833006178 22.65291,88.43833 
+leisure=park             6.77  bharati milan sangha park | way/833004603 22.65623,88.42905 bharati milan sangha
+leisure=park             6.86  Narendranath chatterjee park | way/833013944 22.64909,88.43474 
+leisure=park             6.92  Library Ground | way/362709764 22.63127,88.48375 
+leisure=park             7.05  Dharmaraj Temple Ground | way/808153980 22.63013,88.47973 
+leisure=park             7.52  Childrens Park | way/738048588 22.62894,88.45944 
+leisure=park             7.52  Alice in wonderland park | node/13594642139 22.62892,88.45943 
+leisure=park             7.56  Airport 1 No. Children's Park | way/787757822 22.64350,88.43121 
+leisure=park             7.70  Bottola Play Ground | way/820427902 22.64228,88.43072 
+leisure=park             7.73  Khelar Math | way/292737212 22.75348,88.51921 
+leisure=park             7.76  Rabindra Children's Park | way/827090889 22.64161,88.43062 
+leisure=park             7.79  Dashodrone Children Park | way/843662243 22.63109,88.44664 
+leisure=park             7.95  Komlapur Park | way/820432317 22.64072,88.42897 
+leisure=park             7.97  Old Dashdrone Park | way/846208043 22.63138,88.44242 
+leisure=park             7.99  Subhasnagar Playground | way/899960261 22.75379,88.43883 Subhasnagar Sporting Club
+leisure=park             7.99  Children Park | way/846208044 22.62963,88.44541 
+leisure=park             8.01  Kaikhali Chiriabagan Complex Park | way/846208041 22.63309,88.43864 
+leisure=stadium          2.70  Barasat District Sports Stadium | way/612199846 22.71765,88.47869 
+rail:                    3.02  Barasat Central Bus Terminus | way/260311360 22.72019,88.48672 
+rail:                    6.20  Birati Minibus | node/5188308321 22.66268,88.43087 
+rail:                    6.95  Airport Bus Stand (lines VS1, VS2, AC37A, AC39, AC43, AC49A) | node/4834788521 22.64476,88.43873 
+rail:                    8.97  221 A & B Bus Stand | node/12129001887 22.64598,88.55181 
+rail:                    9.45  30D Bus Stop | way/1044174330 22.63672,88.41269 30D
+rail:                   10.25  Rahara bazar bus depot | node/6395595588 22.72388,88.38683 WBTC
+rail:                   10.43  Nagerbazar Bus Station | node/10137972517 22.62306,88.41409 
+rail:                   10.66  44 Bus Stand | way/237452801 22.61081,88.42853 
+rail:                   12.55  206 Bus Terminal‎ | way/238256853 22.59190,88.42793 
+rail:                   12.64  New Town Bus Depot | way/237686047 22.58271,88.45380 
+rail:                   13.44  Dakshineswar | node/4178734127 22.65365,88.35755 Private
+rail:                   13.49  Karunamoyee International Coach Terminus | way/192714144 22.58561,88.42102 
+rail:                   13.51  Balaka Bus Terminus | node/8981743383 22.57431,88.45586 
+rail:                   13.52  Alcove New Kolkata Private Jetty | node/13964750357 22.73758,88.35836 
+rail:                   13.56  Paikpara | node/8855449577 22.61605,88.37910 
+rail:                   13.64  ST-6 W-3 Bus Terminus‎ | way/193308965 22.57993,88.43084 
+rail:                   13.66  Nabadiganta Bus Terminus | way/1504065675 22.57688,88.43922 
+rail:                   13.68  Salt Lake Bus Depot | way/157926086 22.58008,88.42958 West Bengal State Transport Corporation
+rail:                   13.77  toto stand shubhash colony barrackpore | node/10896875909 22.76714,88.37324 
+rail:                   13.84  4B,Bus Stand | node/6541642789 22.61891,88.37318 
+rail:                   13.92  West Bengal Transport Corporation - Belgachia Deopt | node/11446905870 22.60558,88.38466 WBTC https://transport.wb.gov.in/
+rail:                   14.31  Cossipore Jetty | node/11240700331 22.61829,88.36807 WBTC
+rail:                   14.31  47/1 BUS DEPOT (SALTLAKE - TOLLYGUNJ METRO) | way/157933724 22.57842,88.41871 
+rail:                   14.40  Belur Math | node/4523292408 22.63023,88.35868 
+rail:                   14.41  Kolkata Station Bus Terminal | node/4175410289 22.60151,88.38221 
+rail:                   14.60  Bidhannagar Road | way/219055483 22.59204,88.39093 Eastern Railways
+rail:                   14.69  15 No Bus Stand (S30) | node/1307939452 22.59265,88.38875 WBTC
+rail:                   14.94  Belur Math Bus stop | node/1474860533 22.63140,88.35206 
+rail:halt                5.10  birati railway station | node/10960407391 22.67662,88.43500 
+rail:station             2.26  Hridaypur | node/2378547439 22.71100,88.47000 IR ER
+rail:station             2.89  Madhyamgram | node/2378546217 22.69478,88.45302 IR ER
+rail:station             3.42  Barasat Junction | node/1765884856 22.72419,88.48378 IR ER
+rail:station             3.82  New Barrackpore | node/2378518670 22.68676,88.44462 IR ER
+rail:station             4.28  Kazipara | node/310996032 22.72265,88.50837 IR ER
+rail:station             5.10  Bisharpara Kodalia | node/2378514765 22.67668,88.43495 IR ER
+rail:station             5.66  Karea Kadambagachhi | node/3884538872 22.70464,88.53499 IR ER
+rail:station             6.39  Birati | node/2378510543 22.66432,88.42750 IR ER
+rail:station             6.84  Bamangachi | node/8999697060 22.74901,88.50998 IR ER
+rail:station             7.96  Durganagar | node/2378503814 22.65050,88.41922 Indian Railways ER
+rail:station             8.63  Bahira Kalibari | node/310996044 22.68597,88.56489 IR ER
+rail:station             9.52  Dum Dum Cantonment | node/1074606326 22.63649,88.41202 IR ER
+rail:station             9.90  Agarpara | node/1935597017 22.68288,88.38536 IR ER
+rail:station            10.09  Belgharia | node/1765884993 22.66136,88.38921 IR ER
+rail:station            10.17  Sodpur | node/1691412915 22.69964,88.38230 IR ER
+rail:station            10.32  Dattapukur | relation/17778703 22.76869,88.54012 IR ER
+rail:station            10.46  Sondalia | node/3320346690 22.68182,88.58230 IR ER
+rail:station            11.17  Khardaha | node/1691423701 22.72485,88.37771 IR ER
+rail:station            11.40  Baranagar Road | node/1074604698 22.65349,88.37886 IR ER
+rail:station            12.04  Dum Dum Junction | way/218996115 22.62193,88.39319 IR ER
+rail:station            12.15  Titagarh | node/310988176 22.74113,88.37458 IR ER
+rail:station            12.83  Dakshineshwar | node/663839267 22.65385,88.36376 IR ER
+rail:station            13.09  Patipukur | node/8999697038 22.60655,88.39525 IR ER
+rail:station            13.14  Beliaghata Road | node/3884514908 22.67480,88.60768 IR ER
+rail:station            13.52  Barrackpore | node/7630431371 22.76034,88.37110 IR ER
+rail:station            14.20  Bira | node/8994137056 22.78975,88.57223 IR ER
+rail:station            14.25  Konnagar | node/664469183 22.70126,88.34251 IR ER
+rail:station            14.29  Kolkata | node/7630434398 22.60128,88.38415 IR ER
+rail:station            14.32  Tala | node/5244225850 22.60635,88.37843 IR ER
+rail:station            14.34  Hind Motor | node/664468968 22.68365,88.34180 IR ER
+rail:station            14.42  Bally Ghat | node/7717075781 22.65243,88.34791 IR ER
+rail:station            14.55  Rishra | node/664469184 22.72471,88.34344 IR ER
+rail:station            14.57  Rishra Railway Station | node/11425570800 22.72519,88.34336 
+rail:station            14.66  Bidhannagar Road | node/2323761292 22.59126,88.39096 IR ER https://er.indianrailways.gov.in/
+rail:station            14.67  Uttarpara | node/310993110 22.66705,88.34115 IR ER
+rail:subway subway       3.42  Barasat | way/535333476 22.72419,88.48344 
+rail:subway subway       6.83  Jai Hind | node/13088491840 22.64731,88.43730 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway       8.01  Jessore Road | node/13088491871 22.63926,88.42977 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway       8.45  Mangaldeep | way/1548572661 22.61996,88.46047 Orange Line (Sector-V to Airport)
+rail:subway subway       8.55  City Centre 2 | way/1548572662 22.62103,88.45338 Orange Line (Sector-V to Airport)
+rail:subway subway       8.75  Chinar Park | way/1548574267 22.62265,88.44419 Orange Line (Sector-V to Airport)
+rail:subway subway       9.27  Eco Park | way/1548570337 22.61116,88.46716 Orange Line (Sector-V to Airport)
+rail:subway subway       9.42  Dum Dum Cantonment | node/13088491874 22.63759,88.41216 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway      10.21  Mother's Wax Museum | way/1548570336 22.60223,88.47060 Orange Line (Sector-V to Airport)
+rail:subway subway      10.74  Noapara | node/5421551283 22.63984,88.39413 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway      11.26  Baranagar | node/8475640176 22.65308,88.38060 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway      11.47  Siksha Tirtha | way/1548570335 22.59056,88.47472 Orange Line (Sector-V to Airport)
+rail:subway subway      12.12  Dum Dum | node/5421537963 22.62111,88.39290 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway      12.37  Biswa Bangla Convention Centre | way/1548570334 22.58247,88.47312 Orange Line (Sector-V to Airport)
+rail:subway subway      12.76  Nazrul Tirtha | way/1548568214 22.58167,88.45323 Orange Line (Sector-V to Airport)
+rail:subway subway      12.82  Dakshineshwar | node/10036655361 22.65403,88.36375 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway      13.29  Central Park | node/7976140060 22.59047,88.41562 Kolkata Metro Kolkata Metro Rail Corporation Limited (KMRCL)
+rail:subway subway      13.31  Nabadiganta | way/1548568213 22.58017,88.43959 Orange Line (Sector-V to Airport Metro)
+rail:subway subway      13.39  Karunamoyee | node/7976140059 22.58638,88.42153 Kolkata Metro Kolkata Metro Rail Corporation Limited (KMRCL)
+rail:subway subway      13.61  Salt Lake Sector V | node/7976140073 22.58094,88.42909 Kolkata Metro Kolkata Metro Rail Corporation Limited (KMRCL)
+rail:subway subway      13.76  Belgachia | node/5421548359 22.60592,88.38639 Kolkata Metro Metro Railway, Kolkata
+rail:subway subway      14.02  City Centre | node/7976140063 22.58710,88.40789 Kolkata Metro Kolkata Metro Rail Corporation Limited (KMRCL)
+rail:subway subway      14.71  Nalban Metro Station | node/7944684393 22.57334,88.42122 
+school                   2.12  MBC Sudhir Memorial Institute | node/10044004317 22.68415,88.46319 https://www.sudhirmemorialinstitute.com/
+school                   2.53  Barasat Peary Charan Sarkar Government High School | way/904574708 22.71626,88.48045 
+school                   2.62  Barasat Girls' High School | node/12384539360 22.71702,88.48172 https://barasatgirlshighschool.com/
+school                   3.39  New Barrackpore Colony Girls' High School (H.S.) | way/362051116 22.68817,88.44868 
+school                   3.53  New Barrackpore Colony Boys' High School (H.S.) | way/1095713427 22.68973,88.44705 
+school                   4.24  Masunda Boys' High School | node/10027794946 22.69401,88.43981 
+school                   4.35  Masunda Government Colony G.S.F.P School | node/10027794972 22.69122,88.43887 
+school                   5.90  Kalyani Public School | way/1199283549 22.74638,88.48548 https://www.kalyanipublicschool.org/
+shop=mall                1.76  CIty life | way/612038845 22.69267,88.46409 
+shop=mall                1.79  Reliance Trends | way/612038413 22.68780,88.46487 
+shop=mall                3.01  Suncity Mall | way/357772629 22.72002,88.48732 
+university               4.64  Brainware University | way/1198438495 22.73177,88.49928 https://www.brainwareuniversity.ac.in/
+university               5.59  Adamas University | node/11909455169 22.73834,88.45659 RICE https://adamasuniversity.ac.in/

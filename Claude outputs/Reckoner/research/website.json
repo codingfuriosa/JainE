@@ -1,0 +1,778 @@
+[
+  {
+    "project": "Dream World City",
+    "url": "https://dreamworldcity.co.in/",
+    "amenities": [
+      "gymnasium",
+      "mini theatre",
+      "swimming pool",
+      "jacuzzi",
+      "barbeque corner",
+      "indoor games",
+      "cricket field",
+      "basketball court",
+      "convenience store",
+      "ATM",
+      "children's park"
+    ],
+    "address": "Nepalgunge Rd, Daulatpur, Pailan, Kolkata, West Bengal 700104 (Project Office)",
+    "pin": "700104",
+    "lat": 22.425118985258926,
+    "lng": 88.30052531495693,
+    "maps_url": "https://maps.google.com/?cid=11300826150256379942",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": "7 precincts (London, Madrid, Dubai, Milan, Istanbul, Paris, Kolkata)",
+    "floors": null,
+    "total_units": null,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": "600 - 800",
+        "price": null
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": "795 - 930",
+        "price": null
+      }
+    ],
+    "possession": "Ready to move in (our-development.php); all-properties.php still says Completion Date: December 2022",
+    "booking_amount": null,
+    "highlights": [
+      "Most affordable units best in the residential segment",
+      "Just 5 mins from Joka Metro, connected by a dedicated AC bus",
+      "ATM/bank, salon, grocery, pharmacy, supermarkets inside the project",
+      "Club Hollywood: full-fledged club exclusive to residents (two tennis courts, walking promenade)",
+      "Large-scale project with lots of open space, away from National Highway noise and air pollution",
+      "Clusters themed on London, Paris, Milan, Dubai, Istanbul, Madrid, Kolkata"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/ (home page project link)",
+      "amenities": "https://dreamworldcity.co.in/",
+      "address": "https://dreamworldcity.co.in/",
+      "lat_lng": "https://dreamworldcity.co.in/ (Google Maps embed, place \"Dream World City\")",
+      "maps_url": "built from the place id in the dreamworldcity.co.in map embed",
+      "configurations": "https://dreamworldcity.co.in/",
+      "possession": "https://thejaingroup.com/our-development.php",
+      "highlights": "https://dreamworldcity.co.in/",
+      "price": "https://dreamworldcity.co.in/"
+    },
+    "notes": "Price: microsite says \"Prices from 29 LACS ONWARDS, 2BHK & 3BHK\"; our-development.php says Rs. 29 lacs onwards, 1/2/3 BHK; all-properties.php says Rs. 16.9 lacs onwards, 1/2/3 BHK. Config-table prices are \"Click Here\" (not shown). lat/lng are the centre of the embedded map (an embed style whose pin usually sits ~200 m off the centre), not a verified pin; maps_url opens the exact Google place the embed is pinned to. No RERA/HIRA number, land area, floors, unit count, booking amount or payment plan on any official page. Third-party only: Housing.com lists Precinct I/II separately (no RERA numbers found)."
+  },
+  {
+    "project": "Dream Exotica",
+    "url": "https://thejaingroup.com/Dream-Exotica.php",
+    "amenities": [
+      "Gymnasium",
+      "Swimming Pool",
+      "Children’s Play Area",
+      "24x7 Security",
+      "Power Backup",
+      "Lift Available",
+      "Car Parking",
+      "Staff Quarter",
+      "Vaastu Compliant",
+      "Indoor Games",
+      "Banquet Hall",
+      "Fire Fighting System",
+      "Reserved Parking",
+      "Visitor’s Parking",
+      "Water Storage"
+    ],
+    "address": "Madhyamgram, Kolkata - 700129",
+    "pin": "700129",
+    "lat": 22.693500885120745,
+    "lng": 88.48117971496174,
+    "maps_url": "https://maps.google.com/?cid=6741763231314751596",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": "2 Acres",
+    "towers": "7 blocks",
+    "floors": "G+4 storied",
+    "total_units": 154,
+    "configurations": [
+      {
+        "type": "Studio",
+        "size_sqft": null,
+        "price": null
+      },
+      {
+        "type": "2 BHK",
+        "size_sqft": null,
+        "price": null
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": null,
+        "price": null
+      }
+    ],
+    "possession": "Ready to move in",
+    "booking_amount": null,
+    "highlights": [
+      "Singaporean style of living",
+      "Mix of traditional and modern features, serene ambience"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/all-properties.php",
+      "amenities": "https://thejaingroup.com/Dream-Exotica.php (\"Highlights\" section)",
+      "address": "https://thejaingroup.com/Dream-Exotica.php",
+      "lat_lng": "https://thejaingroup.com/Dream-Exotica.php (Google Maps embed, place \"Dream exotica\")",
+      "land_area": "https://thejaingroup.com/Dream-Exotica.php",
+      "total_units": "https://thejaingroup.com/Dream-Exotica.php"
+    },
+    "notes": "No microsite. Project page says \"Price: 36 lakhs Onwards\" and \"Unit Size: Studio, 2 & 3 BHK\"; all-properties.php and our-development.php say Sold out and \"1, 2 and 3bhk\". lat/lng = embed map centre (not exact pin). No RERA/HIRA number shown."
+  },
+  {
+    "project": "Dream Gurukul",
+    "url": "https://thejaingroup.com/dream_gurukul.php",
+    "amenities": [
+      "Children's Park Playground",
+      "Senior Citizen's Park",
+      "Joggers Park",
+      "Club Ujjivan",
+      "Library",
+      "Spa",
+      "Swimming Pool",
+      "Air Conditioned Gymnasium",
+      "Indoor Games Room",
+      "Rooftop Garden",
+      "Banquet"
+    ],
+    "address": "Dream Gurukul, Doltala Road, Ward 16, Madhyamgram, Kolkata, West Bengal - 700132 (Project Office)",
+    "pin": "700132",
+    "lat": 22.6773099,
+    "lng": 88.4590187,
+    "maps_url": "https://maps.app.goo.gl/JmvmaDw6kn9cacy5A",
+    "rera_no": "WBRERA/P/NOR/2023/000790",
+    "hira_no": null,
+    "land_area": null,
+    "towers": "Tower A1, Tower A2, Tower B",
+    "floors": "Floor plans shown for Towers A1/A2 floors 1-5 and Tower B floors 1-7",
+    "total_units": null,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": "860 - 875 (super built-up)",
+        "price": "Rs. 57 lacs onwards"
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": "1225 - 1290 (super built-up)",
+        "price": "Rs. 80 lacs onwards"
+      }
+    ],
+    "possession": "Completion Date: December 2027 (our-development.php)",
+    "booking_amount": null,
+    "highlights": [
+      "Kids-centric homes: art, music, dance and sport for children",
+      "Amenities for children, adults and senior citizens",
+      "10 min to NSCBI Airport; 3 min to upcoming New Barrackpore Metro",
+      "Club Ujjivan"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/ (home page link); microsite https://dreamgurukul.in/ (linked from our-development.php)",
+      "amenities": "https://thejaingroup.com/dream_gurukul.php",
+      "address": "https://thejaingroup.com/dream_gurukul.php",
+      "lat_lng": "\"GET DIRECTION\" link https://maps.app.goo.gl/JmvmaDw6kn9cacy5A on dream_gurukul.php (resolves to Google place \"Dream Gurukul\")",
+      "rera_no": "https://thejaingroup.com/dream_gurukul.php (JSON-LD structured data and FAQ)",
+      "configurations": "https://thejaingroup.com/dream_gurukul.php",
+      "possession": "https://thejaingroup.com/our-development.php",
+      "towers": "https://thejaingroup.com/dream_gurukul.php"
+    },
+    "notes": "Coordinates disagree slightly: the page JSON-LD geo says 22.677314829127496, 88.45644377358303 (~270 m west of the Google place pin used here). Price: project page 57L/80L onwards; our-development.php \"Rs. 50 lacs onwards\". dreamgurukul.in has the same amenities/address but no configuration table and no RERA text. No land area, unit count, booking amount or payment plan."
+  },
+  {
+    "project": "Dream Ananta",
+    "url": "https://dreamananta.com/",
+    "amenities": [
+      "Indoor Swimming Pool",
+      "AC Gymnasium",
+      "Yoga and Meditation Area",
+      "Spa",
+      "Jogging Track",
+      "Outdoor Fitness Area",
+      "Multipurpose Playground",
+      "Multipurpose Sports Court",
+      "Badminton Court",
+      "Squash",
+      "Table Tennis",
+      "Natural Pond",
+      "Pond Promenade",
+      "Landscaped Gardens",
+      "Japanese Miyawaki Forestry",
+      "Senior Citizens’ Seating Area",
+      "Sculpture Garden",
+      "Adda Zone",
+      "Banquet Hall & Ballroom",
+      "Multipurpose Hall",
+      "Community Gathering Spaces",
+      "Kitty Party Room",
+      "Library",
+      "Music Room — Malhar",
+      "Dance Studio — Muktadhara",
+      "Art Studio — Chitrakalpa",
+      "Miniplex",
+      "Children’s Park",
+      "Kids’ Room",
+      "Indoor Games Room",
+      "Carrom",
+      "Chess & Card Room"
+    ],
+    "address": "Ananta at Dream Gurukul, 154 Old Jessore Rd, Madhyamgram, Kolkata 700132",
+    "pin": "700132",
+    "lat": 22.6772654,
+    "lng": 88.4590634,
+    "maps_url": "https://www.google.com/maps/search/?api=1&query=22.6772654%2C88.4590634&query_place_id=ChIJi5NeJOqf-DkRIYMMZLUPxjY",
+    "rera_no": "WBRERA/P/NOR/2026/004487",
+    "hira_no": null,
+    "land_area": "5.13 acres (approx. 20,760 sq m)",
+    "towers": "3 towers: Blocks C, D and E",
+    "floors": "B+G+8",
+    "total_units": 232,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": "1015 (super built-up)",
+        "price": "from Rs. 62 lakh"
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": "1450 (super built-up)",
+        "price": "from Rs. 78 lakh"
+      },
+      {
+        "type": "4 BHK",
+        "size_sqft": "1805 (super built-up)",
+        "price": "from Rs. 1.2 crore"
+      }
+    ],
+    "possession": "2032",
+    "booking_amount": null,
+    "highlights": [
+      "10 min to the Airport",
+      "70% open space",
+      "Japanese Miyawaki forestry, gardens and a pond with a promenade",
+      "Indoor Swimming Pool, AC Gym, Studios for Dance, Art and Music at Club Ujjivan",
+      "Schools, healthcare and daily essentials within a short distance",
+      "Smart home automation, 1800 x 1200 mm large-format tiles, smart digital locks, taller extra-wide doors, body-jet shower panel"
+    ],
+    "sources": {
+      "url": "https://dreamananta.com/ (not linked from thejaingroup.com)",
+      "amenities": "https://dreamananta.com/ (\"More to discover\" list)",
+      "address": "https://dreamananta.com/ (footer)",
+      "lat_lng": "https://dreamananta.com/ (map embed and \"Get directions\" link)",
+      "rera_no": "https://dreamananta.com/",
+      "land_area": "https://dreamananta.com/ (JSON-LD)",
+      "total_units": "https://dreamananta.com/ (JSON-LD)",
+      "configurations": "https://dreamananta.com/ (JSON-LD offers)",
+      "possession": "https://dreamananta.com/"
+    },
+    "notes": "Separate RERA phase at Dream Gurukul. Hero says \"Towers rise to B+G+8 floors\" while the plans section labels Block C \"G+8\". Address differs from Dream Gurukul (\"154 Old Jessore Rd\" vs \"Doltala Road, Ward 16\") though both pins are at about the same spot. JSON-LD says developer \"est. 2004\" while the Gurukul page JSON-LD says foundingDate 1986. No booking amount or payment plan. thejaingroup.com/dream_ananta.php does not exist (returns the home page)."
+  },
+  {
+    "project": "Dream Valley",
+    "url": "https://dreamvalley.net.in/",
+    "amenities": [
+      "swimming pool",
+      "golf putting range",
+      "gymnasium",
+      "health club",
+      "jazuzzi",
+      "kids' pool",
+      "mini theatre",
+      "lounge",
+      "outdoor amphitheatre",
+      "indoor games arena",
+      "library",
+      "children's play area"
+    ],
+    "address": "Hill Cart Rd, Dagapur, Daknikata P, West Bengal - 734001 (microsite); group page: Hill Cart Road, Near Dagapur Tea Estate, P. O. Pradhannagor, Dist. Darjeeling, Pin Code: 734003",
+    "pin": "734001 / 734003 (conflict)",
+    "lat": 26.744705,
+    "lng": 88.403168,
+    "maps_url": "https://maps.google.com/?cid=16808707185939328192",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": "200 Cottahs",
+    "towers": "4 blocks",
+    "floors": "G+10",
+    "total_units": 370,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": null,
+        "price": null
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": "starting from 1505",
+        "price": null
+      }
+    ],
+    "possession": "Ready to move in",
+    "booking_amount": null,
+    "highlights": [
+      "Siliguri’s first 5 star residential project",
+      "Views of tea gardens and mountain ranges",
+      "Comfortable drive from the airport",
+      "In-house transport to Darjeeling More",
+      "Siliguri’s First Internationally Branded Five Star Hotel"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/ (home page link)",
+      "amenities": "https://dreamvalley.net.in/",
+      "address": "https://dreamvalley.net.in/ and https://thejaingroup.com/dream-valley.php",
+      "lat_lng": "https://dreamvalley.net.in/ (Google Maps embed, place \"Dream Valley\")",
+      "land_area": "https://thejaingroup.com/dream-valley.php",
+      "total_units": "https://thejaingroup.com/dream-valley.php",
+      "floors": "https://thejaingroup.com/dream-valley.php",
+      "configurations": "https://thejaingroup.com/dream-valley.php"
+    },
+    "notes": "Price disagrees across official pages: microsite \"74 lacs Onwards, 3 BHK\"; our-development.php \"Rs. 62.5 lacs onwards, 3bhk\"; all-properties.php \"Rs. 43.56 lacs onwards, 2 and 3bhk\"; dream-valley.php \"Rs. 2895/- per sqft\". Enquiry form on dream-valley.php offers 3BHK/4BHK. dream-valley.php is an older page not linked from the current menus. No RERA/HIRA number."
+  },
+  {
+    "project": "Dream EcoCity",
+    "url": "https://dreamecocity.com/",
+    "amenities": [],
+    "address": "Khatpukur, Muchipara, Durgapur, on NH-2, West Bengal 713212",
+    "pin": "713212",
+    "lat": 23.500634284713076,
+    "lng": 87.35964871497666,
+    "maps_url": "https://maps.google.com/?cid=17293764127013400565",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": "7 acres",
+    "towers": "12 towers",
+    "floors": null,
+    "total_units": 264,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": null,
+        "price": "34 lakhs"
+      },
+      {
+        "type": "2.5 BHK",
+        "size_sqft": null,
+        "price": "39 lakhs"
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": null,
+        "price": null
+      }
+    ],
+    "possession": "Ready to move (2, 2.5 and 3 BHK)",
+    "booking_amount": null,
+    "highlights": [
+      "Ready to move property",
+      "On the Durgapur National Highway, near Durgapur City Centre",
+      "Glass balconies planted with trees that filter pollution",
+      "Interconnected landscaped gardens",
+      "Muchipara Market, St. Michael's School, St Xavier's School, Mission Hospital 2 min"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/ (home page link)",
+      "address": "https://dreamecocity.com/",
+      "lat_lng": "https://dreamecocity.com/ (Google Maps embed, place \"Dream Eco City\")",
+      "land_area": "https://dreamecocity.com/",
+      "towers": "https://dreamecocity.com/",
+      "total_units": "https://dreamecocity.in/ (\"An abode housing 264 flats\")",
+      "configurations": "https://dreamecocity.com/"
+    },
+    "notes": "Apartments microsite has no amenities list (only \"Why\" headings with no text). Price disagrees: microsite 34L onwards; our-development.php Rs. 35 lacs, 2/3/4 BHK; all-properties.php Rs. 23.27 lacs, 2/2.5/3 BHK. Microsite banner also shows \"Starts From 81 Lakhs\" (the Bungalow price). No RERA/HIRA number."
+  },
+  {
+    "project": "Dream EcoCity Bungalows",
+    "url": "https://dreamecocity.in/",
+    "amenities": [
+      "swimming pool",
+      "children's park",
+      "Spa",
+      "indoor games",
+      "gymnasium",
+      "mini home theatre",
+      "barbeque corner",
+      "Library & Lounge",
+      "Banquet & Community Hall"
+    ],
+    "address": "near Muchipara market on GT road (NH2), Durgapur (no full address or PIN on this site; the apartments site gives Khatpukur, Muchipara, Durgapur, on NH-2, West Bengal 713212)",
+    "pin": null,
+    "lat": 23.500661804187647,
+    "lng": 87.35963321485707,
+    "maps_url": "https://maps.google.com/?cid=17293764127013400565",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": "7 acres",
+    "towers": "13 blocks",
+    "floors": "G + 1 with private terrace",
+    "total_units": 92,
+    "configurations": [
+      {
+        "type": "3 BHK bungalow (3 toilets, 2 attached private gardens)",
+        "size_sqft": null,
+        "price": "81 lakhs* onwards"
+      }
+    ],
+    "possession": "Ready (\"Ready and functioning amenities and services\"; \"all the facilities and amenities ready\")",
+    "booking_amount": null,
+    "highlights": [
+      "G + 1 with private terrace",
+      "3bhk & 3 toilets",
+      "2 attached private gardens",
+      "Extra ceiling heights with roof interface",
+      "Ready and functioning amenities and services",
+      "Club Prakriti with hot water Jacuzzi",
+      "Japanese Miyawaki plantation; landscaped garden with 2000 trees"
+    ],
+    "sources": {
+      "url": "https://dreamecocity.com/ (\"Explore Bungalow\")",
+      "amenities": "https://dreamecocity.in/",
+      "lat_lng": "https://dreamecocity.in/ (Google Maps embed, same place \"Dream Eco City\")",
+      "total_units": "https://dreamecocity.in/",
+      "towers": "https://dreamecocity.in/",
+      "land_area": "https://dreamecocity.in/"
+    },
+    "notes": "Services also listed: Security, Power back up, Maintenance, Visitors car park, Water filtration, Street lighting. Both the apartments and the bungalow sites say \"7 acres\". Map pin is the shared Dream Eco City place. No RERA/HIRA number."
+  },
+  {
+    "project": "Dream One",
+    "url": "https://dreamone.co.in/",
+    "amenities": [
+      "20,000 sq. ft. Club Atria",
+      "Temperature controlled Swimming Pool"
+    ],
+    "address": "Jhalgachhi Rd, Patharghata, Newtown, Kolkata, Kadampukur, West Bengal 700156 (Project Office)",
+    "pin": "700156",
+    "lat": 22.593625185171962,
+    "lng": 88.47496131495997,
+    "maps_url": "https://maps.google.com/?cid=17315632791428743735",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": "Floor plans list London (Pre 1), London (Pre 2), Paris Block 1-1, 1-2, 2-1, 2-2; London Cluster",
+    "floors": "London (Pre 1/2) floors 1-9",
+    "total_units": null,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": "945 - 1010",
+        "price": null
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": "1325 - 2045",
+        "price": null
+      },
+      {
+        "type": "4 BHK",
+        "size_sqft": "2395",
+        "price": null
+      },
+      {
+        "type": "Penthouses",
+        "size_sqft": "3600 - 3770",
+        "price": null
+      }
+    ],
+    "possession": "Ready (\"Ready Property\"; our-development.php: Ready to move in; all-properties.php still says December 2022)",
+    "booking_amount": null,
+    "highlights": [
+      "Prime location with superior connectivity",
+      "20,000 sq. ft. Club Atria, 65% open spaces, temperature controlled swimming pool",
+      "Iconic wave pattern elevation, view of Eco Park",
+      "Smart homes in collaboration with Hager; Versace designed homes",
+      "Close to healthcare, education, supermarkets and recreational hubs; Kalakshetra Metro 1 min"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/ (home page link)",
+      "amenities": "https://dreamone.co.in/ (\"Why Dream One?\")",
+      "address": "https://dreamone.co.in/",
+      "lat_lng": "https://dreamone.co.in/ (Google Maps embed, place \"Jain Dream One\")",
+      "configurations": "https://dreamone.co.in/",
+      "highlights": "https://dreamone.co.in/"
+    },
+    "notes": "No separate amenities list on the site; the two amenities come from \"Why Dream One?\". Price: microsite and our-development.php \"98 lakhs\"; all-properties.php \"Rs. 60 lacs onwards\". Third-party listings only (not official) give HIRA/P/NOR/2018/000070 and HIRA/P/NOR/2018/000170 (Block 3 & 4); unverified, so hira_no left null. Site says Newtown/Patharghata, not Action Area 2."
+  },
+  {
+    "project": "Dream One Studio",
+    "url": null,
+    "amenities": [],
+    "address": null,
+    "pin": null,
+    "lat": null,
+    "lng": null,
+    "maps_url": null,
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": null,
+    "floors": null,
+    "total_units": null,
+    "configurations": [],
+    "possession": null,
+    "booking_amount": null,
+    "highlights": [],
+    "sources": {},
+    "notes": "No official page, microsite or listing found for \"Dream One Studio\" (dreamone.co.in/studio is 404; thejaingroup.com has no such page)."
+  },
+  {
+    "project": "Dream Residency Manor",
+    "url": "https://thejaingroup.com/Dream-Residency-Manor.php",
+    "amenities": [
+      "Landscaped Garden",
+      "Gymnasium",
+      "Swimming Pool",
+      "Kid’s play area",
+      "AC Community hall",
+      "Home Theatre",
+      "Games Room with Pool, Table Tennis and Carrom",
+      "Round the Clock Security with CCTV Survellance",
+      "24 hour Power back up",
+      "Intercom Connectivity",
+      "Wi-fi enable"
+    ],
+    "address": "Rajarhat, Rajarhat, Newtown",
+    "pin": null,
+    "lat": null,
+    "lng": null,
+    "maps_url": null,
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": "10 blocks",
+    "floors": "G+6",
+    "total_units": 183,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": null,
+        "price": null
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": null,
+        "price": null
+      },
+      {
+        "type": "4 BHK",
+        "size_sqft": null,
+        "price": null
+      }
+    ],
+    "possession": "Ready to move in",
+    "booking_amount": null,
+    "highlights": [],
+    "sources": {
+      "url": "https://thejaingroup.com/all-properties.php",
+      "amenities": "https://thejaingroup.com/Dream-Residency-Manor.php",
+      "total_units": "https://thejaingroup.com/Dream-Residency-Manor.php"
+    },
+    "notes": "Sold out. The page copies Dream Palazzo's description (\"Italian styled home ... near Rajarhat Main road\"), the same 10 blocks/G+6 figures and Palazzo's Google Maps embed (place \"Dream Palazzo\"), so there is no reliable own location or coordinates. No PIN, RERA/HIRA."
+  },
+  {
+    "project": "Dream Palazzo",
+    "url": "https://thejaingroup.com/Dream-Palazzo.php",
+    "amenities": [
+      "Gymnasium",
+      "Swimming Pool",
+      "Mini Theatre",
+      "Landscaped Garden",
+      "Security",
+      "24*7 Power",
+      "Intercom",
+      "Wi Fi",
+      "Kid’s play area"
+    ],
+    "address": "Rajarhat, Rajarhat, Newtown",
+    "pin": null,
+    "lat": 22.639236,
+    "lng": 88.472423,
+    "maps_url": "https://maps.google.com/?cid=6779364913191066741",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": "10 blocks",
+    "floors": "G+6",
+    "total_units": 192,
+    "configurations": [
+      {
+        "type": "Flats",
+        "size_sqft": "970 - 1990",
+        "price": "Rs. 3695/- per sqft"
+      }
+    ],
+    "possession": "Ready to move in",
+    "booking_amount": null,
+    "highlights": [
+      "Italian styled home with authentic Italian architecture and sculptures",
+      "Near Rajarhat Main road"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/all-properties.php",
+      "amenities": "https://thejaingroup.com/Dream-Palazzo.php",
+      "lat_lng": "https://thejaingroup.com/Dream-Palazzo.php (Google Maps embed, place \"Dream Palazzo\")",
+      "total_units": "https://thejaingroup.com/Dream-Palazzo.php"
+    },
+    "notes": "Price disagrees: page Rs. 3695/sqft; all-properties.php Rs. 33.90 lacs onwards; our-development.php Rs. 55 lacs onwards. Home page tile links \"Dream Palazzo\" text to dream-pratham.php (Dream Pratham, a different Madhyamgram project) while its image links to Dream-Palazzo.php. Page says only Rajarhat/Newtown (no Narayanpur, no PIN). No RERA/HIRA."
+  },
+  {
+    "project": "Dream Diamond",
+    "url": "https://dreamdiamond.in/",
+    "amenities": [
+      "Swimming Pool",
+      "Gym",
+      "Mini Theatre",
+      "Indoor Games",
+      "Children Park",
+      "AC Banquet",
+      "Senior Citizen Corner",
+      "Convenience Store",
+      "Jacuzzi",
+      "Jogging & Cycling Track",
+      "Cricket Field",
+      "ATM"
+    ],
+    "address": "Nepalgunge Rd, Daulatpur, Pailan, Kolkata, West Bengal 700104",
+    "pin": "700104",
+    "lat": 22.4249727,
+    "lng": 88.3031279,
+    "maps_url": "https://maps.app.goo.gl/Zk9FZUsvEab9NAw99",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": null,
+    "floors": null,
+    "total_units": null,
+    "configurations": [
+      {
+        "type": "Bungalow",
+        "size_sqft": null,
+        "price": null
+      }
+    ],
+    "possession": null,
+    "booking_amount": null,
+    "highlights": [
+      "Proximity to Markets, Schools & Hospitals",
+      "Ample Parking & Wide Internal Roads",
+      "Modern Amenities & Clubhouse",
+      "5 Mins from Joka Metro",
+      "Lush Green Surroundings",
+      "Gated Community with Security"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/ (home page link)",
+      "amenities": "https://web.archive.org/web/20260509202345/https://dreamdiamond.in/",
+      "address": "https://web.archive.org/web/20260509202345/https://dreamdiamond.in/",
+      "lat_lng": "maps.app.goo.gl/Zk9FZUsvEab9NAw99 link on dreamdiamond.in (resolves to Google place \"Dream Diamond\")",
+      "highlights": "https://web.archive.org/web/20260509202345/https://dreamdiamond.in/"
+    },
+    "notes": "dreamdiamond.in did not respond on 23 Nov 2026 (connection refused/timeout); data is from the Wayback Machine copy of 9 May 2026. Site calls it \"Exclusive Bungalow in Joka\". Its location-distance table looks like a template (e.g. Esplanade 1 min), so not used. No official RERA number; third-party Housing.com lists WBRERA/SOU/2023/000729 and possession Nov 2028 (unverified, so left null). Same project address as Dream World City."
+  },
+  {
+    "project": "Dream Excellency",
+    "url": "https://thejaingroup.com/dream-excellency.php",
+    "amenities": [
+      "Swimming Pool",
+      "Fully Equipped gymnasium",
+      "Separate indoor games room",
+      "Fully AC community hall",
+      "AC Community hall",
+      "Large landscaped garden",
+      "24 Hrs generator backup",
+      "Well decorated roof top",
+      "Well lit internal roads",
+      "A fully equipped spa",
+      "Boating in natural waterland"
+    ],
+    "address": "New Town, Kolkata, North Kolkata (page text); map pin label: DREAM EXCELLENCY, Kalipark, Bablatala, Gopalpur I, Kolkata, West Bengal 700136",
+    "pin": "700136",
+    "lat": 22.63534178515051,
+    "lng": 88.44985831496074,
+    "maps_url": "https://maps.google.com/?cid=5937955219329663455",
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": null,
+    "floors": "G+6",
+    "total_units": 162,
+    "configurations": [
+      {
+        "type": "2 BHK",
+        "size_sqft": null,
+        "price": null
+      },
+      {
+        "type": "3 BHK",
+        "size_sqft": null,
+        "price": null
+      },
+      {
+        "type": "4 BHK",
+        "size_sqft": null,
+        "price": null
+      }
+    ],
+    "possession": "Ready to move in",
+    "booking_amount": null,
+    "highlights": [
+      "Close to the airport and VIP Road"
+    ],
+    "sources": {
+      "url": "https://thejaingroup.com/all-properties.php",
+      "amenities": "https://thejaingroup.com/dream-excellency.php",
+      "address": "https://thejaingroup.com/dream-excellency.php",
+      "pin": "Google Maps embed place label on dream-excellency.php",
+      "lat_lng": "https://thejaingroup.com/dream-excellency.php (Google Maps embed)"
+    },
+    "notes": "Sold out. PIN 700136 comes only from the embedded map place name, not page text. lat/lng = embed map centre. No RERA/HIRA."
+  },
+  {
+    "project": "Dream Gateway Pailan",
+    "url": null,
+    "amenities": [],
+    "address": null,
+    "pin": null,
+    "lat": null,
+    "lng": null,
+    "maps_url": null,
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": null,
+    "floors": null,
+    "total_units": null,
+    "configurations": [],
+    "possession": null,
+    "booking_amount": null,
+    "highlights": [],
+    "sources": {},
+    "notes": "No official page or microsite found. Only a company-registry mention of a \"Dream Gateway H...\" company; no project of this name on thejaingroup.com."
+  },
+  {
+    "project": "Dream Jain-Pailan",
+    "url": null,
+    "amenities": [],
+    "address": null,
+    "pin": null,
+    "lat": null,
+    "lng": null,
+    "maps_url": null,
+    "rera_no": null,
+    "hira_no": null,
+    "land_area": null,
+    "towers": null,
+    "floors": null,
+    "total_units": null,
+    "configurations": [],
+    "possession": null,
+    "booking_amount": null,
+    "highlights": [],
+    "sources": {},
+    "notes": "No official page or microsite found under this name. The only Pailan projects on official sites are Dream World City and Dream Diamond (both Nepalgunge Rd, Daulatpur, Pailan 700104)."
+  }
+]

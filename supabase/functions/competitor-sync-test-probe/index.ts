@@ -349,7 +349,22 @@ async function pullProxyAs(acct: any, ids: string[], country: string, perPage: n
     init.session);
   if (call.payload?.error) { rep.errors.push(String(call.payload.error.message || "error")); return out; }
   const u = unwrap(call.payload?.result);
-  if (!u.data) { rep.errors.push("unreadable reply: " + call.text.slice(0, 140)); return out; }
+  if (!u.data) {
+    /* PROXY'S "STOP calling ..." IS A REFUSAL, NOT GARBAGE (30 Nov 2026). Once an account's daily
+       allowance is spent Proxy answers get_meta_ads with a plain-text error that starts "STOP
+       calling Proxy ...". It used to be filed as "unreadable reply" and cut at 140 characters of raw
+       event-stream text, so the word that says why never reached the credit/limit check below: the
+       account was not marked used up, every queued page was tried four times and marked failed, and
+       from 27 Nov only the one working account was left to do it. Read the message text itself and,
+       when it is a refusal, say so in words the checks recognise: the account is closed for the day,
+       the pages go back in line and are not marked failed. */
+    const parts = Array.isArray(call.payload?.result?.content)
+      ? call.payload.result.content.map((p: any) => (typeof p?.text === "string" ? p.text : "")).join(" ") : "";
+    const said = (parts || call.text || "").replace(/\s+/g, " ").trim();
+    const refusal = /STOP calling|credit|limit|quota|exhaust|too many/i.test(said);
+    rep.errors.push((refusal ? "Proxy refused - credits or limit used up: " : "unreadable reply: ") + said.slice(0, 220));
+    return out;
+  }
   /* A REFUSAL IS NOT AN EMPTY RESULT. When the plan's daily credits run out Proxy answers with a
      message and no ads at all, and this used to read that as "found 0, no errors" - pages that
      run 20 ads showed none and the run still looked clean. No ads key means Proxy did not answer

@@ -1,0 +1,19 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-11-23T10:30:00Z"},"title":"Reckoner Design","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1120,"h":1290,"title":"1. Dream World City","expand":"fill"},
+"Exotica.dc.html":{"x":1200,"y":0,"w":1120,"h":1003,"title":"2. Dream Exotica","expand":"fill"},
+"Gurukul.dc.html":{"x":2400,"y":0,"w":1120,"h":1228,"title":"3. Dream Gurukul","expand":"fill"},
+"Ananta.dc.html":{"x":3600,"y":0,"w":1120,"h":1245,"title":"4. Dream Ananta","expand":"fill"},
+"Valley.dc.html":{"x":0,"y":1410,"w":1120,"h":1090,"title":"5. Dream Valley","expand":"fill"},
+"EcoCity.dc.html":{"x":1200,"y":1410,"w":1120,"h":1188,"title":"6. Dream EcoCity","expand":"fill"},
+"DreamOne.dc.html":{"x":2400,"y":1410,"w":1120,"h":1388,"title":"7. Dream One","expand":"fill"},
+"Manor.dc.html":{"x":3600,"y":1410,"w":1120,"h":702,"title":"8. Dream Residency Manor","expand":"fill"},
+"EcoBungalows.dc.html":{"x":0,"y":2918,"w":1120,"h":673,"title":"9. Dream EcoCity Bungalows","expand":"fill"},
+"Palazzo.dc.html":{"x":1200,"y":2918,"w":1120,"h":776,"title":"10. Dream Palazzo","expand":"fill"},
+"Diamond.dc.html":{"x":2400,"y":2918,"w":1120,"h":1340,"title":"11. Dream Diamond","expand":"fill"},
+"Excellency.dc.html":{"x":3600,"y":2918,"w":1120,"h":320,"title":"12. Dream Excellency (no data yet)","expand":"fill"},
+"Gateway.dc.html":{"x":3600,"y":3358,"w":1120,"h":320,"title":"13. Dream Gateway Pailan (no data yet)","expand":"fill"},
+"JainPailan.dc.html":{"x":3600,"y":3798,"w":1120,"h":320,"title":"14. Dream Jain-Pailan (no data yet)","expand":"fill"},
+"OneStudio.dc.html":{"x":3600,"y":4238,"w":1120,"h":320,"title":"15. Dream One Studio (no data yet)","expand":"fill"},
+"Project.dc.html":{"x":4800,"y":0,"w":1120,"h":1290,"title":"Shared design - every project uses this","expand":"fill"},
+"EditMode.dc.html":{"x":4800,"y":1410,"w":1120,"h":1290,"title":"Edit mode - Dream World City after pressing the pencil","expand":"fill"}
+},"order":["Main.dc.html","Exotica.dc.html","Gurukul.dc.html","Ananta.dc.html","Valley.dc.html","EcoCity.dc.html","DreamOne.dc.html","Manor.dc.html","EcoBungalows.dc.html","Palazzo.dc.html","Diamond.dc.html","Excellency.dc.html","Gateway.dc.html","JainPailan.dc.html","OneStudio.dc.html","Project.dc.html","EditMode.dc.html"],"notes":{},"designSystems":[]}

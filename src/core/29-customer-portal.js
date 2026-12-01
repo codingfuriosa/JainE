@@ -761,6 +761,8 @@ function cpaParseBookingRegister(wb){
     customerName:get('Customer Name'),status:String(get('Booking Status')||'').trim()||null,
     unitCode:get('Unit')!=null?String(get('Unit')):null,tower:get('Level3'),
     bookingDate:xlsxExcelDate(get('Document Date')),
+    // 27 Nov 2026: Farvision's own cancellation date (column "Booking Cancel date") - CP Booking Monitoring reads it
+    cancelDate:xlsxExcelDate(get('Booking Cancel date')),
   }));
 }
 // Farvision's PTC (Payment To Customer) register - booking transfers and refunds. Filed under the

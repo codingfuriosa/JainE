@@ -1,0 +1,187 @@
+## [joka] Aminia (4)
+    22.61509 88.41197 23.6km amenity/restaurant | Aminia, 166, Jessore Road, Bangur, Kolkata, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700055, India
+    22.46553 88.37671 8.8km amenity/restaurant | Aminia, Netaji Subhash Chandra Bose Road, Bansdroni, Shanti Nagar, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700047, India
+    22.56227 88.35374 15.7km amenity/restaurant | Aminia, Hogg St, Dharmatala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700087, India
+    22.51681 88.36687 11.8km amenity/restaurant | Aminia, Fern Road, Dhakuria, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700029, India
+## [joka] Arsalan (2)
+    22.55394 88.35424 14.9km amenity/restaurant | Arsalan, Muzaffar Ahmed Street, Ripon Street, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700016, India
+    22.54387 88.36595 14.4km amenity/restaurant | Arsalan Restaurant, Monaranjan Roychoudhury Rd, Mallick Bazaar, Beniapukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700017
+## [joka] Asha Biryani (0)
+## [joka] Azad Hind Dhaba (4)
+    22.57790 88.48205 24.9km amenity/restaurant | Azad Hind Dhaba, New Town Road, Action Area I, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700160, India
+    22.47331 88.31017 4.9km amenity/restaurant | Azad Hind Dhaba, Diamond Harbour Road, Thakurpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700008, India
+    22.58072 88.43797 21.9km amenity/restaurant | Azad Hind Dhaba, Thakdari Road, AP Block, Sector V, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700102
+    22.51718 88.36139 11.6km amenity/restaurant | Azad Hind Dhaba, Purna Das Road, Manoharpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700029, India
+## [joka] Haldiram (8)
+    22.62812 88.43284 25.9km amenity/fast_food | Haldiram's, Biswa Bangla Sarani Flyover, Rajarhat Gopalpur, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal
+    22.54138 88.34753 13.3km building/yes | Haldiram, Acharya Jagadish Chandra Bose Road, Bhowanipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700020, India
+    22.58294 88.39109 19.4km amenity/fast_food | Haldiram's, P20, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India
+    22.62775 88.43351 25.9km highway/bus_stop | Haldiram, Kazi Nazrul Islam Avenue, Rajarhat Gopalpur, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700
+    22.56036 88.35159 15.4km amenity/fast_food | Haldiram's, Eat Street, Dharmatala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700087, India
+    22.60193 88.34224 19.6km amenity/fast_food | Haldiram's, Sri Arabind Road, Haora, Greater Kolkata, Howrah, West Bengal, 711106, India
+## [joka] Hatari (0)
+## [joka] La-jawaab (0)
+## [joka] Lajawab (0)
+## [joka] Panjabi Hotel (0)
+## [joka] Punjabi Hotel (0)
+## [joka] Mughal Cafe (0)
+## [joka] Bharat Sevashram Sangha (2)
+    22.52199 88.36988 12.5km amenity/hospital | Bharat Sevashram Sangha Hospital, Jamir Lane, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700042, India
+    22.43987 88.29345 1.3km amenity/hospital | Bharat Sevashram Sangha Hospital, Diamond Harbour Road, Sarmaster Chak, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24
+## [joka] Bharat Sevasram Sangha Hospital (0)
+## [joka] B M Birla Heart (1)
+    22.53263 88.32839 11.8km amenity/blood_bank | B.M. Birla Heart Research Centre Blood Bank, Sterndale Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, Indi
+## [joka] BM Birla (1)
+    22.53279 88.32833 11.8km amenity/hospital | BM Birla Heart Research Centre, Sterndale Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India
+## [joka] B P Poddar Hospital (1)
+    22.51177 88.33243 9.7km amenity/hospital | B.P. Poddar Hospital, Alipore Road, New Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700053, India
+## [joka] CMRI (0)
+## [joka] ESI Hospital Joka (0)
+## [joka] ESI Hospital (6)
+    22.58567 88.39252 19.7km building/hospital | ESI HOSPITAL, bagmari road, Ghose Bagan, Bagmari Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India
+    22.58567 88.39195 19.7km highway/bus_stop | ESI Hospital, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India
+    22.58566 88.39210 19.7km highway/bus_stop | ESI Hospital, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India
+    22.63762 88.32789 23.3km amenity/hospital | ESI Hospital, Belghoria Expressway, Bally, Greater Kolkata, Bally Jagachha, Howrah, West Bengal, 711227, India
+    22.49323 88.21948 10.9km amenity/hospital | ESI Hospital, Budge Budge Trunk Road, Batanagar, Maheshtala, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Beng
+    22.46522 88.16789 14.1km amenity/hospital | ESI Hospital, Budge Budge Trunk Road, Budge Budge, Greater Kolkata, Budge Budge - I, South 24 Parganas, West Bengal, 700137, India
+## [joka] Narayana Hospital (1)
+    22.56772 88.27040 15.6km highway/bus_stop | Narayana Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India
+## [joka] Narayana Superspeciality (1)
+    22.56205 88.30763 14.7km highway/bus_stop | N H Narayana Superspeciality Hospital, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India
+## [joka] Thakurpukur Cancer (3)
+    22.45925 88.31971 3.8km amenity/hospital | Saroj Gupta Cancer Centre And Research Institute, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Mahesh
+    22.45929 88.31970 3.8km amenity/blood_bank | Saroj Gupta Cancer Centre and Research Institute Blood Bank, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurp
+    22.45902 88.31950 3.8km amenity/hospital | Thakur Pukur Cancer Hospital, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West 
+## [joka] Cancer Research Institute Thakurpukur (2)
+    22.45929 88.31970 3.8km amenity/blood_bank | Saroj Gupta Cancer Centre and Research Institute Blood Bank, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurp
+    22.45925 88.31971 3.8km amenity/hospital | Saroj Gupta Cancer Centre And Research Institute, Mahatma Gandhi Road, Ramchandrapur, Kolkata, Greater Kolkata, Thakurpukur Mahesh
+## [joka] Vidyasagar Hospital (1)
+    22.49872 88.31633 7.8km amenity/hospital | Vidyasagar State General Hospital, Brahmo Samaj Road, Behala, Kolkata, Greater Kolkata, South 24 Parganas, West Bengal, 700034, In
+## [joka] Vidyasagar State General Hospital (1)
+    22.49872 88.31633 7.8km amenity/hospital | Vidyasagar State General Hospital, Brahmo Samaj Road, Behala, Kolkata, Greater Kolkata, South 24 Parganas, West Bengal, 700034, In
+## [joka] Woodlands Hospital (2)
+    22.53224 88.32919 11.8km amenity/hospital | Woodlands Multispeciality Hospital, Woodland Road (Bhanu Bhakta Sarani), Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 
+    22.53225 88.32924 11.8km amenity/hospital | Woodlands Multispeciality Hospital, 8/5, Alipore Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India
+## [joka] Calcutta Business School (1)
+    22.51844 88.41670 15.5km building/college | Heritage Business School, 994, Anandapur High Road, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700107, India
+## [joka] DAV Public School (0)
+## [joka] DAV (0)
+## [joka] Delhi Public School Joka (0)
+## [joka] DPS Joka (0)
+## [joka] Globsyn (2)
+    22.57184 88.43335 20.9km building/office | Globsyn Crystals, Street Number 13, EN Block, Sector V, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 70
+    22.57155 88.43360 20.9km amenity/school | Globsyn Business School, Street Number 13, EN Block, Sector V, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Ben
+## [joka] Gurukul Vidya Mandir (0)
+## [joka] Kendriya Vidyalaya (5)
+    22.44165 88.30451 1.4km amenity/school | Kendriya Vidyalaya Joka, KV Joka, Daulatpur, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700
+    22.58484 88.40655 20.4km amenity/school | Kendriya Vidyalaya Saltlake No.1, 1st Cross Road, FB Block, Sector III, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas,
+    22.57087 88.41837 19.8km amenity/school | Kendriya Vidyalaya, IC Block, Salt Lake Bypass, KC Block, Sector IV, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, We
+    22.53067 88.35828 12.7km amenity/school | Kendriya Vidyalaya, Transit Camp Road, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India
+    22.52949 88.32710 11.4km amenity/school | Kendriya Vidyalaya, Diamond Harbour Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700027, India
+## [joka] M P Birla (2)
+    22.49367 88.31957 7.4km highway/service | Road Adjacent M.P Birla School, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India
+    22.49291 88.31967 7.3km building/school | M.P. Birla Foundation Higher Secondary School, James Long Sarani, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, 
+## [joka] Birla Foundation (2)
+    22.49307 88.31956 7.3km amenity/school | MP Birla Foundation Higher Secondary School, James Long Sarani, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, In
+    22.49291 88.31967 7.3km building/school | M.P. Birla Foundation Higher Secondary School, James Long Sarani, Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, 
+## [joka] Mount Litera (0)
+## [joka] Pailan International (0)
+## [joka] Vivekananda Mission School (0)
+## [joka] Great Eastern (3)
+    22.56842 88.34951 16.2km tourism/hotel | The Lalit Great Eastern Kolkata, Marx Engels Beethi Road, B. B. D. Bagh, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700069, I
+    22.46282 88.37964 9.0km shop/electronics | Great Eastern Trading Co., Garia Main Road, Kolkata, Greater Kolkata, Sonarpur, Kolkata, West Bengal, 700084, India
+    22.59211 88.40041 20.8km shop/electronics | Great es, AB-17, 1st Avenue, AB Block, Sector I, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700064, I
+## [joka] Khosla Electronics (0)
+## [joka] Bazar Kolkata (2)
+    22.57314 88.36474 17.2km building/yes | Kolkata, Surya Sen Street, Baithakkhana, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700073, India
+    22.56740 88.34188 15.9km office/government | Directorate of Ordnance (Coordination & Services) Kolkata, B. B. D. Bagh, Kolkata, Greater Kolkata, Kolkata, West Bengal, India
+## [joka] Pailan Bazar (0)
+## [joka] Pailan (0)
+## [joka] Reliance Trends (2)
+    22.61982 88.39476 23.2km shop/clothes | Reliance Trends, 85, Dum Dum Road, Chhatakal, Nagerbazar, Kolkata, Greater Kolkata, Barrackpur - II, Kolkata, West Bengal, 700030,
+    22.57994 88.45983 23.4km shop/department_store | Reliance Trends, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, 
+## [joka] Sales Emporium (0)
+## [joka] Joka (1)
+    22.45335 88.30252 2.6km place/suburb | Joka, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, South 24 Parganas, West Bengal, 700104, India
+## [mmg] Netaji Subhas Chandra Bose International Airport (0)
+## [mmg] Care and Cure Hospital (2)
+    22.72388 88.47380 3.0km amenity/hospital | Care and Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, Howrah, West Bengal, 711204, India
+    22.72368 88.47371 3.0km amenity/clinic | Care And Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, North 24 Parganas, West Bengal, 700126, India
+## [mmg] Care & Cure (3)
+    22.59279 88.32386 18.4km amenity/clinic | Care and Cure Polyclinic Cum Nursing Home, Belilious Road, Howrah Maidan, Haora, Greater Kolkata, Howrah, West Bengal, 711101, Ind
+    22.72368 88.47371 3.0km amenity/clinic | Care And Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, North 24 Parganas, West Bengal, 700126, India
+    22.72388 88.47380 3.0km amenity/hospital | Care and Cure Hospital, Barasat- Barrackpore Road, Champadali, Nilganj, Barasat - I, Howrah, West Bengal, 711204, India
+## [mmg] Barasat (1)
+    22.71911 88.48262 3.1km place/city | Barasat, Barasat - I, North 24 Parganas, West Bengal, 700124, India
+## [mmg] Heartland (0)
+## [mmg] Icon (0)
+## [mmg] Madhyamgram Hospital (5)
+    22.69209 88.44974 1.4km building/hospital | Dr. B.C Roy General Hospital and Maternity Home, Main Road W, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West 
+    22.69166 88.46658 1.1km amenity/hospital | Madhyamgram Rural Hospital, Badu Road, Madhyamgram, Badu, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, I
+    22.69367 88.46340 0.8km building/hospital | Madhyamgram municiplity Hospital, Hopital road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129
+    22.69367 88.46344 0.8km amenity/hospital | Netaji Subhash Chandra Bose Specialised Hospital and Research Centre, Hopital road, Madhyamgram, Greater Kolkata, Barasat - II, No
+    22.70533 88.47224 1.4km amenity/hospital | Narayana Multi Speciality Hospital, NH12, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, Indi
+## [mmg] Madhyamgram Rural Hospital (1)
+    22.69166 88.46658 1.1km amenity/hospital | Madhyamgram Rural Hospital, Badu Road, Madhyamgram, Badu, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700129, I
+## [mmg] Narayana Multispeciality Hospital Barasat (0)
+## [mmg] Narayana (8)
+    22.56454 88.32474 20.5km highway/secondary | Raj Narayan Roychowdhury Lane, Howrah Maidan, Haora, Greater Kolkata, Howrah, West Bengal, 711102, India
+    22.56246 88.30791 21.9km amenity/hospital | West Bank Hospital & NH Narayana Heart Research Institute, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 71110
+    22.56723 88.27050 24.4km building/yes | NH Narayana Multispecility Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, Indi
+    22.53538 88.35189 21.4km amenity/hospital | Sri Lakshmi Narayana Trust Maternity Home and Hospital, Justice Chandra Madhab Road, Bhowanipore, Kolkata, Greater Kolkata, Kolkat
+    22.56772 88.27040 24.4km highway/bus_stop | Narayana Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India
+    22.56731 88.27042 24.4km amenity/hospital | N H Narayana Multispeciality Hospital, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, In
+## [mmg] Romalinda (0)
+## [mmg] Madhyamgram metro (1)
+    22.68894 88.45199 1.5km railway/construction | Noapara-Barasat Metro (Line-4), hemanta Basu sarani, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 7
+## [mmg] New Barrackpore metro (0)
+## [mmg] New Barrackpore (1)
+    22.68607 88.44464 2.2km place/city | New Barrackpore, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700131, India
+## [mmg] Madhyamgram railway station (1)
+    22.69478 88.45302 0.9km railway/station | Madhyamgram, Sodepur-Barasat Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700130, India
+## [mmg] Julien Day School (0)
+## [mmg] Abdalpur (0)
+## [mmg] Shoolofoot (0)
+## [mmg] Sulofut (0)
+## [mmg] Madhyamgram Chowmatha (0)
+## [mmg] Doltala (2)
+    22.76108 88.33611 14.4km highway/residential | দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India
+    22.76106 88.33581 14.4km amenity/place_of_worship | চাতরা দোলতলা, দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India
+## [mmg] Dolatala (2)
+    22.76108 88.33611 14.4km highway/residential | দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India
+    22.76106 88.33581 14.4km amenity/place_of_worship | চাতরা দোলতলা, দোলতলা লেন, Serampore, Greater Kolkata, Serampur Uttarpara, Hooghly, West Bengal, 712201, India
+## [dgp] Mission Hospital (2)
+    23.52003 87.35533 1.8km amenity/hospital | The Mission Hospital, Ashabari Sarani, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713212, India
+    23.52006 87.35542 1.8km amenity/blood_bank | The Mission Hospital Blood Bank, Ashabari Sarani, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713212, India
+## [dgp] Vivekananda Hospital (1)
+    23.52306 87.33948 2.5km amenity/hospital | Vivekananda Hospital, Dr. Zakir Hussain Avenue, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713212, India
+## [dgp] Muchipara (1)
+    23.50412 87.35301 0.0km highway/bus_stop | মুচিপাড়া, NH19, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India
+## [dgp] St. Michael's School (1)
+    23.51049 87.34879 0.8km amenity/school | St. Michael's School, Astronaut's Avenue, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India
+## [dgp] St Michael (2)
+    23.54316 87.29733 7.1km highway/residential | Michael Faraday Street, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India
+    23.51049 87.34879 0.8km amenity/school | St. Michael's School, Astronaut's Avenue, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713200, India
+## [dgp] St. Xavier's School (0)
+## [dgp] St Xavier (0)
+## [dgp] Muchipara Market (0)
+## [dgp] Bamunara (1)
+    23.51257 87.37963 2.9km leisure/park | Bamunara Children Park, Kanksa, Paschim Bardhaman, West Bengal, India
+## [nt] Eco Park Gate 1 (3)
+    22.60298 88.46920 0.9km place/neighbourhood | Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700162, India
+    22.59539 88.47174 0.0km shop/ticket | Gate 1 ticket counter, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West
+    22.59552 88.47184 0.0km amenity/ticket_validator | Eco Park Gate No. 1, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West B
+## [nt] Police Phari (1)
+    22.56347 88.30161 17.8km amenity/police | Amtala Phari, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India
+## [nt] Westin (2)
+    22.59225 88.47521 0.5km landuse/commercial | The Westin, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700156, India
+    22.59973 88.47173 0.5km tourism/hotel | the westin, Biswa Bangla Sarani, Eco Park, Action Area II, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 70
+## [nt] Kadampukur (0)
+## [nt] Patharghata (1)
+    22.56846 88.50190 4.3km healthcare/centre | PHC, Patharghata, Society Lane, SukhoBrishti, Action Area III, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal
+## [sil] Darjeeling More (1)
+    26.73238 88.40769 0.4km junction/yes | Darjeeling More, NH10, Siliguri, Matigara block, Darjeeling, West Bengal, 734003, India
+## [sil] Dagapur (0)
+## [sil] Viramma (0)
+## [sil] Savin Kingdom (1)
+    26.73956 88.40272 0.6km tourism/theme_park | Savin Kingdom, Hill Cart Road, Siliguri, Matigara block, Darjeeling, West Bengal, 734003, India

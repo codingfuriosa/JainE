@@ -1,0 +1,108 @@
+[
+  {
+    "project": "Dream World City (Joka / Pailan, Kolkata 700104)",
+    "rera": [],
+    "hira": [
+      {"no": "HIRA/P/SOU/2018/000052", "phase": "Precinct - I (HIRA project ID NPR-00217; 234 apartments; promoter files say DGHL)", "date": "03-10-2018", "source_url": "https://rera.wb.gov.in/project_details_hira.php?procode=14265000000000"},
+      {"no": "HIRA/P/SOU/2018/000051", "phase": "Precinct II (HIRA project ID NPR-00213; promoter files say JGPL, not DGHL)", "date": "03-10-2018", "source_url": "https://rera.wb.gov.in/project_details_hira.php?procode=14244000000000"}
+    ],
+    "notes": "Official: WB RERA site HIRA register (district_project_HIRA.php) and the registration certificates (Form C, dated 03/10/2018). Completion date on register 30-09-2023 for both. HIRA pages leave the promoter field blank; the promoter is inferred from uploaded document file names: Precinct I = 'DGHL' (Dream Gateway Hotels Ltd), Precinct II = 'JGPL'/'JGPPL' (a Jain Group company, full name not shown). No WBRERA re-registration found in the WB RERA list."
+  },
+  {
+    "project": "Dream One (New Town, Action Area 2, 700156)",
+    "rera": [],
+    "hira": [
+      {"no": "HIRA/P/NOR/2018/000070", "phase": "Block 1 & 2 (NPR-00231; promoter files say JGPL/JGPPL)", "date": "04-10-2018", "source_url": "https://rera.wb.gov.in/project_details_hira.php?procode=14314000000000"},
+      {"no": "HIRA/P/NOR/2018/000170", "phase": "Block 3 & 4 (NPR-00230; promoter files say DGHL)", "date": "19-11-2018", "source_url": "https://rera.wb.gov.in/project_details_hira.php?procode=14306000000000"}
+    ],
+    "notes": "Official: WB RERA site HIRA register plus registration certificates. Completion dates on register: Block 1&2 30-09-2023, Block 3&4 30-09-2024. Both pages carry completion-certificate uploads ('Dream one CC JGPPL.pdf', 'Completion certificate of Dream One DGHL.pdf'). Acuite rating (Mar 2023) calls Blocks 3&4 'Dream One Phase II'. Promoter inferred from document file names, as the HIRA pages leave the promoter field blank."
+  },
+  {
+    "project": "Dream One Studio",
+    "rera": [],
+    "hira": [],
+    "notes": "No separate HIRA or WBRERA entry found under this name (searched both registers for 'Dream One' and 'Studio'). It may sit inside the Dream One blocks above; not confirmed."
+  },
+  {
+    "project": "Dream Gurukul (Madhyamgram)",
+    "rera": [
+      {"no": "WBRERA/P/NOR/2023/000790", "phase": "whole project (WBRERA/NPR-001053)", "date": "22-11-2023", "source_url": "https://rera.wb.gov.in/project_details.php?procode=13461000000001"}
+    ],
+    "hira": [],
+    "notes": "Confirmed on the WB RERA register; promoter Dream Gateway Hotels Ltd (44/2A Hazra Road, Jain Tower). Completion date 31-10-2028. Also stated on thejaingroup.com/dream_gurukul.php. No HIRA entry found (the HIRA register has no Dream/Gurukul entry for this promoter; the 'Gurukul Heights/Lakeview/Grande' entries are other developers' projects)."
+  },
+  {
+    "project": "Dream Ananta Gurukul (154 Old Jessore Road, Madhyamgram)",
+    "rera": [
+      {"no": "WBRERA/P/NOR/2026/004487", "phase": "whole project (WBRERA/NPR-005628)", "date": "16-07-2026", "source_url": "https://rera.wb.gov.in/project_details.php?procode=13853000000043"}
+    ],
+    "hira": [],
+    "notes": "Confirmed on the WB RERA register; promoter Dream Gateway Hotels Ltd. Completion date 31-12-2032. No HIRA entry (registered after HIRA ended)."
+  },
+  {
+    "project": "Dream Diamond (Amgachia, Pailan)",
+    "rera": [
+      {"no": "WBRERA/P/SOU/2023/000729", "phase": "whole project (WBRERA/NPR-001043)", "date": "08-11-2023", "source_url": "https://rera.wb.gov.in/project_details.php?procode=12046000000006"}
+    ],
+    "hira": [],
+    "notes": "Confirmed on the WB RERA register; promoter Dream Gateway Hotels Ltd. Completion date 19-11-2028. No HIRA entry found."
+  },
+  {
+    "project": "Dream Eco City Bungalows (Muchipara, Kanksa, Durgapur)",
+    "rera": [
+      {"no": "WBRERA/P/PAS/2023/000386", "phase": "Bungalows (WBRERA/NPR-000565)", "date": "09-08-2023", "source_url": "https://rera.wb.gov.in/project_details.php?procode=18889000000004"}
+    ],
+    "hira": [],
+    "notes": "Confirmed on the WB RERA register; promoter Dream Gateway Hotels Ltd. Completion date 31-03-2028. No HIRA entry found."
+  },
+  {
+    "project": "Dream EcoCity (Muchipara, Durgapur) - apartment blocks",
+    "rera": [
+      {"no": "WBRERA/P/PAS/2026/004817", "phase": "Block X (WBRERA/NPR-004620)", "date": "01-09-2026", "source_url": "https://rera.wb.gov.in/project_details.php?procode=16123000000010"}
+    ],
+    "hira": [],
+    "notes": "Block X confirmed on the WB RERA register; promoter Dream Gateway Hotels Ltd; completion date 15-09-2031. No HIRA or WBRERA entry found for the older blocks; no source says they were completed before HIRA, so their status is unknown."
+  },
+  {
+    "project": "Dream Exotica (Badu Road, Madhyamgram)",
+    "rera": [],
+    "hira": [],
+    "notes": "Not in the HIRA register or the WBRERA register (name search of both full lists). Acuite rating report (8 Mar 2023) says DGHL 'successfully executed' Dream Exotica in FY21. No registration source found; no source states it was exempt."
+  },
+  {
+    "project": "Dream Valley (Dagapur, Siliguri)",
+    "rera": [],
+    "hira": [],
+    "notes": "Not in the HIRA register or the WBRERA register. Listing sites (housing.com, aurumproptech) show 'Rera Not Available'; Aurum lists possession May 2014 (unofficial). The Acuite report (Mar 2023) says it was executed in FY21. Pre-HIRA completion is plausible but not confirmed by an official source."
+  },
+  {
+    "project": "Dream Residency Manor (Salwa Bazar, Rajarhat)",
+    "rera": [],
+    "hira": [],
+    "notes": "Not in either register. Square Yards shows 'HIRA/A/NOR/2018/000035', but that is an agent registration (the 'A' type), and the same number appears on unrelated projects. It is Square Yards' own agent number, not this project's. Listings call it ready to move."
+  },
+  {
+    "project": "Dream Palazzo (Narayanpur, Rajarhat)",
+    "rera": [],
+    "hira": [],
+    "notes": "Not in either register. No registration number found on thejaingroup.com/Dream-Palazzo.php or on listings."
+  },
+  {
+    "project": "Dream Excellency (Rajarhat)",
+    "rera": [],
+    "hira": [],
+    "notes": "Not in either register. Listings show only Square Yards' agent number HIRA/A/NOR/2018/000035, which is not a project registration. Listed as ready to move."
+  },
+  {
+    "project": "Dream Gateway Pailan",
+    "rera": [],
+    "hira": [],
+    "notes": "No entry found under this name in either register (searched 'Gateway', 'Pailan'). The 'GATEWAY' (WBRERA/P/SOU/2025/003154) and 'Sattvik Gateway' entries belong to other promoters per the promoter scan. Dream World City and Dream Diamond are the Pailan-area registrations found."
+  },
+  {
+    "project": "Dream Jain-Pailan",
+    "rera": [],
+    "hira": [],
+    "notes": "No entry found under this name in either register."
+  }
+]

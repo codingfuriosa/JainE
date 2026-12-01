@@ -1,0 +1,3 @@
+select json_agg(json_build_object('project',p.name,'address',coalesce(l.address,''),'pin',coalesce(l.pin,''),'locality',p.locality,'city',p.city,
+ 'landmarks',(select coalesce(json_agg(json_build_object('id',m.id,'name',m.name,'category',m.category,'travel_min',m.travel_min,'distance_km',m.distance_km) order by m.category,m.name),'[]') from rk.landmarks m where m.project_id=p.id and not m.archived))) as data
+from rk.projects p left join lateral (select * from rk.locations x where x.project_id=p.id and not x.archived limit 1) l on true where exists (select 1 from rk.landmarks m where m.project_id=p.id and not m.archived);

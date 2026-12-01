@@ -1,0 +1,223 @@
+[
+ {
+  "name": "Dream Ananta",
+  "miss": [
+   "RERA number",
+   "PIN code",
+   "Exact Google Maps pin",
+   "Room sizes",
+   "Facing",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "Sheet wording unclear (\"2 Bacl, 1 balcony\") - please restate the balcony / toilet variants.",
+   "CONFLICT: the Dream Gurukul sheet (B8, C9) gives Ananta 4 BHK as ₹1.26-1.36 Cr.",
+   "Named-person claims: confirm the associations are current and may be quoted.",
+   "CONFLICT with the Ananta sheet (₹1.20 Cr)."
+  ]
+ },
+ {
+  "name": "Dream World City",
+  "miss": [
+   "What the price includes (GST / EDC / parking) for: 1 BHK, 2 BHK, 3 BHK",
+   "RERA number",
+   "Exact Google Maps pin",
+   "Room sizes",
+   "Facing",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan",
+   "End date for offer \"Free open car parking on spot booking\"",
+   "End date for offer \"Free car parking for bookings in the next 2 weeks\""
+  ],
+  "q": [
+   "Imported as Internal until you confirm whether this rate may be quoted to customers.",
+   "The cell ends with a loose \"72 lakhs\" - unclear what it refers to.",
+   "Claim - confirm it can be said.",
+   "EMI depends on loan terms - confirm wording."
+  ]
+ },
+ {
+  "name": "Dream Gurukul",
+  "miss": [
+   "Total units",
+   "RERA number",
+   "PIN code",
+   "Exact Google Maps pin",
+   "Distances in km for nearby places (only minutes given)",
+   "Facing",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "1075 sq ft is not a Gurukul 3 BHK size (1225-1290) - is this an Ananta figure?",
+   "B8 says unit prices include parking - extra or included?",
+   "Total units: sheet says \"450 +\" - exact number needed."
+  ]
+ },
+ {
+  "name": "Dream One",
+  "miss": [
+   "RERA number",
+   "Exact Google Maps pin",
+   "Distances in km for nearby places (only minutes given)",
+   "Amenities",
+   "Why buy / selling points",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "CONFLICT: A14/B14 call the 2395 sq ft unit a \"3 BHK (Pent House)\".",
+   "Imported as Internal until you confirm whether this rate may be quoted to customers."
+  ]
+ },
+ {
+  "name": "Dream One Studio",
+  "empty": true
+ },
+ {
+  "name": "Dream Jain-Pailan",
+  "empty": true
+ },
+ {
+  "name": "Dream Gateway Pailan",
+  "empty": true
+ },
+ {
+  "name": "Dream Excellency",
+  "empty": true
+ },
+ {
+  "name": "Dream Diamond",
+  "miss": [
+   "Size (sq ft) for: 3 BHK row house - 1.25 Katha, 3 BHK row house - 1.30 Katha",
+   "What the price includes (GST / EDC / parking) for: 1.25 Katha bungalow, 1.30 Katha bungalow",
+   "Car parking price",
+   "Amount for: GST (sheet says \"GST applicable\")",
+   "Booking amount",
+   "Land area",
+   "Number of towers",
+   "RERA number",
+   "Home-loan bank names",
+   "Exact Google Maps pin",
+   "Distances in km for nearby places (only minutes given)",
+   "Facing",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "GST applicable (C7) - included or extra?",
+   "CONFLICT: B6 says 10 min from Joka Metro, B14 says 5 min.",
+   "Same list and times as Dream World City (copied) - confirm they apply. Times are only 1 or 5 min - looks rounded; please check. No distances given."
+  ]
+ },
+ {
+  "name": "Dream Exotica",
+  "miss": [
+   "What the price includes (GST / EDC / parking) for: 2 BHK with terrace",
+   "Car parking price",
+   "RERA number",
+   "Home-loan bank names",
+   "PIN code",
+   "Exact Google Maps pin",
+   "Distances in km for nearby places (only minutes given)",
+   "Why buy / selling points",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "Imported as Internal until you confirm whether this rate may be quoted to customers."
+  ]
+ },
+ {
+  "name": "Dream Valley",
+  "miss": [
+   "RERA number",
+   "Home-loan bank names",
+   "PIN code",
+   "Exact Google Maps pin",
+   "Facing",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "Imported as Internal until you confirm whether this rate may be quoted to customers.",
+   "CONFLICT: F10 says EDC not added; B9 lists parking separately.",
+   "CONFLICT: F10 says EDC not added.",
+   "CONFLICT with B7."
+  ]
+ },
+ {
+  "name": "Dream Residency Manor",
+  "miss": [
+   "RERA number",
+   "Home-loan bank names",
+   "PIN code",
+   "Exact Google Maps pin",
+   "Nearby places (metro, station, schools, hospitals...)",
+   "Why buy / selling points",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "Imported as Internal until you confirm whether this rate may be quoted to customers.",
+   "C2 says \"1115 Sqft 34 lakhs\" - CONFLICT; B17 lists open parking separately."
+  ]
+ },
+ {
+  "name": "Dream Palazzo",
+  "miss": [
+   "Price for: 2 BHK",
+   "Size (sq ft) for: 2 BHK",
+   "RERA number",
+   "Home-loan bank names",
+   "PIN code",
+   "Exact Google Maps pin",
+   "Nearby places (metro, station, schools, hospitals...)",
+   "Why buy / selling points",
+   "Facing",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "Imported as Internal until you confirm whether this rate may be quoted to customers.",
+   "Is the covered parking (B9, ₹5 L) in this price?"
+  ]
+ },
+ {
+  "name": "Dream EcoCity",
+  "miss": [
+   "Land area",
+   "RERA number",
+   "Home-loan bank names",
+   "Exact Google Maps pin",
+   "Distances in km for nearby places (only minutes given)",
+   "Why buy / selling points",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": [
+   "Imported as Internal until you confirm whether this rate may be quoted to customers.",
+   "Floors add up to 16, not 17. No unit numbers. C21 mentions a 4 BHK (\"only 2 flats left\") not imported - please confirm."
+  ]
+ },
+ {
+  "name": "Dream EcoCity Bungalows",
+  "miss": [
+   "Car parking price",
+   "Booking amount",
+   "RERA number",
+   "Home-loan bank names",
+   "Address",
+   "Nearby places (metro, station, schools, hospitals...)",
+   "Amenities",
+   "Why buy / selling points",
+   "Room sizes",
+   "Facing",
+   "Availability",
+   "Free-unit list (unit no., tower, floor)",
+   "Payment plan"
+  ],
+  "q": []
+ }
+]

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reckoner - project screen (shared design)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0f766e}a:hover{color:#115e59}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100%; box-sizing: border-box; padding: 16px 20px 20px; background: #f4f6f8; font-family: Inter, system-ui, sans-serif; color: #0f172a; display: flex; flex-direction: column; gap: 12px">
+
+  <!-- 1. every project, one line, scrolls sideways (most leads first) -->
+  <nav aria-label="Projects" style="display: flex; flex-wrap: nowrap; gap: 2px; background: #e8ecf0; border-radius: 10px; padding: 3px; overflow-x: auto; scrollbar-width: thin">
+    <sc-for list="{{ tabs }}" as="tb" hint-placeholder-count="15">
+      <a href="#" style="{{ tb.style }}">{{ tb.label }}</a>
+    </sc-for>
+  </nav>
+
+  <!-- 2. the project + search + two icons -->
+  <div style="display: flex; align-items: center; gap: 12px">
+    <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap">{{ p.name }}</h1>
+    <span style="color: #475569; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0">{{ p.place }}</span>
+    <sc-if value="{{ p.status }}" hint-placeholder-val="{{ true }}">
+      <span style="background: #dcfce7; color: #166534; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 4px 10px; white-space: nowrap">{{ p.status }}</span>
+    </sc-if>
+    <sc-if value="{{ viewing }}" hint-placeholder-val="{{ true }}"><div style="margin-left: auto; display: flex; align-items: center; gap: 8px">
+    <label style="display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #d6dde4; border-radius: 9px; padding: 0 11px; height: 36px; width: 260px; box-sizing: border-box; flex: 0 1 260px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input aria-label="Search, or a customer budget" placeholder="Search or budget e.g. 40 L 2 BHK" style="border: 0; outline: none; font: inherit; font-size: 13px; width: 100%; background: transparent; color: #0f172a">
+    </label>
+    <button aria-label="Edit this project" title="Edit (only Sales Heads and admins see this)" style="width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid #0f766e; border-radius: 9px; background: #f0fdfa; cursor: pointer; display: flex; align-items: center; justify-content: center">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2.2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg></button>
+    <button aria-label="Download" title="Download" style="width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid #d6dde4; border-radius: 9px; background: #ffffff; cursor: pointer; display: flex; align-items: center; justify-content: center">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+    <button aria-label="Print" title="Print" style="width: 36px; height: 36px; flex: 0 0 36px; border: 1px solid #d6dde4; border-radius: 9px; background: #ffffff; cursor: pointer; display: flex; align-items: center; justify-content: center">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button>
+    </div></sc-if>
+    <sc-if value="{{ editing }}" hint-placeholder-val="{{ false }}"><div style="margin-left: auto; display: flex; align-items: center; gap: 10px">
+      <span style="font-size: 13px; color: #0f766e; font-weight: 600">Editing - click any outlined value to change it</span>
+      <button style="height: 36px; padding: 0 14px; border: 1px solid #d6dde4; border-radius: 9px; background: #ffffff; color: #0f172a; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Cancel</button>
+      <button style="height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: #0f766e; color: #ffffff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">Save changes</button>
+    </div></sc-if>
+  </div>
+
+  <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 28px; font-size: 15px; color: #475569">Nothing is recorded for this project yet. Its prices, sizes, location and selling points appear here once they are entered.</div>
+  </sc-if>
+
+  <sc-if value="{{ full }}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-direction: column; gap: 12px">
+
+    <!-- 3. FIRST SCREEN: flats + parking | key facts | offers + why buy -->
+    <div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px">
+
+      <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column">
+        <h2 style="margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Flats &amp; car parking</h2>
+        <div style="{{ colsHead }}">
+          <span>Type</span><span>Size (sq ft)</span><span>Price</span><sc-if value="{{ p.parkLabel }}" hint-placeholder-val="{{ true }}"><span>{{ p.parkLabel }}</span></sc-if>
+        </div>
+        <sc-for list="{{ prices }}" as="r" hint-placeholder-count="3">
+          <div style="{{ r.rowStyle }}">
+            <span style="{{ r.typeStyle }}">{{ r.type }}</span>
+            <span style="font-size: 14px; color: #334155; {{ ed }}">{{ r.size }}</span>
+            <span><span style="{{ r.priceStyle }}">{{ r.price }}</span><sc-if value="{{ r.sub }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 12px; color: #64748b; margin-top: 2px; line-height: 1.35">{{ r.sub }}</span></sc-if></span>
+            <sc-if value="{{ p.parkLabel }}" hint-placeholder-val="{{ true }}"><span style="font-size: 15px; font-weight: 600; color: #334155">{{ r.withp }}</span></sc-if>
+          </div>
+        </sc-for>
+
+        <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0">
+          <sc-if value="{{ hasParking }}" hint-placeholder-val="{{ true }}">
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+              <sc-for list="{{ p.parking }}" as="k" hint-placeholder-count="2">
+                <div style="background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 11px; padding: 10px 12px">
+                  <div style="font-size: 12.5px; color: #115e59; font-weight: 700">{{ k.name }} parking</div>
+                  <div style="font-size: 22px; font-weight: 800; color: #0f172a; margin-top: 2px; {{ ed }}">{{ k.value }}</div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ noParking }}" hint-placeholder-val="{{ false }}">
+            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 11px; padding: 10px 12px; font-size: 14px; color: #92400e; font-weight: 600">Car parking price not recorded - ask the Sales Manager</div>
+          </sc-if>
+          <sc-for list="{{ p.charges }}" as="c" hint-placeholder-count="0">
+            <div style="display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 7px 0 0; font-size: 13.5px">
+              <span style="color: #334155">{{ c.name }}<sc-if value="{{ c.note }}" hint-placeholder-val="{{ false }}"><span style="color: #64748b; font-size: 12px"> - {{ c.note }}</span></sc-if></span>
+              <span style="font-weight: 700; {{ ed }}">{{ c.value }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px">
+        <h2 style="margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Key facts</h2>
+        <sc-for list="{{ p.facts }}" as="f" hint-placeholder-count="7">
+          <div style="display: grid; grid-template-columns: 104px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f1f5f9; font-size: 13.5px">
+            <span style="color: #64748b">{{ f.k }}</span><span style="font-weight: 700; line-height: 1.4; {{ ed }}">{{ f.v }}</span>
+          </div>
+        </sc-for>
+      </section>
+
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <section style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 14px 16px">
+          <h2 style="margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #b45309; text-transform: uppercase; letter-spacing: .06em">Offers</h2>
+          <sc-for list="{{ p.offers }}" as="o" hint-placeholder-count="2">
+            <div style="padding: 5px 0">
+              <div style="font-size: 14px; font-weight: 700; line-height: 1.35; {{ ed }}">{{ o.title }}</div>
+              <div style="font-size: 12px; color: #92400e; margin-top: 1px">{{ o.line }}</div>
+            </div>
+          </sc-for>
+          <sc-if value="{{ noOffers }}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: #92400e">No offer running.</div></sc-if>
+        </section>
+        <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; flex: 1">
+          <h2 style="margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Why buy</h2>
+          <sc-for list="{{ why }}" as="w" hint-placeholder-count="3">
+            <div style="display: flex; gap: 9px; padding: 4px 0; font-size: 13.5px; line-height: 1.45"><span style="color: #0f766e; font-weight: 800; flex: 0 0 auto">{{ w.n }}</span><span style="white-space: pre-line; {{ ed }}"><b>{{ w.title }}</b>{{ w.body }}</span></div>
+          </sc-for>
+          <sc-if value="{{ noWhy }}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: #64748b">Selling points not recorded.</div></sc-if>
+        </section>
+      </div>
+    </div>
+
+    <!-- 4. location | amenities | availability & booking -->
+    <div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px">
+      <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px">
+        <h2 style="margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Location</h2>
+        <sc-for list="{{ p.loc }}" as="l" hint-placeholder-count="1">
+          <div style="padding: 2px 0 6px">
+            <div style="font-size: 14px; font-weight: 700; line-height: 1.4; {{ ed }}">{{ l.addr }}</div>
+            <sc-if value="{{ l.dir }}" hint-placeholder-val="{{ true }}"><div style="font-size: 13px; color: #475569; line-height: 1.45; margin-top: 3px; {{ ed }}">{{ l.dir }}</div></sc-if>
+            <a href="{{ l.map }}" style="display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 600; text-decoration: none">Open in Google Maps</a>
+          </div>
+        </sc-for>
+        <sc-if value="{{ noLoc }}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: #64748b">Address not recorded.</div></sc-if>
+      </section>
+      <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px">
+        <h2 style="margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Amenities</h2>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; font-size: 13px">
+          <sc-for list="{{ p.amen }}" as="m" hint-placeholder-count="8"><span style="{{ ed }}">{{ m }}</span></sc-for>
+        </div>
+        <sc-if value="{{ noAmen }}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: #64748b">Amenities not recorded.</div></sc-if>
+      </section>
+      <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px">
+        <h2 style="margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Availability &amp; booking</h2>
+        <sc-for list="{{ availLines }}" as="a" hint-placeholder-count="2">
+          <div style="display: flex; gap: 9px; padding: 4px 0; font-size: 13.5px; line-height: 1.45"><span style="width: 6px; height: 6px; border-radius: 3px; background: #0f766e; margin-top: 7px; flex: 0 0 6px"></span><span style="{{ ed }}">{{ a }}</span></div>
+        </sc-for>
+        <sc-if value="{{ noAvail }}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: #64748b">Not recorded.</div></sc-if>
+      </section>
+    </div>
+
+    <!-- 5. flat details (rooms, facing) -->
+    <sc-if value="{{ hasDetails }}" hint-placeholder-val="{{ true }}">
+      <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px">
+        <h2 style="margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Flat details</h2>
+        <sc-for list="{{ p.details }}" as="dt" hint-placeholder-count="2">
+          <div style="display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding: 7px 0; border-bottom: 1px solid #f1f5f9; font-size: 13.5px">
+            <span style="font-weight: 700">{{ dt.type }}</span><span style="color: #334155; line-height: 1.45; {{ ed }}">{{ dt.text }}</span>
+          </div>
+        </sc-for>
+      </section>
+    </sc-if>
+
+    <!-- 6. nearby: one line per kind of place, nearest first -->
+    <sc-if value="{{ hasNearby }}" hint-placeholder-val="{{ true }}">
+      <section style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px">
+        <h2 style="margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #0f766e; text-transform: uppercase; letter-spacing: .06em">Nearby</h2>
+        <sc-for list="{{ p.nearby }}" as="g" hint-placeholder-count="4">
+          <div style="display: grid; grid-template-columns: 130px 1fr; gap: 12px; align-items: start; padding: 8px 0; border-bottom: 1px solid #f1f5f9">
+            <span style="font-size: 13px; font-weight: 700; color: #334155; padding-top: 4px">{{ g.cat }}</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+                <span style="display: inline-flex; align-items: baseline; gap: 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px 9px; font-size: 13px; {{ ed }}">{{ it.name }}<b style="color: #0f766e; font-size: 12px; white-space: nowrap">{{ it.t }}</b></span>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+      </section>
+    </sc-if>
+  </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pid":{"editor":"text","default":"dwc"},"editing":{"editor":"boolean","default":false},"$preview":{"width":1120,"height":1240}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    fetch('/_blob/abb62e6399b05f4b46ebced74e6a63b0').then((r) => r.json()).then((d) => this.setState({ data: d })).catch(() => this.setState({ data: [] }));
+  }
+  renderVals() {
+    const all = (this.state && this.state.data) || [];
+    const pid = this.props.pid ?? 'dwc';
+    const editing = !!(this.props.editing ?? false);
+    const ed = editing ? 'outline: 1.5px dashed #14b8a6; outline-offset: 2px; border-radius: 4px; background: #f0fdfa; cursor: text' : '';
+    const p = all.find((x) => x.key === pid) || all[0] || { name: 'Loading…', place: '', facts: [], prices: [], parking: [], charges: [], offers: [], details: [], avail: [], units: [], booking: [], plan: [], loc: [], why: [], amen: [], nearby: [], parkLabel: '', has: true };
+    const tab = 'border-radius: 8px; padding: 7px 14px; font-size: 13px; text-decoration: none; white-space: nowrap; flex: 0 0 auto; ';
+    const tabs = all.map((x) => ({ label: x.tab, style: tab + (x.key === p.key ? 'background: #ffffff; color: #0f172a; font-weight: 700; box-shadow: 0 1px 2px rgba(15,23,42,.12)' : (x.has ? 'color: #475569; font-weight: 600' : 'color: #94a3b8; font-weight: 500')) }));
+    const cols = p.parkLabel ? '1fr 1fr 1.25fr 1fr' : '1fr 1fr 1.6fr';
+    const colsHead = 'display: grid; grid-template-columns: ' + cols + '; gap: 10px; font-size: 11.5px; font-weight: 600; color: #64748b; padding: 0 0 6px; border-bottom: 1px solid #e2e8f0';
+    const prices = p.prices.map((r) => ({
+      type: r.type, size: r.size, price: r.price, withp: r.withp,
+      sub: [r.label, r.incl, String(r.note || '').replace(/onwards;?\s*/i, '').replace(/including (EDC|GST|car parking)( & | and |, )?(EDC|GST)?;?/ig, '').replace(/^[\s;,]+|[\s;,]+$/g, '')].filter(Boolean).join(' · ') + (/onwards/i.test(r.note || '') ? (r.label || r.incl || r.note.replace(/onwards;?\s*/i, '').trim() ? ' · onwards' : 'onwards') : ''),
+      rowStyle: 'display: grid; grid-template-columns: ' + cols + '; gap: 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid #f1f5f9',
+      typeStyle: (r.rep ? 'font-size: 14px; font-weight: 600; color: #94a3b8; ' : 'font-size: 15px; font-weight: 700; ') + ed,
+      priceStyle: (r.ask ? 'font-size: 13.5px; font-weight: 600; color: #b45309; ' : 'font-size: 19px; font-weight: 800; ') + ed
+    }));
+    const offers = p.offers.map((o) => ({ title: o.title, line: [o.details, o.until].filter(Boolean).join(' · ') }));
+    const availLines = [].concat(p.avail, p.units, p.booking, p.plan);
+    const why = p.why.map((w, i) => ({ n: i + 1, title: w.title ? w.title + ' - ' : '', body: w.body }));
+    return {
+      p: Object.assign({}, p, { offers }), tabs, ed, editing, viewing: !editing, colsHead, prices, availLines, why,
+      empty: !p.has, full: !!p.has,
+      hasParking: p.parking.length > 0, noParking: p.parking.length === 0,
+      noOffers: p.offers.length === 0, hasDetails: p.details.length > 0,
+      noLoc: p.loc.length === 0, noWhy: p.why.length === 0, noAmen: p.amen.length === 0, noAvail: availLines.length === 0,
+      hasNearby: p.nearby.length > 0
+    };
+  }
+}
+</script>
+</body>
+</html>

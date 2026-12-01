@@ -1,0 +1,434 @@
+[
+ {
+  "project": "Dream Exotica",
+  "name": "NSCBI Airport",
+  "category": "Airport",
+  "km": 7.2,
+  "min": 9,
+  "crow": 5.6,
+  "matched": "NSCBI Airport"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "Madhyamgram Railway Station",
+  "category": "Railway Station",
+  "km": 3.1,
+  "min": 4,
+  "crow": 2.9,
+  "matched": "Madhyamgram Railway Station"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "Hridaypur Railway Station",
+  "category": "Railway Station",
+  "km": 4.6,
+  "min": 6,
+  "crow": 2.3,
+  "matched": "Hridaypur Railway Station"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "Barasat Junction",
+  "category": "Railway Station",
+  "km": 6,
+  "min": 7,
+  "crow": 3.4,
+  "matched": "Barasat Junction"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "Narayana Multispeciality Hospital",
+  "category": "Hospital",
+  "km": 3.4,
+  "min": 4,
+  "crow": 1.6,
+  "matched": "Narayana Multispeciality Hospital"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "Madhyamgram Rural Hospital",
+  "category": "Hospital",
+  "km": 1.7,
+  "min": 2,
+  "crow": 1.5,
+  "matched": "Madhyamgram Rural Hospital"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "Barasat District Hospital",
+  "category": "Hospital",
+  "km": 6.6,
+  "min": 8,
+  "crow": 3.4,
+  "matched": "Barasat District Hospital"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "MBC Sudhir Memorial Institute",
+  "category": "School",
+  "km": 2.7,
+  "min": 3,
+  "crow": 2.1,
+  "matched": "MBC Sudhir Memorial Institute"
+ },
+ {
+  "project": "Dream Exotica",
+  "name": "Barasat Government College",
+  "category": "School",
+  "km": 5.5,
+  "min": 6,
+  "crow": 2.6,
+  "matched": "Barasat Government College"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "Siliguri Junction",
+  "category": "Railway Station",
+  "km": 3.2,
+  "min": 4,
+  "crow": 2.6,
+  "matched": "Siliguri Junction"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "New Jalpaiguri Junction",
+  "category": "Railway Station",
+  "km": 11.4,
+  "min": 14,
+  "crow": 7.9,
+  "matched": "New Jalpaiguri Junction"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "Tenzing Norgay Bus Terminus",
+  "category": "Landmark",
+  "km": 2.9,
+  "min": 3,
+  "crow": 2.5,
+  "matched": "Tenzing Norgay Bus Terminus"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "Bagdogra Airport",
+  "category": "Airport",
+  "km": 14.7,
+  "min": 13,
+  "crow": 10.1,
+  "matched": "Bagdogra Airport, NH327, Bagdogra, Naxalbari block, Darjeeling, West Bengal, 734"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "North Bengal Medical College",
+  "category": "Hospital",
+  "km": 10.5,
+  "min": 11,
+  "crow": 6.2,
+  "matched": "North Bengal Medical College, Pelku Road, Matigara block, Darjeeling, West Benga"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "Neotia Getwel Healthcare Centre",
+  "category": "Hospital",
+  "km": 4.1,
+  "min": 5,
+  "crow": 2.3,
+  "matched": "Neotia Getwel Multispecialty Hospital, NH10, Siliguri, Matigara block, Darjeelin"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "City Centre Siliguri",
+  "category": "Shopping",
+  "km": 3.3,
+  "min": 3,
+  "crow": 2.4,
+  "matched": "City Centre, NH10, Siliguri, Matigara block, Darjeeling, West Bengal, 734010, In"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "Vega Circle Mall",
+  "category": "Shopping",
+  "km": 5.8,
+  "min": 5,
+  "crow": 3.7,
+  "matched": "Vega Circle, Sevoke Road, Siliguri, Rajganj, Jalpaiguri, West Bengal, 734008, In"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "Don Bosco School",
+  "category": "School",
+  "km": 6.1,
+  "min": 6,
+  "crow": 4.1,
+  "matched": "Don Bosco School, Sevoke Road, Siliguri, Rajganj, Jalpaiguri, West Bengal, 73400"
+ },
+ {
+  "project": "Dream Valley",
+  "name": "Delhi Public School Siliguri",
+  "category": "School",
+  "km": 1,
+  "min": 2,
+  "crow": 0.7,
+  "matched": "Delhi Public School Siliguri, Hill Cart Road, Salbari, Matigara block, Darjeelin"
+ },
+ {
+  "project": "Dream One",
+  "name": "Eco Park",
+  "category": "Landmark",
+  "km": 2.4,
+  "min": 9,
+  "crow": 1.4,
+  "matched": "Eco Park, Action Area II, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas,"
+ },
+ {
+  "project": "Dream One",
+  "name": "NSCBI Airport",
+  "category": "Airport",
+  "km": 11,
+  "min": 12,
+  "crow": 7.6,
+  "matched": "NSCBI Airport"
+ },
+ {
+  "project": "Dream One",
+  "name": "Biswa Bangla Convention Centre",
+  "category": "Landmark",
+  "km": 1.4,
+  "min": 2,
+  "crow": 1.3,
+  "matched": "Biswa Bangla Convention Centre, Biswa Bangla Sarani, Action Area I, New Town, Gr"
+ },
+ {
+  "project": "Dream One",
+  "name": "Charnock Hospital",
+  "category": "Hospital",
+  "km": 6.3,
+  "min": 6,
+  "crow": 5.4,
+  "matched": "Charnock Hospital Pvt Ltd, BMC 195, Biswa Bangla Sarani, Rajarhat Gopalpur, Bidh"
+ },
+ {
+  "project": "Dream One",
+  "name": "Axis Mall",
+  "category": "Shopping",
+  "km": 3.2,
+  "min": 4,
+  "crow": 2.2,
+  "matched": "Axis Mall, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarh"
+ },
+ {
+  "project": "Dream One",
+  "name": "City Centre 2",
+  "category": "Shopping",
+  "km": 5.6,
+  "min": 6,
+  "crow": 4.2,
+  "matched": "City Centre 2, Rajarhat Gopalpur, Kolkata, Greater Kolkata, Rajarhat, North 24 P"
+ },
+ {
+  "project": "Dream One",
+  "name": "Bidhannagar Road Station",
+  "category": "Railway Station",
+  "km": 12.2,
+  "min": 14,
+  "crow": 8.6,
+  "matched": "Bidhannagar Road, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West B"
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "NSCBI Airport",
+  "category": "Airport",
+  "km": 9.3,
+  "min": 13,
+  "crow": 3.4,
+  "matched": "NSCBI Airport"
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "City Centre 2",
+  "category": "Shopping",
+  "km": 4.7,
+  "min": 7,
+  "crow": 2.9,
+  "matched": "City Centre 2, Rajarhat Gopalpur, Kolkata, Greater Kolkata, Rajarhat, North 24 P"
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "Axis Mall",
+  "category": "Shopping",
+  "km": 9.8,
+  "min": 11,
+  "crow": 6.8,
+  "matched": "Axis Mall, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarh"
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "Charnock Hospital",
+  "category": "Hospital",
+  "km": 6.4,
+  "min": 8,
+  "crow": 4.1,
+  "matched": "Charnock Hospital Pvt Ltd, BMC 195, Biswa Bangla Sarani, Rajarhat Gopalpur, Bidh"
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "Rajarhat Chowmatha",
+  "category": "Landmark",
+  "km": 2.5,
+  "min": 4,
+  "crow": 2.2,
+  "matched": "Rajarhat Chowmatha, SH3, New Town, Greater Kolkata, Rajarhat, North 24 Parganas,"
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "Biman Bandar Station",
+  "category": "Railway Station",
+  "km": 8.2,
+  "min": 11,
+  "crow": 3.7,
+  "matched": "Jai Hind, Jessore Road, Rajarhat Gopalpur, Dum Dum, Greater Kolkata, Barrackpur "
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "Delhi Public School Megacity",
+  "category": "School",
+  "km": 9.6,
+  "min": 12,
+  "crow": 6.2,
+  "matched": "Delhi Public School, Megacity, Ecospace Seating Area Path2, New Town, Greater Ko"
+ },
+ {
+  "project": "Dream Palazzo",
+  "name": "Eco Park",
+  "category": "Landmark",
+  "km": 6.1,
+  "min": 10,
+  "crow": 4.2,
+  "matched": "Eco Park, Action Area II, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas,"
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "NSCBI Airport",
+  "category": "Airport",
+  "km": 6.2,
+  "min": 9,
+  "crow": 2.6,
+  "matched": "NSCBI Airport"
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "City Centre 2",
+  "category": "Shopping",
+  "km": 2,
+  "min": 5,
+  "crow": 1.2,
+  "matched": "City Centre 2, Rajarhat Gopalpur, Kolkata, Greater Kolkata, Rajarhat, North 24 P"
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "Axis Mall",
+  "category": "Shopping",
+  "km": 9.9,
+  "min": 11,
+  "crow": 6.1,
+  "matched": "Axis Mall, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarh"
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "Charnock Hospital",
+  "category": "Hospital",
+  "km": 2.2,
+  "min": 4,
+  "crow": 1.9,
+  "matched": "Charnock Hospital Pvt Ltd, BMC 195, Biswa Bangla Sarani, Rajarhat Gopalpur, Bidh"
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "Rajarhat Chowmatha",
+  "category": "Landmark",
+  "km": 4.3,
+  "min": 4,
+  "crow": 4,
+  "matched": "Rajarhat Chowmatha, SH3, New Town, Greater Kolkata, Rajarhat, North 24 Parganas,"
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "Biman Bandar Station",
+  "category": "Railway Station",
+  "km": 5.1,
+  "min": 8,
+  "crow": 2,
+  "matched": "Jai Hind, Jessore Road, Rajarhat Gopalpur, Dum Dum, Greater Kolkata, Barrackpur "
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "Delhi Public School Megacity",
+  "category": "School",
+  "km": 9,
+  "min": 10,
+  "crow": 7,
+  "matched": "Delhi Public School, Megacity, Ecospace Seating Area Path2, New Town, Greater Ko"
+ },
+ {
+  "project": "Dream Residency Manor",
+  "name": "Eco Park",
+  "category": "Landmark",
+  "km": 5.1,
+  "min": 10,
+  "crow": 3.8,
+  "matched": "Eco Park, Action Area II, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas,"
+ },
+ {
+  "project": "Dream EcoCity Bungalows",
+  "name": "Durgapur Railway Station",
+  "category": "Railway Station",
+  "km": 6.2,
+  "min": 8,
+  "crow": 4.3,
+  "matched": "Durgapur, J.P. Avenue Railway Flyover, Durgapur, Faridpur Durgapur, Paschim Bard"
+ },
+ {
+  "project": "Dream EcoCity Bungalows",
+  "name": "Kazi Nazrul Islam Airport",
+  "category": "Airport",
+  "km": 21.4,
+  "min": 24,
+  "crow": 18.3,
+  "matched": "Kazi Nazrul Islam Airport, Dasapara, Ukhra, Ondal, Paschim Bardhaman, West Benga"
+ },
+ {
+  "project": "Dream EcoCity Bungalows",
+  "name": "Junction Mall",
+  "category": "Shopping",
+  "km": 8.3,
+  "min": 8,
+  "crow": 8.2,
+  "matched": "Junction Mall, Gandhi More Flyover, Durgapur, Faridpur Durgapur, Paschim Bardham"
+ },
+ {
+  "project": "Dream EcoCity Bungalows",
+  "name": "Mission Hospital",
+  "category": "Hospital",
+  "km": 2.9,
+  "min": 5,
+  "crow": 2.2,
+  "matched": "The Mission Hospital, Ashabari Sarani, Durgapur, Faridpur Durgapur, Paschim Bard"
+ },
+ {
+  "project": "Dream EcoCity Bungalows",
+  "name": "Muchipara Market",
+  "category": "Shopping",
+  "km": 4.2,
+  "min": 4,
+  "crow": 0.8,
+  "matched": "মুচিপাড়া, NH19, Durgapur, Faridpur Durgapur, Paschim Bardhaman, West Bengal, 713"
+ },
+ {
+  "project": "Dream EcoCity Bungalows",
+  "name": "St. Michael's School",
+  "category": "School",
+  "km": 1.8,
+  "min": 3,
+  "crow": 1.6,
+  "matched": "St. Michael's School, Astronaut's Avenue, Durgapur, Faridpur Durgapur, Paschim B"
+ }
+]

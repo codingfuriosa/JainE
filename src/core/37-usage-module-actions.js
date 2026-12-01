@@ -611,6 +611,9 @@ function usageViewTick(){
     const dedupeId=PAGE+'/'+tab;
     const now=Date.now();
     if(dedupeId===USAGE_LAST_VIEW && (now-USAGE_LAST_VIEW_AT)<3000) return;
+    /* A redraw of the SAME screen (a project switch, a filter) is not a new visit (30 Nov 2026, Monitoring): while that
+       screen is still open and being timed, it stays one visit - the click itself is logged by its own feature. */
+    if(dedupeId===USAGE_LAST_VIEW && USAGE_OPEN_VIEW.evs.length) return;
     USAGE_LAST_VIEW=dedupeId; USAGE_LAST_VIEW_AT=now;
     /* Opening a screen has no object behind it, but on some modules it does have a CONTEXT worth
        recording - which date range the Internet Speed chart is on, which period and source the
@@ -630,7 +633,7 @@ function usageViewTick(){
     // 700ms is after the render this navigation triggered and long before the batch is sent.
     if(drawn.length) setTimeout(function(){ usageDescribeScreen(drawn); }, 700);
     // held from here until they leave, so the event can carry how long they stayed
-    USAGE_OPEN_VIEW={evs:drawn, at:Date.now()};
+    USAGE_OPEN_VIEW={evs:drawn, at:Date.now(), act0:usageActiveNow()};
   }catch(e){}
 }
 /* The verb the report prints in its Action column. It used to be guessed from the JavaScript
@@ -713,7 +716,9 @@ function usageCloseView(){
     const open=USAGE_OPEN_VIEW;
     USAGE_OPEN_VIEW={evs:[], at:0};
     if(!open.evs.length || !open.at) return;
-    const ms=Date.now()-open.at;
+    /* ACTIVE time, not clock time (30 Nov 2026, Monitoring): only the minutes with someone actually using the screen -
+       a click, key, scroll or mouse move within the last 2 minutes - count. A tab left open over lunch is not reading. */
+    const ms=(open.act0!=null)?(usageActiveNow()-open.act0):(Date.now()-open.at);
     if(ms>0 && ms<USAGE_MAX_VIEW_MS){
       const span=usageSpan(ms);
       open.evs.forEach(function(ev){
@@ -813,12 +818,26 @@ function usageEventId(){
   return 'x'+Date.now().toString(16)+'-'+Math.random().toString(16).slice(2,10)
         +'-'+Math.random().toString(16).slice(2,10);
 }
+/* THE ACTIVITY CLOCK (30 Nov 2026, Monitoring). usageActiveNow() = milliseconds of real use since the page loaded: time
+   between two signs of life (click, key, scroll, mouse move, touch) counts in full when they are under 2 minutes apart,
+   and nothing past that - the person had stopped. A hidden tab adds nothing. */
+const USAGE_IDLE_MS=2*60*1000;
+let USAGE_ACT={total:0,last:Date.now()};
+function usageActiveNow(){ const now=Date.now(); return USAGE_ACT.total+Math.max(0,Math.min(now-USAGE_ACT.last,USAGE_IDLE_MS)); }
+function usageAlive(){ const now=Date.now(), gap=now-USAGE_ACT.last; if(gap<500) return; USAGE_ACT.total+=Math.min(gap,USAGE_IDLE_MS); USAGE_ACT.last=now; }
+if(!window._usageAliveWired){ window._usageAliveWired=true;
+  ['pointerdown','keydown','wheel','scroll','touchstart','mousemove'].forEach(function(t){ window.addEventListener(t,usageAlive,{passive:true,capture:true}); });
+  document.addEventListener('visibilitychange',function(){ if(document.hidden){ usageAlive(); USAGE_ACT.last=Date.now()+1e12; } else { USAGE_ACT.last=Date.now(); } });
+}
 function usageQueue(featureKey, action, meta, project){
   if(!featureKey || !(state&&state.email)) return;
+  if(window.__monPreview) return;   // the Monitoring heatmap preview of a page records nothing (66-monitoring-tracking.js)
   const ev={module_id:String(featureKey).split('.')[0], feature_key:featureKey,
                 action:action||'view', occurred_at:new Date().toISOString(), eid:usageEventId()};
   if(meta && typeof meta==='object') ev.meta=meta;
   if(project) ev.project=String(project).trim().slice(0,64) || undefined;
+  // the sub-tab the person is on (WhatsApp project, Reminders view ...) - see MON_SUBTAB in 66-monitoring-tracking.js
+  try{ if(typeof MON_SUBTAB!=='undefined'&&MON_SUBTAB[PAGE]){ const st=MON_SUBTAB[PAGE](); if(st) ev.subtab=String(st).slice(0,80); } }catch(_e){}
   USAGE_Q.push(ev);
   USAGE_LAST_EV=ev; USAGE_LAST_AT=Date.now();    // so a refused confirm can take it back out again
   USAGE_LAST_QUEUED=ev;                          // and so a view can be described once it has drawn
@@ -903,6 +922,10 @@ function usageInstall(){
     };
     wrappedRender.__usageViewWrapped=true;
     try{ window.renderPage=wrappedRender; }catch(e){}
+    /* THE FIRST SCREEN (30 Nov 2026, Monitoring): every module is its own page, so opening one from the menu is a fresh
+       page load - and boot had already drawn that first screen before this wrapper existed, so the visit was never
+       counted (only later tab switches were). Count it now, once. */
+    try{ if(typeof PAGE!=='undefined'&&PAGE) usageViewTick(); }catch(e){}
   }
   Object.keys(USAGE_MAP).forEach(function(fn){
     const orig=window[fn];

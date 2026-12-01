@@ -1,0 +1,177 @@
+## [joka] Calcutta Medical Research Institute (N1 P1)
+   N 22.53225 88.32790 11.7km amenity/hospital | The Calcutta Medical Research Institute, Woodland Road (Bhanu Bhakta Sarani), Alipore, Kolkata, Greater Kolkata, Kolkata
+   P 22.53225 88.32790 11.7km amenity/hospital | The Calcutta Medical Research Institute, Diamond Harbour Road, Alipore, Kolkata, Kolkata, 700027
+## [joka] Asha Biryani House (N0 P0)
+## [joka] Hatari Restaurant (N0 P0)
+## [joka] Mughal (N1 P1)
+   N 22.62115 88.39990 23.6km amenity/fast_food | Mughal Biryani, Dum Dum Road, Chhatakal, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, 
+   P 22.62115 88.39990 23.6km amenity/fast_food | Mughal Biryani, Dum Dum Road, Nagerbazar, South Dumdum, Barrackpur - II, 700005
+## [joka] Delhi Public School (N2 P5)
+   N 22.58168 88.47929 25.0km building/school | Delhi Public School, New Town Road, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 
+   N 22.51278 88.38165 12.5km amenity/fixme | Delhi Public School, Kasba Road, Ruby Park, Kasbah North, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700078, India
+   P 22.51278 88.38165 12.5km amenity/fixme | Delhi Public School, Kasba Road, Kasbah North, Kolkata, Kolkata, 700078
+   P 22.58168 88.47929 25.0km building/school | Delhi Public School, New Town Road, Action Area I, New Town, Rajarhat, 700160
+   P 22.51287 88.38165 12.5km amenity/school | Delhi Public School - DPS, Kasba Road, Kasbah North, Kolkata, Kolkata, 700078
+   P 22.58148 88.47892 24.9km amenity/school | Delhi Public School, New Town, New Town Road, Action Area I, New Town, Rajarhat, 700160
+## [joka] Joka DPS (N0 P0)
+## [joka] Pailan World School (N0 P0)
+## [joka] Mount Litera Zee School (N0 P0)
+## [joka] Vivekananda Mission (N1 P1)
+   N 22.62957 88.35369 22.9km amenity/university | Ramakrishna Mission Vivekananda university, Grand Trunk Road, Haora, Greater Kolkata, Howrah, West Bengal, 711202, India
+   P 22.62957 88.35369 22.9km amenity/university | Ramakrishna Mission Vivekananda university, Grand Trunk Road, Howrah, Howrah, 711202
+## [joka] Globsyn Knowledge Campus (N0 P1)
+   P 22.49648 88.33880 8.4km amenity/college | NSHM Knowledge Campus, Basanta Lal Saha Road, Tollygunge, Kolkata, Kolkata, 700053
+## [joka] Calcutta Business School Bishnupur (N0 P1)
+   P 22.51844 88.41670 15.5km building/college | Heritage Business School, Chowbaga Rd, Anandapur, Kolkata, Kolkata, 700107
+## [joka] D.A.V. (N0 P0)
+## [joka] Gurukul (N1 P0)
+   N 22.57421 88.43369 21.1km amenity/college | Institute of Engineering and Management, Y2, Street Number 13, EN Block, Sector V, Kolkata, Greater Kolkata, Rajarhat, N
+## [joka] Khosla (N0 P0)
+## [joka] Great Eastern Appliances (N0 P1)
+   P 22.56842 88.34951 16.2km tourism/hotel | The Lalit Great Eastern Kolkata, Marx Engels Beethi Road, B. B. D. Bagh, Kolkata, Kolkata, 700069
+## [joka] Spencer (N2 P9)
+   N 22.45485 88.38660 9.3km shop/convenience | Spencer, Garia Main Road, Laskarpur, Rajpur Sonarpur, Greater Kolkata, Sonarpur, South 24 Parganas, West Bengal, 700150,
+   N 22.62424 88.35367 22.3km shop/supermarket | Spencer, 212, Grand Trunk Road, Kolkata, Greater Kolkata, Howrah, West Bengal, 711202, India
+   P 22.45485 88.38660 9.3km shop/convenience | Spencer, Garia Main Road, Laskarpur, Rajpur Sonarpur, Sonarpur, 700150
+   P 22.62424 88.35367 22.3km shop/supermarket | Spencer, Ground Floor, 212, Girish Ghosh Road Belur Math Forum Rangoli Mall, Howrah, West Bengal, Kolkata, Howrah, 71120
+   P 22.47086 88.38765 10.1km shop/supermarket | Spencers, Eastern Metropolitan Bypass, Baghajatin, Kolkata, Kolkata, 700086
+   P 22.47544 88.40103 11.5km shop/supermarket | Spencer's, Budherhat Main Road, Mukundapur, Kolkata, Kolkata, 700094
+## [joka] Bazar (N8 P2)
+   N 22.57688 88.46059 23.2km shop/variety_store | বাবা লোকনাথ ভান্ডার, Street 202, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700
+   N 22.62210 88.41313 24.3km shop/variety_store | Sinha brothers, Dum Dum Road, Chhatakal, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, 
+   N 22.55317 88.35251 14.7km shop/variety_store | Mumuso, Park Street, Dharmatala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700016, India
+   N 22.63100 88.37872 23.8km shop/variety_store | Appayan Variety Store, KC Ghosh Road, Cossipore, Kolkata, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Beng
+   N 22.62177 88.41314 24.3km shop/variety_store | Smriti tea house, Jessore Road, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Beng
+   P 22.20978 88.24187 25.2km place/suburb | Bazarbaria Krishnarampur, Diamond Harbour - I
+   P 22.45720 88.57947 28.9km place/suburb | Bazarati, Bhangar - I
+## [joka] Pailan Hat (N0 P0)
+## [joka] ESI (N8 P10)
+   N 22.58558 88.39243 19.7km amenity/hospital | ESI Hospital Maniktala, CIT Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054, India
+   N 22.58567 88.39252 19.7km building/hospital | ESI HOSPITAL, bagmari road, Ghose Bagan, Bagmari Road, Maniktala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700054
+   N 22.57279 88.37349 17.6km amenity/hospital | ESI OFFICE, 301, Acharya Jagadish Chandra Bose Road, Baitakkhana North, Kolkata, Greater Kolkata, Kolkata, West Bengal, 
+   N 22.57538 88.40728 19.6km highway/bus_stop | ESI Head Office, GB Block, Sector III, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700097, I
+   N 22.63762 88.32789 23.3km amenity/hospital | ESI Hospital, Belghoria Expressway, Bally, Greater Kolkata, Bally Jagachha, Howrah, West Bengal, 711227, India
+   P 22.49323 88.21948 10.9km amenity/hospital | ESI Hospital, Budge Budge Trunk Road, Batanagar, Maheshtala, Thakurpukur Maheshtala, 700139
+   P 22.46522 88.16789 14.1km amenity/hospital | ESI Hospital, Budge Budge Trunk Road, Budge Budge, Budge Budge - I, 700137
+   P 22.57286 88.37301 17.6km amenity/hospital | ESI HOSPITAL, SEALDAH, Acharya Jagadish Chandra Bose Road, Baitakkhana North, KOLKATA, Kolkata, 700009
+   P 22.57279 88.37349 17.6km amenity/hospital | ESI OFFICE, Acharya Jagadish Chandra Bose Road, Baitakkhana North, KOLKATA, Kolkata, 700009
+## [joka] Esi Hospital Joka (N0 P1)
+   P 22.45261 88.30090 2.5km amenity/blood_bank | ESIC Hospital's Blood Bank, Diamond Harbour Road, Joka, Kolkata, Thakurpukur Maheshtala, 700104
+## [joka] Narayana Superspeciality Hospital Howrah (N1 P1)
+   N 22.56205 88.30763 14.7km highway/bus_stop | N H Narayana Superspeciality Hospital, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India
+   P 22.56205 88.30763 14.7km highway/bus_stop | N H Narayana Superspeciality Hospital, Andul Road, Shibpur, Howrah, Howrah, 711103
+## [joka] Behala (N1 P10)
+   N 22.50157 88.32094 8.2km place/suburb | Behala, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700034, India
+   P 22.50157 88.32094 8.2km place/suburb | Behala, Kolkata, Kolkata, 700034
+   P 22.50544 88.29401 8.4km aeroway/aerodrome | Behala Airport, Mahendra Banerjee Road, Thakurpukur Maheshtala, 700060
+   P 22.49876 88.31739 7.9km railway/station | Behala Bazar, Diamond Harbour Road, Behala, Kolkata, Kolkata, 700034
+   P 22.48735 88.31338 6.5km railway/station | Behala Chowrasta, Diamond Harbour Road, Behala, Kolkata, Kolkata, 700034
+## [joka] Thakurpukur (N3 P9)
+   N 22.46437 88.30753 3.9km railway/station | Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Greater Kolkata, Thakurpukur Maheshtala, Kolkata, West Bengal
+   N 22.46254 88.31553 4.0km place/suburb | Thakurpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700063, India
+   N 22.47776 88.25259 7.2km boundary/administrative | Thakurpukur Maheshtala, South 24 Parganas, West Bengal, India
+   P 22.46437 88.30753 3.9km railway/station | Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063
+   P 22.46254 88.31553 4.0km place/suburb | Thakurpukur, Kolkata, Kolkata, 700063
+   P 22.46442 88.30748 3.9km railway/stop | Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063
+   P 22.46437 88.30753 3.9km building/train_station | Thakurpukur, Diamond Harbour Road, Purba Barisha, Kolkata, Kolkata, 700063
+## [joka] Mughal Cafe Joka (N0 P0)
+## [joka] Punjabi Dhaba (N1 P0)
+   N 22.54984 88.34994 14.3km amenity/fast_food | Russell Punjabi Dhaba, 41, Chowringhee Road, Ho Chi Minh Sarani, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700071,
+## [joka] Dhaba (N1 P1)
+   N 22.52822 88.36579 12.8km amenity/restaurant | Dhaba, Gariahat Road, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India
+   P 22.52822 88.36579 12.8km amenity/restaurant | Dhaba, Gariahat Road, Ballygunge, Kolkata, Kolkata, 700019
+## [joka] Mall (N8 P8)
+   N 22.62328 88.45040 26.5km shop/mall | City Centre 2, Rajarhat Gopalpur, Kolkata, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 700157, India
+   N 22.57950 88.45992 23.4km shop/mall | Axis Mall, Biswa Bangla Sarani, Action Area I, New Town, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal, 7001
+   N 22.55964 88.49520 24.7km shop/mall | Downtown Mall Block C, Private Entrance - Downtown Mall for Uniworld Residents, Uniworld City, Action Area III, New Town
+   N 22.53848 88.35104 13.2km shop/mall | Forum Courtyard Mall, 10/3, Elgin Lane, Bhowanipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700020, India
+   N 22.61727 88.43128 24.8km shop/mall | O-Zone Mall, Kazi Nazrul Islam Avenue, Baguiati, Bidhannagar, Greater Kolkata, Rajarhat, North 24 Parganas, West Bengal,
+   P 22.39659 88.43312 14.2km railway/station | Mallikpur, Garia Main Road, Harinavi, Rajpur Sonarpur, Sonarpur, 700150
+   P 22.39334 88.43919 14.9km place/suburb | Mallikpur, Baruipur, 700145
+   P 22.24595 88.35745 21.3km place/suburb | Mallarchak Ishwaripur, Magrahat - II, 743609
+   P 22.32448 88.12787 21.2km place/suburb | Mallikpur, Falta, 743504
+## [joka] Trends (N3 P3)
+   N 22.61981 88.39476 23.2km shop/department_store | Trends, Dum Dum Road, Chhatakal, Nagerbazar, South Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Ben
+   N 22.51730 88.35309 11.1km shop/clothes | Trends, 138, Rash Behari Avenue, Manoharpukur, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700029, India
+   N 22.61548 88.41254 23.6km shop/clothes | Trends, 68, Jessore Road, Bangur, Kolkata, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700055, Ind
+   P 22.51730 88.35309 11.1km shop/clothes | Trends, Rash Behari Avenue, Manoharpukur, Kolkata, Kolkata, 700029
+   P 22.61981 88.39476 23.2km shop/department_store | Trends, Dum Dum Road, Nagerbazar, Kolkata, Barrackpur - II, 700030
+   P 22.61548 88.41254 23.6km shop/clothes | Trends, Jessore Road, Bangur, Kolkata, Barrackpur - II, 700055
+## [mmg] Netaji Subhash Chandra Bose International Airport (N1 P1)
+   N 22.65646 88.44672 5.0km aeroway/aerodrome | Netaji Subhash Chandra Bose International Airport, Madhusudan Banerjee Road, Birati, North Dumdum, Greater Kolkata, Barr
+   P 22.65646 88.44672 5.0km aeroway/aerodrome | Netaji Subhash Chandra Bose International Airport, Old Jessore Road, Madhyamgram, Barasat - II, 700132
+## [mmg] Kolkata Airport (N1 P10)
+   N 22.65646 88.44672 5.0km aeroway/aerodrome | Netaji Subhash Chandra Bose International Airport, NH12, Birati, Dum Dum, Greater Kolkata, Barrackpur - II, North 24 Par
+   P 22.62319 88.44373 8.7km tourism/hotel | Holiday Inn Kolkata Airport, Service Road, Rajarhat Gopalpur, Bidhannagar, Rajarhat, 700157
+   P 22.56257 88.34960 19.0km amenity/bus_station | Esplanade Bus Stand to Airport (line VS2), Dufferin Road, Esplanade, Kolkata, Kolkata, 700001
+   P 22.53393 88.39665 19.6km railway/subway | New Garia - Airport (Line 6), Basanti Highway, Makaltala, Kolkata, Kolkata, 700100
+   P 22.53380 88.39668 19.6km railway/subway | New Garia - Airport (Line 6), Basanti Highway, Makaltala, Kolkata, Kolkata, 700100
+## [mmg] Heartland Hospital Madhyamgram (N0 P5)
+   P 22.69367 88.46340 0.8km building/hospital | Madhyamgram municiplity Hospital, Hopital road, Madhyamgram, Barasat - II, 700129
+   P 22.69166 88.46658 1.1km amenity/hospital | Madhyamgram Rural Hospital, Badu Road, Badu, Barasat - II, 700129
+   P 22.69209 88.44974 1.4km building/hospital | Dr. B.C Roy General Hospital and Maternity Home, Main Road W, Madhyamgram, Barasat - II, 700123
+   P 22.70533 88.47224 1.4km amenity/hospital | Narayana Multi Speciality Hospital, Madhyamgram, Barasat - II, 700129
+## [mmg] Icon Healthcare (N0 P0)
+## [mmg] Romalinda Hospital (N0 P0)
+## [mmg] Julien Day (N0 P2)
+   P 22.96357 88.45900 29.3km leisure/playground | Julien Day School Playground, School Area, Kalyani, Kalyani, 741235
+   P 22.96374 88.45966 29.3km building/school | Julien Day School, Kalyani To NH34 Road, Kalyani, Kalyani, 741235
+## [mmg] Day School (N8 P10)
+   N 22.53463 88.32623 22.9km amenity/school | St Paul's Boarding and Day School, 68, Diamond Harbour Road, Alipore, Kolkata, Greater Kolkata, Kolkata, West Bengal, 70
+   N 22.56492 88.35406 18.5km building/school | Loreto Day School Dharamtala Kolkata, Lenin Sarani, Chandni Chowk, Kolkata, Greater Kolkata, Kolkata, West Bengal, 70001
+   N 22.60098 88.36931 14.4km building/yes | ST. PAUL'S K.G.& DAY SCHOOL, 16/1A, Ram Kanta Bose Street, Shyam Bazar, Kolkata, Greater Kolkata, Kolkata, West Bengal, 
+   N 22.55251 88.36218 19.2km amenity/school | St.Augustine's Day School, Muzaffar Ahmed Street, Ripon Street, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700016, 
+   N 22.56643 88.27713 23.9km highway/bus_stop | Maria's Day School, Andul Road, ADARSH NAGAR, Haora, Greater Kolkata, Sankrail, Howrah, West Bengal, 711109, India
+   P 22.60497 88.38648 13.0km amenity/school | Blue Bell Day School, Belgachia Road, Paikpara, Kolkata, Kolkata, 700037
+   P 22.76891 88.34393 14.2km amenity/school | St Augustine's Day School, Base Hospital Road, Serampore, Barrackpur - II, 743101
+   P 22.60098 88.36931 14.4km building/yes | ST. PAUL'S K.G.& DAY SCHOOL, Ram Kanta Bose Street, Shyam Bazar, Kolkata, Kolkata, 700003
+   P 22.81953 88.40112 14.6km amenity/school | Happy Day School, Feeder Road, Shyamnagar, Kolkata, Barrackpur - I, 743127
+## [mmg] New Barrackpore Metro Station (N0 P4)
+   P 22.67662 88.43500 3.7km railway/halt | birati railway station, ডঃ বি আর আম্বেদকর রোড, Pratapgarh, New Barrackpore, Barrackpur - II, 700131
+   P 22.68892 88.45207 1.5km railway/construction | Noapara-Barasat Metro (Line-4), সূর্য সেন রোড, Pratapgarh, New Barrackpore, Barrackpur - II, 700131
+   P 22.68894 88.45199 1.5km railway/construction | Noapara-Barasat Metro (Line-4), সূর্য সেন রোড, Pratapgarh, New Barrackpore, Barrackpur - II, 700131
+   P 22.60320 88.47031 10.8km building/construction | Mother's Wax Museum Metro Station, Biswa Bangla Sarani, Action Area II, New Town, Rajarhat, 700162
+## [mmg] Madhyamgram Metro Station (N0 P10)
+   P 22.69387 88.45246 1.0km leisure/playground | Madhyamgram station Playground, Sodepur-Barasat Road, Madhyamgram, Barasat - II, 700130
+   P 22.69176 88.46682 1.2km amenity/fire_station | Madhyamgram Fire Station, Badu Road, Badu, Barasat - II, 700155
+   P 22.69172 88.46716 1.2km amenity/police | Madhyamgram Police Station, Badu Road, Badu, Barasat - II, 700155
+   P 22.71013 88.47132 1.6km highway/tertiary | Hridaypur Station road, Madhyamgram, Barasat - II, 700127
+## [mmg] Birati (N2 P10)
+   N 22.66321 88.42713 5.3km place/suburb | Birati, North Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700051, India
+   N 22.66432 88.42750 5.2km railway/station | Birati, Birati Station Road, Birati, North Dumdum, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700
+   P 22.66321 88.42713 5.3km place/suburb | Birati, North Dumdum, Barrackpur - II, 700051
+   P 22.66432 88.42750 5.2km railway/station | Birati, Birati Station Road, Birati, North Dumdum, Barrackpur - II, 700051
+   P 22.65898 88.44138 4.9km building/yes | Birati, Birati, Dum Dum, Barrackpur - II, 700081
+   P 22.66308 88.42983 5.1km highway/primary | Birati Flyover, Birati, North Dumdum, Barrackpur - II, 700051
+## [mmg] Doltala More (N0 P0)
+## [mmg] Sodepur Road (N6 P4)
+   N 22.69703 88.40960 5.2km highway/primary | Sodepur Road, Panihati, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700111, India
+   N 22.69873 88.43101 3.0km highway/primary | Sodepur Road, New Barrackpore, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700131, India
+   N 22.69587 88.39588 6.6km highway/primary | Sodepur Road, Sodepur, Panihati, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700111, India
+   N 22.69821 88.38754 7.4km highway/primary | Sodepur Road, Sodepur, Khardaha, Greater Kolkata, Barrackpur - II, North 24 Parganas, West Bengal, 700110, India
+   N 22.69661 88.44594 1.5km highway/primary | Sodepur Road, Madhyamgram, Greater Kolkata, Barasat - II, North 24 Parganas, West Bengal, 700131, India
+   P 22.69608 88.45009 1.1km highway/primary | Sodepur Road, Madhyamgram, Barasat - II, 700130
+   P 22.69695 88.44342 1.7km highway/primary | Sodepur Road, Madhyamgram, Barasat - II, 700131
+   P 22.69651 88.41926 4.2km highway/primary | Sodepur Road, Panihati, Barrackpur - II, 700111
+   P 22.69821 88.38754 7.4km highway/primary | Sodepur Road, Sodepur, Khardaha, Barrackpur - II, 700110
+## [mmg] Shoolofoot (N0 P0)
+## [mmg] Shulofoot (N0 P0)
+## [mmg] Abdalpur Bus Stop (N0 P10)
+   P 22.54163 88.39839 18.7km highway/bus_stop | Bus stop, Tapuriaghat, Kolkata, Kolkata, 700105
+   P 22.65199 88.40223 8.0km highway/bus_stop | Mathkal bus stop, Belghoria Expressway, Belgharia, Baranagar, Barrackpur - II, 700056
+   P 22.72393 88.38679 8.0km highway/bus_stop | Rahara bazar bus stop, R N Avenue, Sodepur, Khardaha, Barrackpur - II, 700112
+   P 22.66159 88.39268 8.1km highway/bus_stop | Badamtala Bus Stop, Madhusudhan Banerjee Road, Belgharia, Baranagar, Barrackpur - II, 700056
+## [dgp] St. Xavier's (N0 P0)
+## [dgp] Xavier (N0 P0)
+## [dgp] St Xavier's School Durgapur (N0 P2)
+   P 23.52734 87.33984 2.9km amenity/school | St.Xaviers School, St. Xaviers Road, Durgapur, Faridpur Durgapur, 713200
+   P 23.53751 87.33667 4.1km amenity/school | Carmel Convent High School, St. Xaviers Road, Durgapur, Faridpur Durgapur, 713200
+## [dgp] Muchipara Bazar (N0 P0)
+## [dgp] Market (N0 P0)
+## [nt] Police Phari Bus Stop (N0 P0)
+## [nt] Phari (N4 P0)
+   N 22.52488 88.36581 13.4km place/locality | Ballygunge Phari, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India
+   N 22.56347 88.30161 17.8km amenity/police | Amtala Phari, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India
+   N 22.52767 88.36610 13.2km highway/bus_stop | Ballygunj Phari, Gariahat Road, Ballygunge, Kolkata, Greater Kolkata, Kolkata, West Bengal, 700019, India
+   N 22.56413 88.29915 18.1km highway/bus_stop | Amtala Phari, Andul Road, Shibpur, Haora, Greater Kolkata, Howrah, West Bengal, 711103, India
+## [nt] Kadampukur More (N0 P0)

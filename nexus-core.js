@@ -1120,6 +1120,8 @@ const NAV=[
     {id:'lead_map',label:'Lead Map',icon:'fa-map-location-dot'},
     // project information for Pre-Sales and Sales calls (21 Nov 2026, rebuilt 23 Nov) - 60/62-reckoner
     {id:'reckoner',label:'Reckoner',icon:'fa-book-bookmark'},
+    // Channel Partner bookings, brokerage, payouts (26 Nov 2026, replaces the Channel Sales Excel tracker) - 63-cp-monitor
+    {id:'cp_monitor',label:'CP Monitoring',icon:'fa-handshake-angle'},
   ]},
   {group:'Operations',items:[
     {id:'projects',label:'Projects',icon:'fa-building'},
@@ -1181,7 +1183,7 @@ const NAV=[
     {id:'network',label:'Internet Speed',icon:'fa-wifi'},
   ]},
 ];
-const LABELS={};const ICONS={};NAV.forEach(g=>g.items.forEach(i=>{LABELS[i.id]=i.label;ICONS[i.id]=i.icon;}));LABELS.security='Control Panel';ICONS.security='fa-sliders';LABELS.daily_checks='Daily Checks';ICONS.daily_checks='fa-list-check';LABELS.usability='Usability';ICONS.usability='fa-chart-simple';
+const LABELS={};const ICONS={};NAV.forEach(g=>g.items.forEach(i=>{LABELS[i.id]=i.label;ICONS[i.id]=i.icon;}));LABELS.security='Control Panel';ICONS.security='fa-sliders';LABELS.daily_checks='Daily Checks';ICONS.daily_checks='fa-list-check';LABELS.usability='Usability';ICONS.usability='fa-chart-simple';LABELS.monitoring='Monitoring';ICONS.monitoring='fa-wave-square';
 const MODLIST=[];NAV.forEach(g=>g.items.forEach(i=>MODLIST.push([i.id,i.label])));
 const MODSET=new Set(MODLIST.map(m=>m[0]));
 const LEVELS=['Manager','Employee','New','Intern'];
@@ -1222,8 +1224,10 @@ function expandModules(ss){
   });
   if(ss.has('custportal_photos')||ss.has('custportal_photo_approver')||ss.has('custportal_photo_backup')) ss.add('custportal_admin');
   if(ss.has('campaigns')) ss.add('wa_templates');   // WhatsApp Templates: everyone with Campaign Analytics (17 Nov 2026)
+  if(watTplDept()) ss.add('wa_templates');   // ...and its Templates tab for the whole Sales and Pre Sales departments (27 Nov 2026) - see watTplOnly()
   if(ss.has('competitors_jg')) ss.add('competitors');   // Competitor Data, Jain Group tabs only (18 Nov 2026) - see cdJgOnly()
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
+  if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
   ALWAYS_ON.forEach(function(id){ ss.add(id); });
   return ss;
 }
@@ -1235,7 +1239,16 @@ const CD_ADMIN_NO_COMPETITORS=false;
 /* 'crm_perf' = CRM & Sales limited to its Performance Report tab (25 Nov 2026, Ayush: "Give Campaign Analytics and
    Performance Report to Riya Dey" - Performance Report only). Someone who also holds 'crm' sees every tab. The database lets
    'crm_perf' type the Spent amounts (acc.crm_perf_spend write policy). */
+/* WhatsApp Templates for the Sales and Pre Sales departments (27 Nov 2026, Ayush: "Template Tab will be given access to full Pre Sales
+   and Sales Dept"). By department, so new joiners get it too. Someone with only this sees the Templates tab alone; holding
+   'campaigns' or 'wa_templates' still gives every tab. */
+function watTplDept(){ return typeof fhMyDepts==='function'&&fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'; }); }
+function watTplOnly(){ if(state.super) return false; const m=(state.roles&&state.roles.modules)||[]; return watTplDept()&&m.indexOf('campaigns')===-1&&m.indexOf('wa_templates')===-1; }
 function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_perf')!==-1&&m.indexOf('crm')===-1; }
+/* 'crm_ql' = CRM & Sales limited to its Qualified Leads tab (30 Nov 2026, Ayush: "give CRM & Sales Module with only Qualified Leads tab
+   to Suchandra Das"). Someone who also holds 'crm' sees every tab; with 'crm_perf' as well, those two tabs. acc.crm_qualified_report
+   is readable by every signed-in person, so the database needs nothing more. */
+function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
 function cdJgOnly(){ if(state.super)return CD_ADMIN_NO_COMPETITORS; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('competitors_jg')!==-1&&m.indexOf('competitors')===-1; }
 /* 'custportal_photos' = Customer Portal Admin limited to its Photos & Videos tab. The database
    enforces the same boundary (app.is_custportal_media_editor): such an account can write the four
@@ -1437,9 +1450,12 @@ function effectiveNav(){const allow=allowedSet();let groups=NAV.map(g=>({group:g
   if(state.super) admItems.push({id:'security',label:'Control Panel',icon:'fa-sliders'});
   if(hasUsability()) admItems.push({id:'usability',label:'Usability',icon:'fa-chart-simple'});
   if(hasUsability()||wfHealthOnly()) admItems.push({id:'daily_checks',label:'Daily Checks',icon:'fa-list-check'});
+  // Build Trap (26 Nov 2026): the Administrator only - not other super admins (see 64-build-trap.js)
+  // Monitoring (30 Nov 2026) replaced Build Trap - the Administrator (Ayush) only, not the other super admins
+  if(typeof canMonitor==='function'&&canMonitor()) admItems.push({id:'monitoring',label:'Monitoring',icon:'fa-wave-square'});
   if(admItems.length) groups=[{group:'Administration',items:admItems}].concat(groups);
   return groups;}
-function pageAllowed(id){if(state.isCustomer||state.impersonating)return id==='customer';if(id==='legal2')return canLegal2();if(id==='feedback_hub')return canFeedbackHub();if(id==='inventory')return canInventory();if(id==='accounts')return canAccounts();if(id==='weekly_status')return canWeeklyStatus();if(state.super)return true;if(id==='security')return false;if(id==='usability')return hasUsability();if(id==='daily_checks')return hasUsability()||wfHealthOnly();if(id==='placeholder'||ALWAYS_ON.includes(id))return true;const m=state.roles&&state.roles.modules;if(m===null||m===undefined)return DEFAULT_MODULES.includes(id);if(Array.isArray(m)&&m.length)return expandModules(new Set(m)).has(id);return false;}
+function pageAllowed(id){if(state.isCustomer||state.impersonating)return id==='customer';if(id==='legal2')return canLegal2();if(id==='feedback_hub')return canFeedbackHub();if(id==='inventory')return canInventory();if(id==='accounts')return canAccounts();if(id==='weekly_status')return canWeeklyStatus();if(id==='monitoring')return typeof canMonitor==='function'&&canMonitor();if(state.super)return true;if(id==='security')return false;if(id==='usability')return hasUsability();if(id==='daily_checks')return hasUsability()||wfHealthOnly();if(id==='placeholder'||ALWAYS_ON.includes(id))return true;const m=state.roles&&state.roles.modules;if(m===null||m===undefined)return DEFAULT_MODULES.includes(id);if(Array.isArray(m)&&m.length)return expandModules(new Set(m)).has(id);return false;}
 
 function buildSidebarNav(){
   const nav=$('sbNav');nav.innerHTML='';
@@ -1719,6 +1735,8 @@ function notifGeneralMeta(n){
   if(n.kind==='media_published')return {icon:'fa-circle-check',cls:'t-green',text:'Photos published',taskId:null,go:"notifOpenMedia('upload')"};
   // Every 15 days: Dream Gurukul flats, blocks and project whose progress photos are 15+ days old (cust.photo_update_reminder_tick).
   if(n.kind==='media_update_due')return {icon:'fa-camera',cls:'t-amber',text:'Progress photos due for an update',taskId:null,go:"notifOpenMedia('upload')"};
+  // 28 Nov 2026: a rater's later comment on a System Feedback, to the people who executed it (feedback.sf_comment_notify; project_id = item id)
+  if(n.kind==='sf_comment')return {icon:'fa-comment-dots',cls:'t-blue',text:'Comment on a System Feedback',taskId:null,go:"$('notifDd').classList.remove('show');navTo('feedback_hub/sys/"+(Number(n.project_id)||0)+"')"};
   return {icon:'fa-bell',cls:'t-gray',text:n.body||'Notification',taskId:n.task_id||null};
 }
 // Opens Customer Portal Admin > Photos & Videos: Review for an approver's "to approve", the upload
@@ -10564,7 +10582,8 @@ async function secUserDetail(v,email){
             .concat(m.id==='custportal_admin'?['<label class="chk-tile" title="Opens Customer Portal Admin with only the Photos &amp; Videos tab"><input type="checkbox" class="secMod" value="custportal_photos" '+(mods.includes('custportal_photos')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-photo-film tile-ic"></i>Customer Portal: Photos &amp; Videos only</label>',
               '<label class="chk-tile" title="May publish or reject construction photos and videos before customers see them (Photos &amp; Videos &gt; Review)"><input type="checkbox" class="secMod" value="custportal_photo_approver" '+(mods.includes('custportal_photo_approver')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-stamp tile-ic"></i>Customer Portal: approve photos</label>',
               '<label class="chk-tile" title="May approve like an approver, but is only told when photos have waited more than 2 days"><input type="checkbox" class="secMod" value="custportal_photo_backup" '+(mods.includes('custportal_photo_backup')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-shield tile-ic"></i>Customer Portal: backup photo approver</label>']:[])
-            .concat(m.id==='crm'?['<label class="chk-tile" title="Opens CRM &amp; Sales with only the Performance Report tab, and may type its Spent amounts"><input type="checkbox" class="secMod" value="crm_perf" '+(mods.includes('crm_perf')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-chart-column tile-ic"></i>CRM &amp; Sales: Performance Report only</label>']:[])
+            .concat(m.id==='crm'?['<label class="chk-tile" title="Opens CRM &amp; Sales with only the Performance Report tab, and may type its Spent amounts"><input type="checkbox" class="secMod" value="crm_perf" '+(mods.includes('crm_perf')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-chart-column tile-ic"></i>CRM &amp; Sales: Performance Report only</label>',
+              '<label class="chk-tile" title="Opens CRM &amp; Sales with only the Qualified Leads tab"><input type="checkbox" class="secMod" value="crm_ql" '+(mods.includes('crm_ql')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-check tile-ic"></i>CRM &amp; Sales: Qualified Leads only</label>']:[])
             .concat(m.id==='competitors'?['<label class="chk-tile" title="Opens Competitor Data with only the Jain Group Fb Ads and Jain Group Google Ads tabs"><input type="checkbox" class="secMod" value="competitors_jg" '+(mods.includes('competitors_jg')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-building-flag tile-ic"></i>Competitor Data: Jain Group tabs only</label>']:[]))];}).join('')}</div>
       </div>
     </div>
@@ -10787,7 +10806,8 @@ async function wmReloadMeetings(){
   WM.meetings=(data||[]).slice().sort((a,b)=>a.meeting_date<b.meeting_date?1:a.meeting_date>b.meeting_date?-1:b.id-a.id);
 }
 // Sees every meeting (the database says the same in app.ws_sees_all).
-const WS_OWNERS=['businessanalyst@thejaingroup.com'];
+// 28 Nov 2026: Administrator (ayushruia1@) added on the user's word; also in ops.ws_owners.
+const WS_OWNERS=['businessanalyst@thejaingroup.com','ayushruia1@gmail.com'];
 const wmMeeting=id=>(WM.meetings||[]).find(m=>m.id===id);
 const wmSeries=kind=>(WM.meetings||[]).filter(m=>m.kind===kind);
 
@@ -14637,6 +14657,9 @@ const SF_CSS=`<style id="sfCss">
 .sf-two{display:grid;grid-template-columns:1fr;gap:0}
 /* rating */
 .sf-view{border:1px solid var(--line);border-radius:10px;padding:14px;background:#fafbfc;margin-bottom:18px}
+.sf-cm{border-left:3px solid #c7d2fe;padding:6px 0 6px 10px;margin-top:8px}.sf-cm .w{font-size:11.5px;color:var(--slate)}.sf-cm .b{font-size:12.5px;color:#334155;white-space:pre-wrap;margin-top:2px}
+.sf-cm-add{display:flex;flex-direction:column;gap:8px;margin-top:12px}.sf-cm-add textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;resize:vertical}
+
 .sf-rate{display:flex;gap:4px;flex-wrap:wrap}
 .sf-rate button{border:none;background:none;padding:2px;cursor:pointer;font-size:24px;color:#e2e8f0;line-height:1}
 .sf-rate button.on{color:#f59e0b}
@@ -15115,6 +15138,27 @@ window.sfSave=async function(){
   }catch(e){ btn.disabled=false; toast('Could not save: '+(e.message||e),'err'); }
 };
 
+/* ---- LATER COMMENTS (28 Nov 2026, Ayush): a given feedback's rating and remarks stay locked, but the same person can add
+   dated comments under it later (their Archive). Systems see them on the feedback's page. Table
+   feedback.system_response_comments (cron sf_comments_once 20:15 IST 28 Nov); until it exists nothing breaks - SF_CM_OK=false. */
+let SF_CM_OK=true;
+async function sfLoadComments(ids){
+  const out={}; if(!ids.length) return out;
+  const r=await sb.schema('feedback').from('system_response_comments').select('id,response_id,author_email,body,created_at').in('response_id',ids).order('created_at',{ascending:true});
+  if(r.error){ SF_CM_OK=false; return out; }
+  SF_CM_OK=true; (r.data||[]).forEach(function(c){ (out[c.response_id]=out[c.response_id]||[]).push(c); }); return out;
+}
+function sfCommentsHtml(list,showWho){
+  return (list||[]).map(function(c){ return '<div class="sf-cm"><div class="w">'+(showWho?esc(nameOf(c.author_email))+' · ':'')+esc(new Date(c.created_at).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}))+'</div><div class="b">'+esc(c.body)+'</div></div>'; }).join('');
+}
+window.sfAddComment=async function(respId,itemId){
+  const ta=$('sfCmText'), t=ta?ta.value.trim():''; if(!t){ toast('Write a comment first','err'); return; }
+  const btn=$('sfCmBtn'); if(btn) btn.disabled=true;
+  const{error}=await sb.schema('feedback').from('system_response_comments').insert({response_id:respId,author_email:fhMe(),body:t.slice(0,2000)});
+  if(error){ if(btn) btn.disabled=false; toast(/system_response_comments|schema cache|does not exist/i.test(error.message)?'Comments switch on tonight (8:15 PM)':'Could not add: '+error.message,'err'); return; }
+  toast('Comment added','ok'); navTo('feedback_hub/give/'+itemId);
+};
+
 /* ---- Systems: one item and every rating it got ---- */
 async function sfItemPage(v,id){
   v.innerHTML=FH_CSS+SF_CSS+'<div class="loader"><div class="spin"></div></div>';
@@ -15125,6 +15169,7 @@ async function sfItemPage(v,id){
     if(!item){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-circle-question','This System Feedback no longer exists'); return; }
     const r=await sb.schema('feedback').from('system_responses').select('*').eq('item_id',id).order('submitted_at',{ascending:false}); if(r.error) throw r.error; rows=r.data||[];
   }catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
+  const cms=await sfLoadComments(rows.map(function(r){ return r.id; }));
   setCrumb(['Feedback','Feedback Hub','System Feedbacks']);
   const sysTab=fhCanQrForms()?2:0; // System Feedbacks' place among this person's tabs
   SF_FORM=null; window.__sfItem=item;
@@ -15142,7 +15187,7 @@ async function sfItemPage(v,id){
     :'<table class="sf-tbl"><thead><tr><th>Person</th><th>Rating</th><th>Remarks</th><th class="hide-m">Date</th></tr></thead><tbody>'
       +rows.map(function(r){ const n=nameOf(r.rater_email), p=(PEOPLE||[]).find(function(x){ return x.email&&x.email.toLowerCase()===r.rater_email; });
         return '<tr><td><span style="display:inline-flex;align-items:center;gap:8px">'+avatar(n)+'<span><b style="font-weight:600">'+esc(n)+'</b><br><span style="font-size:11.5px;color:var(--slate)">'+esc(((p&&p.depts)||[]).filter(function(d){ return d==='Sales'||d==='Pre Sales'; }).join(', '))+'</span></span></span></td>'
-          +'<td style="white-space:nowrap">'+sfStars(r.rating)+' <b style="margin-left:4px">'+r.rating+'</b></td><td style="white-space:pre-wrap">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</td><td class="hide-m" style="white-space:nowrap;color:var(--slate)">'+esc(sfDate(r.updated_at||r.submitted_at))+'</td></tr>'; }).join('')
+          +'<td style="white-space:nowrap">'+sfStars(r.rating)+' <b style="margin-left:4px">'+r.rating+'</b></td><td><div style="white-space:pre-wrap">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</div>'+(cms[r.id]?'<div style="margin-top:6px;font-size:11px;font-weight:700;color:var(--slate);text-transform:uppercase;letter-spacing:.03em">Later comments</div>'+sfCommentsHtml(cms[r.id],false):'')+'</td><td class="hide-m" style="white-space:nowrap;color:var(--slate)">'+esc(sfDate(r.updated_at||r.submitted_at))+'</td></tr>'; }).join('')
       +'</tbody></table>');
 }
 window.sfToggle=async function(id,on){
@@ -15238,12 +15283,15 @@ async function sfRatePage(v,arg){
     // not given yet: feedback is given module by module, so go to its module
     if(!r){ navTo('feedback_hub/give/m'+i.module_id); return; }
     setCrumb(['Feedback','Feedback Hub','Archive']);
+    const cm=(await sfLoadComments([r.id]))[r.id]||[];
     v.innerHTML=FH_CSS+SF_CSS+'<div class="sf-page">'+head(i.module_id,i.title)+'<div class="sf-form" style="margin-top:14px">'
       +'<div class="sf-view" style="background:#fff">'+sfKindTag(i.kind)+'<div class="sf-desc" style="margin-top:8px">'+esc(i.description)+'</div>'
       +'<div class="sf-lbl" style="margin-top:14px">Executed by</div><div class="sf-by" style="margin-top:6px">'+sfPeople(i.executed_by)+'</div></div>'
       +'<div class="sf-view" style="background:#fff"><div class="sf-lbl">Your rating</div><div style="margin-top:6px;display:flex;align-items:center;gap:8px">'+sfStars(r.rating).replace('font-size:12px','')+'<b style="font-size:15px">'+r.rating+'</b><span style="color:var(--slate);font-size:12.5px">/ 10 · '+esc(SF_RATE_WORDS[r.rating])+'</span></div>'
       +'<div class="sf-lbl" style="margin-top:14px">Remarks</div><div class="sf-desc" style="margin-top:4px">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</div>'
-      +'<div style="margin-top:14px;font-size:12px;color:var(--slate)"><i class="fa-solid fa-lock" style="margin-right:6px"></i>Submitted on '+esc(sfDate(r.submitted_at))+'. Feedback cannot be changed once submitted.</div></div>'
+      +'<div style="margin-top:14px;font-size:12px;color:var(--slate)"><i class="fa-solid fa-lock" style="margin-right:6px"></i>Submitted on '+esc(sfDate(r.submitted_at))+'. The rating and remarks cannot be changed - add a comment below if you have more to say.</div></div>'
+      +'<div class="sf-view" style="background:#fff"><div class="sf-lbl">Later comments</div>'+(cm.length?sfCommentsHtml(cm,false):'<div style="font-size:12.5px;color:var(--slate);margin-top:6px">No comments yet.</div>')
+      +'<div class="sf-cm-add"><textarea id="sfCmText" maxlength="2000" placeholder="Anything to add since you gave this feedback - is it working better or worse now?"></textarea><div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" id="sfCmBtn" onclick="sfAddComment('+r.id+','+i.id+')"><i class="fa-solid fa-comment"></i> Add comment</button></div></div></div>'
       +'<div style="display:flex;justify-content:flex-end"><button class="btn" onclick="'+back+'"><i class="fa-solid fa-arrow-left"></i> Back</button></div></div></div>';
     return;
   }
@@ -16869,10 +16917,13 @@ VIEWS.gtd=function(v,seg){
 VIEWS.crm=function(v,seg){
   setCrumb(['Sales','CRM & Sales']);
   // 23 Nov 2026: a third tab, Performance Report - see 23c-crm-performance.js
-  const po=crmPerfOnly(), ql=!po&&seg&&seg[0]==='qualified', pf=po||(seg&&seg[0]==='performance');
+  // limited accounts (30 Nov 2026): crm_perf = Performance Report, crm_ql = Qualified Leads; holding both shows those two tabs
+  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), lim=pOnly||qOnly, both=pOnly&&qOnly;
+  const want=seg&&seg[0], pf=pOnly&&(!qOnly||want!=='qualified')||(!lim&&want==='performance'), ql=!pf&&(qOnly||want==='qualified');
+  const po=lim&&!both;   // a single tab: no tab strip, no Open button
   v.innerHTML=mHead('fa-handshake','#7c3aed','CRM & Sales')
-    +(po?'':'<div style="margin:-8px 0 12px"><button class="btn btn-primary" onclick="window.open(\'https://www.realtybucket.com/\',\'_blank\')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button></div>')
-    +'<div class="tabs" style="margin-top:14px'+(po?';display:none':'')+'"><div class="tab'+(ql||pf?'':' active')+'" onclick="navTo(\'crm\')"><i class="fa-regular fa-chart-bar"></i> Daily Updates</div><div class="tab'+(ql?' active':'')+'" onclick="navTo(\'crm/qualified\')"><i class="fa-solid fa-user-check"></i> Qualified Leads</div><div class="tab'+(pf?' active':'')+'" onclick="navTo(\'crm/performance\')"><i class="fa-solid fa-ranking-star"></i> Performance Report</div></div>'
+    +(lim?'':'<div style="margin:-8px 0 12px"><button class="btn btn-primary" onclick="window.open(\'https://www.realtybucket.com/\',\'_blank\')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button></div>')
+    +'<div class="tabs crm-tabs'+(both?' crm-two':'')+'" style="margin-top:14px'+(po?';display:none':'')+'">'+(lim?'':'<div class="tab'+(ql||pf?'':' active')+'" onclick="navTo(\'crm\')"><i class="fa-regular fa-chart-bar"></i> Daily Updates</div>')+'<div class="tab'+(ql?' active':'')+'" onclick="navTo(\'crm/qualified\')"><i class="fa-solid fa-user-check"></i> Qualified Leads</div><div class="tab'+(pf?' active':'')+'" onclick="navTo(\'crm/performance\')"><i class="fa-solid fa-ranking-star"></i> Performance Report</div></div>'
     +(pf?CQ_CSS+CP_CSS+'<div style="margin-top:16px"><div id="cpWrap"><div class="loader"><div class="spin"></div></div></div></div>'
       :ql?CQ_CSS+'<div style="margin-top:16px"><div id="cqWrap"><div class="loader"><div class="spin"></div></div></div></div>'
         :'<div style="margin-top:16px"><div id="crmDuWrap"><div class="loader"><div class="spin"></div></div></div></div>');
@@ -16994,6 +17045,10 @@ const CQ_CSS='<style>.cq-tabs{display:inline-flex;gap:4px;background:#f1f5f9;bor
 const CP_DIG=['Facebook','Google','Social Media','ChatGPT','Others'], CP_NON=['Agent','Hoarding','Walk In','Newspaper','Others'];
 const CP_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 let CP={month:null,bu:'all',rows:null,spend:null,open:{},range:null,rangeRows:null,rangeSpend:null};
+/* ADD SWITCH (28 Nov 2026, Ayush: "a switch button which when off the Add button won't show ... a proper report which can be shown
+   to the seniors"). On = the Add buttons / amount boxes; Off = figures only. Remembered in this browser. */
+CP.edit=(function(){ try{ return localStorage.getItem('cp_edit')!=='0'; }catch(_e){ return true; } })();
+window.cpEdit=function(on){ CP.edit=!!on; try{ localStorage.setItem('cp_edit',on?'1':'0'); }catch(_e){} cpPaint(); };
 // 25 Nov 2026 (Ayush): "make a -, NA instead" - every empty figure reads NA
 const CP_NA='NA';
 function cpMonLabel(m){ if(m==='custom') return cpRangeLabel(); const p=String(m).split('-'); return CP_MON[+p[1]-1]+" '"+p[0].slice(2); }
@@ -17043,6 +17098,14 @@ function cpPaint(){
       if(r.leads!=null) o.leads=(o.leads||0)+r.leads; if(r.auto_spend!=null) autoBu[r.bu_id]=(autoBu[r.bu_id]||0)+Number(r.auto_spend);
       if(r.sub){ const s=o.subs[r.sub]||(o.subs[r.sub]={l:0,ql:0,sv:0,bk:0}); s.l+=r.leads||0; s.ql+=r.ql; s.sv+=r.sv; s.bk+=r.bk; } });
     new Set(Object.keys(autoBu).concat(Object.keys(typedBu))).forEach(b=>{ if(typedBu[b]!=null){ o.spend+=typedBu[b]; o.manual=true; } else o.spend+=autoBu[b]||0; });
+    o.own=o.spend;
+    /* NON DIGITAL OTHERS' SOURCES (28 Nov 2026, Ayush: "in Non-Digital the Others there is No Add button for Others"): each
+       source inside Others (Exhibition, Reference ...) takes its own amount, channel key 'N:Others:<source>' / 'D:Others:<source>'
+       (Digital too, and no Add on the Others row itself - Ayush 28 Nov: "only for the rows inside Others"); Others' Spent is
+       its own amount plus its sources'. */
+    o.subSp={};
+    if(ch==='Others') spends.filter(sp=>sp.channel.indexOf(key+':')===0).forEach(sp=>{ const nm=sp.channel.slice(key.length+1); o.subSp[nm]=(o.subSp[nm]||0)+(Number(sp.amount)||0); o.spend+=Number(sp.amount)||0;
+      if(!o.subs[nm]) o.subs[nm]={l:0,ql:0,sv:0,bk:0}; });
     // EVERY CHANNEL IS ALWAYS LISTED (23 Nov 2026), so spend can be typed for one that had nothing yet this month and
     // Non Digital "Others" is never missing.
     o.show=true;
@@ -17056,17 +17119,17 @@ function cpPaint(){
   /* SPENT (25 Nov 2026, Ayush: "where data will be added will not have NA instead a small field to add amt and no field
      for Facebook"): every channel except Facebook / Google gets a small amount box, for one project and one month (the
      amount is kept per project and month). All Projects and a custom range show the total only. */
-  const boxOk=!isRange&&CP.bu!=='all';
+  const boxOk=CP.edit&&!isRange&&CP.bu!=='all';
   const cells=function(o){
     const hasL=o.total?o.leads>0:o.leads!=null;
     const lead=hasL?(o.leads||0).toLocaleString('en-IN'):CP_NA;
     const cpl=o.total?(o.leads>0?cpDiv(o.lspend,o.leads):CP_NA):(hasL?cpDiv(o.spend,o.leads):CP_NA);
     const qlp=o.total?(o.leads>0?cpPct(o.lql,o.leads):CP_NA):(hasL?cpPct(o.ql,o.leads):CP_NA);
     const key=o.total?'':(o.grp==='digital'?'D:':'N:')+o.ch;
-    const spent=(!o.total&&boxOk&&!cpAutoCh(o.ch))
-      ?'<input class="cp-in" type="number" min="0" step="1" inputmode="numeric" placeholder="Add ₹" data-k="'+esc(key)+'" value="'+(o.manual?Math.round(o.spend):'')+'" onclick="event.stopPropagation()" onchange="cpSpendSet(this)" onkeydown="if(event.key===\'Enter\')this.blur()">'
+    const spent=(!o.total&&boxOk&&!cpAutoCh(o.ch)&&o.ch!=='Others')
+      ?'<input class="cp-in" type="number" min="0" step="1" inputmode="numeric" placeholder="Add ₹" data-k="'+esc(key)+'" value="'+(o.manual?Math.round(o.own):'')+'" onclick="event.stopPropagation()" onchange="cpSpendSet(this)" onkeydown="if(event.key===\'Enter\')this.blur()">'
       // All Projects (25 Nov 2026, Ayush: "I can't add anything"): the total, and an Add button that asks for the project
-      :(!o.total&&!isRange&&CP.bu==='all'&&!cpAutoCh(o.ch))
+      :(CP.edit&&!o.total&&!isRange&&CP.bu==='all'&&!cpAutoCh(o.ch)&&o.ch!=='Others')
         ?(o.spend>0?cpInr(o.spend)+' ':'')+'<button class="cp-add" title="Add the amount spent this month for one project" onclick="event.stopPropagation();cpSpendAsk(\''+o.grp+'\',\''+esc(o.ch).replace(/'/g,"\\'")+'\')">+ Add ₹</button>'
       :(o.spend>0?cpInr(o.spend):CP_NA);
     return '<td>'+spent+'</td><td>'+lead+'</td><td>'+cpl+'</td><td>'+o.ql+'</td><td>'+qlp+'</td><td>'+cpDiv(o.spend,o.ql)+'</td><td>'+o.sv+'</td><td>'+o.bk+'</td><td>'+cpPct(o.sv,o.ql)+'</td><td>'+cpPct(o.bk,o.sv)+'</td>';
@@ -17075,7 +17138,7 @@ function cpPaint(){
     const subs=Object.keys(o.subs).sort((a,b)=>(o.subs[b].ql+o.subs[b].sv+o.subs[b].l)-(o.subs[a].ql+o.subs[a].sv+o.subs[a].l)||a.localeCompare(b));
     const k=o.grp+'|'+o.ch, isO=o.ch==='Others'&&subs.length, op=!!CP.open[k];
     return '<tr'+(isO?' class="cp-op" onclick="cpToggle(\''+k+'\')"':'')+'><td class="cp-ch">'+(isO?'<i class="fa-solid fa-caret-'+(op?'down':'right')+'" style="width:12px;color:#94a3b8"></i> ':'<span style="display:inline-block;width:16px"></span>')+esc(o.ch)+'</td>'+cells(o)+'</tr>'
-      +(isO&&op?subs.map(s=>{ const x=o.subs[s]; return '<tr class="cp-sub"><td class="cp-ch" style="padding-left:40px">'+esc(s)+'</td><td>'+CP_NA+'</td><td>'+(x.l||0).toLocaleString('en-IN')+'</td><td>'+CP_NA+'</td><td>'+x.ql+'</td><td>'+cpPct(x.ql,x.l)+'</td><td>'+CP_NA+'</td><td>'+x.sv+'</td><td>'+x.bk+'</td><td>'+cpPct(x.sv,x.ql)+'</td><td>'+cpPct(x.bk,x.sv)+'</td></tr>'; }).join(''):''); }).join(''); };
+      +(isO&&op?subs.map(s=>{ const x=o.subs[s], sp=o.subSp[s]||0, nd=true; return '<tr class="cp-sub"><td class="cp-ch" style="padding-left:40px">'+esc(s)+'</td><td>'+cpSubSpent(o.grp,s,sp,isRange,boxOk)+'</td><td>'+(x.l||0).toLocaleString('en-IN')+'</td><td>'+(nd?cpDiv(sp,x.l):CP_NA)+'</td><td>'+x.ql+'</td><td>'+cpPct(x.ql,x.l)+'</td><td>'+(nd?cpDiv(sp,x.ql):CP_NA)+'</td><td>'+x.sv+'</td><td>'+x.bk+'</td><td>'+cpPct(x.sv,x.ql)+'</td><td>'+cpPct(x.bk,x.sv)+'</td></tr>'; }).join(''):''); }).join(''); };
   const totRow=function(t,cls){ return '<tr class="'+cls+'"><td class="cp-ch">'+esc(t.ch)+'</td>'+cells(t)+'</tr>'; };
   const last=CP.rows.reduce((m,r)=>r.refreshed_at>m?r.refreshed_at:m,'');
   const fk=document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains('cp-in')?document.activeElement.getAttribute('data-k'):null;
@@ -17097,7 +17160,8 @@ function cpBarHtml(months,projects){
   return '<div class="cp-bar"><div class="cq-tabs cp-mon">'+months.slice(0,12).map(m=>'<button type="button" class="'+(m===CP.month?'on':'')+'" onclick="cpMonth(\''+m+'\')">'+cpMonLabel(m)+'</button>').join('')
       +'<button type="button" class="'+(isRange?'on':'')+'" onclick="cpMonth(\'custom\')"><i class="fa-regular fa-calendar"></i> Custom</button></div>'
     // 25 Nov 2026 (Ayush): months and the project picker on ONE row, the months scroll sideways; the custom dates go under them
-    +'<select class="sel" style="height:36px;margin-left:auto" onchange="cpBu(this.value)">'+projOpts.map(p=>'<option value="'+p[0]+'"'+(String(CP.bu)===String(p[0])?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select></div>'+(isRange?'<div class="cp-rng"><label>From <input type="date" id="cpFrom" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.from:'')+'"></label><label>To <input type="date" id="cpTo" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.to:'')+'"></label><button class="btn btn-primary" style="height:34px" onclick="cpRangeApply()">Apply</button></div>':'');
+    +'<label class="cp-sw" title="Off: no Add buttons - a clean report to show"><input type="checkbox"'+(CP.edit?' checked':'')+' onchange="cpEdit(this.checked)"><span class="tr"><span class="kn"></span></span>Add</label>'
+    +'<select class="sel" style="height:36px" onchange="cpBu(this.value)">'+projOpts.map(p=>'<option value="'+p[0]+'"'+(String(CP.bu)===String(p[0])?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select></div>'+(isRange?'<div class="cp-rng"><label>From <input type="date" id="cpFrom" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.from:'')+'"></label><label>To <input type="date" id="cpTo" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.to:'')+'"></label><button class="btn btn-primary" style="height:34px" onclick="cpRangeApply()">Apply</button></div>':'');
 }
 window.cpMonth=function(m){ CP.month=m; cpPaint(); };
 /* CUSTOM DATE RANGE (25 Nov 2026, Ayush: "there will be a custom as well for date range"). Built in the page from the
@@ -17140,6 +17204,12 @@ async function cpRangeLoad(f,t){
     return {month:'custom',bu_id:s.bu_id,channel:s.channel,amount:Number(s.amount)*(((b-a)/864e5)+1)/dim}; }).filter(Boolean);
   CP.rangeRows=Object.values(acc);
 }
+function cpSubSpent(grp,src,sp,isRange,boxOk){
+  const key=(grp==='digital'?'D:':'N:')+'Others:'+src;
+  if(boxOk) return '<input class="cp-in" type="number" min="0" step="1" inputmode="numeric" placeholder="Add ₹" data-k="'+esc(key)+'" value="'+(sp?Math.round(sp):'')+'" onclick="event.stopPropagation()" onchange="cpSpendSet(this)" onkeydown="if(event.key===\'Enter\')this.blur()">';
+  if(CP.edit&&!isRange&&CP.bu==='all') return (sp>0?cpInr(sp)+' ':'')+'<button class="cp-add" title="Add the amount spent this month for one project" onclick="event.stopPropagation();cpSpendAsk(\''+grp+'\',\'Others\',\''+esc(src).replace(/'/g,"\\'")+'\')">+ Add ₹</button>';
+  return sp>0?cpInr(sp):CP_NA;
+}
 window.cpSpendSet=async function(el){
   const key=el.getAttribute('data-k'), bu=Number(CP.bu), raw=String(el.value||'').trim();
   if(!bu||CP.month==='custom') return;
@@ -17157,12 +17227,12 @@ window.cpSpendSet=async function(el){
 };
 window.cpBu=function(b){ CP.bu=b; cpPaint(); };
 window.cpToggle=function(k){ CP.open[k]=!CP.open[k]; cpPaint(); };
-window.cpSpendAsk=function(grp,ch){
-  const key=(grp==='digital'?'D:':'N:')+ch;
+window.cpSpendAsk=function(grp,ch,sub){
+  const key=(grp==='digital'?'D:':'N:')+ch+(sub?':'+sub:'');
   const list=CP.projList||[];
   const bu=CP.bu!=='all'?String(CP.bu):((list[0]||[])[0]||'');
   window._cpSpendKey=key;
-  openModal('<div class="modal-head"><h3><i class="fa-solid fa-indian-rupee-sign"></i> Spend - '+esc(ch)+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-indian-rupee-sign"></i> Spend - '+esc(sub?ch+' › '+sub:ch)+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
     +'<div class="modal-body" style="width:min(92vw,420px);font-size:13.5px">'+esc(cpMonLabel(CP.month))+' &middot; '+(grp==='digital'?'Digital':'Non Digital')
       +'<div style="margin-top:12px">Project</div><select id="cpSpendBu" class="sel" style="width:100%;height:38px;margin-top:6px" onchange="cpSpendFill()">'
       +list.map(p=>'<option value="'+p[0]+'"'+(String(p[0])===bu?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select>'
@@ -17198,7 +17268,7 @@ window.cpSpendSave=async function(){
   CP.spend=CP.spend.filter(s=>!(s.month===row.month&&s.bu_id===row.bu_id&&s.channel===key)).concat([row]);
   closeModal(); toast('Spend saved','ok'); cpPaint();
 };
-const CP_CSS='<style>.cp-bar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;margin:0 0 12px}.cp-bar .sel{flex:0 0 auto;margin-left:auto;max-width:240px}@media(max-width:760px){.cp-bar .sel{max-width:42%}}'
+const CP_CSS='<style>.cp-bar{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;margin:0 0 12px}.cp-bar .sel{flex:0 0 auto;max-width:240px}.cp-sw{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;flex:0 0 auto;margin-left:auto;white-space:nowrap}.cp-sw input{display:none}.cp-sw .tr{width:34px;height:20px;border-radius:20px;background:#cbd5e1;position:relative;transition:background .15s}.cp-sw .kn{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .15s}.cp-sw input:checked+.tr{background:#2563eb}.cp-sw input:checked+.tr .kn{left:16px}@media(max-width:760px){.cp-bar .sel{max-width:42%}}'
   +'.cp-mon{margin:0;flex:1 1 auto;min-width:0;flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.cp-mon>button{flex:0 0 auto;white-space:nowrap}.cp-rng{margin:-4px 0 12px}'
   +'.cp-t{width:100%;border-collapse:collapse;font-size:13px}.cp-t th{position:sticky;top:0;z-index:1;background:#f8fafc;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--slate);padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}'
   +'.cp-t td{padding:8px 10px;border-bottom:1px solid #eef1f4;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.cp-t td.cp-ch{text-align:left;font-weight:600}'
@@ -26965,6 +27035,8 @@ function cpaParseBookingRegister(wb){
     customerName:get('Customer Name'),status:String(get('Booking Status')||'').trim()||null,
     unitCode:get('Unit')!=null?String(get('Unit')):null,tower:get('Level3'),
     bookingDate:xlsxExcelDate(get('Document Date')),
+    // 27 Nov 2026: Farvision's own cancellation date (column "Booking Cancel date") - CP Booking Monitoring reads it
+    cancelDate:xlsxExcelDate(get('Booking Cancel date')),
   }));
 }
 // Farvision's PTC (Payment To Customer) register - booking transfers and refunds. Filed under the
@@ -38693,6 +38765,9 @@ function usageViewTick(){
     const dedupeId=PAGE+'/'+tab;
     const now=Date.now();
     if(dedupeId===USAGE_LAST_VIEW && (now-USAGE_LAST_VIEW_AT)<3000) return;
+    /* A redraw of the SAME screen (a project switch, a filter) is not a new visit (30 Nov 2026, Monitoring): while that
+       screen is still open and being timed, it stays one visit - the click itself is logged by its own feature. */
+    if(dedupeId===USAGE_LAST_VIEW && USAGE_OPEN_VIEW.evs.length) return;
     USAGE_LAST_VIEW=dedupeId; USAGE_LAST_VIEW_AT=now;
     /* Opening a screen has no object behind it, but on some modules it does have a CONTEXT worth
        recording - which date range the Internet Speed chart is on, which period and source the
@@ -38712,7 +38787,7 @@ function usageViewTick(){
     // 700ms is after the render this navigation triggered and long before the batch is sent.
     if(drawn.length) setTimeout(function(){ usageDescribeScreen(drawn); }, 700);
     // held from here until they leave, so the event can carry how long they stayed
-    USAGE_OPEN_VIEW={evs:drawn, at:Date.now()};
+    USAGE_OPEN_VIEW={evs:drawn, at:Date.now(), act0:usageActiveNow()};
   }catch(e){}
 }
 /* The verb the report prints in its Action column. It used to be guessed from the JavaScript
@@ -38795,7 +38870,9 @@ function usageCloseView(){
     const open=USAGE_OPEN_VIEW;
     USAGE_OPEN_VIEW={evs:[], at:0};
     if(!open.evs.length || !open.at) return;
-    const ms=Date.now()-open.at;
+    /* ACTIVE time, not clock time (30 Nov 2026, Monitoring): only the minutes with someone actually using the screen -
+       a click, key, scroll or mouse move within the last 2 minutes - count. A tab left open over lunch is not reading. */
+    const ms=(open.act0!=null)?(usageActiveNow()-open.act0):(Date.now()-open.at);
     if(ms>0 && ms<USAGE_MAX_VIEW_MS){
       const span=usageSpan(ms);
       open.evs.forEach(function(ev){
@@ -38895,12 +38972,26 @@ function usageEventId(){
   return 'x'+Date.now().toString(16)+'-'+Math.random().toString(16).slice(2,10)
         +'-'+Math.random().toString(16).slice(2,10);
 }
+/* THE ACTIVITY CLOCK (30 Nov 2026, Monitoring). usageActiveNow() = milliseconds of real use since the page loaded: time
+   between two signs of life (click, key, scroll, mouse move, touch) counts in full when they are under 2 minutes apart,
+   and nothing past that - the person had stopped. A hidden tab adds nothing. */
+const USAGE_IDLE_MS=2*60*1000;
+let USAGE_ACT={total:0,last:Date.now()};
+function usageActiveNow(){ const now=Date.now(); return USAGE_ACT.total+Math.max(0,Math.min(now-USAGE_ACT.last,USAGE_IDLE_MS)); }
+function usageAlive(){ const now=Date.now(), gap=now-USAGE_ACT.last; if(gap<500) return; USAGE_ACT.total+=Math.min(gap,USAGE_IDLE_MS); USAGE_ACT.last=now; }
+if(!window._usageAliveWired){ window._usageAliveWired=true;
+  ['pointerdown','keydown','wheel','scroll','touchstart','mousemove'].forEach(function(t){ window.addEventListener(t,usageAlive,{passive:true,capture:true}); });
+  document.addEventListener('visibilitychange',function(){ if(document.hidden){ usageAlive(); USAGE_ACT.last=Date.now()+1e12; } else { USAGE_ACT.last=Date.now(); } });
+}
 function usageQueue(featureKey, action, meta, project){
   if(!featureKey || !(state&&state.email)) return;
+  if(window.__monPreview) return;   // the Monitoring heatmap preview of a page records nothing (66-monitoring-tracking.js)
   const ev={module_id:String(featureKey).split('.')[0], feature_key:featureKey,
                 action:action||'view', occurred_at:new Date().toISOString(), eid:usageEventId()};
   if(meta && typeof meta==='object') ev.meta=meta;
   if(project) ev.project=String(project).trim().slice(0,64) || undefined;
+  // the sub-tab the person is on (WhatsApp project, Reminders view ...) - see MON_SUBTAB in 66-monitoring-tracking.js
+  try{ if(typeof MON_SUBTAB!=='undefined'&&MON_SUBTAB[PAGE]){ const st=MON_SUBTAB[PAGE](); if(st) ev.subtab=String(st).slice(0,80); } }catch(_e){}
   USAGE_Q.push(ev);
   USAGE_LAST_EV=ev; USAGE_LAST_AT=Date.now();    // so a refused confirm can take it back out again
   USAGE_LAST_QUEUED=ev;                          // and so a view can be described once it has drawn
@@ -38985,6 +39076,10 @@ function usageInstall(){
     };
     wrappedRender.__usageViewWrapped=true;
     try{ window.renderPage=wrappedRender; }catch(e){}
+    /* THE FIRST SCREEN (30 Nov 2026, Monitoring): every module is its own page, so opening one from the menu is a fresh
+       page load - and boot had already drawn that first screen before this wrapper existed, so the visit was never
+       counted (only later tab switches were). Count it now, once. */
+    try{ if(typeof PAGE!=='undefined'&&PAGE) usageViewTick(); }catch(e){}
   }
   Object.keys(USAGE_MAP).forEach(function(fn){
     const orig=window[fn];
@@ -44655,7 +44750,8 @@ window.srcToggle=function(k){ SRC.open[k]=!SRC.open[k]; srcPaint(); };
    The sheet is read once into assets/wa-templates/flows.json (+ img/) - to change a flow, change the
    sheet and re-read it (scratch genflows.js).
    Tab 2 DELIVERIES: camp.wa_* filled nightly by the edge function wa-deliveries-sync.
-   Who sees it: everyone with Campaign Analytics ('campaigns'), plus a direct 'wa_templates' grant.
+   Who sees it: everyone with Campaign Analytics ('campaigns'), plus a direct 'wa_templates' grant. The whole Sales and
+   Pre Sales departments see the Templates tab only (27 Nov 2026, watTplOnly() in 06-nav.js).
    ============================================================================================= */
 const WAT_TABS=['Templates','Deliveries','Knocking','Replies'];   // Replies: 25 Nov 2026   // Knocking: 17 Nov 2026
 let WAT_DATA=null, WAT_PROJ=null, WAT_STAGE=0;
@@ -44811,8 +44907,15 @@ function watTemplates(){
 window.watPick=function(k){ WAT_PROJ=k; WAT_STAGE=0; WAD_STAGE=-1; renderPage(); };
 window.watStage=function(i){ WAT_STAGE=i; renderPage(); };
 
+// Sales / Pre Sales without Campaign Analytics: the Templates tab alone, no tab strip, nothing else loaded
+async function watTplOnlyView(v){
+  const head=WAT_CSS+mHead('fa-comments','#16a34a','WhatsApp Templates');
+  if(!WAT_DATA){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await watLoad(); if(PAGE!=='wa_templates') return; }
+  v.innerHTML=head+(WAT_DATA?watTemplates():watErrBox());
+}
 VIEWS.wa_templates=async function(v,seg){
   setCrumb(['Growth & Strategy','WhatsApp Templates']);
+  if(typeof watTplOnly==='function'&&watTplOnly()) return watTplOnlyView(v);
   const ti=mTab(seg,WAT_TABS.length);
   const head=WAT_CSS+mHead('fa-comments','#16a34a','WhatsApp Templates'), load=head+mTabs('wa_templates',WAT_TABS,ti)+'<div class="loader"><div class="spin"></div></div>';
   try{
@@ -44821,7 +44924,7 @@ VIEWS.wa_templates=async function(v,seg){
     if(!WAT_DATA&&ti<2){ v.innerHTML=head+mTabs('wa_templates',WAT_TABS,ti)+watErrBox(); return; }
     if(ti>0){
       if(!WAD){ v.innerHTML=load; await wadPrep(); if(PAGE!=='wa_templates') return; }
-      const acc=ti===1?wadAccFor(watProj().label):ti===3?warAcc():((WAD.acc||[]).filter(function(a){ return /ananta/i.test(a.name); })[0]||null);
+      const acc=ti===1?wadAccOf(wadProj()):ti===3?warAcc():((WAD.acc||[]).filter(function(a){ return /ananta/i.test(a.name); })[0]||null);
       if(acc&&!WAD.byAcc[acc.id]){ v.innerHTML=load; await wadLoadAcc(acc.id); if(PAGE!=='wa_templates') return; }
     }
     const body=ti===0?watTemplates():ti===1?watDeliveries():ti===3?watReplies():watKnocking();
@@ -44947,7 +45050,6 @@ const WAD_CSS='<style>'
 +'.wcal-foot{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 12px}'
 +'.wcal-foot .clr{border:0;background:transparent;padding:0;font:inherit;font-size:12px;color:var(--slate);cursor:pointer}.wcal-foot .clr:hover{color:#dc2626}'
 +'.wcal-foot .done{margin-left:auto;height:31px;padding:0 17px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.wcal-foot .done[disabled]{opacity:.45;cursor:not-allowed}'
-+'.wad-cost{display:flex;gap:10px;align-items:center;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:13px;color:#134e4a}.wad-cost i{color:#0f766e}'
 +'.war-row{display:grid;grid-template-columns:120px 200px minmax(0,1fr);gap:14px;padding:11px 16px;border-top:1px solid #f1f5f9;font-size:13px;align-items:start}.war-row .w{color:var(--slate);font-size:12px}.war-row .p{display:flex;flex-direction:column}.war-row .p span{color:var(--slate);font-size:12px}.war-row .t{white-space:pre-wrap;word-break:break-word}@media(max-width:720px){.war-row{grid-template-columns:1fr}}'
 +'.wad-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:0 0 14px}.wad-cards.c4{grid-template-columns:repeat(5,minmax(0,1fr))}'
 +'.wad-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px}'
@@ -44959,8 +45061,8 @@ const WAD_CSS='<style>'
 +'.wad-stg{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;scrollbar-width:none}.wad-stg::-webkit-scrollbar{display:none}'
 +'.wad-stg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;white-space:nowrap;font-family:inherit}'
 +'.wad-stg button.on{background:#0f172a;border-color:#0f172a;color:#fff}'
-+'.wad-row{display:grid;grid-template-columns:54px 40px minmax(0,1fr) repeat(6,minmax(62px,auto)) 16px;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid #f1f5f9;cursor:pointer}'
-+'.wad-row.kn{grid-template-columns:118px minmax(0,1fr) repeat(5,minmax(66px,auto)) 16px}'
++'.wad-row{display:grid;grid-template-columns:54px 40px minmax(0,1fr) repeat(6,88px) 16px;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid #f1f5f9;cursor:pointer}'
++'.wad-row.kn{grid-template-columns:118px minmax(0,1fr) repeat(5,88px) 16px}'
 +'.wad-row:hover{background:#f8fafc}'
 +'.wad-row.h{cursor:default;background:#f8fafc;font-size:11px;font-weight:600;color:var(--slate);text-transform:uppercase;letter-spacing:.03em;padding:9px 16px;border-top:0}'
 +'.wad-row .th{width:40px;height:40px;border-radius:8px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;color:#94a3b8;overflow:hidden}.wad-row .th img{width:100%;height:100%;object-fit:cover}'
@@ -45081,13 +45183,34 @@ async function wadLoadAcc0(accId){
   WAD.byAcc[accId]={daily:[].concat.apply([],res.slice(1))};
   // 25 Nov 2026: the number's daily cost (camp.wa_cost_daily) and the customers' messages (camp.wa_inbound) - empty until those
   // tables exist (25 Nov 20:03 IST) and, for messages, until the number is subscribed to JAIN-E's app at Meta
-  const ex=await Promise.all([
-    C.from('wa_cost_daily').select('day,category,pricing_type,volume,cost').eq('waba_id',accId).gte('day',WAD_Y0).order('day').range(0,4999).then(function(r){ return r.error?null:(r.data||[]); },function(){ return null; }),
+  const ex=await Promise.all([null,
     C.from('wa_inbound').select('id,ts,from_phone,from_name,kind,body,business_number').eq('waba_id',accId).gte('ts',WAD_Y0+'T00:00:00+05:30').order('ts',{ascending:false}).range(0,4999).then(function(r){ return r.error?null:(r.data||[]); },function(){ return null; })]);
-  WAD.byAcc[accId].cost=ex[0]; WAD.byAcc[accId].inbound=ex[1];
+  WAD.byAcc[accId].inbound=ex[1];
 }
 function wadAccFor(label){ const pn=function(x){ return String(x||'').toLowerCase().replace(/dream|by jain group/g,'').replace(/[^a-z0-9]/g,''); };
   return ((WAD&&WAD.acc)||[]).filter(function(a){ return pn(a.name)===pn(label); })[0]||null; }
+/* EVERY PROJECT IN DELIVERIES (30 Nov 2026, Ayush: "I wanted the WhatsApp Template Deliveries data for all Projects").
+   The drip sheet has only Gurukul, World City and Ananta (they keep its stages and days). Every other WhatsApp account with
+   templates is added after them - Dream Eco City, Dream Valley, Dream Exotica, Dream One, Dream Diamond ... - its templates
+   that sent anything this year in one "All templates" list, most sent first. Hotels and customer care are left out, and (30 Nov, Ayush) Dream Diamond, Dream Diamond Bungalow (Old) and The Jain Group. */
+let WAD_PROJ=null;
+function wadProjects(){ const sheet=WAT_DATA.projects; if(!WAD||!WAD.acc) return sheet;
+  const used={}; sheet.forEach(function(p){ const a=wadAccFor(p.label); if(a) used[a.id]=1; });
+  const extra=(WAD.acc||[]).filter(function(a){ return !used[a.id]&&!/holiday|golpo|durbaar|care|diamond|^the jain group$/i.test(a.name.trim())&&(WAD.tpl||[]).some(function(t){ return t.waba_id===a.id; }); })
+    .sort(function(a,b){ return a.name.localeCompare(b.name); })
+    .map(function(a){ return {key:'acc'+a.id,label:a.name,acc:a,extra:true}; });
+  return sheet.concat(extra); }
+function wadProj(){ const P=wadProjects(), k=WAD_PROJ||WAT_PROJ; return P.filter(function(x){ return x.key===k; })[0]||P[0]; }
+function wadAccOf(p){ return p.acc||wadAccFor(p.label); }
+function wadStagesOf(p,acc){
+  if(!p.extra) return p.stages.map(function(st){ return {name:st.name,steps:st.steps.filter(function(s){ return s.name; })}; }).filter(function(st){ return st.steps.length; });
+  const D=(WAD.byAcc[acc.id]||{}).daily||[], sent={}; D.forEach(function(x){ sent[x.template_id]=(sent[x.template_id]||0)+(+x.sent||0); });
+  const steps=(WAD.tpl||[]).filter(function(t){ return t.waba_id===acc.id&&!KN_RE.test(t.name)&&sent[t.id]>0; })
+    .sort(function(a,b){ return sent[b.id]-sent[a.id]; })
+    .map(function(t){ const c=t.components||[], b=c.filter(function(x){ return x.type==='BODY'; })[0], hd=c.filter(function(x){ return x.type==='HEADER'; })[0];
+      return {name:t.name,text:(b&&b.text)||'',type:String((hd&&hd.format)||'text').toLowerCase(),status:t.status||''}; });
+  return steps.length?[{name:'All templates',steps:steps}]:[]; }
+window.wadPick=function(k){ WAD_PROJ=k; WAD_STAGE=-1; if(WAT_DATA.projects.some(function(x){ return x.key===k; })){ WAT_PROJ=k; WAT_STAGE=0; } renderPage(); };
 function wadNoData(){ return '<div class="wad-empty"><i class="fa-brands fa-whatsapp" style="font-size:22px;color:#16a34a"></i><div><b style="color:#0f172a">No WhatsApp figures here yet.</b><br>They are read from Meta every morning at 06:15 IST, and today so far at 14:00 IST.</div></div>'; }
 function knBranch(n){ n=String(n).toLowerCase(); return /_yes_/.test(n)?1:/_no_/.test(n)?2:/_silent_/.test(n)?3:0; }
 function knStep(n){ const m=String(n).match(/q(\d+)/i); return m?+m[1]:0; }
@@ -45097,6 +45220,7 @@ function knButtons(t){ const c=(t.components||[]).filter(function(x){ return x.t
 function wadChips(btns,cnt){ return btns.length?'<div class="wad-btns">'+btns.map(function(b){ return /PHONE/i.test(b.type)?'<span class="off" title="Meta does not count clicks on call buttons">'+esc(b.text)+' · not counted</span>':'<span>'+esc(b.text)+' · '+wadN((cnt||{})[b.text]||0)+'</span>'; }).join('')+'</div>':''; }
 function wadCard(col,l,v,pc,ttl){ return '<div class="wad-card"'+(ttl?' title="'+esc(ttl)+'"':'')+'><div class="l"><i style="background:'+col+'"></i>'+l+'</div><div class="v">'+v+'</div><div class="p">'+(pc||'&nbsp;')+'</div></div>'; }
 const WAD_RP='Customers who answered this message by typing a reply (Meta counts them; it does not give what they wrote)';
+const WAD_RD='Read % = read out of delivered. Meta counts a read on the day it is read, so in a short period read can be a little above delivered (reads of messages delivered just before the period)';
 const WAD_ND='Meta does not report failed messages - this is sent minus delivered (failed, or not delivered yet)';
 // sums per template (in the range) and per day (for the chart) of the chosen templates
 function wadSum(daily,ids,r){
@@ -45111,26 +45235,27 @@ function wadSum(daily,ids,r){
 }
 
 function watDeliveries(){
-  const P=WAT_DATA.projects, p=watProj();
   if(!WAD) return '<div class="loader"><div class="spin"></div></div>';
-  const acc=wadAccFor(p.label), canRep=!!(acc&&WAD.byAcc[acc.id]&&!WAD.state.missing);
-  let h=WAD_CSS+'<div class="wat-top"><div class="wat-seg">'+P.map(function(x){ return '<button class="'+(x.key===p.key?'on':'')+'" onclick="watPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')+'</div>'
+  const P=wadProjects(), p=wadProj();
+  const acc=wadAccOf(p), canRep=!!(acc&&WAD.byAcc[acc.id]&&!WAD.state.missing);
+  let h=WAD_CSS+'<div class="wat-top"><div class="wat-seg">'+P.map(function(x){ return '<button class="'+(x.key===p.key?'on':'')+'" onclick="wadPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')+'</div>'
     +'<button class="btn" style="margin-left:auto;height:36px" id="wadRepBtn"'+(canRep?'':' disabled title="No figures for this project yet"')+' onclick="wadReport()"><i class="fa-solid fa-file-arrow-down"></i> Download report</button></div>';
   if(WAD.state.missing||!acc||!WAD.byAcc[acc.id]) return h+wadNoData();
   h+=wadBar();
   const r=wadRange(), D=WAD.byAcc[acc.id].daily;
   // the sheet's templates of this project, matched by name to its own account's templates
   const byName={}; WAD.tpl.forEach(function(t){ if(t.waba_id===acc.id) byName[t.name]=t; });
-  const stages=p.stages.map(function(st){ return {name:st.name,steps:st.steps.filter(function(s){ return s.name; })}; }).filter(function(st){ return st.steps.length; });
+  const stages=wadStagesOf(p,acc);
+  if(!stages.length) return h+wadNoData();
   if(WAD_STAGE>=stages.length) WAD_STAGE=-1;
   const shown=WAD_STAGE===-1?stages:[stages[WAD_STAGE]];
   const ids={}; shown.forEach(function(st){ st.steps.forEach(function(s){ const t=byName[s.name]; if(t) ids[t.id]=1; }); });
   const S=wadSum(D,ids,r), tot=S.tot, nd=Math.max(0,tot.sent-tot.delivered);
   h+='<div class="wad-cards">'+wadCard('#64748b','Sent',wadN(tot.sent))+wadCard('#2563eb','Delivered',wadN(tot.delivered),wadPct(tot.delivered,tot.sent)+(tot.sent?' of sent':''))
-    +wadCard('#16a34a','Read',wadN(tot.read),wadPct(tot.read,tot.delivered)+(tot.delivered?' of delivered':''))+wadCard('#7c3aed','Clicked',wadN(tot.clicked),wadPct(tot.clicked,tot.read)+(tot.read?' of read':''))
+    +wadCard('#16a34a','Read',wadN(tot.read),wadPct(tot.read,tot.delivered)+(tot.delivered?' of delivered':''),WAD_RD)
+    +wadCard('#dc2626','Not delivered',wadN(nd),wadPct(nd,tot.sent)+(tot.sent?' of sent':''),WAD_ND)
     +wadCard('#0891b2','Replied',WAD_REP?wadN(tot.replied):'NA',WAD_REP?wadPct(tot.replied,tot.read)+(tot.read?' of read':''):'from tonight',WAD_RP)
-    +wadCard('#dc2626','Not delivered',wadN(nd),wadPct(nd,tot.sent)+(tot.sent?' of sent':''),WAD_ND)+'</div>';
-  h+=wadCostBox(acc,r,tot);
+    +wadCard('#7c3aed','Clicked',wadN(tot.clicked),wadPct(tot.clicked,tot.read)+(tot.read?' of read':''),'Clicks on all the buttons together')+'</div>';
   h+=wadChartBox(S.perDay);
   h+='<div class="wad-stg"><button class="'+(WAD_STAGE===-1?'on':'')+'" onclick="wadStage(-1)">All stages</button>'+stages.map(function(st,i){ return '<button class="'+(WAD_STAGE===i?'on':'')+'" onclick="wadStage('+i+')">'+esc(st.name)+'</button>'; }).join('')+'</div>';
   window._watRows=[];
@@ -45225,13 +45350,15 @@ function watKnocking(){
    counts as the range): the four totals, a By stage table, then one table per stage - each template with its day, Sent,
    Delivered, Read and Not delivered, as Meta's template analytics give them. Built in the page; nothing is sent anywhere. */
 window.wadReport=async function(){
-  const p=watProj(), acc=wadAccFor(p.label); if(!acc||!WAD||!WAD.byAcc[acc.id]) return;
+  const p=wadProj(), acc=wadAccOf(p); if(!acc||!WAD||!WAD.byAcc[acc.id]) return;
   const btn=$('wadRepBtn'); if(btn){ btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Preparing…'; }
   try{
     const L=await loadPdfLib(); if(!L) throw new Error('The PDF library could not be loaded');
-    const r=wadRange(), D=WAD.byAcc[acc.id].daily;
+    // "Last N days" in the document ends 2 days before today (27 Nov 2026, Ayush), so Meta's late reads are in; other ranges as on screen
+    let r=wadRange(); const nq=+WAD_R.q; if(!WAD_R.day&&nq){ const t=wadIso(new Date()), e=wadAdd(t,-2); r={s:wadAdd(e,-(nq-1)),e:e}; }
+    const D=WAD.byAcc[acc.id].daily;
     const byName={}; WAD.tpl.forEach(function(t){ if(t.waba_id===acc.id) byName[t.name]=t; });
-    const stages=p.stages.map(function(st){ return {name:st.name,steps:st.steps.filter(function(s){ return s.name; })}; }).filter(function(st){ return st.steps.length; });
+    const stages=wadStagesOf(p,acc);
     const sum=function(steps){ const ids={}; steps.forEach(function(s){ const t=byName[s.name]; if(t) ids[t.id]=1; }); return wadSum(D,ids,r); };
     const all=sum([].concat.apply([],stages.map(function(st){ return st.steps; }))), T=all.tot;
     const N=function(n){ return Number(n||0).toLocaleString('en-IN'); }, P=function(a,b){ return b?Math.round(a/b*100)+'%':'–'; };
@@ -45244,47 +45371,61 @@ window.wadReport=async function(){
     let pg=doc.addPage([W,H]), y=H-M;
     const txt=function(t,x,yy,o){ o=o||{}; const f=o.bold?bold:reg, s=o.size||9, c=clean(t), tw=f.widthOfTextAtSize(c,s);
       pg.drawText(c,{x:o.align==='right'?x-tw:o.align==='center'?x-tw/2:x,y:yy,size:s,font:f,color:o.color||INK}); return tw; };
-    const wrap=function(t,w,f,s){ const out=[]; let ln=''; clean(t).split(/\s+/).filter(Boolean).forEach(function(wd){ const x=ln?ln+' '+wd:wd; if(f.widthOfTextAtSize(x,s)>w&&ln){ out.push(ln); ln=wd; } else ln=x; }); if(ln) out.push(ln); return out; };
+    const wrap=function(t,w,f,s){ const out=[]; let ln='';
+      clean(t).split(/\s+/).filter(Boolean).forEach(function(wd){
+        // 30 Nov 2026: a word wider than the column (template names such as dgn_madhushree_location_enq) is cut by characters
+        while(f.widthOfTextAtSize(wd,s)>w&&wd.length>1){ let k=wd.length-1; while(k>1&&f.widthOfTextAtSize(wd.slice(0,k),s)>w) k--; const u=wd.lastIndexOf('_',k-1); if(u>=k/2) k=u+1; if(ln){ out.push(ln); ln=''; } out.push(wd.slice(0,k)); wd=wd.slice(k); }
+        const x=ln?ln+' '+wd:wd; if(f.widthOfTextAtSize(x,s)>w&&ln){ out.push(ln); ln=wd; } else ln=x; });
+      if(ln) out.push(ln); return out; };
     const need=function(h){ if(y-h<M+20){ pg=doc.addPage([W,H]); y=H-M; } };
     // title
     txt(p.label+': WhatsApp templates, '+rangeTxt,M,y-14,{bold:true,size:15}); y-=26;
     wrap('Sends made '+(r.s===r.e?'on '+dl(r.s):'from '+dl(r.s)+' to '+dl(r.e))+' (Meta\'s days, 05:30-05:29 IST) - Source: Meta WhatsApp template analytics, account '+acc.name+' - Prepared '+dl(wadIso(new Date())),W-2*M,reg,8.5)
       .forEach(function(l){ txt(l,M,y-9,{size:8.5,color:SL}); y-=12; });
     y-=8;
-    // the four totals
-    const nd=Math.max(0,T.sent-T.delivered), bw=(W-2*M-18)/4;
-    [['Sent (accepted by Meta)',N(T.sent),'',INK],['Delivered',N(T.delivered),P(T.delivered,T.sent),BLU],['Read',N(T.read),P(T.read,T.sent),GRN],['Not delivered',N(nd),P(nd,T.sent),RED]].forEach(function(k,i){
-      const x=M+i*(bw+6); pg.drawRectangle({x:x,y:y-52,width:bw,height:52,borderColor:LINE,borderWidth:1,color:L.rgb(1,1,1)});
-      txt(k[0],x+10,y-15,{size:8,color:SL}); const tw=txt(k[1],x+10,y-38,{bold:true,size:17,color:k[3]}); if(k[2]) txt('('+k[2]+')',x+14+tw,y-37,{size:9,color:SL}); });
-    y-=70;
+    // the six totals: Sent, Delivered, Read, Not delivered, Replied, Clicked
+    const nd=Math.max(0,T.sent-T.delivered), bw=(W-2*M-25)/6, PUR=L.rgb(.49,.23,.93), CYA=L.rgb(.03,.57,.7);
+    [['Sent',N(T.sent),'',INK],['Delivered',N(T.delivered),P(T.delivered,T.sent)+' of sent',BLU],['Read',N(T.read),P(T.read,T.delivered)+' of delivered',GRN],
+     ['Not delivered',N(nd),P(nd,T.sent)+' of sent',RED],['Replied',N(T.replied),P(T.replied,T.read)+' of read',CYA],['Clicked',N(T.clicked),P(T.clicked,T.read)+' of read',PUR]].forEach(function(k,i){
+      const x=M+i*(bw+5); pg.drawRectangle({x:x,y:y-58,width:bw,height:58,borderColor:LINE,borderWidth:1,color:L.rgb(1,1,1)});
+      txt(k[0],x+8,y-14,{size:8,color:SL}); txt(k[1],x+8,y-35,{bold:true,size:15,color:k[3]}); if(k[2]) txt(k[2],x+8,y-49,{size:7.5,color:SL}); });
+    y-=76;
     // a table
     const table=function(title,cols,rows,foot){
-      need(40); txt(title,M,y-12,{bold:true,size:11.5}); y-=20;
+      need(60); txt(title,M,y-12,{bold:true,size:11.5}); y-=20;
       const widths=cols.map(function(c){ return c[1]; }), x0=M;
-      const drawRow=function(cells,o){ o=o||{}; const f=o.bold?bold:reg, s=8.2;
-        const lines=cells.map(function(c,i){ return cols[i][2]?[clean(c)]:wrap(c,widths[i]-8,f,s); }), h=Math.max(1,Math.max.apply(null,lines.map(function(l){ return l.length; })))*11+7;
+      let hdrOn=false;
+      const drawRow=function(cells,o){ o=o||{}; const f=o.bold?bold:reg, s=o.hdr?7.6:8;
+        const lines=cells.map(function(c,i){ return cols[i][2]&&!o.hdr?[clean(c)]:wrap(c,widths[i]-8,f,s); }), h=Math.max(1,Math.max.apply(null,lines.map(function(l){ return l.length; })))*11+7;
+        // a new page in the middle of a table starts with the table's header row again
+        if(!o.hdr&&hdrOn&&y-h<M+20){ pg=doc.addPage([W,H]); y=H-M; drawRow(cols.map(function(c){ return c[0]; }),{bold:true,fill:HEAD,color:SL,hdr:true}); }
         need(h); let x=x0;
         if(o.fill) pg.drawRectangle({x:x0,y:y-h,width:widths.reduce(function(a,b){ return a+b; },0),height:h,color:o.fill});
         lines.forEach(function(ls,i){ ls.forEach(function(ln,j){ const tw=f.widthOfTextAtSize(ln,s); pg.drawText(ln,{x:cols[i][2]?x+widths[i]-4-tw:x+4,y:y-11-j*11,size:s,font:f,color:o.color||INK}); }); x+=widths[i]; });
         pg.drawLine({start:{x:x0,y:y-h},end:{x:x0+widths.reduce(function(a,b){ return a+b; },0),y:y-h},thickness:.5,color:LINE}); y-=h; };
-      drawRow(cols.map(function(c){ return c[0]; }),{bold:true,fill:HEAD,color:SL});
+      drawRow(cols.map(function(c){ return c[0]; }),{bold:true,fill:HEAD,color:SL,hdr:true}); hdrOn=true;
       rows.forEach(function(rw){ drawRow(rw); });
       if(foot) drawRow(foot,{bold:true,fill:HEAD});
       y-=16; };
     // by stage
     const st=stages.map(function(s){ return {name:s.name,S:sum(s.steps).tot}; });
-    table('By stage',[['Stage',175],['Sent',62,1],['Delivered',72,1],['Deliv. %',58,1],['Read',58,1],['Not delivered',90,1]],
-      st.map(function(x){ const n=Math.max(0,x.S.sent-x.S.delivered); return [x.name,N(x.S.sent),N(x.S.delivered),P(x.S.delivered,x.S.sent),N(x.S.read),N(n)]; }),
-      ['Total',N(T.sent),N(T.delivered),P(T.delivered,T.sent),N(T.read),N(nd)]);
+    const row=function(a,m){ const n=Math.max(0,m.sent-m.delivered); return a.concat([N(m.sent),N(m.delivered),P(m.delivered,m.sent),N(m.read),P(m.read,m.delivered),N(n),P(n,m.sent),N(m.replied),N(m.clicked)]); };
+    // widths add up to the page's 515 pt (30 Nov 2026: names no longer run into the next column)
+    const numCols=[['Sent',32,1],['Delivered',46,1],['Deliv. %',36,1],['Read',32,1],['Read %',36,1],['Not delivered',44,1],['Not del. %',38,1],['Replied',38,1],['Clicked',38,1]];
+    table('By stage',[['Stage',175]].concat(numCols),st.map(function(x){ return row([x.name],x.S); }),row(['Total'],T));
     // one table per stage, each template
     stages.forEach(function(s){
       const S=sum(s.steps), tt=S.tot, n0=Math.max(0,tt.sent-tt.delivered);
-      table(s.name,[['Template',150],['When',58],['Sent',42,1],['Delivered',52,1],['Deliv. %',44,1],['Read',40,1],['Not delivered',62,1],['Not deliv. %',57,1]],
-        s.steps.map(function(x){ const t=byName[x.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0}, n=Math.max(0,m.sent-m.delivered);
-          return [x.name+(t?'':' (not on this number)'),x.day==null?'':'Day '+x.day,N(m.sent),N(m.delivered),P(m.delivered,m.sent),N(m.read),N(n),P(n,m.sent)]; }),
-        ['Total '+s.name,'',N(tt.sent),N(tt.delivered),P(tt.delivered,tt.sent),N(tt.read),N(n0),P(n0,tt.sent)]);
+      table(s.name,[['Template',139],['When',36]].concat(numCols),
+        s.steps.map(function(x){ const t=byName[x.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0,replied:0,clicked:0};
+          return row([x.name+(t?'':' (not on this number)'),x.day==null?'':'Day '+x.day],m); }),
+        row(['Total '+s.name,''],tt));
+      // clicks on all the buttons of the stage together, and per button
+      const bt={}; Object.keys(S.per).forEach(function(id){ const b=S.per[id].btn||{}; Object.keys(b).forEach(function(k){ bt[k]=(bt[k]||0)+b[k]; }); });
+      const bl=Object.keys(bt).sort(function(a,b){ return bt[b]-bt[a]; });
+      y+=8; need(14); wrap('Clicked in '+s.name+', all buttons together: '+N(tt.clicked)+(bl.length?' ('+bl.map(function(k){ return k+' '+N(bt[k]); }).join(', ')+')':''),W-2*M,bold,8.2).forEach(function(l){ txt(l,M,y-9,{bold:true,size:8.2}); y-=11; }); y-=14;
     });
-    need(30); wrap('Not delivered = sent minus delivered: Meta does not report failed messages separately, so this counts failed ones and any not delivered yet. Read is counted against sent.',W-2*M,reg,7.8).forEach(function(l){ txt(l,M,y-9,{size:7.8,color:SL}); y-=11; });
+    need(30); wrap('Delivered % and Not delivered % are of sent; Read % is of delivered; Replied and Clicked are counts (Meta gives replies as a count, not the text). Not delivered = sent minus delivered: Meta does not report failed messages separately, so this counts failed ones and any not delivered yet. Meta counts a read on the day it is read, so a template can show slightly more reads than deliveries in a period (reads of messages delivered just before it).',W-2*M,reg,7.8).forEach(function(l){ txt(l,M,y-9,{size:7.8,color:SL}); y-=11; });
     const pages=doc.getPages(); pages.forEach(function(pp,i){ const t='Page '+(i+1)+' of '+pages.length; pp.drawText(t,{x:W-M-reg.widthOfTextAtSize(t,7.5),y:22,size:7.5,font:reg,color:SL}); pp.drawText(clean(p.label+' - WhatsApp templates - '+rangeTxt),{x:M,y:22,size:7.5,font:reg,color:SL}); });
     const bytes=await doc.save();
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
@@ -45293,20 +45434,7 @@ window.wadReport=async function(){
   if(btn){ btn.disabled=false; btn.innerHTML='<i class="fa-solid fa-file-arrow-down"></i> Download report'; }
 };
 
-/* WHATSAPP COST (25 Nov 2026, Ayush: "I want 2"): what Meta charged this number in the range - every message it charged
-   for, not only the drip templates (the knocking messages and anything else sent from the number count too). Free
-   messages (replies inside the customer's 24-hour window, ad-started chats) are counted but cost nothing. */
-function wadCostBox(acc,r,tot){
-  const rows=(WAD.byAcc[acc.id]&&WAD.byAcc[acc.id].cost);
-  if(rows==null) return '<div class="wad-cost"><i class="fa-solid fa-indian-rupee-sign"></i><span><b>WhatsApp cost</b> - shown from tonight (8 PM), when Meta’s daily cost starts being stored.</span></div>';
-  let cost=0, paid=0, free=0; const cat={};
-  rows.forEach(function(x){ if(x.day<r.s||x.day>r.e) return; cost+=+x.cost||0; if(+x.cost>0){ paid+=+x.volume||0; const c=cat[x.category]=cat[x.category]||{n:0,c:0}; c.n+=+x.volume||0; c.c+=+x.cost||0; } else free+=+x.volume||0; });
-  const inr=function(v){ return '₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:v<100?2:0}); };
-  const per=function(n){ return n>0&&cost>0?inr(cost/n):'NA'; };
-  return '<div class="wad-cost"><i class="fa-solid fa-indian-rupee-sign"></i><span><b>WhatsApp cost '+inr(cost)+'</b> for this number in the period · '+wadN(paid)+' charged messages'
-    +Object.keys(cat).sort().map(function(k){ return ' ('+esc(k.charAt(0)+k.slice(1).toLowerCase())+' '+wadN(cat[k].n)+' · '+inr(cat[k].c)+')'; }).join('')
-    +' · '+wadN(free)+' free · <b>'+per(tot.replied)+'</b> per reply · <b>'+per(tot.read)+'</b> per read</span></div>';
-}
+/* WhatsApp cost line removed 27 Nov 2026 (Ayush: "Remove Cost"). camp.wa_cost_daily is still filled nightly. */
 /* REPLIES TAB (25 Nov 2026, Ayush: "I want ... 3"): what customers wrote back to each WhatsApp number, newest first, with
    their name and number. Filled by the wa-replies webhook once the numbers are subscribed to JAIN-E's app at Meta. */
 let WAR_ACC=null;
@@ -46437,4 +46565,1223 @@ function rk4FloorGrid(cfg){
     } else txt='On the '+esc(and(it.map(function(x){ return x.f; })))+' floor'+(it.length>1?'s':'');
     return '<div class="rk4-fact av" data-it><span>'+esc(c.name)+' available</span><span>'+txt+'</span></div>';
   }).join('');
+}
+
+/* ============================ CP BOOKING MONITORING (26 Nov 2026) ============================
+   Ayush's "Master Implementation Prompt - JAINe CP Booking Monitoring Module": replaces the Channel Sales team's Excel
+   "Channel_Partner_Booking Masterfile with tracker". Five tabs, all worked out from the same records (schema cpm):
+     Booking Log (the source of truth) | CP Pending | Excess Brokerage | Monthly Summary | Partner Summary
+   - Everything comes in by itself: new CP bookings from the CRM's broker feed (cp-broker-sync, 01:00 IST) matched to
+     Farvision; milestones and cancellations from Farvision (13:00 IST). No Sync or Add button (Ayush 26 Nov: "everything
+     automatically").
+   - Brokerage % and amount, and the executive incentive, are worked out ONCE when a booking comes in and locked
+     (cpm.calc_snapshots); a later slab or configuration change never touches an old booking.
+   - Only what nobody else knows is typed, right in the row (no pop-ups, Ayush 26 Nov): the CP (dropdown, or a new name),
+     CP executive and email, total cost, the bill / doc ID / payout dates of the 3 payouts, the cancellation date. Each
+     field shows a tick to save once changed; dates use the same date box as Accountability.
+   - The 39 columns sit in 7 groups. Each group shows its main point; clicking the group's heading opens its columns.
+   - Invoice-request and cancellation emails are QUEUED, never sent on their own (CP mailbox not connected, monitoring off).
+   - History: the Excel tracker's 51 bookings (16 "Dream Gurukul" D / E-block rows are Dream Ananta, on Ayush's word). */
+const CPM_TABS=['Booking Log','CP Pending','Excess Brokerage','Monthly Summary','Partner Summary','Executive Claims'];   // Executive Claims a tab of its own (Ayush 28 Nov)
+let CPM_PG=0, CPM=null, CPM_F={q:'',fy:'',project:'',cp:'',quarter:'',status:'',pay:''}, CPM_SUM={month:'',project:''}, CPM_PS={q:'',sort:'total'};
+let CPM_OPEN=(function(){ try{ return JSON.parse(localStorage.getItem('cpm_open')||'[]'); }catch(e){ return []; } })();
+const CPM_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// the tracker's own base rates (its Config tab) - only to show the Excess Brokerage report
+const CPM_BASE_OLD={'Dream World City':0.025,'Dream Gurukul':0.03,'Dream Ananta':0.03,'Dream Exotica':0.03,'Dream One':0.035,'Dream Valley':0.03,'Dream Eco City':0.03};
+function cpmInr(n){ if(n==null||!isFinite(n)) return '<span class="cpm-na">NA</span>'; return '₹'+Math.round(Number(n)).toLocaleString('en-IN'); }
+function cpmInrT(n){ if(n==null||!isFinite(n)) return 'NA'; return '₹'+Math.round(Number(n)).toLocaleString('en-IN'); }
+function cpmD(s){ if(!s) return ''; const p=String(s).slice(0,10).split('-'); return (+p[2])+' '+CPM_MON[+p[1]-1]+" '"+p[0].slice(2); }
+function cpmPct(x){ return x==null?'<span class="cpm-na">NA</span>':(Math.round(x*10000)/100)+'%'; }
+function cpmToday(){ return new Date(Date.now()+330*60000).toISOString().slice(0,10); }
+function cpmDays(a,b){ return Math.round((Date.parse(b)-Date.parse(a))/864e5); }
+function cpmEsc(s){ return esc(s==null?'':String(s)); }
+async function cpmPages(mk){ const out=[]; for(let f=0;;f+=1000){ const r=await mk().range(f,f+999); if(r.error) throw r.error; out.push.apply(out,r.data||[]); if(!r.data||r.data.length<1000) break; } return out; }
+async function cpmLoad(){
+  const S=sb.schema('cpm');
+  const got=await Promise.all([
+    cpmPages(()=>S.from('bookings').select('*').order('booking_date',{ascending:false}).order('created_at',{ascending:false})),
+    cpmPages(()=>S.from('partners').select('*').order('name')),
+    cpmPages(()=>S.from('calc_snapshots').select('booking_id,kind,pct,slab,qtr_count,base_value,amount,config_version,source,created_at').eq('is_current',true)),
+    cpmPages(()=>S.from('milestones').select('*')),
+    cpmPages(()=>S.from('payouts').select('*')),
+    cpmPages(()=>S.from('emails').select('id,booking_id,kind,recipient,subject,status,why,created_at,sent_at').order('created_at',{ascending:false})),
+    S.from('settings').select('key,value').then(r=>{ if(r.error) throw r.error; return r.data||[]; }),
+    S.from('rb_runs').select('ran_at,ok').order('ran_at',{ascending:false}).limit(1).then(r=>r.data||[]),
+    S.from('exec_claims').select('*,items:exec_claim_items(*)').order('submitted_at',{ascending:false}).limit(500).then(r=>r.error?[]:(r.data||[])),
+    S.from('slab_config').select('project,min_count,max_count,pct,effective_from,effective_to,needs_confirm').then(r=>r.error?[]:(r.data||[]))]);
+  const [bk,pt,sn,ms,po,em,st,rb,cl,sl]=got;
+  const P={}; pt.forEach(p=>P[p.id]=p);
+  const snap={}; sn.forEach(s=>{ (snap[s.booking_id]=snap[s.booking_id]||{})[s.kind]=s; });
+  const M={}; ms.forEach(m=>M[m.booking_id]=m);
+  const PO={}; po.forEach(p=>{ (PO[p.booking_id]=PO[p.booking_id]||{})[p.kind]=p; });
+  const set={}; st.forEach(s=>set[s.key]=s.value);
+  const target=+set.pay_target_days||7;
+  CPM={P:P,partners:pt,emails:em,set:set,target:target,snap:snap,M:M,PO:PO,rb:rb[0]||null,claims:cl,slabs:sl,raw:bk,rows:bk.map(b=>cpmRow(b,P,snap,M,PO,target))};
+}
+// one booking with everything worked out (status of each payment, amounts pending)
+function cpmRow(b,P,snap,M,PO,target){
+  const s=(snap[b.id]||{}), br=s.brokerage||null, inc=s.incentive||null, m=M[b.id]||{}, po=PO[b.id]||{};
+  const pay=function(p){ if(!p||!p.bill_date) return {st:'Not raised',days:null};
+    const days=cpmDays(p.bill_date,p.paid_date||cpmToday());
+    return {st:p.paid_date?(days<=target?'On time':'Late'):(days>target?'Overdue':'Pending'),days:days}; };
+  const r=Object.assign({},b,{partner:P[b.partner_id]||null,cp:(P[b.partner_id]||{}).name||'',br:br,inc:inc,m:m,po:po,
+    pct:br?Number(br.pct):null,brok:br?Number(br.amount):null,incFull:inc?Number(inc.amount):null,qtr:br?br.qtr_count:null,
+    payable:!!m.brokerage_payable,active:b.unit_status==='Active'});
+  r.bPay=pay(po.brokerage); r.e50=pay(po.exec50); r.eFull=pay(po.execfull);
+  const half=r.incFull!=null?r.incFull/2:null;
+  r.brokPaid=po.brokerage&&po.brokerage.paid_date?(r.brok||0):0;
+  r.brokBilledUnpaid=po.brokerage&&po.brokerage.bill_date&&!po.brokerage.paid_date?(r.brok||0):0;
+  r.brokNotBilled=r.active&&!(po.brokerage&&po.brokerage.bill_date)?(r.brok||0):0;
+  r.incPaid=(po.exec50&&po.exec50.paid_date?half||0:0)+(po.execfull&&po.execfull.paid_date?half||0:0);
+  r.incPending=r.active?((half||0)*2-r.incPaid):0;
+  r.incNotBilled=r.active?((po.exec50&&po.exec50.bill_date?0:half||0)+(po.execfull&&po.execfull.bill_date?0:half||0)):0;
+  return r;
+}
+function cpmRecalc(){ CPM.P={}; CPM.partners.forEach(p=>CPM.P[p.id]=p); CPM.rows=CPM.raw.map(b=>cpmRow(b,CPM.P,CPM.snap,CPM.M,CPM.PO,CPM.target)); }
+
+// CP Monitoring (Master Prompt v2, 27 Nov 2026): a landing page with two cards - Booking Monitoring (this file) and
+// Page Monitoring (64-cp-pages.js). Routes: cp_monitor | cp_monitor/b/<tab> | cp_monitor/p/<tab>
+function cpmTabs(base,tabs,ti){ return '<div class="tabs">'+tabs.map((t,i)=>'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'cp_monitor/'+base+'/'+i+'\')">'+esc(t)+'</div>').join('')+'</div>'; }
+function cpmHead(title,back){ return CPM_CSS+'<div class="page-head cpm-head"><div>'+(back?'<button class="cpm-back" onclick="navTo(\'cp_monitor\')"><i class="fa-solid fa-arrow-left"></i> Back to CP Monitoring</button>':'')
+  +'<h1><i class="fa-solid fa-handshake-angle" style="color:#0f766e"></i> '+esc(title)+'</h1></div>'
+  +(title==='Booking Monitoring'?'<div class="cpm-hb"><button class="cpm-btn" onclick="cpmFormLink()"><i class="fa-solid fa-link"></i> Executive form link</button></div>':'')+'</div>'; }
+VIEWS.cp_monitor=async function(v,seg){
+  seg=seg||[];
+  if(!window._cpmIntro){ window._cpmIntro=1; cpmReactor(); }
+  if(seg[0]==='p'){ setCrumb(['Sales','CP Monitoring','Page Monitoring']); return cppView(v,seg); }
+  if(seg[0]!=='b'){ setCrumb(['Sales','CP Monitoring']); return cpmLanding(v); }
+  setCrumb(['Sales','CP Monitoring','Booking Monitoring']);
+  const ti=Math.min(5,Math.max(0,parseInt(seg[1])||0));
+  const head=cpmHead('Booking Monitoring',true)+cpmTabs('b',CPM_TABS,ti);
+  try{
+    if(!CPM){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await cpmLoad(); if(PAGE!=='cp_monitor') return; }
+    cpmPopClose();
+    v.innerHTML=head+'<div id="cpmBody" data-ti="'+ti+'">'+[cpmLog,cpmPending,cpmExcess,cpmMonthly,cpmPartners,cpmClaims][ti]()+'</div>';
+  }catch(e){
+    const msg=String((e&&e.message)||e);
+    v.innerHTML=head+'<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(msg)+'</div>';
+  }
+};
+window.cpmReload=async function(){ CPM=null; renderPage(); };
+function cpmRedrawTab(ti){ const b=$('cpmBody'); if(!b) return; const w=b.querySelector('.cpm-tw'), sx=w?w.scrollLeft:0, sy=w?w.scrollTop:0;
+  b.innerHTML=[cpmLog,cpmPending,cpmExcess,cpmMonthly,cpmPartners,cpmClaims][ti]();
+  const w2=b.querySelector('.cpm-tw'); if(w2){ w2.scrollLeft=sx; w2.scrollTop=sy; } }
+window.cpmRedrawTab=cpmRedrawTab;
+window.cpmRedraw=function(){ const b=$('cpmBody'); if(!b) return; const a=document.activeElement, keep=a&&a.closest&&a.closest('.cpm-search')?1:0;
+  cpmRedrawTab(0); if(keep){ const i=b.querySelector('.cpm-search input'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } };
+
+/* ---------------------------------------------------------------- one dropdown look for every choice (Ayush 26 Nov) */
+// a floating panel under the button it was opened from; closes on a click outside or Escape
+let CPM_POP=null;
+function cpmPopClose(){ const p=$('cpmPop'); if(p) p.remove(); CPM_POP=null; }
+function cpmPopShow(btn,html,w){
+  let p=$('cpmPop'); if(!p){ p=document.createElement('div'); p.id='cpmPop'; p.className='cpm-pop'; document.body.appendChild(p); }
+  p.style.width=(w||260)+'px'; p.innerHTML=html;
+  const r=btn.getBoundingClientRect(), W=w||260;
+  let left=r.left; if(left+W>window.innerWidth-10) left=Math.max(10,r.right-W);
+  p.style.left=left+'px';
+  const below=window.innerHeight-r.bottom;
+  if(below<300&&r.top>below){ p.style.top=''; p.style.bottom=(window.innerHeight-r.top+6)+'px'; p.style.maxHeight=(r.top-16)+'px'; }
+  else { p.style.bottom=''; p.style.top=(r.bottom+6)+'px'; p.style.maxHeight=(below-16)+'px'; }
+  return p;
+}
+document.addEventListener('mousedown',e=>{ if(!CPM_POP) return; const p=$('cpmPop'); if(p&&!p.contains(e.target)&&!(CPM_POP.btn&&CPM_POP.btn.contains(e.target))) cpmPopClose(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&CPM_POP) cpmPopClose(); });
+window.addEventListener('resize',()=>{ if(CPM_POP) cpmPopClose(); });
+
+// FILTERS: one dropdown; its main points listed, a click opens that point's choices
+function cpmFilterSecs(which){
+  const R=CPM.rows, f=CPM_F, m=CPM_SUM;
+  if(which==='mon'){ const lbl=x=>CPM_MON[+x.slice(5)-1]+' '+x.slice(0,4);
+    return [{k:'month',t:'Month',o:[...new Set(R.map(r=>r.month))].sort().reverse().map(x=>[x,lbl(x)]),obj:m,all:'All months'},
+            {k:'project',t:'Project',o:[...new Set(R.map(r=>r.project))].sort().map(x=>[x,x]),obj:m,all:'All projects'}]; }
+  return [{k:'fy',t:'Financial year',o:[...new Set(R.map(r=>r.fy).filter(Boolean))].sort().reverse().map(x=>[x,x.replace('FY','FY ')]),obj:f,all:'All years'},
+          {k:'project',t:'Project',o:[...new Set(R.map(r=>r.project))].sort().map(x=>[x,x]),obj:f,all:'All projects'},
+          {k:'cp',t:'Channel partner',o:CPM.partners.map(p=>[String(p.id),p.name]),obj:f,all:'All channel partners',search:1},
+          {k:'quarter',t:'Quarter',o:[...new Set(R.map(r=>r.quarter))].sort().reverse().map(x=>[x,x.replace('FY','FY ')]),obj:f,all:'All quarters'},
+          {k:'status',t:'Unit status',o:[['Active','Active'],['Cancelled','Cancelled']],obj:f,all:'Active & cancelled'},
+          {k:'pay',t:'Stage',o:[['payable','Brokerage payable'],['notraised','Bill not raised'],['late','Late / overdue payout']],obj:f,all:'Any stage'}];
+}
+function cpmFilterBtn(which){ const n=cpmFilterSecs(which).filter(s=>s.obj[s.k]).length;
+  return '<button class="cpm-btn cpm-fbtn'+(n?' on':'')+'" onclick="cpmFilterOpen(this,\''+which+'\')"><i class="fa-solid fa-sliders"></i> Filters'+(n?' <b>'+n+'</b>':'')+' <i class="fa-solid fa-chevron-down cv"></i></button>'; }
+window.cpmFilterOpen=function(btn,which){ if(CPM_POP&&CPM_POP.btn===btn){ cpmPopClose(); return; } CPM_POP={btn:btn,which:which,sec:null,q:''}; cpmFilterDraw(); };
+function cpmFilterDraw(){ const P=CPM_POP; if(!P) return; const secs=cpmFilterSecs(P.which);
+  const h=secs.map(s=>{ const cur=s.obj[s.k], name=cur?((s.o.find(o=>String(o[0])===String(cur))||[0,cur])[1]):s.all, open=P.sec===s.k;
+    let x='<div class="cpm-ps'+(open?' open':'')+'"><div class="cpm-psh" onclick="CPM_POP.sec=CPM_POP.sec===\''+s.k+'\'?null:\''+s.k+'\';CPM_POP.q=\'\';cpmFilterDraw()"><span>'+s.t+'</span><em class="'+(cur?'set':'')+'">'+cpmEsc(name)+'</em><i class="fa-solid fa-chevron-'+(open?'down':'right')+'"></i></div>';
+    if(open){ const q=P.q.toLowerCase(), list=[['',s.all]].concat(s.o).filter(o=>!q||String(o[1]).toLowerCase().indexOf(q)!==-1);
+      x+='<div class="cpm-pl">'+(s.search?'<input class="cpm-pq" placeholder="Search" value="'+cpmEsc(P.q)+'" oninput="CPM_POP.q=this.value;cpmFilterDraw();const i=document.querySelector(\'#cpmPop .cpm-pq\');i.focus();i.setSelectionRange(i.value.length,i.value.length)">':'')
+        +list.map(o=>'<div class="cpm-po'+(String(o[0])===String(cur||'')?' sel':'')+'" onclick="cpmFilterSet(\''+s.k+'\',\''+cpmEsc(String(o[0])).replace(/'/g,"\\'")+'\')">'+cpmEsc(o[1])+(String(o[0])===String(cur||'')?'<i class="fa-solid fa-check"></i>':'')+'</div>').join('')+'</div>'; }
+    return x+'</div>'; }).join('');
+  const any=secs.some(s=>s.obj[s.k]);
+  cpmPopShow(P.btn,'<div class="cpm-ph">Filters'+(any?'<a onclick="cpmFilterClear()">Clear all</a>':'')+'</div>'+h,280); }
+window.cpmFilterSet=function(k,v){ const P=CPM_POP; const s=cpmFilterSecs(P.which).find(x=>x.k===k); s.obj[k]=v; P.sec=null; P.q='';
+  const ti=P.which==='mon'?3:0; cpmRedrawTab(ti); const b=document.querySelector('#cpmBody .cpm-fbtn'); if(b){ P.btn=b; cpmFilterDraw(); } else cpmPopClose(); };
+window.cpmFilterClear=function(){ const P=CPM_POP; cpmFilterSecs(P.which).forEach(s=>s.obj[s.k]=''); cpmRedrawTab(P.which==='mon'?3:0); const b=document.querySelector('#cpmBody .cpm-fbtn'); if(b){ P.btn=b; cpmFilterDraw(); } else cpmPopClose(); };
+
+// CHOOSE-OR-ADD (channel partner, CP executive): open it, type to search, pick one, or add a new one - kept for next time
+function cpmCombo(kind,id,cur){ return '<button class="cpm-cb'+(cur?'':' empty')+'" onclick="cpmComboOpen(this,\''+kind+'\',\''+id+'\')"><span>'+cpmEsc(cur||(kind==='cp'?'Choose partner':'Choose executive'))+'</span><i class="fa-solid fa-chevron-down"></i></button>'; }
+function cpmComboList(kind,id){
+  if(kind==='cp') return CPM.partners.map(p=>({v:String(p.id),t:p.name}));
+  const b=CPM.raw.find(x=>x.id===id)||{}, mine={}, all={};
+  CPM.raw.forEach(x=>{ const n=String(x.cp_executive||'').trim(); if(!n) return; const k=n.toLowerCase(); if(!all[k]) all[k]=n; if(x.partner_id&&x.partner_id===b.partner_id) mine[k]=1; });
+  (CPM.extraEx||[]).forEach(n=>{ const k=n.toLowerCase(); if(!all[k]) all[k]=n; });
+  return Object.keys(all).sort((a,c)=>(mine[c]?1:0)-(mine[a]?1:0)||a.localeCompare(c)).map(k=>({v:all[k],t:all[k],mine:!!mine[k]}));
+}
+window.cpmComboOpen=function(btn,kind,id){ if(CPM_POP&&CPM_POP.btn===btn){ cpmPopClose(); return; } CPM_POP={btn:btn,kind:kind,id:id,q:''}; cpmComboDraw(true); };
+function cpmComboDraw(focus){ const P=CPM_POP; if(!P) return; const q=P.q.trim(), ql=q.toLowerCase();
+  const b=CPM.raw.find(x=>x.id===P.id)||{}, cur=P.kind==='cp'?String(b.partner_id||''):String(b.cp_executive||'');
+  const list=cpmComboList(P.kind,P.id).filter(o=>!ql||o.t.toLowerCase().indexOf(ql)!==-1);
+  const exact=cpmComboList(P.kind,P.id).some(o=>o.t.toLowerCase()===ql);
+  cpmPopShow(P.btn,'<input class="cpm-pq" placeholder="'+(P.kind==='cp'?'Search or add a channel partner':'Search or add an executive')+'" value="'+cpmEsc(P.q)+'" oninput="CPM_POP.q=this.value;cpmComboDraw(true)" onkeydown="if(event.key===\'Enter\'){const f=document.querySelector(\'#cpmPop .cpm-po\');if(f)f.click();}">'
+    +'<div class="cpm-pl">'+(q&&!exact?'<div class="cpm-po add" onclick="cpmComboAdd()"><i class="fa-solid fa-plus"></i> Add “'+cpmEsc(q)+'”</div>':'')
+    +list.map(o=>'<div class="cpm-po'+(String(o.v).toLowerCase()===cur.toLowerCase()?' sel':'')+'" onclick="cpmComboPick(\''+cpmEsc(o.v).replace(/'/g,"\\'")+'\')">'+cpmEsc(o.t)+(o.mine?'<small>this partner</small>':'')+(String(o.v).toLowerCase()===cur.toLowerCase()?'<i class="fa-solid fa-check"></i>':'')+'</div>').join('')
+    +(!list.length&&!q?'<div class="cpm-pe">Nothing yet - type a name to add it</div>':'')+'</div>',260);
+  if(focus){ const i=document.querySelector('#cpmPop .cpm-pq'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } }
+window.cpmComboPick=async function(v){ const P=CPM_POP; cpmPopClose();
+  if(P.kind==='cp') await cpmSetCp(P.id,Number(v)); else await cpmSetField(P.id,'cp_executive',v); };
+window.cpmComboAdd=async function(){ const P=CPM_POP, n=P.q.trim().replace(/\s+/g,' '); if(!n) return; cpmPopClose();
+  if(P.kind==='cp'){ const {data,error}=await sb.schema('cpm').from('partners').insert({name:n,created_by:state.email}).select('*').single();
+    if(error){ toast(error.message,'err'); return; } CPM.partners.push(data); CPM.partners.sort((a,b)=>a.name.localeCompare(b.name)); CPM.P[data.id]=data; await cpmSetCp(P.id,data.id); }
+  else { (CPM.extraEx=CPM.extraEx||[]).push(n); await cpmSetField(P.id,'cp_executive',n); } };
+
+/* ---------------------------------------------------------------- shared bits */
+function cpmSel(onchange,opts,cur,all,cls){ return '<div class="cpm-dd'+(cls?' '+cls:'')+'"><select onchange="'+onchange+'">'+(all!=null?'<option value="">'+cpmEsc(all)+'</option>':'')
+  +opts.map(x=>'<option value="'+cpmEsc(x[0])+'"'+(String(x[0])===String(cur==null?'':cur)?' selected':'')+'>'+cpmEsc(x[1])+'</option>').join('')+'</select><i class="fa-solid fa-chevron-down"></i></div>'; }
+function cpmSt(t){ const c={'On time':'g','Done':'g','Active':'g','Paid':'g','Yes':'g','Pending':'a','Not raised':'n','Late':'r','Overdue':'r','Cancelled':'r','No':'n'}[t]||'n'; return '<span class="cpm-st '+c+'">'+cpmEsc(t)+'</span>'; }
+function cpmMs(done,d){ return done?'<span class="cpm-st g">'+(d?cpmD(d):'Done')+'</span>':'<span class="cpm-st a">Pending</span>'; }
+function cpmKpis(arr){ return '<div class="cpm-kpis">'+arr.map(k=>'<div class="cpm-kpi'+(k[3]?' '+k[3]:'')+'"><div class="l">'+cpmEsc(k[0])+'</div><div class="v">'+k[1]+'</div>'+(k[2]?'<div class="s">'+cpmEsc(k[2])+'</div>':'')+'</div>').join('')+'</div>'; }
+// a typed field: the tick appears once it is changed; Enter saves too
+function cpmIn(type,val,save,ph,w){ return '<span class="cpm-ed"><input type="'+type+'" value="'+cpmEsc(val==null?'':val)+'" data-old="'+cpmEsc(val==null?'':val)+'"'+(ph?' placeholder="'+cpmEsc(ph)+'"':'')+(w?' style="width:'+w+'px"':'')
+  +' oninput="cpmDirty(this)" onchange="cpmDirty(this)" onkeydown="if(event.key===\'Enter\'){this.nextElementSibling.click();}"><button class="cpm-ok" title="Save" onclick="'+save+'"><i class="fa-solid fa-check"></i></button></span>'; }
+window.cpmDirty=function(i){ i.parentNode.classList.toggle('dirty',i.value!==i.dataset.old); };
+function cpmVal(btn){ const i=btn.previousElementSibling; return i.value.trim()===''?null:i.value.trim(); }
+function cpmSaved(){ toast('Saved','ok'); cpmRecalc(); cpmRedrawTab(+($('cpmBody')||{dataset:{ti:0}}).dataset.ti||0); }
+
+/* ---------------------------------------------------------------- saving, right in the row */
+window.cpmSetB=function(btn,id,field){ return cpmSetField(id,field,cpmVal(btn)); };
+async function cpmSetField(id,field,v){
+  if((field==='total_cost'||field==='consideration')&&v!=null&&v!==''){ v=Number(String(v).replace(/[,₹\s]/g,'')); if(!isFinite(v)){ toast('Enter an amount','warn'); return; } }
+  if(field==='cp_email'&&v) v=v.toLowerCase();
+  const upd={updated_at:new Date().toISOString()}; upd[field]=v;
+  const b=CPM.raw.find(x=>x.id===id); if(!b) return;
+  if(field==='cancellation_date'&&v&&b.review&&/cancellation date/i.test(b.review)) upd.review=b.review.split('; ').filter(x=>!/cancellation date/i.test(x)).join('; ')||null;
+  const {error}=await sb.schema('cpm').from('bookings').update(upd).eq('id',id); if(error){ toast(error.message,'err'); return; }
+  if(field==='cp_email'&&v&&b.partner_id){ await sb.schema('cpm').rpc('remember_email',{p_partner:b.partner_id,p_email:v}); const p=CPM.P[b.partner_id]; if(p) p.primary_email=v; }
+  Object.assign(b,upd);
+  if(field==='consideration'){ toast('Saved - working out the brokerage','ok'); cpmReload(); return; }   // the DB trigger locks the brokerage from it
+  cpmSaved();
+}
+
+window.cpmSetP=async function(btn,id,kind,field){
+  const v=cpmVal(btn), b=CPM.raw.find(x=>x.id===id); if(!b) return;
+  const old=((CPM.PO[id]||{})[kind])||{}, rec={bill_date:old.bill_date||null,doc_id:old.doc_id||null,paid_date:old.paid_date||null}; rec[field]=v;
+  if(rec.paid_date&&!rec.bill_date){ toast('Enter the '+(kind==='brokerage'?'bill raised':'invoice')+' date first','warn'); return; }
+  if(rec.paid_date&&rec.bill_date&&rec.paid_date<rec.bill_date){ toast('The payout date is before the bill date','warn'); return; }
+  const r=CPM.rows.find(x=>x.id===id), amt=kind==='brokerage'?r.brok:(r.incFull!=null?r.incFull/2:null);
+  const row=Object.assign({booking_id:id,kind:kind,amount:amt,updated_by:state.email,updated_at:new Date().toISOString()},rec);
+  const {data,error}=await sb.schema('cpm').from('payouts').upsert(row,{onConflict:'booking_id,kind'}).select('*').single();
+  if(error){ toast(error.message,'err'); return; }
+  (CPM.PO[id]=CPM.PO[id]||{})[kind]=data; cpmSaved();
+};
+async function cpmSetCp(id,pid){
+  const b=CPM.raw.find(x=>x.id===id); const {error}=await sb.schema('cpm').from('bookings').update({partner_id:pid,updated_at:new Date().toISOString()}).eq('id',id);
+  if(error){ toast(error.message,'err'); return; } b.partner_id=pid;
+  const p=CPM.P[pid]; if(p&&p.primary_email&&!b.cp_email){ await sb.schema('cpm').from('bookings').update({cp_email:p.primary_email}).eq('id',id); b.cp_email=p.primary_email; }
+  cpmSaved();
+}
+
+/* ---------------------------------------------------------------- 1. Booking Log */
+function cpmFiltered(){ const f=CPM_F, q=f.q.toLowerCase();
+  return CPM.rows.filter(r=>(!f.fy||r.fy===f.fy)&&(!f.project||r.project===f.project)&&(!f.cp||String(r.partner_id)===f.cp)&&(!f.quarter||r.quarter===f.quarter)
+    &&(!f.status||r.unit_status===f.status)
+    &&(!f.pay||(f.pay==='payable'?r.payable:f.pay==='notraised'?r.active&&r.bPay.st==='Not raised':f.pay==='late'?(r.bPay.st==='Late'||r.bPay.st==='Overdue'):f.pay==='review'?!!r.review:true))
+    &&(!q||[r.client_name,r.cp,r.cp_executive,r.flat,r.project,r.fv_booking_no].join(' ').toLowerCase().indexOf(q)!==-1)); }
+window.cpmToggle=function(g){ const i=CPM_OPEN.indexOf(g); if(i===-1) CPM_OPEN.push(g); else CPM_OPEN.splice(i,1); try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
+window.cpmAll=function(open){ CPM_OPEN=open?CPM_GROUPS.map(g=>g.k):[]; try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
+function cpmPayCols(kind,lab){ // the 3 payouts share their columns
+  const key=kind==='brokerage'?'bPay':kind==='exec50'?'e50':'eFull';
+  const cols=[
+    [lab[0],r=>cpmIn('date',(r.po[kind]||{}).bill_date,"cpmSetP(this,'"+r.id+"','"+kind+"','bill_date')")],
+    [lab[1],r=>cpmIn('text',(r.po[kind]||{}).doc_id,"cpmSetP(this,'"+r.id+"','"+kind+"','doc_id')",'JainE Id',96)],
+    [lab[2],r=>cpmIn('date',(r.po[kind]||{}).paid_date,"cpmSetP(this,'"+r.id+"','"+kind+"','paid_date')")],
+    [lab[3],r=>r[key].days==null?'':'<b>'+r[key].days+'</b>','n'],
+    ['Status',r=>cpmSt(r[key].st)]];
+  if(kind==='brokerage') cols.push(['Invoice Email Sent',r=>cpmD((r.po.brokerage||{}).email_sent_on)||'<span class="cpm-na">Not sent</span>']);
+  return cols;
+}
+const CPM_GROUPS=[
+  {k:'bk',t:'Booking',main:[
+      ['Booking Date',r=>'<b>'+cpmD(r.booking_date)+'</b>'],
+      ['Channel Partner',r=>cpmCombo('cp',r.id,r.cp)],
+      ['Project',r=>cpmEsc(r.project)],
+      ['Client Name',r=>'<div class="cpm-cl cpm-lnk" onclick="cpmDrawer(\''+r.id+'\')">'+cpmEsc(r.client_name)+(!r.fv_booking_no&&r.source!=='excel'?'<span class="cpm-tag" title="From the CRM and the Booking Form flow - Farvision rechecks it and corrects any value">Farvision to confirm</span>':'')+(r.active&&r.review?' <i class="fa-solid fa-circle-info cpm-i" title="'+cpmEsc(r.review)+'"></i>':'')+'</div>'],
+      ['Flat',r=>cpmEsc(r.flat)]],
+    more:[
+      ['Month',r=>r.month?CPM_MON[+r.month.slice(5)-1]+' '+r.month.slice(0,4):''],
+      ['Quarter',r=>cpmEsc(r.quarter.replace('FY',''))],
+      ['CP Executive',r=>cpmCombo('ex',r.id,r.cp_executive)],
+      ['CP Email',r=>cpmIn('email',r.cp_email,"cpmSetB(this,'"+r.id+"','cp_email')",'email',170)],
+      ['Unit Type',r=>cpmEsc(r.unit_type)],
+      // 27 Nov 2026: Farvision's real area and rate; discount = below the usual rate of the project's bookings within 45 days
+      ['Sq Ft',r=>r.sba!=null?Number(r.sba).toLocaleString('en-IN'):'<span class="cpm-na">-</span>','n'],
+      ['Rate / Sq Ft',r=>r.rate!=null?'₹'+Number(r.rate).toLocaleString('en-IN',{maximumFractionDigits:2}):'<span class="cpm-na">-</span>','n'],
+      ['Discount',r=>r.std_rate==null?'<span class="cpm-na">-</span>':(+r.discount>0?'<span title="Usual rate ₹'+Number(r.std_rate).toLocaleString('en-IN')+' / sq ft for '+cpmEsc(r.project)+' bookings within 45 days">'+cpmInr(r.discount)+' <span class="cpm-na">(₹'+Math.round(r.std_rate-r.rate).toLocaleString('en-IN')+'/sq ft)</span></span>':'<span class="cpm-na">None</span>'),'n'],
+      ['Consideration',r=>cpmInr(r.consideration),'n'],
+      ['Total Cost',r=>cpmIn('text',r.total_cost!=null?Math.round(r.total_cost):'',"cpmSetB(this,'"+r.id+"','total_cost')",'₹',104)],
+      ['Car Parking',r=>r.car_parking==null?'<span class="cpm-na">-</span>':r.car_parking?'Yes':'No'],
+      ['Qtr Bookings',r=>{ const n=cpmQtrCount(r); return n==null?'<span class="cpm-na">-</span>':'<span title="'+(r.qtr!=null?'Brokerage locked as booking #'+r.qtr+' of the quarter':'')+'">'+n+'</span>'; },'n']]},
+  {k:'br',t:'Brokerage & incentive',main:[['Brokerage',r=>cpmInr(r.brok)+' <span class="cpm-na">'+(r.pct!=null?'· '+(Math.round(r.pct*10000)/100)+'%':'')+'</span>','n']],
+    more:[['Brokerage %',r=>cpmPct(r.pct),'n'],['Brokerage ₹',r=>cpmInr(r.brok),'n'],['Full Exec Incentive',r=>cpmInr(r.incFull),'n']]},
+  {k:'ms',t:'Client milestones',main:[['Brokerage Payable',r=>'<span class="cpm-dots" title="10% · 20% · Agreement"><i class="'+(r.m.p10?'on':'')+'"></i><i class="'+(r.m.p20?'on':'')+'"></i><i class="'+(r.m.agreement?'on':'')+'"></i></span> '+cpmSt(r.payable?'Yes':'No')]],
+    more:[['10% Paid',r=>cpmMs(r.m.p10,r.m.p10_date)],['20% Paid',r=>cpmMs(r.m.p20,r.m.p20_date)],['Agreement',r=>cpmMs(r.m.agreement,r.m.agreement_date)],['Brokerage Payable',r=>cpmSt(r.payable?'Yes':'No')]]},
+  {k:'cp',t:'CP invoice & payout',main:[['CP Payout',r=>cpmSt(r.bPay.st)+((r.po.brokerage||{}).paid_date?' <span class="cpm-na">'+cpmD(r.po.brokerage.paid_date)+'</span>':'')]],
+    more:cpmPayCols('brokerage',['Bill Raised','CP Invoice Doc ID','Payout Date','Days to Pay'])},
+  {k:'e5',t:'Executive 50%',main:[['Exec 50%',r=>cpmSt(r.e50.st)]],more:cpmPayCols('exec50',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'ef',t:'Executive full',main:[['Exec Full',r=>cpmSt(r.eFull.st)]],more:cpmPayCols('execfull',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'cx',t:'Cancellation',main:[['Unit Status',r=>cpmSt(r.unit_status)]],
+    more:[['Unit Status',r=>cpmSt(r.unit_status)],['Cancellation Date',r=>r.active&&!r.cancellation_date?'<span class="cpm-na">-</span>':cpmIn('date',r.cancellation_date,"cpmSetB(this,'"+r.id+"','cancellation_date')")]]}];
+function cpmLog(){
+  const R=CPM.rows, f=CPM_F, rows=cpmFiltered();
+  let h='<div class="cpm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input value="'+cpmEsc(f.q)+'" placeholder="Search client, CP, executive, flat" oninput="CPM_F.q=this.value;cpmRedraw()"></div>'
+    +cpmFilterBtn('log')
+    +'<span class="cpm-sp"></span><button class="cpm-btn" onclick="cpmAll('+(CPM_OPEN.length<CPM_GROUPS.length?'true':'false')+')"><i class="fa-solid fa-'+(CPM_OPEN.length<CPM_GROUPS.length?'up-right-and-down-left-from-center':'down-left-and-up-right-to-center')+'"></i> '+(CPM_OPEN.length<CPM_GROUPS.length?'Open all columns':'Close all columns')+'</button>'
+    +'<button class="cpm-btn" onclick="cpmExport()"><i class="fa-solid fa-file-excel"></i> Excel</button></div>';
+  const per=50, pages=Math.max(1,Math.ceil(rows.length/per)); if(CPM_PG>=pages) CPM_PG=pages-1; const shown=rows.slice(CPM_PG*per,CPM_PG*per+per);
+  const G=CPM_GROUPS.map(g=>({g:g,open:CPM_OPEN.indexOf(g.k)!==-1})).map(x=>Object.assign(x,{cols:x.g.k==='bk'?(x.open?x.g.main.slice(0,2).concat(x.g.main.slice(2),x.g.more):x.g.main):(x.open?x.g.more:x.g.main)}));
+  h+='<div class="cpm-tw"><table class="cpm-t"><thead><tr class="g">'+G.map((x,gi)=>'<th colspan="'+x.cols.length+'" class="gh'+(x.open?' open':'')+'" onclick="cpmToggle(\''+x.g.k+'\')"><i class="fa-solid fa-chevron-'+(x.open?'down':'right')+'"></i> '+x.g.t+(x.open?'':' <span>+'+(x.g.more.length)+'</span>')+'</th>').join('')+'</tr>'
+    +'<tr>'+G.map((x,gi)=>x.cols.map((c,ci)=>'<th class="'+(ci===0?'gs ':'')+(c[2]==='n'?'n':'')+(c[3]==='w'?' w':'')+'">'+c[0]+'</th>').join('')).join('')+'</tr></thead><tbody>'
+    +(shown.length?shown.map(r=>'<tr class="'+(r.active?'':'cx')+'">'+G.map(x=>x.cols.map((c,ci)=>'<td class="'+(ci===0?'gs ':'')+(c[2]==='n'?'n':'')+(c[3]==='w'?' w':'')+'">'+c[1](r)+'</td>').join('')).join('')+'</tr>').join('')
+      :'<tr><td colspan="60" class="cpm-none">No booking matches these filters.</td></tr>')+'</tbody></table></div>'
+    +'<div class="cpm-pager"><span>'+rows.length+' booking'+(rows.length===1?'':'s')+'</span>'+(pages>1?'<button class="cpm-btn" '+(CPM_PG?'':'disabled')+' onclick="CPM_PG--;cpmRedrawTab(0)">‹</button><span>Page '+(CPM_PG+1)+' of '+pages+'</span><button class="cpm-btn" '+(CPM_PG<pages-1?'':'disabled')+' onclick="CPM_PG++;cpmRedrawTab(0)">›</button>':'')+'</div>';
+  return h;
+}
+window.cpmExport=async function(){
+  if(typeof XLSX==='undefined') await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
+  const rows=cpmFiltered().map(r=>{ const b=r.po.brokerage||{}, e5=r.po.exec50||{}, ef=r.po.execfull||{};
+    return {'Booking Date':r.booking_date,'Month':r.month,'Quarter':r.quarter,'Channel Partner':r.cp,'CP Executive':r.cp_executive,'CP Email':r.cp_email,'Project':r.project,'Client Name':r.client_name,'Unit Type':r.unit_type,'Flat Details':r.flat,
+      'Consideration Value':r.consideration,'Total Cost':r.total_cost,'Car Parking':r.car_parking==null?'':r.car_parking?'Yes':'No','Qtr Bookings':r.qtr,'Brokerage %':r.pct,'Brokerage':r.brok,'Full Executive Incentive':r.incFull,
+      '10% Payment':r.m.p10?'Done':'Pending','20% Payment':r.m.p20?'Done':'Pending','Agreement Signed':r.m.agreement?'Done':'Pending','Brokerage Payable':r.payable?'Yes':'No',
+      'Bill Raised Date':b.bill_date,'CP Invoice Doc ID':b.doc_id,'Payout Date':b.paid_date,'Days to Pay':r.bPay.days,'Payment Status':r.bPay.st,'Brokerage Email Sent':b.email_sent_on,
+      'Exec 50% Invoice Date':e5.bill_date,'Exec 50% Doc ID':e5.doc_id,'Exec 50% Cheque Date':e5.paid_date,'Exec 50% Days':r.e50.days,'Exec 50% Status':r.e50.st,
+      'Exec Full Invoice Date':ef.bill_date,'Exec Full Doc ID':ef.doc_id,'Exec Full Cheque Date':ef.paid_date,'Exec Full Days':r.eFull.days,'Exec Full Status':r.eFull.st,'Unit Status':r.unit_status,'Cancellation Date':r.cancellation_date,'Needs a look':r.review||''}; });
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Booking Log'); XLSX.writeFile(wb,'CP Booking Log '+cpmToday()+'.xlsx');
+};
+
+/* ---------------------------------------------------------------- 2. CP Pending (click a CP: the Bills Not Raised table filters to it) */
+let CPM_PCP='';
+function cpmByCp(rows){ const g={}; rows.forEach(r=>{ const k=r.partner_id||0; (g[k]=g[k]||[]).push(r); }); return g; }
+function cpmPending(){
+  const g=cpmByCp(CPM.rows), sum=(a,k)=>a.reduce((t,r)=>t+(r[k]||0),0);
+  const list=Object.keys(g).map(k=>{ const a=g[k], act=a.filter(r=>r.active);
+    return {id:k,name:(CPM.P[k]||{}).name||'No CP',n:a.length,payable:sum(act.filter(r=>r.payable),'brok'),raised:act.filter(r=>r.po.brokerage&&r.po.brokerage.bill_date).length,
+      billsPending:act.filter(r=>r.po.brokerage&&r.po.brokerage.bill_date&&!r.po.brokerage.paid_date).length,
+      notRaised:act.filter(r=>!(r.po.brokerage&&r.po.brokerage.bill_date)).length,billedUnpaid:sum(act,'brokBilledUnpaid'),inc:sum(act,'incPending'),notBilled:sum(act,'brokNotBilled')+sum(act,'incNotBilled'),
+      total:sum(act,'brokBilledUnpaid')+sum(act,'brokNotBilled')+sum(act,'incPending')}; }).sort((a,b)=>b.total-a.total);
+  const T=list.reduce((t,x)=>{ ['n','payable','raised','billsPending','notRaised','billedUnpaid','inc','notBilled','total'].forEach(k=>t[k]+=x[k]); return t; },{n:0,payable:0,raised:0,billsPending:0,notRaised:0,billedUnpaid:0,inc:0,notBilled:0,total:0});
+  const nr=CPM.rows.filter(r=>r.active&&!(r.po.brokerage&&r.po.brokerage.bill_date)&&(!CPM_PCP||String(r.partner_id||0)===CPM_PCP));
+  const cpName=CPM_PCP?((CPM.P[CPM_PCP]||{}).name||'No CP'):'';
+  return cpmKpis([['Brokerage billed, unpaid',cpmInrT(T.billedUnpaid),T.billsPending+' bills waiting for payment'],['Not yet billed',cpmInrT(T.notBilled),T.notRaised+' bookings without a brokerage bill'],['Executive incentive pending',cpmInrT(T.inc),''],['Total outstanding',cpmInrT(T.total),'','hi']])
+    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Channel Partner</th><th class="n">Total Bookings</th><th class="n">Brokerage Payable</th><th class="n">Bills Raised</th><th class="n">Bills Pending</th><th class="n">Bills Not Raised</th><th class="n">Brokerage Payment Pending</th><th class="n">Executive Incentive Pending</th><th class="n">Amount Not Yet Billed</th><th class="n">Total Pending</th></tr></thead><tbody>'
+    +list.map(x=>'<tr class="clk'+(CPM_PCP===String(x.id)?' sel':'')+'" onclick="CPM_PCP=CPM_PCP===\''+x.id+'\'?\'\':\''+x.id+'\';cpmRedrawTab(1)"><td class="b">'+cpmEsc(x.name)+'</td><td class="n">'+x.n+'</td><td class="n">'+cpmInr(x.payable)+'</td><td class="n">'+x.raised+'</td><td class="n">'+x.billsPending+'</td><td class="n">'+x.notRaised+'</td><td class="n">'+cpmInr(x.billedUnpaid)+'</td><td class="n">'+cpmInr(x.inc)+'</td><td class="n">'+cpmInr(x.notBilled)+'</td><td class="n b">'+cpmInr(x.total)+'</td></tr>').join('')
+    +'<tr class="tot"><td>Total</td><td class="n">'+T.n+'</td><td class="n">'+cpmInr(T.payable)+'</td><td class="n">'+T.raised+'</td><td class="n">'+T.billsPending+'</td><td class="n">'+T.notRaised+'</td><td class="n">'+cpmInr(T.billedUnpaid)+'</td><td class="n">'+cpmInr(T.inc)+'</td><td class="n">'+cpmInr(T.notBilled)+'</td><td class="n">'+cpmInr(T.total)+'</td></tr></tbody></table></div></div>'
+    +'<div class="cpm-sec-h"><h3>Bills Not Raised'+(cpName?' · '+cpmEsc(cpName)+' <a onclick="CPM_PCP=\'\';cpmRedrawTab(1)">Show all</a>':'')+'</h3><span class="cpm-na">'+nr.length+' booking'+(nr.length===1?'':'s')+' · '+cpmInrT(nr.reduce((t,r)=>t+r.brokNotBilled+r.incNotBilled,0))+' not billed</span></div>'
+    +'<div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Booking Date</th><th>Channel Partner</th><th>Project</th><th>Client Name</th><th>Unit Type</th><th>Flat</th><th class="n">Consideration</th><th>10%</th><th>20%</th><th>Agreement</th><th class="n">Brokerage Not Billed</th><th class="n">Incentive Not Billed</th><th class="n">Total Not Billed</th></tr></thead><tbody>'
+    +(nr.length?nr.map(r=>'<tr class="clk" onclick="cpmDrawer(\''+r.id+'\')"><td>'+cpmD(r.booking_date)+'</td><td>'+cpmEsc(r.cp||'-')+'</td><td>'+cpmEsc(r.project)+'</td><td class="b">'+cpmEsc(r.client_name)+'</td><td>'+cpmEsc(r.unit_type)+'</td><td>'+cpmEsc(r.flat)+'</td><td class="n">'+cpmInr(r.consideration)+'</td><td>'+cpmMs(r.m.p10)+'</td><td>'+cpmMs(r.m.p20)+'</td><td>'+cpmMs(r.m.agreement)+'</td><td class="n">'+cpmInr(r.brokNotBilled)+'</td><td class="n">'+cpmInr(r.incNotBilled)+'</td><td class="n b">'+cpmInr(r.brokNotBilled+r.incNotBilled)+'</td></tr>').join('')
+      :'<tr><td colspan="13" class="cpm-none">Every bill is raised.</td></tr>')+'</tbody></table></div>';
+}
+
+/* ---------------------------------------------------------------- 3. Excess Brokerage (a report: never paid twice)
+   Base % = what the booking's brokerage was locked at (amount / consideration). Upgraded % = the slab for the CP's FINAL
+   count in that quarter and project (Gurukul + Ananta together): from the slab sheet where one exists for the date,
+   otherwise the tracker's own upgraded % column. Excess = consideration x (upgraded - base), shown only when above zero. */
+function cpmSlab(project,date,n){ const c=(CPM.slabs||[]).filter(s=>s.project===project&&!s.needs_confirm&&date>=s.effective_from&&(!s.effective_to||date<=s.effective_to)&&n>=s.min_count&&(s.max_count==null||n<=s.max_count));
+  return c.length?Number(c[0].pct):null; }
+function cpmSite(p){ return p==='Dream Gurukul'||p==='Dream Ananta'?'GA':p; }
+function cpmQtrCount(r){ if(!r.partner_id) return null; return CPM.rows.filter(x=>x.partner_id===r.partner_id&&x.quarter===r.quarter&&cpmSite(x.project)===cpmSite(r.project)).length; }
+function cpmExcess(){
+  const rows=CPM.rows.filter(r=>r.brok!=null&&r.consideration).map(r=>{ const base=r.brok/Number(r.consideration), n=cpmQtrCount(r);
+      const up=n?(cpmSlab(r.project,r.booking_date,n)!=null?cpmSlab(r.project,r.booking_date,n):(r.pct!=null?r.pct:null)):null;
+      return {r:r,base:base,up:up,ex:up!=null?up-base:0}; })
+    .filter(x=>x.up!=null&&x.ex>0.0001).map(x=>Object.assign(x,{amt:Number(x.r.consideration)*x.ex}));
+  const T=rows.reduce((a,x)=>a+x.amt,0);
+  return cpmKpis([['Bookings above their locked slab',String(rows.length),''],['Excess brokerage',cpmInrT(T),'analysis only - not a second payout','hi']])
+    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>CP Name</th><th>Project</th><th>Quarter</th><th>Client Name</th><th>Flat</th><th>Booking Date</th><th class="n">Consideration</th><th class="n">Base %</th><th class="n">Upgraded %</th><th class="n">Excess %</th><th class="n">Excess Brokerage</th></tr></thead><tbody>'
+    +(rows.length?rows.map(x=>'<tr class="clk" onclick="cpmDrawer(\''+x.r.id+'\')"><td class="b">'+cpmEsc(x.r.cp)+'</td><td>'+cpmEsc(x.r.project)+'</td><td>'+cpmEsc(x.r.quarter.replace('FY',''))+'</td><td>'+cpmEsc(x.r.client_name)+'</td><td>'+cpmEsc(x.r.flat)+'</td><td>'+cpmD(x.r.booking_date)+'</td><td class="n">'+cpmInr(x.r.consideration)+'</td><td class="n">'+cpmPct(x.base)+'</td><td class="n">'+cpmPct(x.up)+'</td><td class="n">'+cpmPct(x.ex)+'</td><td class="n b">'+cpmInr(x.amt)+'</td></tr>').join(''):'<tr><td colspan="11" class="cpm-none">No booking is above its locked slab.</td></tr>')
+    +'</tbody></table></div></div>';
+}
+
+/* ---------------------------------------------------------------- 4. Monthly Summary (+ charts) */
+function cpmBars(items,fmt,color){ const mx=Math.max(1,...items.map(i=>i[1]));
+  return '<div class="cpm-bars">'+items.map(i=>'<div class="cpm-bar1"><span class="l">'+cpmEsc(i[0])+'</span><span class="b"><i style="width:'+Math.max(2,Math.round(i[1]/mx*100))+'%;background:'+(color||'#0f766e')+'"></i></span><span class="v">'+fmt(i[1])+'</span></div>').join('')+'</div>'; }
+function cpmCols(items,fmt,color){ const mx=Math.max(1,...items.map(i=>i[1]));
+  return '<div class="cpm-cols">'+items.map(i=>'<div class="c" title="'+cpmEsc(i[0]+': '+fmt(i[1]))+'"><span class="v">'+fmt(i[1])+'</span><span class="b" style="height:'+Math.max(3,Math.round(i[1]/mx*120))+'px;background:'+(color||'#0f766e')+'"></span><span class="l">'+cpmEsc(i[0])+'</span></div>').join('')+'</div>'; }
+function cpmMonthly(){
+  const f=CPM_SUM, all=CPM.rows, projects=[...new Set(all.map(r=>r.project))].sort();
+  const rows=all.filter(r=>(!f.month||r.month===f.month)&&(!f.project||r.project===f.project));
+  const sum=(a,fn)=>a.reduce((t,r)=>t+(fn(r)||0),0), act=rows.filter(r=>r.active);
+  const lbl=m=>CPM_MON[+m.slice(5)-1]+" '"+m.slice(2,4);
+  const g={}; rows.forEach(r=>{ const k=r.month+'|'+r.project; (g[k]=g[k]||[]).push(r); });
+  const keys=Object.keys(g).sort().reverse();
+  const trendRows=all.filter(r=>!f.project||r.project===f.project), byM={}; trendRows.forEach(r=>{ (byM[r.month]=byM[r.month]||[]).push(r); });
+  const ms=Object.keys(byM).sort();
+  const byP={}; rows.forEach(r=>{ byP[r.project]=(byP[r.project]||0)+1; });
+  const paid=sum(rows,r=>r.brokPaid+r.incPaid), pend=sum(act,r=>r.brokBilledUnpaid+r.brokNotBilled+r.incPending);
+  const inr=n=>n>=1e5?'₹'+(n/1e5).toFixed(1)+' L':'₹'+Math.round(n).toLocaleString('en-IN');
+  return '<div class="cpm-bar cpm-bar-top">'+cpmFilterBtn('mon')+'</div>'
+    +cpmKpis([['Bookings',String(rows.length),(rows.length-act.length)+' cancelled'],['Consideration',cpmInrT(sum(rows,r=>+r.consideration)),''],['Brokerage',cpmInrT(sum(rows,r=>r.brok)),''],['Executive incentive',cpmInrT(sum(rows,r=>r.incFull)),'']])
+    +cpmKpis([['Paid',cpmInrT(paid),'brokerage + incentive'],['Pending',cpmInrT(pend),'brokerage + incentive','hi']])
+    +'<div class="cpm-charts">'
+    +'<div class="cpm-chart"><h4>Bookings by month</h4>'+cpmCols(ms.map(m=>[lbl(m),byM[m].length]),n=>String(n))+'</div>'
+    +'<div class="cpm-chart"><h4>Brokerage by month</h4>'+cpmCols(ms.map(m=>[lbl(m),byM[m].reduce((t,r)=>t+(r.brok||0),0)]),inr,'#6366f1')+'</div>'
+    +'<div class="cpm-chart"><h4>Bookings by project</h4>'+cpmBars(Object.keys(byP).sort((a,b)=>byP[b]-byP[a]).map(p=>[p,byP[p]]),n=>String(n),'#0ea5e9')+'</div>'
+    +'<div class="cpm-chart"><h4>Paid vs pending</h4>'+cpmBars([['Paid',paid],['Pending',pend]],inr,'#16a34a')+'</div></div>'
+    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Month</th><th>Project</th><th class="n">Bookings</th><th class="n">Active</th><th class="n">Cancelled</th><th class="n">Consideration</th><th class="n">Brokerage</th><th class="n">Executive Incentive</th><th class="n">Paid</th><th class="n">Pending</th></tr></thead><tbody>'
+    +keys.map(k=>{ const a=g[k], ac=a.filter(r=>r.active);
+      return '<tr><td class="b">'+lbl(k.split('|')[0])+'</td><td>'+cpmEsc(k.split('|')[1])+'</td><td class="n">'+a.length+'</td><td class="n">'+ac.length+'</td><td class="n">'+(a.length-ac.length)+'</td><td class="n">'+cpmInr(sum(a,r=>+r.consideration))+'</td><td class="n">'+cpmInr(sum(a,r=>r.brok))+'</td><td class="n">'+cpmInr(sum(a,r=>r.incFull))+'</td><td class="n">'+cpmInr(sum(a,r=>r.brokPaid+r.incPaid))+'</td><td class="n b">'+cpmInr(sum(ac,r=>r.brokBilledUnpaid+r.brokNotBilled+r.incPending))+'</td></tr>'; }).join('')
+    +'</tbody></table></div></div>';
+}
+
+/* ---------------------------------------------------------------- 5. Partner Summary (click a CP: its detail) */
+function cpmPartners(){
+  const g=cpmByCp(CPM.rows), sum=(a,k)=>a.reduce((t,r)=>t+(+r[k]||0),0);
+  let list=Object.keys(g).map(k=>{ const a=g[k], act=a.filter(r=>r.active);
+    return {id:k,name:(CPM.P[k]||{}).name||'No CP',n:a.length,act:act.length,can:a.length-act.length,proj:new Set(a.map(r=>r.project)).size,cons:sum(a,'consideration'),brok:sum(a,'brok'),inc:sum(a,'incFull'),
+      bPaid:sum(a,'brokPaid'),bPend:sum(act,'brokBilledUnpaid')+sum(act,'brokNotBilled'),iPaid:sum(a,'incPaid'),iPend:sum(act,'incPending')}; });
+  list.forEach(x=>x.total=x.bPend+x.iPend);
+  const q=CPM_PS.q.toLowerCase(); if(q) list=list.filter(x=>x.name.toLowerCase().indexOf(q)!==-1);
+  const s=CPM_PS.sort; list.sort((a,b)=>s==='name'?a.name.localeCompare(b.name):(b[s]||0)-(a[s]||0));
+  const hd=[['name','Channel Partner'],['n','Total Bookings'],['act','Active'],['can','Cancelled'],['proj','Projects'],['cons','Consideration'],['brok','Brokerage Earned'],['bPaid','Brokerage Paid'],['bPend','Brokerage Pending'],['inc','Exec Incentive'],['iPaid','Incentive Paid'],['iPend','Incentive Pending'],['total','Total Outstanding']];
+  return '<div class="cpm-card"><div class="cpm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input value="'+cpmEsc(CPM_PS.q)+'" placeholder="Search a channel partner" oninput="CPM_PS.q=this.value;cpmRedrawTab(4);const i=document.querySelector(\'.cpm-search input\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}"></div></div>'
+    +'<div class="cpm-tw"><table class="cpm-t"><thead><tr>'+hd.map((h,i)=>'<th class="srt'+(i?' n':'')+'" onclick="CPM_PS.sort=\''+h[0]+'\';cpmRedrawTab(4)">'+h[1]+(CPM_PS.sort===h[0]?' <i class="fa-solid fa-arrow-down-wide-short"></i>':'')+'</th>').join('')+'</tr></thead><tbody>'
+    +list.map(x=>'<tr class="clk" onclick="cpmPartnerDetail(\''+x.id+'\')"><td class="b">'+cpmEsc(x.name)+'</td><td class="n">'+x.n+'</td><td class="n">'+x.act+'</td><td class="n">'+x.can+'</td><td class="n">'+x.proj+'</td><td class="n">'+cpmInr(x.cons)+'</td><td class="n">'+cpmInr(x.brok)+'</td><td class="n">'+cpmInr(x.bPaid)+'</td><td class="n">'+cpmInr(x.bPend)+'</td><td class="n">'+cpmInr(x.inc)+'</td><td class="n">'+cpmInr(x.iPaid)+'</td><td class="n">'+cpmInr(x.iPend)+'</td><td class="n b">'+cpmInr(x.total)+'</td></tr>').join('')
+    +'</tbody></table></div></div>';
+}
+window.cpmPartnerDetail=function(pid){ const rows=CPM.rows.filter(r=>String(r.partner_id||0)===String(pid)), p=CPM.P[pid]||{name:'No CP'}, sum=(fn)=>rows.reduce((t,r)=>t+(fn(r)||0),0);
+  const ems=(p.primary_email?[p.primary_email]:[]).concat(p.extra_emails||[]);
+  cpmPanel('<div class="cpm-ph2"><div><h3>'+cpmEsc(p.name)+'</h3><div class="cpm-na">'+cpmEsc(ems.join(' · ')||'No email saved')+'</div></div></div>'
+    +cpmKpis([['Bookings',String(rows.length),rows.filter(r=>!r.active).length+' cancelled'],['Brokerage earned',cpmInrT(sum(r=>r.brok)),''],['Brokerage paid',cpmInrT(sum(r=>r.brokPaid)),''],['Outstanding',cpmInrT(sum(r=>r.active?r.brokBilledUnpaid+r.brokNotBilled+r.incPending:0)),'','hi']])
+    +'<div class="cpm-tw" style="margin-top:14px"><table class="cpm-t"><thead><tr><th>Booking Date</th><th>Project</th><th>Client</th><th>Flat</th><th class="n">Consideration</th><th class="n">Brokerage</th><th>Payable</th><th>Bill</th><th>Payout</th><th>Exec 50%</th><th>Exec Full</th><th>Unit</th></tr></thead><tbody>'
+    +rows.map(r=>'<tr class="clk" onclick="cpmDrawer(\''+r.id+'\')"><td>'+cpmD(r.booking_date)+'</td><td>'+cpmEsc(r.project)+'</td><td class="b">'+cpmEsc(r.client_name)+'</td><td>'+cpmEsc(r.flat)+'</td><td class="n">'+cpmInr(r.consideration)+'</td><td class="n">'+cpmInr(r.brok)+'</td><td>'+cpmSt(r.payable?'Yes':'No')+'</td><td>'+cpmD((r.po.brokerage||{}).bill_date)+'</td><td>'+cpmSt(r.bPay.st)+'</td><td>'+cpmSt(r.e50.st)+'</td><td>'+cpmSt(r.eFull.st)+'</td><td>'+cpmSt(r.unit_status)+'</td></tr>').join('')
+    +'</tbody></table></div>');
+};
+
+/* ---------------------------------------------------------------- the booking drawer: every field, milestone history, audit history */
+function cpmPanel(html){ let p=$('cpmPanel'); if(!p){ p=document.createElement('div'); p.id='cpmPanel'; document.body.appendChild(p); }
+  p.innerHTML='<div class="cpm-pbg" onclick="cpmPanelClose()"></div><div class="cpm-pin"><button class="cpm-px" onclick="cpmPanelClose()"><i class="fa-solid fa-xmark"></i></button>'+html+'</div>'; document.body.style.overflow='hidden'; }
+window.cpmPanelClose=function(){ const p=$('cpmPanel'); if(p) p.remove(); document.body.style.overflow=''; };
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('cpmPanel')) cpmPanelClose(); });
+// link a booking that is not in Farvision yet (e.g. from the CRM) to its Farvision booking by hand
+window.cpmFvPick=async function(id){ const r=CPM.rows.find(x=>x.id===id); if(!r) return;
+  const {data,error}=await sb.schema('cpm').rpc('fv_candidates',{p_from:'2026-04-01'}); if(error){ toast(error.message,'err'); return; }
+  const C=(data||[]).sort((a,b)=>Math.abs(new Date(a.booking_date)-new Date(r.booking_date))-Math.abs(new Date(b.booking_date)-new Date(r.booking_date))).slice(0,40);
+  cpmPanel('<div class="cpm-ph2"><div><h3>Link '+cpmEsc(r.client_name)+' to Farvision</h3><div class="cpm-na">Farvision bookings of this year not in the Booking Log yet, nearest to '+cpmD(r.booking_date)+' first. The flat, consideration and milestones then come from Farvision.</div></div></div>'
+    +(C.length?'<table class="cpm-crmt"><thead><tr><th>Booked</th><th>Client</th><th>Project</th><th>Flat</th><th></th></tr></thead><tbody>'+C.map(c=>'<tr><td>'+cpmD(c.booking_date)+'</td><td class="b">'+cpmEsc(c.customer)+'<div class="cpm-na">'+cpmEsc(c.booking_no)+'</div></td><td>'+cpmEsc(c.project)+'</td><td>'+cpmEsc(c.flat)+'</td><td><button class="cpm-btn" onclick="cpmFvLink(\''+id+'\',\''+cpmEsc(c.booking_no)+'\',this)">Link</button></td></tr>').join('')+'</tbody></table>'
+      :'<div class="cpm-none">No Farvision booking of this year is waiting to be linked.</div>')); };
+window.cpmFvLink=async function(id,fv,btn){ if(btn) btn.disabled=true;
+  const {error}=await sb.schema('cpm').rpc('link_fv',{p_id:id,p_fv:fv});
+  if(error){ if(btn) btn.disabled=false; toast(/link_fv|schema cache|does not exist/i.test(error.message)?'Linking by hand is set up tonight after 20:10 IST':error.message,'err'); return; }
+  toast('Linked to Farvision '+fv,'ok'); cpmPanelClose(); cpmReload(); };
+window.cpmDrawer=async function(id){
+  const r=CPM.rows.find(x=>x.id===id); if(!r) return;
+  const f=(k,v)=>'<div class="cpm-kv"><span>'+k+'</span><b>'+(v==null||v===''?'<span class="cpm-na">-</span>':v)+'</b></div>';
+  const pay=(lab,k,st)=>{ const p=r.po[k]||{}; return '<div class="cpm-dsec"><h4>'+lab+'</h4>'+f('Invoice / bill date',cpmD(p.bill_date))+f('Doc ID (JainE)',cpmEsc(p.doc_id))+f('Paid on',cpmD(p.paid_date))+f('Days',st.days)+f('Status',cpmSt(st.st))+'</div>'; };
+  cpmPanel('<div class="cpm-ph2"><div><h3>'+cpmEsc(r.client_name)+'</h3><div class="cpm-na">'+cpmEsc(r.project+' · '+(r.flat||'')+' · '+cpmD(r.booking_date))+'</div></div>'+cpmSt(r.unit_status)+'</div>'
+    +'<div class="cpm-dgrid">'
+    +'<div class="cpm-dsec"><h4>Booking</h4>'+f('Channel Partner',cpmEsc(r.cp))+f('CP Executive',cpmEsc(r.cp_executive))+f('CP Email',cpmEsc(r.cp_email))+f('Farvision booking',r.fv_booking_no?cpmEsc(r.fv_booking_no):'<span class="cpm-na">Not linked yet</span> <a class="cpm-lk" onclick="cpmFvPick(\''+r.id+'\')">Link to Farvision</a>')+f('Unit type',cpmEsc(r.unit_type))
+      +f('Sq ft',r.sba!=null?Number(r.sba).toLocaleString('en-IN'):null)+f('Rate / sq ft',r.rate!=null?'₹'+Number(r.rate).toLocaleString('en-IN'):null)+f('Consideration',cpmInr(r.consideration))+f('Total cost',r.total_cost!=null?cpmInr(r.total_cost):null)+f('Car parking',r.car_parking==null?null:r.car_parking?'Yes':'No')+(r.note?f('Note',cpmEsc(r.note)):'')+'</div>'
+    +'<div class="cpm-dsec"><h4>Brokerage & incentive (locked)</h4>'+f('Brokerage %',cpmPct(r.pct))+f('Brokerage ₹',cpmInr(r.brok))+f('Booking # in quarter',r.qtr)+f('Quarter total now',cpmQtrCount(r))+f('Slab sheet',cpmEsc(r.br&&r.br.config_version))+f('Worked out',r.br?cpmD(r.br.created_at)+' · '+cpmEsc(r.br.source||''):null)+f('Full executive incentive',cpmInr(r.incFull))+'</div>'
+    +'<div class="cpm-dsec"><h4>Milestones</h4>'+f('10% payment',cpmMs(r.m.p10,r.m.p10_date))+f('20% payment',cpmMs(r.m.p20,r.m.p20_date))+f('Agreement signed',cpmMs(r.m.agreement,r.m.agreement_date))+f('Brokerage payable',cpmSt(r.payable?'Yes':'No'))+'<div id="cpmMh" class="cpm-na" style="margin-top:6px">Loading history…</div></div>'
+    +pay('CP brokerage','brokerage',r.bPay)+pay('Executive 50%','exec50',r.e50)+pay('Executive full','execfull',r.eFull)
+    +'<div class="cpm-dsec"><h4>Cancellation</h4>'+f('Unit status',cpmSt(r.unit_status))+f('Cancellation date',cpmD(r.cancellation_date))+'</div>'
+    +'<div class="cpm-dsec"><h4>Emails</h4>'+(CPM.emails.filter(e=>e.booking_id===r.id).map(e=>'<div class="cpm-kv"><span>'+cpmEsc(e.kind==='cancellation'?'Cancellation':'Invoice request')+'</span><b>'+cpmEsc(e.status)+(e.sent_at?' · '+cpmD(e.sent_at):'')+'</b></div>').join('')||'<span class="cpm-na">None</span>')+'</div>'
+    +'</div><div class="cpm-dsec" style="margin-top:12px"><h4>Change history</h4><div id="cpmAh" class="cpm-na">Loading…</div></div>');
+  const S=sb.schema('cpm');
+  const [mh,ah]=await Promise.all([S.from('milestone_history').select('*').eq('booking_id',id).order('at',{ascending:false}).limit(50).then(x=>x.data||[]),
+    S.from('audit').select('at,by,action,before,after').eq('tbl','bookings').eq('row_id',id).order('at',{ascending:false}).limit(50).then(x=>x.data||[])]);
+  const m=$('cpmMh'); if(m) m.innerHTML=mh.length?mh.map(x=>cpmD(x.at)+' · '+cpmEsc(x.field)+': '+(x.new_value==='true'?'Done':'Pending')).join('<br>'):'No changes recorded yet';
+  const a=$('cpmAh'); if(a) a.innerHTML=ah.length?ah.map(x=>{ const ch=[]; if(x.before&&x.after) Object.keys(x.after).forEach(k=>{ if(['updated_at','created_at'].indexOf(k)===-1&&JSON.stringify(x.before[k])!==JSON.stringify(x.after[k])) ch.push(k.replace(/_/g,' ')+': '+cpmEsc(String(x.before[k]==null?'-':x.before[k]))+' → '+cpmEsc(String(x.after[k]==null?'-':x.after[k]))); });
+      return '<div class="cpm-ah"><b>'+cpmD(x.at)+'</b> '+cpmEsc(x.by||'JainE')+' · '+cpmEsc(x.action)+(ch.length?'<br>'+ch.join('<br>'):'')+'</div>'; }).join(''):'No changes recorded';
+};
+
+/* ---------------------------------------------------------------- settings: the 7-day monitoring threshold and the contract's term */
+window.cpmSettings=function(btn){ if(CPM_POP&&CPM_POP.btn===btn){ cpmPopClose(); return; } CPM_POP={btn:btn};
+  cpmPopShow(btn,'<div class="cpm-ph">Settings</div><div style="padding:4px 8px 8px"><label class="cpm-sl">Payment monitoring threshold (calendar days)<input id="cpmSt1" type="number" min="1" value="'+cpmEsc(CPM.set.pay_target_days||7)+'"></label>'
+    +'<label class="cpm-sl">Contract payment term (working days after invoice)<input id="cpmSt2" type="number" min="1" value="'+cpmEsc(CPM.set.contract_pay_working_days||14)+'"></label>'
+    +'<div class="cpm-na" style="margin:4px 0 10px">The threshold colours On time / Late here. The contract term (from the slab sheet) is shown to CPs; it does not change any status.</div>'
+    +'<button class="cpm-btn" style="width:100%;justify-content:center" onclick="cpmSettingsSave()">Save</button></div>',300); };
+window.cpmSettingsSave=async function(){ const a=+($('cpmSt1')||{}).value, b=+($('cpmSt2')||{}).value; if(!(a>0&&b>0)){ toast('Enter numbers above 0','warn'); return; }
+  const S=sb.schema('cpm'); const r=await S.from('settings').upsert([{key:'pay_target_days',value:String(a),updated_by:state.email,updated_at:new Date().toISOString()},{key:'contract_pay_working_days',value:String(b),updated_by:state.email,updated_at:new Date().toISOString()}],{onConflict:'key'});
+  if(r.error){ toast(r.error.message,'err'); return; } cpmPopClose(); toast('Saved','ok'); cpmReload(); };
+
+/* ---------------------------------------------------------------- landing: the two cards */
+async function cpmLanding(v){
+  v.innerHTML=cpmHead('CP Monitoring',false)+'<div class="loader"><div class="spin"></div></div>';
+  let nb='', np='';
+  try{ const S=sb.schema('cpm'); const [b,p,e]=await Promise.all([S.from('bookings').select('id',{count:'exact',head:true}),S.from('cp_portals').select('id',{count:'exact',head:true}),S.from('cp_portals').select('id',{count:'exact',head:true}).eq('status','Enabled')]);
+    nb=(b.count||0)+' bookings'; np=(p.error||e.error||!p.count)?'Being set up tonight':(e.count||0)+' of '+(p.count||0)+' portals enabled'; }catch(_e){}
+  if(PAGE!=='cp_monitor') return;
+  v.innerHTML=cpmHead('CP Monitoring',false)+'<div class="cpm-cards">'
+    +'<div class="cpm-card2" onclick="navTo(\'cp_monitor/b/0\')"><div class="ic" style="background:#ecfdf5;color:#0f766e"><i class="fa-solid fa-chart-column"></i></div><h2>Booking Monitoring</h2><p>Channel Partner bookings, brokerage, executive incentives, invoices and payments.</p><div class="m">'+cpmEsc(nb)+'</div><span class="go">Open <i class="fa-solid fa-arrow-right"></i></span></div>'
+    +'<div class="cpm-card2" onclick="navTo(\'cp_monitor/p/0\')"><div class="ic" style="background:#eef2ff;color:#4f46e5"><i class="fa-solid fa-globe"></i></div><h2>Page Monitoring</h2><p>Each Channel Partner\'s own portal: links, project information, rewards, media and documents.</p><div class="m">'+cpmEsc(np)+'</div><span class="go">Open <i class="fa-solid fa-arrow-right"></i></span></div>'
+    +'</div>';
+}
+
+const CPM_CSS='<style>'
++'.cpm-head{margin-bottom:6px}.cpm-card{margin-top:14px}'
++'.cpm-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 12px}.cpm-bar-top{margin:14px 0 0}.cpm-sp{flex:1}'
++'.cpm-search{position:relative;flex:1 1 240px;max-width:360px}.cpm-search i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--slate);font-size:12px}.cpm-search input{width:100%;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 10px 0 32px;font:inherit;font-size:13px;background:#fff}'
++'.cpm-search input:focus{outline:none;border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.13)}'
++'.cpm-btn{height:38px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 13px;font:inherit;font-size:13px;font-weight:500;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:.15s}.cpm-btn:hover{border-color:#99d5cc;color:#0f766e}'
++'.cpm-fbtn .cv{font-size:9px;color:#94a3b8;margin-left:2px}.cpm-fbtn b{background:#0f766e;color:#fff;border-radius:999px;font-size:11px;min-width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}.cpm-fbtn.on{border-color:#0f766e;color:#0f766e}'
++'.cpm-pop{position:fixed;z-index:9999;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.16);overflow:auto;padding:6px;font-size:13px;animation:cpmPopIn .14s ease-out;box-sizing:border-box}'
++'@keyframes cpmPopIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'
++'.cpm-ph{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 8px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#64748b}.cpm-ph a{cursor:pointer;color:#0f766e;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600}'
++'.cpm-ps{border-radius:9px}.cpm-ps.open{background:#f8fafc}.cpm-psh{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;cursor:pointer}.cpm-psh:hover{background:#f1f5f9}'
++'.cpm-psh span{font-weight:600;color:var(--ink);flex:none}.cpm-psh em{font-style:normal;color:#94a3b8;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;font-size:12.5px}.cpm-psh em.set{color:#0f766e;font-weight:600}.cpm-psh i{font-size:9px;color:#94a3b8}'
++'.cpm-pl{padding:2px 4px 6px;max-height:260px;overflow:auto}.cpm-pq{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:13px;margin:2px 0 6px;box-sizing:border-box}.cpm-pq:focus{outline:none;border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.13)}'
++'.cpm-po{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--ink)}.cpm-po:hover{background:#ecfdf5}.cpm-po.sel{font-weight:600;color:#0f766e}.cpm-po i{margin-left:auto;font-size:11px;color:#0f766e}.cpm-po small{margin-left:auto;font-size:10.5px;color:#94a3b8}'
++'.cpm-po.add{color:#0f766e;font-weight:600}.cpm-po.add i{margin:0;font-size:11px}.cpm-pe{padding:10px;color:#94a3b8;font-size:12px}'
++'.cpm-cb{height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:0 9px 0 10px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-width:140px;max-width:190px;justify-content:space-between;transition:.15s}'
++'.cpm-cb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpm-cb i{font-size:9px;color:#94a3b8}.cpm-cb:hover{border-color:#0f766e}.cpm-cb.empty{color:#94a3b8;font-weight:400}'
++'.cpm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px}.cpm-kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px}'
++'.cpm-kpi .l{font-size:12px;color:var(--slate);font-weight:600}.cpm-kpi .v{font-size:22px;font-weight:700;margin-top:6px;color:var(--ink);font-variant-numeric:tabular-nums}.cpm-kpi .s{font-size:11.5px;color:var(--slate);margin-top:3px}.cpm-kpi.hi .v{color:#0f766e}'
++'.cpm-tw{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}'
++'.cpm-t{border-collapse:separate;border-spacing:0;font-size:12.5px;width:100%}.cpm-t th{background:#f8fafc;color:#475569;font-size:11px;font-weight:700;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}'
++'.cpm-t th.n,.cpm-t td.n{text-align:right}.cpm-t th.srt{cursor:pointer}.cpm-t th.srt:hover{color:#0f766e}'
++'.cpm-t tr.g th{background:#fff;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer;user-select:none;padding:11px 10px;border-left:1px solid #eef2f7}.cpm-t tr.g th:first-child{border-left:0}'
++'.cpm-t tr.g th i{font-size:9px;color:#94a3b8;margin-right:6px}.cpm-t tr.g th span{font-weight:500;color:#94a3b8;margin-left:6px;font-size:11px}.cpm-t tr.g th:hover,.cpm-t tr.g th:hover i{color:#0f766e}'
++'.cpm-t .gs{border-left:1px solid #eef2f7}'
++'.cpm-t td{padding:8px 10px;border-bottom:1px solid #f1f5f9;white-space:nowrap;vertical-align:middle}.cpm-t td.n{font-variant-numeric:tabular-nums}.cpm-t td.b{font-weight:600}.cpm-t tbody tr:hover td{background:#fafcff}'
++'.cpm-t tr.cx td{color:#94a3b8;background:#fafafa}.cpm-t tr.cx .cpm-cl{text-decoration:line-through}.cpm-t tr.tot td{font-weight:700;background:#f8fafc}'
++'.cpm-cl{font-weight:600;max-width:260px;overflow:hidden;text-overflow:ellipsis}.cpm-i{color:#94a3b8;font-size:11px;cursor:help}'
++'.cpm-t th.w,.cpm-t td.w{min-width:250px}.cpm-pb{display:flex;align-items:center;gap:4px;width:100%}.cpm-pb span{flex:1;text-align:center;font-size:10.5px;font-weight:600;padding:3px 4px;border-radius:5px;background:#f1f5f9;color:#94a3b8}'
++'.cpm-pb span.on{background:#dcfce7;color:#166534}.cpm-pb b{flex:none;width:64px;text-align:center;font-size:11px;padding:3px 0;border-radius:999px;background:#f1f5f9;color:#64748b}.cpm-pb.yes b{background:#16a34a;color:#fff}'
++'.cpm-dots{display:inline-flex;gap:3px;vertical-align:middle;margin-right:6px}.cpm-dots i{width:8px;height:8px;border-radius:50%;background:#e2e8f0}.cpm-dots i.on{background:#16a34a}'
++'.cpm-st{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px}.cpm-st.g{background:#dcfce7;color:#166534}.cpm-st.a{background:#f1f5f9;color:#64748b}.cpm-st.r{background:#fee2e2;color:#b91c1c}.cpm-st.n{background:#f1f5f9;color:#64748b}'
++'.cpm-ed{display:inline-flex;align-items:center;gap:4px}.cpm-ed input{height:30px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);background:#fff}'
++'.cpm-ed input[type=date]{width:130px;padding:0 6px}.cpm-ed input:focus{outline:none;border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.13)}.cpm-ed input::placeholder{font-weight:400;color:#94a3b8}'
++'.cpm-ok,.cpm-x{width:28px;height:28px;border-radius:7px;border:1px solid var(--line);background:#fff;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:12px;color:#475569}'
++'.cpm-ed.dirty .cpm-ok,.cpm-ed.dirty .cpm-x{display:inline-flex}.cpm-ed.dirty .cpm-ok{background:#0f766e;border-color:#0f766e;color:#fff}.cpm-ed.dirty input{border-color:#0f766e}'
++'.cpm-lk{color:#0f766e;font-weight:600;cursor:pointer}.cpm-lk:hover{text-decoration:underline}.cpm-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}'
++'.cpm-na{color:#94a3b8;font-size:12px}.cpm-none{text-align:center;color:var(--slate);padding:24px!important}'
++'.cpm-back{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;margin-bottom:10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.06);transition:.15s}.cpm-back:hover{border-color:#0f766e;color:#0f766e;background:#f0fdfa}.cpm-crm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;font-size:13px;color:#78350f}.cpm-crm b{color:#92400e}.cpm-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;background:#fef3c7;color:#92400e;white-space:nowrap}.cpm-crmt{width:100%;border-collapse:collapse}.cpm-crmt td{padding:9px 10px;border-bottom:1px solid #eef2f6;font-size:13px;vertical-align:top}.cpm-crmt th{padding:8px 10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#64748b;border-bottom:1px solid #e2e8f0}.cpm-hb{display:flex;gap:8px;flex-wrap:wrap}'
++'.cpm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;margin-top:18px}'
++'.cpm-card2{background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px;cursor:pointer;transition:.18s;position:relative;min-height:220px;display:flex;flex-direction:column}'
++'.cpm-card2:hover{border-color:#0f766e;box-shadow:0 12px 32px rgba(15,23,42,.08);transform:translateY(-2px)}.cpm-card2 .ic{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px}'
++'.cpm-card2 h2{margin:18px 0 6px;font-size:20px}.cpm-card2 p{margin:0;color:var(--slate);font-size:14px;line-height:1.55}.cpm-card2 .m{margin-top:14px;font-size:13px;font-weight:600;color:var(--ink2)}.cpm-card2 .go{margin-top:auto;padding-top:16px;color:#0f766e;font-weight:600;font-size:13.5px}'
++'.cpm-t tr.clk{cursor:pointer}.cpm-t tr.sel td{background:#ecfdf5!important}.cpm-lnk{cursor:pointer}.cpm-lnk:hover{color:#0f766e;text-decoration:underline}'
++'.cpm-badge{background:#0f766e;color:#fff;border-radius:999px;font-size:11px;padding:0 7px;margin-left:2px}'
++'.cpm-pager{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:10px;font-size:12.5px;color:var(--slate)}.cpm-pager .cpm-btn{height:30px;padding:0 10px}.cpm-pager .cpm-btn:disabled{opacity:.4;cursor:default}'
++'.cpm-sec-h{display:flex;align-items:baseline;gap:12px;margin:22px 0 10px;flex-wrap:wrap}.cpm-sec-h h3{margin:0;font-size:15px}.cpm-sec-h a{font-size:12.5px;color:#0f766e;cursor:pointer;margin-left:8px;font-weight:600}'
++'.cpm-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:14px}.cpm-chart{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px}.cpm-chart h4{margin:0 0 12px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--slate)}'
++'.cpm-cols{display:flex;align-items:flex-end;gap:6px;height:170px;overflow-x:auto}.cpm-cols .c{flex:1;min-width:34px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}.cpm-cols .b{width:70%;border-radius:5px 5px 0 0}.cpm-cols .v{font-size:10.5px;color:var(--slate);white-space:nowrap}.cpm-cols .l{font-size:10.5px;color:var(--slate);white-space:nowrap}'
++'.cpm-bars{display:flex;flex-direction:column;gap:8px}.cpm-bar1{display:grid;grid-template-columns:120px 1fr 80px;gap:8px;align-items:center;font-size:12.5px}.cpm-bar1 .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpm-bar1 .b{background:#f1f5f9;border-radius:6px;height:12px;overflow:hidden}.cpm-bar1 .b i{display:block;height:100%;border-radius:6px}.cpm-bar1 .v{text-align:right;font-weight:600}'
++'#cpmPanel{position:fixed;inset:0;z-index:9000}#cpmPanel .cpm-pbg{position:fixed;inset:0;background:rgba(15,23,42,.45)}#cpmPanel{display:flex;align-items:center;justify-content:center;padding:24px}#cpmPanel .cpm-pin{position:relative;width:min(860px,100%);max-height:calc(100vh - 48px);background:#f8fafc;overflow:auto;padding:24px 26px;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.28);animation:cpmPop .16s ease-out}@keyframes cpmPop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}'
++'@keyframes cpmIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}.cpm-px{position:absolute;right:18px;top:16px;width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:#fff;cursor:pointer}'
++'.cpm-ph2{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:0 44px 14px 0}.cpm-ph2 h3{margin:0;font-size:19px}'
++'.cpm-dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.cpm-dsec{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}.cpm-dsec h4{margin:0 0 8px;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:#0f766e}'
++'.cpm-kv{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:13px;border-bottom:1px dashed #eef2f7}.cpm-kv:last-child{border-bottom:0}.cpm-kv span{color:var(--slate)}.cpm-kv b{font-weight:600;text-align:right}'
++'.cpm-ah{font-size:12.5px;padding:6px 0;border-bottom:1px solid #f1f5f9;color:var(--ink2);line-height:1.5}.cpm-ah b{color:var(--ink)}'
++'.cpm-sl{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:10px}.cpm-sl input{display:block;width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;margin-top:4px;font:inherit;box-sizing:border-box}'
++'</style>';
+
+/* ---------------------------------------------------------------- the opening: an arc reactor powering up (Ayush 26 Nov,
+   "for fun"). Plays once each time the module is opened, over the work area; a click skips it. Drawn here in SVG/CSS. */
+function cpmReactor(){
+  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const seg=n=>{ let s=''; for(let i=0;i<n;i++){ const a=i*360/n; s+='<rect x="-9" y="-118" width="18" height="34" rx="3" transform="rotate('+a+')"/>'; } return s; };
+  const tick=n=>{ let s=''; for(let i=0;i<n;i++){ s+='<line x1="0" y1="-160" x2="0" y2="'+(i%5?-152:-144)+'" transform="rotate('+(i*360/n)+')"/>'; } return s; };
+  const el=document.createElement('div'); el.id='cpmArc'; el.title='Click to skip';
+  el.innerHTML='<style>'
+    +'#cpmArc{position:fixed;inset:0;z-index:10000;background:radial-gradient(circle at 50% 50%,#0b1e2d 0%,#050b12 60%,#020409 100%);display:flex;align-items:center;justify-content:center;flex-direction:column;cursor:pointer;animation:arcOut .6s ease-in 3.1s forwards;overflow:hidden}'
+    +'#cpmArc svg{width:min(70vmin,560px);height:min(70vmin,560px);overflow:visible;filter:drop-shadow(0 0 18px rgba(80,220,255,.55))}'
+    +'#cpmArc .ring{fill:none;stroke:#7fe7ff;stroke-width:3;opacity:0;animation:arcIn .5s ease-out forwards}'
+    +'#cpmArc .r1{animation-delay:.15s}#cpmArc .r2{animation-delay:.35s;stroke-width:1.5;stroke-dasharray:4 10}#cpmArc .r3{animation-delay:.55s;stroke-width:6;stroke:#38bdf8}'
+    +'#cpmArc .ticks{stroke:#7fe7ff;stroke-width:2;opacity:0;animation:arcIn .4s ease-out .3s forwards,spin 14s linear infinite}'
+    +'#cpmArc .segs{fill:#0ea5e9;stroke:#bff4ff;stroke-width:1.5;opacity:0;animation:segOn .9s steps(10) .6s forwards,spinR 6s linear .6s infinite}'
+    +'#cpmArc .inner{fill:none;stroke:#bff4ff;stroke-width:2;stroke-dasharray:30 14;animation:spin 3s linear infinite;opacity:0;animation-delay:0s;}'
+    +'#cpmArc .inner{animation:arcIn .4s ease-out .9s forwards,spin 3s linear infinite}'
+    +'#cpmArc .tri{fill:none;stroke:#e0fbff;stroke-width:4;opacity:0;animation:arcIn .3s ease-out 1.3s forwards,spinR 9s linear infinite}'
+    +'#cpmArc .core{fill:url(#arcCore);opacity:0;transform-origin:center;animation:coreOn 1.2s cubic-bezier(.2,.8,.2,1) 1.4s forwards,pulse 1.1s ease-in-out 2.6s infinite}'
+    +'#cpmArc .flash{position:absolute;inset:0;background:radial-gradient(circle,#e6fdff 0%,rgba(127,231,255,.6) 25%,rgba(5,11,18,0) 60%);opacity:0;animation:flash 1s ease-out 2.4s forwards;pointer-events:none}'
+    +'#cpmArc .lbl{margin-top:26px;font:600 13px/1 inherit;letter-spacing:6px;text-transform:uppercase;color:#7fe7ff;opacity:0;animation:arcIn .5s ease-out 1.9s forwards;text-shadow:0 0 12px rgba(127,231,255,.8)}'
+    +'#cpmArc .lbl b{display:block;margin-top:10px;font-size:10px;letter-spacing:4px;color:#3b82a6;font-weight:600}'
+    +'#cpmArc g.spin{transform-origin:0 0}'
+    +'@keyframes arcIn{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}'
+    +'@keyframes segOn{from{opacity:0}to{opacity:1}}'
+    +'@keyframes spin{to{transform:rotate(360deg)}}@keyframes spinR{to{transform:rotate(-360deg)}}'
+    +'@keyframes coreOn{0%{opacity:0;transform:scale(.2)}60%{opacity:1;transform:scale(1.15)}100%{opacity:1;transform:scale(1)}}'
+    +'@keyframes pulse{50%{transform:scale(1.07);filter:brightness(1.3)}}'
+    +'@keyframes flash{0%{opacity:0}35%{opacity:1}100%{opacity:0}}'
+    +'@keyframes arcOut{to{opacity:0;visibility:hidden}}'
+    +'#cpmArc .ring,#cpmArc .ticks,#cpmArc .segs,#cpmArc .inner,#cpmArc .tri,#cpmArc .core{transform-box:fill-box;transform-origin:center}'
+    +'</style>'
+    +'<svg viewBox="-200 -200 400 400"><defs><radialGradient id="arcCore"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#c8f7ff"/><stop offset=".7" stop-color="#38bdf8"/><stop offset="1" stop-color="#0369a1" stop-opacity="0"/></radialGradient></defs>'
+    +'<circle class="ring r1" r="178"/><circle class="ring r2" r="168"/><g class="ticks">'+tick(60)+'</g><circle class="ring r3" r="128"/>'
+    +'<g class="segs">'+seg(10)+'</g><circle class="inner" r="76"/>'
+    +'<polygon class="tri" points="0,-62 54,31 -54,31"/><circle class="core" r="58"/></svg>'
+    +'<div class="lbl">CP Booking Monitoring<b>Systems online</b></div><div class="flash"></div>';
+  const done=()=>{ if(el.parentNode) el.remove(); };
+  el.addEventListener('click',done); el.addEventListener('animationend',e=>{ if(e.animationName==='arcOut') done(); });
+  setTimeout(done,4200);
+  document.body.appendChild(el);
+}
+
+/* ---------------------------------------------------------------- 6. Executive Claims (exec-claim.html, 26 Nov 2026) */
+const CPM_STAGE={first50:'1st 50%',second50:'2nd 50%',full:'Full 100%'};
+window.cpmFormLink=function(){ const u=location.origin+'/exec-claim.html';
+  try{ navigator.clipboard.writeText(u); toast('Form link copied: '+u,'ok'); }catch(e){ prompt('Executive Incentive Claim form link',u); } };
+window.cpmDoc=async function(path){
+  const {data}=await sb.auth.getSession(); const t=data&&data.session&&data.session.access_token; if(!t){ toast('Please sign in again','warn'); return; }
+  const w=window.open('','_blank');
+  const r=await fetch(SUPABASE_URL+'/functions/v1/exec-claim',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({action:'file',path:path})});
+  const d=await r.json().catch(()=>({})); if(d&&d.url){ if(w) w.location=d.url; else location.href=d.url; } else { if(w) w.close(); toast((d&&d.error)||'Could not open the document','err'); } };
+function cpmClaims(){
+  const C=CPM.claims||[];
+  if(!C.length) return '<div class="cpm-bar"><span class="cpm-na">No executive claims yet. Share the form with "Executive form link" above.</span></div>';
+  const rows=[]; C.forEach(c=>(c.items||[]).sort((a,b)=>a.seq-b.seq).forEach(it=>rows.push({c:c,it:it})));
+  const fileBtn=(c,k,lab)=>{ const f=(c.files||[]).find(x=>x.kind===k); return f?'<a class="cpm-lk" onclick="cpmDoc(\''+cpmEsc(f.path)+'\')">'+lab+'</a>':''; };
+  return cpmKpis([['Claims',String(C.length),''],['Bookings claimed',String(rows.length),rows.filter(x=>!x.it.booking_id).length+' not linked yet'],['Amount claimed',cpmInrT(C.reduce((a,c)=>a+(+c.total_amount||0),0)),'']])
+    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Submitted</th><th>Invoice No</th><th>Executive</th><th>Contact</th><th>Stage</th><th>Project</th><th>Flat</th><th>Client</th><th>Booking Date</th><th class="n">Amount</th><th>Booking Log</th><th>Bank</th><th>Documents</th></tr></thead><tbody>'
+    +rows.map(x=>{ const c=x.c, it=x.it, b=it.booking_id?CPM.raw.find(r=>r.id===it.booking_id):null;
+      return '<tr><td>'+cpmD((c.submitted_at||'').slice(0,10))+'</td><td class="b">'+cpmEsc(it.invoice_no)+'</td><td class="b">'+cpmEsc(c.exec_name)+(c.company?'<div class="cpm-na">'+cpmEsc(c.company)+'</div>':'')+'</td>'
+        +'<td>'+cpmEsc(c.phone)+'<div class="cpm-na">'+cpmEsc(c.email)+'</div></td><td>'+cpmEsc(CPM_STAGE[it.stage]||it.stage)+'</td><td>'+cpmEsc(it.project)+'</td><td>'+cpmEsc([it.block,it.flat].filter(Boolean).join('-'))+(it.unit_type?'<div class="cpm-na">'+cpmEsc(it.unit_type)+'</div>':'')+'</td>'
+        +'<td>'+cpmEsc(it.client_name)+'</td><td>'+cpmD(it.booking_date)+'</td><td class="n">'+(it.amount!=null?cpmInr(it.amount):'<span class="cpm-na">To confirm</span>')+'</td>'
+        +'<td>'+(b?'<span class="cpm-st g">'+cpmEsc(b.client_name.split('|')[0].trim())+'</span>':'<span class="cpm-st n" title="'+cpmEsc(it.match_note||'')+'">Not linked</span>')+'</td>'
+        +'<td>'+cpmEsc(c.bank_name)+'<div class="cpm-na">'+cpmEsc(c.account_no)+' · '+cpmEsc(c.ifsc)+'</div></td>'
+        +'<td>'+[fileBtn(c,'pan','PAN'),fileBtn(c,'aadhaar','Aadhaar'),fileBtn(c,'cheque','Cheque')].filter(Boolean).join(' · ')+'</td></tr>'; }).join('')
+    +'</tbody></table></div></div>';
+}
+
+/* ============================ CP MONITORING · PAGE MONITORING (27 Nov 2026) ============================
+   Master Development Prompt v2, section 10-13. The internal workspace for every Channel Partner's public portal (cp.html).
+   Three tabs: CP Pages | Project Data | Media & Documents (rewards included).
+   - Every CP gets a portal by itself (database trigger on cpm.partners); nothing to create here.
+   - The link is a bearer link: no login, no password, no OTP. Whoever has it can open it - stated in Settings below.
+   - Enable / Disable takes effect on the portal's very next request (the server checks it every time), open tabs included.
+   - "New link" makes a new token; the old link stops working at once.
+   - Project Data is structured (description, highlights, unit types, amenities, specifications, location, connectivity),
+     edited as a Draft and Published; every save is kept in cp_project_history. CPs can never edit it.
+   - Files go to the private S3 bucket (portal/cp-portal/...) through the existing s3-sign; CPs only ever get 5-minute links
+     made by the cp-portal function after it has checked the file is theirs. */
+const CPP_TABS=['CP Pages','Project Data','Media & Documents'];
+let CPP=null, CPP_Q='', CPP_PROJ=null, CPP_MT='rewards', CPP_MCP='';
+function cppUrl(t){ return location.origin+'/cp.html#t='+t; }
+async function cppLoad(){
+  const S=sb.schema('cpm');
+  const q=(t,sel,ord)=>{ let x=S.from(t).select(sel||'*'); if(ord) x=x.order(ord[0],{ascending:!!ord[1]}); return x.then(r=>{ if(r.error) throw r.error; return r.data||[]; }); };
+  const [po,pt,bk,pr,ct,rw,md]=await Promise.all([q('cp_portals','*'),q('partners','*',['name',1]),q('bookings','id,partner_id,unit_status'),q('cp_projects','*',['sort',1]),
+    q('cp_portal_content','*'),q('cp_rewards','*',['reward_date',0]),q('cp_media','*',['created_at',0])]);
+  const P={}; pt.forEach(p=>P[p.id]=p);
+  CPP={portals:po,partners:pt,P:P,bookings:bk,projects:pr,content:ct,rewards:rw.filter(r=>!r.deleted_at),media:md.filter(m=>!m.deleted_at)};
+}
+async function cppView(v,seg){
+  const ti=Math.min(2,Math.max(0,parseInt(seg[1])||0));
+  const head=cpmHead('Page Monitoring',true)+CPP_CSS+cpmTabs('p',CPP_TABS,ti);
+  try{
+    if(!CPP){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await cppLoad(); if(PAGE!=='cp_monitor') return; }
+    v.innerHTML=head+'<div id="cppBody" data-ti="'+ti+'">'+[cppPages,cppProjects,cppMedia][ti]()+'</div>';
+  }catch(e){ const m=String((e&&e.message)||e);
+    v.innerHTML=head+'<div class="card card-pad" style="color:'+(/does not exist|schema cache|cp_port/.test(m)?'var(--slate)':'#b91c1c')+'">'+(/does not exist|schema cache|cp_port/.test(m)?'<i class="fa-solid fa-moon"></i> Page Monitoring is being set up tonight - it shows here from 8:30 PM.':'Could not load: '+esc(m))+'</div>'; }
+}
+function cppRedraw(){ const b=$('cppBody'); if(!b) return; const ti=+b.dataset.ti||0; b.innerHTML=[cppPages,cppProjects,cppMedia][ti](); }
+window.cppReload=async function(){ CPP=null; renderPage(); };
+
+/* ---------------------------------------------------------------- 1. CP Pages */
+function cppPages(){
+  const q=CPP_Q.toLowerCase(), cnt={}; CPP.bookings.forEach(b=>{ if(b.partner_id) cnt[b.partner_id]=(cnt[b.partner_id]||0)+1; });
+  const rows=CPP.portals.map(p=>Object.assign({},p,{cp:CPP.P[p.partner_id]||{}})).filter(p=>!q||[p.cp.name,p.cp.firm,p.cp.primary_email].join(' ').toLowerCase().indexOf(q)!==-1)
+    .sort((a,b)=>(cnt[b.partner_id]||0)-(cnt[a.partner_id]||0)||String(a.cp.name).localeCompare(String(b.cp.name)));
+  const on=CPP.portals.filter(p=>p.status==='Enabled').length;
+  return cpmKpis([['Portals',String(CPP.portals.length),'one for every channel partner'],['Enabled',String(on),(CPP.portals.length-on)+' disabled','hi'],['Visited in the last 7 days',String(CPP.portals.filter(p=>p.last_accessed_at&&Date.now()-Date.parse(p.last_accessed_at)<7*864e5).length),'']])
+    +'<div class="cpm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input value="'+cpmEsc(CPP_Q)+'" placeholder="Search a channel partner" oninput="CPP_Q=this.value;cppRedraw();const i=document.querySelector(\'#cppBody .cpm-search input\');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div><span class="cpm-sp"></span>'
+    +'<button class="cpm-btn" onclick="cppPortalSettings()"><i class="fa-solid fa-gear"></i> Portal settings</button></div>'
+    +'<div class="cpm-tw"><table class="cpm-t"><thead><tr><th>CP Name</th><th>Firm Name</th><th>CP Email</th><th class="n">Total Bookings</th><th>Page Status</th><th>Page Created</th><th>Last Accessed</th><th>Page Link</th><th>Actions</th></tr></thead><tbody>'
+    +(rows.length?rows.map(p=>'<tr><td class="b">'+cpmEsc(p.cp.name)+'</td><td>'+cpmEsc(p.cp.firm||'')+'</td><td>'+cpmEsc(p.cp.primary_email||'')+'</td><td class="n">'+(cnt[p.partner_id]||0)+'</td>'
+      +'<td><label class="cpp-sw"><input type="checkbox" '+(p.status==='Enabled'?'checked':'')+' onchange="cppToggle(\''+p.id+'\',this.checked)"><span></span></label> '+cpmSt(p.status==='Enabled'?'Active':'Cancelled').replace('Active','Enabled').replace('Cancelled','Disabled')+'</td>'
+      +'<td>'+cpmD(p.created_at)+'</td><td>'+(p.last_accessed_at?cpmD(p.last_accessed_at)+' <span class="cpm-na">'+new Date(p.last_accessed_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})+'</span>':'<span class="cpm-na">Never</span>')+'</td>'
+      +'<td><span class="cpp-link">…'+cpmEsc(p.token.slice(-8))+'</span></td>'
+      +'<td class="cpp-act"><button class="cpm-btn" title="Copy link" onclick="cppCopy(\''+p.id+'\')"><i class="fa-regular fa-copy"></i></button><button class="cpm-btn" title="Preview" onclick="cppPreview(\''+p.id+'\')"><i class="fa-regular fa-eye"></i></button><button class="cpm-btn" title="Settings" onclick="cppSettings(\''+p.id+'\')"><i class="fa-solid fa-sliders"></i></button></td></tr>').join('')
+      :'<tr><td colspan="9" class="cpm-none">No portal matches.</td></tr>')+'</tbody></table></div>';
+}
+window.cppCopy=function(id){ const p=CPP.portals.find(x=>x.id===id); if(!p) return; const u=cppUrl(p.token);
+  try{ navigator.clipboard.writeText(u); toast('Link copied','ok'); }catch(e){ prompt('Portal link',u); } };
+window.cppPreview=function(id){ const p=CPP.portals.find(x=>x.id===id); if(p) window.open(cppUrl(p.token),'_blank','noopener'); };
+window.cppToggle=async function(id,on){
+  const {error}=await sb.schema('cpm').from('cp_portals').update({status:on?'Enabled':'Disabled',status_changed_at:new Date().toISOString(),status_changed_by:state.email}).eq('id',id);
+  if(error){ toast(error.message,'err'); cppRedraw(); return; }
+  const p=CPP.portals.find(x=>x.id===id); if(p) p.status=on?'Enabled':'Disabled'; toast(on?'Portal enabled':'Portal disabled - the link stops working now','ok'); cppRedraw(); };
+window.cppSettings=function(id){ const p=CPP.portals.find(x=>x.id===id); if(!p) return; const cp=CPP.P[p.partner_id]||{};
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-sliders"></i> '+cpmEsc(cp.name)+' · portal</h3><span class="x" onclick="closeModal()">&times;</span></div><div class="modal-body" style="width:min(94vw,560px)">'
+    +'<div class="cpm-kv"><span>Status</span><b>'+cpmEsc(p.status)+(p.status_changed_at?' · '+cpmD(p.status_changed_at)+' by '+cpmEsc(p.status_changed_by||''):'')+'</b></div>'
+    +'<div class="cpm-kv"><span>Created</span><b>'+cpmD(p.created_at)+'</b></div><div class="cpm-kv"><span>Link last replaced</span><b>'+(p.token_rotated_at?cpmD(p.token_rotated_at):'Never')+'</b></div>'
+    +'<label class="cpp-chk"><input type="checkbox" '+(p.override_active?'checked':'')+' onchange="cppOverride(\''+p.id+'\',this.checked)"> Keep this portal enabled even if the CP is deactivated</label>'
+    +'<div class="cpp-warn"><b>About this link.</b> The portal has no login, password or OTP: anyone who has the link can open it, and it can be forwarded. JainE cannot tell who is viewing; "Last Accessed" only shows that the link was opened. If a link reaches the wrong person, replace it - the old link stops working at once - and send the new one to the CP.</div>'
+    +'</div><div class="modal-foot"><button class="btn" onclick="closeModal()">Close</button><button class="btn" style="color:#b91c1c" onclick="cppRotate(\''+p.id+'\')"><i class="fa-solid fa-rotate"></i> Replace link</button></div>','md'); };
+window.cppOverride=async function(id,on){ const {error}=await sb.schema('cpm').from('cp_portals').update({override_active:on}).eq('id',id); if(error){ toast(error.message,'err'); return; } const p=CPP.portals.find(x=>x.id===id); if(p) p.override_active=on; toast('Saved','ok'); };
+window.cppRotate=async function(id){ if(!confirm('Replace this portal\'s link? The current link will stop working immediately.')) return;
+  const {data,error}=await sb.schema('cpm').rpc('portal_rotate',{p_portal:id}); if(error){ toast(error.message,'err'); return; }
+  const p=CPP.portals.find(x=>x.id===id); if(p){ p.token=data; p.token_rotated_at=new Date().toISOString(); }
+  closeModal(); try{ navigator.clipboard.writeText(cppUrl(data)); }catch(e){} toast('New link made and copied - the old one no longer works','ok'); cppRedraw(); };
+/* About Jain Group + Help & Contact (shown in every portal) */
+window.cppPortalSettings=function(){ const g=k=>(CPP.content.find(c=>c.key===k)||{}).draft||{};
+  const a=g('about'), h=g('help');
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-gear"></i> Portal content for every CP</h3><span class="x" onclick="closeModal()">&times;</span></div><div class="modal-body" style="width:min(96vw,760px)">'
+    +'<h4 class="cpp-h4">About Jain Group</h4><div class="cpm-sub" style="margin:-4px 0 10px">The rest of About (why us, values, journey, leaders, awards, hotels, portfolio) comes from the Jain Group website and is kept as it is when you save.</div>'
+    +'<label class="cpm-sl">Tagline<input id="cppA0" value="'+cpmEsc(a.tagline||'')+'"></label>'
+    +'<label class="cpm-sl">Our Story (a blank line between paragraphs)<textarea id="cppA1" rows="6">'+cpmEsc((a.intro||(a.text?[a.text]:[])).join('\n\n'))+'</textarea></label>'
+    +'<label class="cpm-sl">Highlight cards (one per line: number | label | detail)<textarea id="cppA2" rows="6">'+cpmEsc((a.highlights||[]).map(x=>[x.n,x.l,x.d].join(' | ')).join('\n'))+'</textarea></label>'
+    +'<div class="cpp-g2"><label class="cpm-sl">Mission<textarea id="cppA3" rows="3">'+cpmEsc(a.mission||'')+'</textarea></label><label class="cpm-sl">Vision<textarea id="cppA4" rows="3">'+cpmEsc(a.vision||'')+'</textarea></label></div>'
+    +'<h4 class="cpp-h4">Help & Contact</h4><div class="cpp-g2"><label class="cpm-sl">CP Team contact person<input id="cppH1" value="'+cpmEsc(h.person||'')+'"></label><label class="cpm-sl">Official email<input id="cppH2" value="'+cpmEsc(h.email||'')+'"></label>'
+    +'<label class="cpm-sl">Phone numbers<input id="cppH3" value="'+cpmEsc(h.phones||'')+'"></label><label class="cpm-sl">Office address<input id="cppH4" value="'+cpmEsc(h.address||'')+'"></label></div>'
+    +'<label class="cpm-sl">Invoice submission guidance<textarea id="cppH5" rows="3">'+cpmEsc(h.invoice||'')+'</textarea></label>'
+    +'<label class="cpm-sl">How brokerage works<textarea id="cppH6" rows="3">'+cpmEsc(h.process||'')+'</textarea></label>'
+    +'<label class="cpm-sl">Payment timelines<textarea id="cppH7" rows="2">'+cpmEsc(h.timelines||'')+'</textarea></label>'
+    +'<label class="cpm-sl">FAQs (first line: topic | question, then the answer, a blank line between)<textarea id="cppH8" rows="10">'+cpmEsc((h.faqs||[]).map(f=>(f.c?f.c+' | ':'')+f.q+'\n'+f.a).join('\n\n'))+'</textarea></label>'
+    +'</div><div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn" onclick="cppPortalSave(false)">Save draft</button><button class="btn btn-primary" onclick="cppPortalSave(true)"><i class="fa-solid fa-upload"></i> Save & publish</button></div>','lg'); };
+window.cppPortalSave=async function(pub){ const v=id=>($(id)||{}).value||'';
+  // keep every other About / Help key (from the website) and change only the fields this form shows
+  const g=k=>(CPP.content.find(c=>c.key===k)||{}).draft||{};
+  const about=Object.assign({},g('about'),{tagline:v('cppA0').trim(),intro:v('cppA1').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean),
+    highlights:v('cppA2').split('\n').map(x=>x.split('|').map(y=>y.trim())).filter(x=>x[0]).map(x=>({n:x[0],l:x[1]||'',d:x[2]||''})),mission:v('cppA3').trim(),vision:v('cppA4').trim()});
+  delete about.text; delete about.facts;
+  const faqs=v('cppH8').split(/\n\s*\n/).map(b=>b.split('\n')).filter(x=>x[0]&&x[0].trim()).map(x=>{ const i=x[0].indexOf(' | '); return {c:i>0?x[0].slice(0,i).trim():'General',q:(i>0?x[0].slice(i+3):x[0]).trim(),a:x.slice(1).join(' ').trim()}; });
+  const help=Object.assign({},g('help'),{person:v('cppH1').trim(),email:v('cppH2').trim(),phones:v('cppH3').trim(),address:v('cppH4').trim(),invoice:v('cppH5').trim(),process:v('cppH6').trim(),timelines:v('cppH7').trim(),faqs:faqs});
+  const now=new Date().toISOString(), S=sb.schema('cpm');
+  const rows=[['about',about],['help',help]].map(x=>Object.assign({key:x[0],draft:x[1],updated_by:state.email,updated_at:now},pub?{published:x[1],published_at:now}:{}));
+  const {error}=await S.from('cp_portal_content').upsert(rows,{onConflict:'key'}); if(error){ toast(error.message,'err'); return; }
+  rows.forEach(r=>{ const c=CPP.content.find(x=>x.key===r.key); if(c) Object.assign(c,r); }); closeModal(); toast(pub?'Published to every portal':'Draft saved','ok'); };
+
+/* ---------------------------------------------------------------- 2. Project Data (structured, Draft -> Published, history) */
+const CPP_FIELDS=[['description','Description','text'],['location','Location','line'],['highlights','Highlights','list'],['unit_types','Unit types','list'],['amenities','Amenities','list'],['specifications','Specifications','list'],['connectivity','Connectivity','list'],['other','Other information','text']];
+function cppProjects(){
+  const P=CPP.projects; if(!CPP_PROJ&&P.length) CPP_PROJ=P[0].id; const p=P.find(x=>x.id===CPP_PROJ);
+  const changed=p&&JSON.stringify(p.draft||{})!==JSON.stringify(p.published||{});
+  return '<div class="cpp-split"><div class="cpp-list">'+P.map(x=>'<div class="cpp-li'+(x.id===CPP_PROJ?' on':'')+'" onclick="CPP_PROJ='+x.id+';cppRedraw()"><b>'+cpmEsc(x.project)+'</b><span>'+(x.status==='Published'?(JSON.stringify(x.draft)!==JSON.stringify(x.published)?'Published · changes not published':'Published'):'Draft')+'</span></div>').join('')
+    +'<button class="cpm-btn" style="width:100%;justify-content:center;margin-top:8px" onclick="cppNewProject()"><i class="fa-solid fa-plus"></i> Add project</button></div>'
+    +'<div class="cpp-ed">'+(p?'<div class="cpp-edh"><div><h3>'+cpmEsc(p.project)+'</h3><span class="cpm-na">'+(p.published_at?'Published '+cpmD(p.published_at)+' by '+cpmEsc(p.published_by||''):'Not published')+(changed?' · draft has unpublished changes':'')+'</span></div>'
+      +'<div class="cpm-hb"><button class="cpm-btn" onclick="cppProjPreview()"><i class="fa-regular fa-eye"></i> Preview</button><button class="cpm-btn" onclick="cppProjHistory()"><i class="fa-solid fa-clock-rotate-left"></i> History</button><button class="cpm-btn" onclick="cppProjSave(false)">Save draft</button><button class="cpm-btn cpp-pub" onclick="cppProjSave(true)"><i class="fa-solid fa-upload"></i> Publish</button></div></div>'
+      +CPP_FIELDS.map(f=>{ const val=(p.draft||{})[f[0]]; return '<label class="cpm-sl">'+f[1]+(f[2]==='list'?' <span class="cpm-na">(one per line)</span>':'')
+        +(f[2]==='line'?'<input id="cppF_'+f[0]+'" value="'+cpmEsc(val||'')+'">':'<textarea id="cppF_'+f[0]+'" rows="'+(f[2]==='text'?4:5)+'">'+cpmEsc(f[2]==='list'?(val||[]).join('\n'):(val||''))+'</textarea>')+'</label>'; }).join('')
+      :'<div class="cpm-none">No project.</div>')+'</div></div>';
+}
+function cppProjRead(){ const o={}; CPP_FIELDS.forEach(f=>{ const v=(($('cppF_'+f[0])||{}).value||'').trim(); o[f[0]]=f[2]==='list'?v.split('\n').map(x=>x.trim()).filter(Boolean):v; }); return o; }
+window.cppProjSave=async function(pub){ const p=CPP.projects.find(x=>x.id===CPP_PROJ); if(!p) return; const c=cppProjRead(), now=new Date().toISOString(), S=sb.schema('cpm');
+  const upd=Object.assign({draft:c,updated_at:now,updated_by:state.email},pub?{published:c,status:'Published',published_at:now,published_by:state.email}:{});
+  const {error}=await S.from('cp_projects').update(upd).eq('id',p.id); if(error){ toast(error.message,'err'); return; }
+  await S.from('cp_project_history').insert({project_id:p.id,by:state.email,action:pub?'published':'draft saved',content:c});
+  Object.assign(p,upd); toast(pub?'Published - every portal shows it now':'Draft saved','ok'); cppRedraw(); };
+window.cppNewProject=async function(){ const n=(prompt('Project name (as in the Booking Log, e.g. Dream Diamond)')||'').trim(); if(!n) return;
+  const {data,error}=await sb.schema('cpm').from('cp_projects').insert({project:n,sort:999,updated_by:state.email}).select('*').single(); if(error){ toast(error.message,'err'); return; }
+  CPP.projects.push(data); CPP_PROJ=data.id; cppRedraw(); };
+window.cppProjHistory=async function(){ const p=CPP.projects.find(x=>x.id===CPP_PROJ); if(!p) return;
+  const {data}=await sb.schema('cpm').from('cp_project_history').select('at,by,action').eq('project_id',p.id).order('at',{ascending:false}).limit(60);
+  openModal('<div class="modal-head"><h3>'+cpmEsc(p.project)+' · history</h3><span class="x" onclick="closeModal()">&times;</span></div><div class="modal-body" style="width:min(94vw,520px)">'
+    +((data||[]).map(h=>'<div class="cpm-ah"><b>'+cpmD(h.at)+' '+new Date(h.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})+'</b> · '+cpmEsc(h.by||'')+' · '+cpmEsc(h.action)+'</div>').join('')||'<div class="cpm-na">No edits yet - the first version came from the Reckoner.</div>')
+    +'</div><div class="modal-foot"><button class="btn" onclick="closeModal()">Close</button></div>','md'); };
+window.cppProjPreview=function(){ const p=CPP.projects.find(x=>x.id===CPP_PROJ); if(!p) return; const c=cppProjRead();
+  const list=a=>(a||[]).length?'<ul>'+a.map(x=>'<li>'+cpmEsc(x)+'</li>').join('')+'</ul>':'';
+  openModal('<div class="modal-head"><h3>Preview · as CPs will see it</h3><span class="x" onclick="closeModal()">&times;</span></div><div class="modal-body cpp-prev" style="width:min(94vw,720px)"><h2>'+cpmEsc(p.project)+'</h2>'
+    +(c.location?'<p class="cpm-na"><i class="fa-solid fa-location-dot"></i> '+cpmEsc(c.location)+'</p>':'')+(c.description?'<p>'+cpmEsc(c.description)+'</p>':'')
+    +[['Highlights','highlights'],['Unit types','unit_types'],['Amenities','amenities'],['Specifications','specifications'],['Connectivity','connectivity']].map(s=>(c[s[1]]||[]).length?'<h4>'+s[0]+'</h4>'+list(c[s[1]]):'').join('')
+    +(c.other?'<h4>More</h4><p>'+cpmEsc(c.other)+'</p>':'')+'</div><div class="modal-foot"><button class="btn" onclick="closeModal()">Close</button></div>','lg'); };
+
+/* ---------------------------------------------------------------- 3. Media & Documents (project media, rewards, CP documents) */
+const CPP_OK=/^(image\/(jpeg|png|webp|gif)|application\/pdf|video\/mp4)$/, CPP_MAX=25*1024*1024;
+function cppMedia(){
+  const t=CPP_MT, sub=[['rewards','Rewards'],['project','Project media'],['docs','CP documents']];
+  let h='<div class="cpp-subt">'+sub.map(s=>'<button class="'+(s[0]===t?'on':'')+'" onclick="CPP_MT=\''+s[0]+'\';cppRedraw()">'+s[1]+'</button>').join('')+'</div>';
+  if(t==='rewards'){ const R=CPP.rewards.filter(r=>!CPP_MCP||String(r.partner_id)===CPP_MCP);
+    h+='<div class="cpm-bar">'+cppCpSel()+'<span class="cpm-sp"></span><button class="cpm-btn cpp-pub" onclick="cppReward()"><i class="fa-solid fa-plus"></i> Add reward</button></div>'
+      +'<div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Channel Partner</th><th>Reward</th><th>Award / Recognition</th><th>Project</th><th>Date</th><th>Image</th><th>Certificate</th><th>Shown</th><th></th></tr></thead><tbody>'
+      +(R.length?R.map(r=>'<tr><td class="b">'+cpmEsc((CPP.P[r.partner_id]||{}).name)+'</td><td>'+cpmEsc(r.name)+(r.description?'<div class="cpm-na">'+cpmEsc(r.description.slice(0,80))+'</div>':'')+'</td><td>'+cpmEsc(r.award||'')+'</td><td>'+cpmEsc(r.project||'')+'</td><td>'+cpmD(r.reward_date)+'</td>'
+        +'<td>'+(r.image_path?'<a class="cpm-lk" onclick="s3OpenSigned(\''+cpmEsc(r.image_path)+'\')">View</a>':'')+'</td><td>'+(r.cert_path?'<a class="cpm-lk" onclick="s3OpenSigned(\''+cpmEsc(r.cert_path)+'\')">View</a>':'')+'</td><td>'+cpmSt(r.published?'Yes':'No')+'</td>'
+        +'<td class="cpp-act"><button class="cpm-btn" onclick="cppReward(\''+r.id+'\')"><i class="fa-solid fa-pen"></i></button><button class="cpm-btn" onclick="cppRewardDel(\''+r.id+'\')"><i class="fa-regular fa-trash-can"></i></button></td></tr>').join('')
+        :'<tr><td colspan="9" class="cpm-none">No rewards yet.</td></tr>')+'</tbody></table></div>'; }
+  else { const isP=t==='project', M=CPP.media.filter(m=>isP?!!m.project:(!m.project&&(!CPP_MCP||String(m.partner_id)===CPP_MCP)));
+    h+='<div class="cpm-bar">'+(isP?'':cppCpSel())+'<span class="cpm-sp"></span><button class="cpm-btn cpp-pub" onclick="cppUpload(\''+t+'\')"><i class="fa-solid fa-upload"></i> Upload</button></div>'
+      +'<div class="cpp-grid">'+(M.length?M.map(m=>'<div class="cpp-tile"><div class="cpp-th" onclick="s3OpenSigned(\''+cpmEsc(m.path)+'\')"><i class="fa-regular '+(/pdf/.test(m.mime||'')?'fa-file-pdf':/video/.test(m.mime||'')?'fa-file-video':'fa-image')+'"></i></div>'
+        +'<b>'+cpmEsc(m.title||'Untitled')+'</b><span class="cpm-na">'+cpmEsc(isP?m.project:((CPP.P[m.partner_id]||{}).name||''))+' · '+cpmEsc(({project_image:'Project image',gallery:'Gallery',document:'Document',invoice_doc:'Invoice document'})[m.kind]||m.kind)+' · '+Math.round((m.size_bytes||0)/1024)+' KB</span>'
+        +'<div class="cpp-tb"><label class="cpp-chk"><input type="checkbox" '+(m.published?'checked':'')+' onchange="cppMediaPub(\''+m.id+'\',this.checked)"> Shown</label><button class="cpm-btn" title="Replace" onclick="cppReplace(\''+m.id+'\')"><i class="fa-solid fa-arrow-right-arrow-left"></i></button><button class="cpm-btn" title="Delete" onclick="cppMediaDel(\''+m.id+'\')"><i class="fa-regular fa-trash-can"></i></button></div></div>').join('')
+        :'<div class="cpm-none" style="grid-column:1/-1">Nothing uploaded yet.</div>')+'</div>'
+      +(isP?'':'<div class="cpm-na" style="margin-top:10px">CP documents are shown only in that CP\'s portal. Brokerage invoices come from JainE Invoice Processing (Bill Recording) by themselves - they are not uploaded here.</div>'); }
+  return h;
+}
+function cppCpSel(){ return cpmSel('CPP_MCP=this.value;cppRedraw()',CPP.partners.map(p=>[String(p.id),p.name]),CPP_MCP,'All channel partners'); }
+function cppPick(accept){ return new Promise(res=>{ const i=document.createElement('input'); i.type='file'; i.accept=accept||'image/*,application/pdf,video/mp4'; i.onchange=()=>res(i.files&&i.files[0]); i.click(); }); }
+async function cppPut(file,folder){
+  if(!file) return null; if(!CPP_OK.test(file.type||'')){ toast('Photos, PDFs or MP4 videos only','warn'); return null; } if(file.size>CPP_MAX){ toast('Up to 25 MB per file','warn'); return null; }
+  toast('Uploading…','info'); const r=await uploadFileToS3('cp-portal/'+folder+'/'+s3Stamp()+'_'+s3SafeName(file.name),file); if(r.error){ toast(r.error.message,'err'); return null; } return r.data.path; }
+window.cppUpload=async function(t){ const isP=t==='project'; let proj=null, pid=null, kind='document';
+  if(isP){ const names=CPP.projects.map(p=>p.project); proj=prompt('Which project? ('+names.join(', ')+')',names[0]||''); if(!proj) return; proj=names.find(n=>n.toLowerCase()===proj.trim().toLowerCase()); if(!proj){ toast('Pick a project from the list','warn'); return; }
+    kind=confirm('Is this the main project image? (OK = main image, Cancel = gallery)')?'project_image':'gallery'; }
+  else { if(!CPP_MCP){ toast('Choose the channel partner first','warn'); return; } pid=Number(CPP_MCP); }
+  const f=await cppPick(); if(!f) return; const path=await cppPut(f,isP?'projects':'cp/'+pid); if(!path) return;
+  const title=(prompt('Title',f.name.replace(/\.\w+$/,''))||f.name).trim();
+  const {data,error}=await sb.schema('cpm').from('cp_media').insert({kind:kind,project:proj,partner_id:pid,title:title,path:path,mime:f.type,size_bytes:f.size,created_by:state.email}).select('*').single();
+  if(error){ toast(error.message,'err'); return; } CPP.media.unshift(data); toast('Uploaded','ok'); cppRedraw(); };
+window.cppReplace=async function(id){ const m=CPP.media.find(x=>x.id===id); if(!m) return; const f=await cppPick(); if(!f) return; const path=await cppPut(f,m.project?'projects':'cp/'+m.partner_id); if(!path) return;
+  const {error}=await sb.schema('cpm').from('cp_media').update({path:path,mime:f.type,size_bytes:f.size}).eq('id',id); if(error){ toast(error.message,'err'); return; } Object.assign(m,{path:path,mime:f.type,size_bytes:f.size}); toast('Replaced','ok'); cppRedraw(); };
+window.cppMediaPub=async function(id,on){ const {error}=await sb.schema('cpm').from('cp_media').update({published:on}).eq('id',id); if(error){ toast(error.message,'err'); return; } const m=CPP.media.find(x=>x.id===id); if(m) m.published=on; };
+window.cppMediaDel=async function(id){ if(!confirm('Delete this file from the portal?')) return;
+  const {error}=await sb.schema('cpm').from('cp_media').update({deleted_at:new Date().toISOString(),deleted_by:state.email}).eq('id',id); if(error){ toast(error.message,'err'); return; }
+  CPP.media=CPP.media.filter(x=>x.id!==id); toast('Deleted','ok'); cppRedraw(); };
+/* rewards */
+window.cppReward=function(id){ const r=id?CPP.rewards.find(x=>x.id===id):{partner_id:CPP_MCP?Number(CPP_MCP):'',published:true};
+  window._cppRw=Object.assign({},r);
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-trophy"></i> '+(id?'Edit':'Add')+' reward</h3><span class="x" onclick="closeModal()">&times;</span></div><div class="modal-body" style="width:min(94vw,560px)">'
+    +'<label class="cpm-sl">Channel partner'+cpmSel('_cppRw.partner_id=Number(this.value)',CPP.partners.map(p=>[String(p.id),p.name]),r.partner_id,'Choose')+'</label>'
+    +'<label class="cpm-sl">Reward name<input id="cppR1" value="'+cpmEsc(r.name||'')+'"></label><label class="cpm-sl">Award / Recognition<input id="cppR2" value="'+cpmEsc(r.award||'')+'" placeholder="e.g. Top CP - Q2 FY 2026-27"></label>'
+    +'<div class="cpp-g2"><label class="cpm-sl">Project<input id="cppR3" value="'+cpmEsc(r.project||'')+'" list="cppPl"></label><label class="cpm-sl">Date<input id="cppR4" type="date" value="'+cpmEsc(r.reward_date||'')+'"></label></div>'
+    +'<datalist id="cppPl">'+CPP.projects.map(p=>'<option>'+cpmEsc(p.project)+'</option>').join('')+'</datalist>'
+    +'<label class="cpm-sl">Description<textarea id="cppR5" rows="3">'+cpmEsc(r.description||'')+'</textarea></label>'
+    +'<div class="cpp-g2"><div class="cpm-sl">Image<div><button class="cpm-btn" onclick="cppRwFile(\'image_path\',this)">'+(r.image_path?'Replace image':'Upload image')+'</button></div></div><div class="cpm-sl">Certificate<div><button class="cpm-btn" onclick="cppRwFile(\'cert_path\',this)">'+(r.cert_path?'Replace certificate':'Upload certificate')+'</button></div></div></div>'
+    +'<label class="cpp-chk"><input type="checkbox" id="cppR6" '+(r.published!==false?'checked':'')+'> Show in the CP\'s portal</label>'
+    +'</div><div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="cppRewardSave()">Save</button></div>','md'); };
+window.cppRwFile=async function(k,btn){ const f=await cppPick(k==='cert_path'?'image/*,application/pdf':'image/*'); if(!f) return; const p=await cppPut(f,'rewards'); if(!p) return; _cppRw[k]=p; btn.textContent='Uploaded ✓'; };
+window.cppRewardSave=async function(){ const r=_cppRw, v=id=>(($(id)||{}).value||'').trim();
+  if(!r.partner_id){ toast('Choose the channel partner','warn'); return; } if(!v('cppR1')){ toast('Enter the reward name','warn'); return; }
+  const row={partner_id:r.partner_id,name:v('cppR1'),award:v('cppR2')||null,project:v('cppR3')||null,reward_date:v('cppR4')||null,description:v('cppR5')||null,image_path:r.image_path||null,cert_path:r.cert_path||null,published:$('cppR6').checked,updated_at:new Date().toISOString(),updated_by:state.email};
+  const S=sb.schema('cpm'); const q=r.id?S.from('cp_rewards').update(row).eq('id',r.id).select('*').single():S.from('cp_rewards').insert(Object.assign(row,{created_by:state.email})).select('*').single();
+  const {data,error}=await q; if(error){ toast(error.message,'err'); return; }
+  CPP.rewards=CPP.rewards.filter(x=>x.id!==data.id); CPP.rewards.unshift(data); closeModal(); toast('Saved - the CP\'s portal shows it now','ok'); cppRedraw(); };
+window.cppRewardDel=async function(id){ if(!confirm('Delete this reward from the CP\'s portal?')) return;
+  const {error}=await sb.schema('cpm').from('cp_rewards').update({deleted_at:new Date().toISOString(),deleted_by:state.email}).eq('id',id); if(error){ toast(error.message,'err'); return; }
+  CPP.rewards=CPP.rewards.filter(x=>x.id!==id); toast('Deleted','ok'); cppRedraw(); };
+
+const CPP_CSS='<style>'
++'.cpp-sw{position:relative;display:inline-block;width:34px;height:19px;vertical-align:middle}.cpp-sw input{opacity:0;width:0;height:0}.cpp-sw span{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;cursor:pointer;transition:.15s}'
++'.cpp-sw span:before{content:"";position:absolute;width:15px;height:15px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.15s}.cpp-sw input:checked+span{background:#0f766e}.cpp-sw input:checked+span:before{transform:translateX(15px)}'
++'.cpp-link{font-family:ui-monospace,monospace;font-size:12px;color:var(--slate)}.cpp-act{white-space:nowrap}.cpp-act .cpm-btn{height:30px;width:32px;padding:0;justify-content:center;margin-right:4px}'
++'.cpp-warn{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.55;color:#78350f;margin-top:12px}.cpp-chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0;cursor:pointer}'
++'.cpp-h4{margin:14px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:#0f766e}.cpp-g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.cpm-sl textarea{display:block;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:4px;font:inherit;font-size:13px;box-sizing:border-box;resize:vertical}'
++'.cpp-split{display:grid;grid-template-columns:260px 1fr;gap:16px;margin-top:14px;align-items:start}.cpp-list{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;position:sticky;top:12px}'
++'.cpp-li{padding:9px 10px;border-radius:8px;cursor:pointer}.cpp-li:hover{background:#f8fafc}.cpp-li.on{background:#ecfdf5}.cpp-li b{display:block;font-size:13.5px}.cpp-li span{font-size:11.5px;color:var(--slate)}'
++'.cpp-ed{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}.cpp-edh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.cpp-edh h3{margin:0;font-size:18px}'
++'.cpp-pub{background:#0f766e!important;color:#fff!important;border-color:#0f766e!important}.cpp-prev h2{margin:0 0 4px}.cpp-prev h4{margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:#0f766e;letter-spacing:.4px}.cpp-prev ul{margin:0;padding-left:18px;line-height:1.7;font-size:13.5px}'
++'.cpp-subt{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;margin:14px 0 4px}.cpp-subt button{border:0;background:none;padding:7px 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;color:var(--slate);cursor:pointer}.cpp-subt button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}'
++'.cpp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.cpp-tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px}'
++'.cpp-th{height:110px;border-radius:9px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:30px;color:#94a3b8;cursor:pointer;margin-bottom:4px}.cpp-tile b{font-size:13px}.cpp-tb{display:flex;align-items:center;gap:6px;margin-top:4px}.cpp-tb .cpp-chk{margin:0 auto 0 0;font-size:12px}.cpp-tb .cpm-btn{height:28px;width:30px;padding:0;justify-content:center}'
++'@media(max-width:820px){.cpp-split{grid-template-columns:1fr}.cpp-list{position:static}.cpp-g2{grid-template-columns:1fr}}'
++'</style>';
+/* =============================================================================================
+   MONITORING - CAMPAIGN ANALYTICS (30 Nov 2026, Ayush: "Remove everything stick to one module. Campaign Analytics
+   from now on - whichever feature is used, where things are clicked - Heatmap, Analysis ... I wanna see if users are
+   using my module, if not everyone then who is").
+   One page, the Administrator (Ayush) only - canMonitor(); the database refuses everyone else (acc.mon_is_admin):
+     1. People   - everyone who has Campaign Analytics in their menu: using it, not using it, never used it
+     2. Features - every tracked feature by tab: used / rarely / never
+     3. Heatmap  - the real Campaign Analytics tab, with where people clicked drawn over it, and the most-clicked list
+     4. Analysis - daily trend, day x hour, tabs, and plain findings from the data
+   Data: acc.mon_usage_hourly (summary of erp_usage_events, every hour) and the click positions in erp_usage_events
+   (feature campaigns.click_map.record_click_position - see 66-monitoring-tracking.js). Your own use is left out unless
+   ticked. Nothing is invented: what has no data says so.
+   ============================================================================================= */
+const MON_ADMIN='ayushruia1@gmail.com';
+function canMonitor(){ return String((state&&state.email)||'').toLowerCase()===MON_ADMIN; }
+const MON_CLICK='campaigns.click_map.record_click_position';
+const MON_TABS=[['overview','Campaigns','campaigns'],['ads','Ads','ads'],['audience','Audience','audience'],['checklist','Checklist','checklist'],['analytics','Analytics','analytics'],['sources','Sources','sources']];
+let MON={preset:'30',from:null,to:null,mine:false,data:null,err:null,pf:'all',heatTab:'overview',clicks:null,clicksKey:'',charts:{}};
+
+function monIstToday(){ return new Date(Date.now()+330*6e4).toISOString().slice(0,10); }
+function monAdd(d,n){ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); }
+function monN(n){ return Number(n||0).toLocaleString('en-IN'); }
+function monPct(a,b){ return b?Math.round(a/b*100)+'%':'—'; }
+function monDur(ms){ ms=Number(ms)||0; if(!ms) return '—'; const s=Math.round(ms/1000); if(s<60) return s+'s'; const m=Math.floor(s/60); if(m<60) return m+'m '+(s%60)+'s'; return Math.floor(m/60)+'h '+(m%60)+'m'; }
+function monShortD(d){ return d?new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}):'—'; }
+function monHum(k){ const x=String(k||'').split('.').pop().replace(/_/g,' '); return x.charAt(0).toUpperCase()+x.slice(1); }
+function monName(e){ return typeof nameOf==='function'?nameOf(e):e; }
+async function monPaged(mk){ const out=[]; for(let f=0;;f+=1000){ const q=await mk().range(f,f+999); if(q.error) throw q.error; out.push.apply(out,q.data||[]); if(!q.data||q.data.length<1000) return out; } }
+const MON_PRESETS=[['7','Last 7 days'],['30','Last 30 days'],['90','Last 90 days'],['month','This month'],['prev','Last month'],['custom','Custom']];
+function monRange(){ const t=monIstToday(), p=MON.preset;
+  if(p==='month') return {s:t.slice(0,8)+'01',e:t};
+  if(p==='prev'){ const f=monAdd(t.slice(0,8)+'01',-1); return {s:f.slice(0,8)+'01',e:f}; }
+  if(p==='custom'&&MON.from&&MON.to) return {s:MON.from,e:MON.to};
+  const n=+p||30; return {s:monAdd(t,-(n-1)),e:t}; }
+
+// the screen-open keys of Campaign Analytics (from the recorder's own map) = a visit
+function monVisitKeys(){ const s=new Set(); try{ Object.keys(USAGE_VIEWS).forEach(k=>{ if(k.indexOf('campaigns/')===0){ const v=USAGE_VIEWS[k]; (Array.isArray(v)?v:[v]).forEach(x=>s.add(x)); } }); }catch(_e){} return s; }
+// which tab an event belongs to: the tab it happened on (sub-tab), else the key's own tab part
+function monTabOf(r){ const lab=String(r.subtab||'').split(' · ')[0]; const t=MON_TABS.find(x=>x[1]===lab); if(t) return t[0];
+  const seg=String(r.feature_key).split('.')[1]; const t2=MON_TABS.find(x=>x[2]===seg); return t2?t2[0]:null; }
+function monTabLabel(id){ const t=MON_TABS.find(x=>x[0]===id); return t?t[1]:'Other'; }
+
+/* ---------------------------------------------------------------- data */
+async function monLoad(){
+  MON.err=null;
+  try{
+    try{ await getPeople(); }catch(_e){}   // names for nameOf
+    const [rows,users,perm]=await Promise.all([
+      monPaged(()=>sb.schema('acc').from('mon_usage_hourly').select('hr,user_email,department,feature_key,subtab,action,n,active_ms').eq('module_id','campaigns').order('hr').order('user_email').order('feature_key').order('subtab').order('action')),
+      sb.schema('adm').from('users').select('email,full_name,modules,department'),
+      sb.schema('adm').from('user_permissions').select('email,super_admin')]);
+    if(users.error) throw users.error;
+    const vk=monVisitKeys();
+    rows.forEach(r=>{ const d=new Date(Date.parse(r.hr)+330*6e4); r.d=d.toISOString().slice(0,10); r.h=d.getUTCHours(); r.wd=(d.getUTCDay()+6)%7; r.u=String(r.user_email).toLowerCase(); r.ms=Number(r.active_ms)||0;
+      r.click=r.feature_key===MON_CLICK; r.visit=!r.click&&vk.has(r.feature_key); r.tab=monTabOf(r); });
+    const sup=new Set(((perm&&perm.data)||[]).filter(p=>p.super_admin).map(p=>String(p.email).toLowerCase()));
+    // who has Campaign Analytics in their menu - the same rule the menu uses (06-nav.js allowedSet / expandModules)
+    const people=(users.data||[]).map(u=>{ const e=String(u.email||'').toLowerCase(); let has=sup.has(e);
+      if(!has){ const m=u.modules; if(m==null) has=(typeof DEFAULT_MODULES!=='undefined'&&DEFAULT_MODULES.indexOf('campaigns')>-1);
+        else if(Array.isArray(m)&&m.length) has=expandModules(new Set(m)).has('campaigns'); }
+      const dep=Array.isArray(u.department)?u.department.join(', '):(u.department||'');
+      return {e:e,name:u.full_name||monName(e),dept:dep,access:has,sup:sup.has(e)}; }).filter(p=>p.e);
+    MON.data={rows:rows,people:people,first:rows.length?rows[0].d:null,at:Date.now()};
+  }catch(e){ MON.err=e; MON.data=null; }
+}
+function monRows(r,f){ return MON.data.rows.filter(x=>x.d>=r.s&&x.d<=r.e&&(MON.mine||x.u!==MON_ADMIN)&&(!f||f(x))); }
+
+/* ---------------------------------------------------------------- page */
+const MON_CSS='<style>'
++'.mon-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px}'
++'.mon-seg{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}.mon-seg button{border:0;background:transparent;border-radius:8px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;white-space:nowrap}.mon-seg button.on{background:#fff;color:#0f172a;box-shadow:0 1px 3px rgba(15,23,42,.12)}'
++'.mon-k{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0 0 16px}.mon-c{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px}.mon-c .l{font-size:12px;color:var(--slate);font-weight:600}.mon-c .v{font-size:24px;font-weight:800;margin-top:4px}.mon-c .s{font-size:11.5px;color:var(--slate);margin-top:2px}'
++'.mon-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 16px}.mon-h{font-weight:800;font-size:15px;margin:0 0 4px}.mon-sub{font-size:12.5px;color:var(--slate);margin:0 0 12px}'
++'.mon-t{width:100%;border-collapse:collapse;font-size:13px}.mon-t th{background:#f8fafc;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--slate);padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}.mon-t td{padding:8px 10px;border-bottom:1px solid #f1f5f9;vertical-align:middle}.mon-t .n{text-align:right;font-variant-numeric:tabular-nums}'
++'.mon-st{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;white-space:nowrap}.mon-st.u{background:#dcfce7;color:#166534}.mon-st.r{background:#fef3c7;color:#92400e}.mon-st.x{background:#fee2e2;color:#991b1b}.mon-st.g{background:#f1f5f9;color:#475569}'
++'.mon-grp td{background:#f8fafc;font-weight:800;font-size:12px;color:#334155}'
++'.mon-hm{border-collapse:separate;border-spacing:2px;font-size:11px}.mon-hm td{min-width:24px;height:22px;text-align:center;border-radius:4px}.mon-hm td.lb{text-align:left;font-weight:600;color:#334155;padding-right:8px;min-width:0}.mon-hm th{font-weight:600;color:var(--slate);font-size:10.5px}'
++'.mon-heat{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}.mon-frame{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f8fafc}.mon-frame iframe{width:100%;height:760px;border:0;display:block}'
++'.mon-f{font-size:13px;padding:8px 0;border-bottom:1px solid #f1f5f9;display:flex;gap:8px}.mon-f b{flex:none}'
++'.mon-note{font-size:12px;color:var(--slate);line-height:1.55;margin:8px 0 0}'
++'@media(max-width:1000px){.mon-k{grid-template-columns:repeat(2,minmax(0,1fr))}.mon-heat{grid-template-columns:1fr}}'
++'</style>';
+VIEWS.monitoring=async function(v){
+  if(!canMonitor()) return noAccess(v);
+  setCrumb(['Administration','Monitoring']);
+  Object.values(MON.charts).forEach(c=>{ try{ c.destroy(); }catch(_e){} }); MON.charts={};
+  v.innerHTML=MON_CSS+mHead('fa-wave-square','#7c3aed','Monitoring · Campaign Analytics')+'<div id="monBody"><div class="loader"><div class="spin"></div></div></div>';
+  if(!MON.data||Date.now()-MON.data.at>10*60*1000) await monLoad();
+  if(PAGE!=='monitoring') return; monPaint();
+};
+window.monSet=function(k,v){ MON[k]=v; if(k==='preset'||k==='mine') MON.clicks=null; monPaint(); };
+function monPaint(){
+  const b=$('monBody'); if(!b) return;
+  Object.values(MON.charts).forEach(c=>{ try{ c.destroy(); }catch(_e){} }); MON.charts={};
+  if(!MON.data){ b.innerHTML='<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(String((MON.err&&MON.err.message)||MON.err||''))+'</div>'; return; }
+  const r=monRange();
+  let h='<div class="mon-bar"><div class="mon-seg">'+MON_PRESETS.map(x=>'<button class="'+(MON.preset===x[0]?'on':'')+'" onclick="monSet(\'preset\',\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'
+    +(MON.preset==='custom'?'<input type="date" id="monF" value="'+esc(MON.from||'')+'" max="'+monIstToday()+'" style="height:34px"><input type="date" id="monT" value="'+esc(MON.to||'')+'" max="'+monIstToday()+'" style="height:34px"><button class="btn" style="height:34px" onclick="MON.from=$(\'monF\').value;MON.to=$(\'monT\').value;MON.clicks=null;if(MON.from&&MON.to&&MON.from<=MON.to)monPaint();else toast(\'Choose From and To\',\'warn\')">Apply</button>':'')
+    +'<span style="font-size:12.5px;color:var(--slate)">'+esc(monShortD(r.s))+' – '+esc(monShortD(r.e))+'</span>'
+    +'<label style="font-size:12.5px;display:inline-flex;gap:6px;align-items:center;margin-left:auto"><input type="checkbox"'+(MON.mine?' checked':'')+' onchange="monSet(\'mine\',this.checked)"> Include my own use</label>'
+    +'<button class="btn" style="height:34px" onclick="MON.data=null;MON.clicks=null;renderPage()"><i class="fa-solid fa-rotate"></i> Reload</button></div>';
+  h+=monCardsHtml(r)+monPeopleHtml(r)+monFeaturesHtml(r)+monHeatHtml(r)+monAnalysisHtml(r);
+  b.innerHTML=h;
+  monTrendDraw(r); monHeatLoad(r);
+}
+
+/* ---------------------------------------------------------------- 1. cards */
+function monPerPerson(r){ const m={}; monRows(r).forEach(x=>{ const o=m[x.u]=m[x.u]||{visits:0,actions:0,clicks:0,ms:0,days:new Set(),last:'',tabs:{}};
+  if(x.click) o.clicks+=x.n; else if(x.visit){ o.visits+=x.n; o.ms+=x.ms; } else o.actions+=x.n;
+  o.days.add(x.d); if(x.d>o.last) o.last=x.d; if(x.tab&&!x.click) o.tabs[x.tab]=(o.tabs[x.tab]||0)+x.n; }); return m; }
+function monCardsHtml(r){
+  const pp=MON.data.people.filter(p=>p.access&&(MON.mine||p.e!==MON_ADMIN)), per=monPerPerson(r);
+  const using=pp.filter(p=>per[p.e]), notUsing=pp.length-using.length;
+  const all=monRows(r), visits=all.filter(x=>x.visit).reduce((a,x)=>a+x.n,0), acts=all.filter(x=>!x.visit&&!x.click).reduce((a,x)=>a+x.n,0);
+  const outsiders=Object.keys(per).filter(e=>!pp.some(p=>p.e===e)).length;
+  const c=(l,v,s)=>'<div class="mon-c"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+(s||'&nbsp;')+'</div></div>';
+  return '<div class="mon-k">'+c('People with access',monN(pp.length),'have Campaign Analytics in their menu')
+    +c('Using it',monN(using.length),monPct(using.length,pp.length)+' of them, in this period'+(outsiders?' (+'+outsiders+' without access)':''))
+    +c('Not using it',monN(notUsing),'<span style="color:'+(notUsing?'#b91c1c':'inherit')+'">'+monPct(notUsing,pp.length)+' never opened it in this period</span>')
+    +c('Visits',monN(visits),visits&&using.length?(Math.round(visits/using.length*10)/10)+' per person using it':'')
+    +c('Actions',monN(acts),'filters, tabs, rows, previews, downloads')+'</div>'; }
+
+/* ---------------------------------------------------------------- 2. people */
+function monPeopleHtml(r){
+  const pp=MON.data.people.filter(p=>p.access&&(MON.mine||p.e!==MON_ADMIN)), per=monPerPerson(r);
+  const ever={}; MON.data.rows.forEach(x=>{ if(!x.click&&(MON.mine||x.u!==MON_ADMIN)&&(!ever[x.u]||x.d>ever[x.u])) ever[x.u]=x.d; });
+  const list=pp.map(p=>({p:p,s:per[p.e],ever:ever[p.e]})).sort((a,b)=>((b.s?b.s.visits+b.s.actions:0)-(a.s?a.s.visits+a.s.actions:0))||a.p.name.localeCompare(b.p.name));
+  const f=MON.pf, shown=list.filter(x=>f==='all'||(f==='using'?!!x.s:!x.s));
+  const nU=list.filter(x=>x.s).length;
+  return '<div class="mon-card"><div class="mon-h">Who is using Campaign Analytics</div><div class="mon-sub">Everyone who has it in their menu. Not using = did not open it in this period.</div>'
+    +'<div class="mon-bar"><div class="mon-seg">'+[['all','Everyone ('+list.length+')'],['using','Using ('+nU+')'],['not','Not using ('+(list.length-nU)+')']].map(x=>'<button class="'+(f===x[0]?'on':'')+'" onclick="monSet(\'pf\',\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div></div>'
+    +'<div style="overflow-x:auto"><table class="mon-t"><thead><tr><th>Person</th><th>Department</th><th>Status</th><th class="n">Visits</th><th class="n">Actions</th><th class="n">Clicks</th><th class="n">Days used</th><th class="n">Time</th><th>Most used tab</th><th>Last used</th></tr></thead><tbody>'
+    +shown.map(x=>{ const s=x.s, top=s?Object.keys(s.tabs).sort((a,b)=>s.tabs[b]-s.tabs[a])[0]:null;
+      const st=s?'<span class="mon-st u">Using</span>':x.ever?'<span class="mon-st r">Not in this period</span>':'<span class="mon-st x">Never used</span>';
+      return '<tr><td><b style="font-weight:600">'+esc(x.p.name)+'</b><div style="font-size:11.5px;color:var(--slate)">'+esc(x.p.e)+'</div></td><td>'+esc(x.p.dept||'—')+'</td><td>'+st+'</td>'
+        +'<td class="n">'+(s?monN(s.visits):'—')+'</td><td class="n">'+(s?monN(s.actions):'—')+'</td><td class="n">'+(s?monN(s.clicks):'—')+'</td><td class="n">'+(s?s.days.size:'—')+'</td><td class="n">'+(s?monDur(s.ms):'—')+'</td>'
+        +'<td>'+(top?esc(monTabLabel(top)):'—')+'</td><td>'+(s?esc(monShortD(s.last)):x.ever?esc(monShortD(x.ever)):'—')+'</td></tr>'; }).join('')
+    +'</tbody></table></div><div class="mon-note">Never used = no use recorded since Campaign Analytics tracking began ('+esc(monShortD(MON.data.first))+'). Time = how long the page was open: up to 30 minutes a visit before 30 Nov, active time only from 30 Nov.</div></div>'; }
+
+/* ---------------------------------------------------------------- 3. features */
+function monFeaturesHtml(r){
+  const plan=(typeof MON_PLAN!=='undefined'&&MON_PLAN.campaigns)?MON_PLAN.campaigns.tabs:[];
+  const st={}; monRows(r,x=>!x.click).forEach(x=>{ const o=st[x.feature_key]=st[x.feature_key]||{n:0,p:new Set(),last:''}; o.n+=x.n; o.p.add(x.u); if(x.d>o.last) o.last=x.d; });
+  const seen=new Set(); let h='';
+  const row=(k,label)=>{ seen.add(k); const o=st[k]; const s=!o?'<span class="mon-st x">Never used</span>':o.n<3?'<span class="mon-st r">Rarely used</span>':'<span class="mon-st u">Used</span>';
+    return '<tr><td>'+esc(label||monHum(k))+'</td><td>'+s+'</td><td class="n">'+(o?monN(o.n):0)+'</td><td class="n">'+(o?o.p.size:0)+'</td><td>'+(o?esc(monShortD(o.last)):'—')+'</td></tr>'; };
+  plan.forEach(t=>{ h+='<tr class="mon-grp"><td colspan="5">'+esc(t.label)+' tab</td></tr>'+row(t.view_key,'Opened the '+t.label+' tab')+(t.features||[]).map(k=>row(k)).join(''); });
+  const vk=monVisitKeys(); h='<tr class="mon-grp"><td colspan="5">Page</td></tr>'+[...vk].filter(k=>st[k]).map(k=>row(k,'Opened Campaign Analytics ('+monHum(k)+')')).join('')+h;
+  const other=Object.keys(st).filter(k=>!seen.has(k)).sort((a,b)=>st[b].n-st[a].n);
+  if(other.length) h+='<tr class="mon-grp"><td colspan="5">Older features (from before the page was rebuilt)</td></tr>'+other.map(k=>row(k)).join('');
+  const all=plan.reduce((a,t)=>a+1+(t.features||[]).length,0), used=plan.reduce((a,t)=>a+[t.view_key].concat(t.features||[]).filter(k=>st[k]).length,0);
+  return '<div class="mon-card"><div class="mon-h">Which features are used</div><div class="mon-sub">'+used+' of '+all+' features of today\'s page used in this period. Rarely used = fewer than 3 times.</div>'
+    +'<div style="overflow-x:auto;max-height:520px"><table class="mon-t"><thead><tr><th>Feature</th><th>Status</th><th class="n">Uses</th><th class="n">People</th><th>Last used</th></tr></thead><tbody>'+h+'</tbody></table></div>'
+    +'<div class="mon-note">Each tab\'s buttons, filters, rows and previews are counted from 30 Nov 2026 (when this tracking goes live); before that only page opens and a few older features were recorded.</div></div>'; }
+
+/* ---------------------------------------------------------------- 4. click heatmap over the real page */
+function monHeatHtml(r){
+  return '<div class="mon-card"><div class="mon-h">Where people click</div><div class="mon-sub">The real Campaign Analytics page, with every click in this period drawn on it - the redder, the more clicks. Pick a tab.</div>'
+    +'<div class="mon-bar"><div class="mon-seg">'+MON_TABS.map(t=>'<button class="'+(MON.heatTab===t[0]?'on':'')+'" onclick="monSet(\'heatTab\',\''+t[0]+'\')">'+t[1]+'</button>').join('')+'</div><span id="monHeatInfo" style="font-size:12.5px;color:var(--slate)"></span></div>'
+    +'<div class="mon-heat"><div class="mon-frame"><iframe id="monFrame" src="campaigns.html?monpreview=1"></iframe></div><div><div style="font-weight:700;font-size:13px;margin-bottom:6px">Most clicked on this tab</div><div id="monTop" class="mon-note">Loading…</div></div></div>'
+    +'<div class="mon-note">Positions are scaled to the width of each person\'s screen. Clicks are recorded from 30 Nov 2026, once this tracking is live - nothing before that.</div></div>'; }
+async function monHeatLoad(r){
+  const key=r.s+'|'+r.e+'|'+MON.mine;
+  if(MON.clicksKey!==key||!MON.clicks){
+    try{ MON.clicks=await monPaged(()=>{ let q=sb.from('erp_usage_events').select('user_email,occurred_at,meta').eq('feature_key',MON_CLICK).gte('occurred_at',r.s+'T00:00:00+05:30').lt('occurred_at',monAdd(r.e,1)+'T00:00:00+05:30').order('occurred_at');
+      if(!MON.mine) q=q.neq('user_email',MON_ADMIN); return q; }); MON.clicksKey=key; }
+    catch(e){ MON.clicks=[]; }
+  }
+  const cl=(MON.clicks||[]).filter(c=>c.meta&&(c.meta.tab||'overview')===MON.heatTab);
+  const top={}; cl.forEach(c=>{ const k=(c.meta.label||'?')+'||'+(c.meta.kind||''); const o=top[k]=top[k]||{n:0,p:new Set()}; o.n++; o.p.add(String(c.user_email).toLowerCase()); });
+  const tk=Object.keys(top).sort((a,b)=>top[b].n-top[a].n).slice(0,25), t=$('monTop');
+  if(t) t.innerHTML=cl.length?'<table class="mon-t"><tbody>'+tk.map(k=>{ const p=k.split('||'); return '<tr><td>'+esc(p[0])+'<div style="font-size:11px;color:var(--slate)">'+esc(p[1])+' · '+top[k].p.size+' '+(top[k].p.size===1?'person':'people')+'</div></td><td class="n"><b>'+top[k].n+'</b></td></tr>'; }).join('')+'</tbody></table>'
+    :'No clicks recorded on the '+esc(monTabLabel(MON.heatTab))+' tab in this period.';
+  const info=$('monHeatInfo'); if(info) info.textContent=cl.length?monN(cl.length)+' clicks on '+monTabLabel(MON.heatTab):'';
+  const fr=$('monFrame'); if(!fr) return;
+  const draw=function(){ try{
+    const w=fr.contentWindow, d=fr.contentDocument; if(!w||!d) return;
+    if(typeof w.caTab!=='function'||!d.getElementById('caTabs')) return setTimeout(draw,600);
+    // keep the person's own remembered tab: the preview switches tabs, then puts it back
+    let keep=null; try{ keep=localStorage.getItem('caWhere'); }catch(_e){}
+    let cur=null; try{ cur=w.eval('typeof CA_TAB!=="undefined"?CA_TAB:null'); }catch(_e){}   // CA_TAB is a page variable, not on window
+    if(cur!==MON.heatTab){ w.caTab(MON.heatTab); try{ if(keep!=null) localStorage.setItem('caWhere',keep); }catch(_e){} return setTimeout(draw,1200); }
+    const v=d.getElementById('view'); if(!v) return;
+    /* SAME LAYOUT AS THE CLICKS: the page reflows with width, so the preview is drawn at the screen width most clicks were
+       made at (the median), then scaled down to fit this box - otherwise a click on one button lands on another. */
+    const ws=cl.map(c=>+c.meta.w||0).filter(Boolean).sort((p,q)=>p-q), target=ws.length?ws[Math.floor(ws.length/2)]:1100;
+    const box=fr.parentElement.clientWidth, chrome=fr.offsetWidth-v.clientWidth, want=Math.max(box,target+chrome);
+    if(Math.abs(fr.offsetWidth-want)>4){ const sc=box/want; fr.style.width=want+'px'; fr.style.height=Math.round(760/sc)+'px'; fr.style.transform='scale('+sc+')'; fr.style.transformOrigin='0 0'; fr.parentElement.style.height='760px'; return setTimeout(draw,900); }
+    v.style.position='relative'; let cv=d.getElementById('monHeatCv'); if(cv) cv.remove();
+    cv=d.createElement('canvas'); cv.id='monHeatCv'; const W=v.clientWidth, H=Math.max(v.scrollHeight,600);
+    cv.width=W; cv.height=H; cv.style.cssText='position:absolute;left:0;top:0;width:'+W+'px;height:'+H+'px;pointer-events:none;z-index:50';
+    v.appendChild(cv); const g=cv.getContext('2d');
+    // density: soft dots added up, then coloured blue -> yellow -> red
+    const acc=d.createElement('canvas'); acc.width=W; acc.height=H; const a=acc.getContext('2d');
+    cl.forEach(c=>{ const x=(+c.meta.x||0)*W, y=+c.meta.y||0; const gr=a.createRadialGradient(x,y,0,x,y,26); gr.addColorStop(0,'rgba(0,0,0,0.35)'); gr.addColorStop(1,'rgba(0,0,0,0)'); a.fillStyle=gr; a.fillRect(x-26,y-26,52,52); });
+    if(!cl.length) return;
+    const img=a.getImageData(0,0,W,H), px=img.data;
+    for(let i=0;i<px.length;i+=4){ const al=px[i+3]/255; if(!al) continue; const t2=Math.min(1,al*1.4);
+      const rr=t2<.5?Math.round(255*t2*2):255, gg=t2<.5?Math.round(160+95*t2*2):Math.round(255*(1-t2)*2), bb=t2<.5?Math.round(255*(1-t2*2)):0;
+      px[i]=rr; px[i+1]=gg; px[i+2]=bb; px[i+3]=Math.round(Math.min(.8,.25+t2*.6)*255); }
+    g.putImageData(img,0,0);
+  }catch(e){ console.warn('heatmap',e); } };
+  if(fr.contentDocument&&fr.contentDocument.readyState==='complete'&&fr.contentWindow.caTab) draw(); else fr.onload=function(){ setTimeout(draw,1500); };
+}
+
+/* ---------------------------------------------------------------- 5. analysis */
+function monAnalysisHtml(r){
+  const pp=MON.data.people.filter(p=>p.access&&(MON.mine||p.e!==MON_ADMIN)), per=monPerPerson(r), rows=monRows(r);
+  const tabs={}; rows.forEach(x=>{ if(x.click||!x.tab) return; const o=tabs[x.tab]=tabs[x.tab]||{n:0,p:new Set()}; o.n+=x.n; o.p.add(x.u); });
+  const tabList=MON_TABS.map(t=>({t:t,o:tabs[t[0]]})), maxT=Math.max(1,...tabList.map(x=>x.o?x.o.n:0));
+  const g=Array.from({length:7},()=>Array(24).fill(0)); rows.forEach(x=>{ if(!x.click) g[x.wd][x.h]+=x.n; }); const mx=Math.max(1,...g.map(a=>Math.max(...a)));
+  const sh=n=>!n?'#f8fafc':['#dbeafe','#93c5fd','#3b82f6','#1d4ed8'][Math.min(3,Math.floor(n/mx*3.999))];
+  // findings, measured from the data only
+  const F=[]; const using=pp.filter(p=>per[p.e]);
+  F.push(using.length+' of '+pp.length+' people with access used Campaign Analytics in this period'+(pp.length-using.length?'; '+(pp.length-using.length)+' did not open it.':'.'));
+  const ever=new Set(MON.data.rows.filter(x=>!x.click).map(x=>x.u)); const never=pp.filter(p=>!ever.has(p.e)).length; if(never) F.push(never+' of them have never opened it since tracking began ('+monShortD(MON.data.first)+').');
+  const ranked=using.map(p=>({p:p,n:per[p.e].visits+per[p.e].actions})).sort((a,b)=>b.n-a.n), tot=ranked.reduce((a,x)=>a+x.n,0);
+  if(ranked.length>=3&&tot) F.push('The 3 heaviest users ('+ranked.slice(0,3).map(x=>esc(x.p.name)).join(', ')+') account for '+monPct(ranked.slice(0,3).reduce((a,x)=>a+x.n,0),tot)+' of all use.');
+  const usedTabs=tabList.filter(x=>x.o).sort((a,b)=>b.o.n-a.o.n);
+  if(usedTabs.length) F.push('Most used tab: '+usedTabs[0].t[1]+' ('+monN(usedTabs[0].o.n)+'). '+(tabList.filter(x=>!x.o).length?'Not used at all: '+tabList.filter(x=>!x.o).map(x=>x.t[1]).join(', ')+'.':''));
+  const busiest=g.flatMap((a,i)=>a.map((n,hh)=>({n:n,i:i,hh:hh}))).sort((a,b)=>b.n-a.n)[0]; if(busiest&&busiest.n) F.push('Busiest time: '+['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][busiest.i]+' around '+busiest.hh+':00.');
+  return '<div class="mon-card"><div class="mon-h">Analysis</div><div class="mon-sub">From the recorded use only.</div>'
+    +F.map(x=>'<div class="mon-f"><b>·</b><span>'+x+'</span></div>').join('')
+    +'<div style="height:260px;margin-top:14px"><canvas id="monTrend"></canvas></div>'
+    +'<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:18px;margin-top:16px">'
+    +'<div><div style="font-weight:700;font-size:13px;margin-bottom:6px">Tabs</div><table class="mon-t"><thead><tr><th>Tab</th><th class="n">Uses</th><th class="n">People</th><th></th></tr></thead><tbody>'
+      +tabList.map(x=>'<tr><td>'+esc(x.t[1])+'</td><td class="n">'+monN(x.o?x.o.n:0)+'</td><td class="n">'+(x.o?x.o.p.size:0)+'</td><td style="width:40%"><div style="height:8px;border-radius:8px;background:#e2e8f0"><div style="height:8px;border-radius:8px;background:#2563eb;width:'+Math.round((x.o?x.o.n:0)/maxT*100)+'%"></div></div></td></tr>').join('')+'</tbody></table></div>'
+    +'<div><div style="font-weight:700;font-size:13px;margin-bottom:6px">When it is used (IST)</div><div style="overflow-x:auto"><table class="mon-hm"><tr><th></th>'+Array.from({length:24},(_,i)=>'<th>'+i+'</th>').join('')+'</tr>'
+      +g.map((a,i)=>'<tr><td class="lb">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]+'</td>'+a.map(n=>'<td style="background:'+sh(n)+';color:'+(n/mx>.55?'#fff':'#0f172a')+'" title="'+n+'">'+(n||'')+'</td>').join('')+'</tr>').join('')+'</table></div></div></div></div>'; }
+function monTrendDraw(r){
+  const cv=$('monTrend'); if(!cv||typeof Chart==='undefined') return;
+  const days=[]; for(let d=r.s; d<=r.e; d=monAdd(d,1)) days.push(d);
+  const V={},A={},P={}; days.forEach(d=>{ V[d]=0; A[d]=0; P[d]=new Set(); });
+  monRows(r).forEach(x=>{ if(!(x.d in V)||x.click) return; if(x.visit) V[x.d]+=x.n; else A[x.d]+=x.n; P[x.d].add(x.u); });
+  MON.charts.trend=new Chart(cv,{type:'line',data:{labels:days.map(monShortD),datasets:[
+      {label:'People',data:days.map(d=>P[d].size),borderColor:'#16a34a',backgroundColor:'#16a34a',tension:.25,pointRadius:2},
+      {label:'Visits',data:days.map(d=>V[d]),borderColor:'#2563eb',backgroundColor:'#2563eb',tension:.25,pointRadius:2},
+      {label:'Actions',data:days.map(d=>A[d]),borderColor:'#7c3aed',backgroundColor:'#7c3aed',tension:.25,pointRadius:2}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{boxWidth:10,font:{size:11}}}},scales:{y:{beginAtZero:true,ticks:{precision:0}},x:{grid:{display:false}}}}}); }
+/* =============================================================================================
+   MONITORING - TRACKING FOR CAMPAIGN ANALYTICS ONLY (30 Nov 2026, Ayush: "Remove everything stick to one module -
+   Campaign Analytics ... whichever feature is used, where things are clicked - Heatmap ... who is using it").
+   - USAGE_MAP entries for every Campaign Analytics action (wrapped by usageInstall in 37, logged via usageQueue).
+   - MON_SUBTAB.campaigns: the in-page tab each event happened on (37 stores it in erp_usage_events.subtab).
+   - CLICK MAP: every click inside the Campaign Analytics screen is stored once as feature
+     'campaigns.click_map.record_click_position' with where it landed (x as a share of the screen width, y in pixels
+     from the top of the screen, the width it was seen at, the tab and the clicked thing's visible label). No typed
+     text, no values - only the position and the button / row / tab name. Monitoring draws these over the real page.
+   - A Monitoring preview (?monpreview=1) records nothing, so looking at the heatmap never adds clicks.
+   ============================================================================================= */
+if(/[?&]monpreview=1/.test(location.search)) window.__monPreview=true;
+function monSeg(){
+  try{ let seg=String(location.hash||'').replace(/^#\/?/,'').split('/').filter(Boolean);
+    const pg=(typeof PAGE!=='undefined')?PAGE:''; if(seg[0]===pg) seg=seg.slice(1); return seg; }catch(e){ return []; }
+}
+// Campaign Analytics: its tabs are in-page (caTab), never in the hash, so the tab is read from CA_TAB.
+const MON_CA_TABS={overview:['campaigns','Campaigns'],ads:['ads','Ads'],audience:['audience','Audience'],
+  checklist:['checklist','Checklist'],analytics:['analytics','Analytics'],sources:['sources','Sources']};
+function monCaTab(t){
+  try{ const k=t||((typeof CA_TAB!=='undefined')?CA_TAB:'overview'); return (MON_CA_TABS[k]||MON_CA_TABS.overview)[0]; }
+  catch(e){ return 'campaigns'; }
+}
+function monCaKey(leaf){ return 'campaigns.'+monCaTab()+'.'+leaf; }
+function monCaEnt(kind,id){
+  try{ const e=CA_D&&CA_D.ent&&CA_D.ent[kind+':'+id]; return e&&e.name?String(e.name):null; }catch(e){ return null; }
+}
+function monCaAd(a){
+  try{ if(!a) return null; const n=monCaEnt('ad',a.ad_id)||a.name||a.ad_name; const out={};
+    if(n) out.title=String(n); if(a.project) out.project=String(a.project); if(a.platform) out.platform=String(a.platform);
+    return Object.keys(out).length?out:null; }catch(e){ return null; }
+}
+function monCaPeriod(v){ try{ const o=(OB_PERIODS||[]).filter(function(x){ return String(x[0])===String(v); })[0]; return o?String(o[1]):String(v); }catch(e){ return String(v); } }
+
+/* ---------------------------------------------------------------- feature map */
+if(typeof USAGE_MAP!=='undefined'){
+  Object.assign(USAGE_MAP, {
+    caTab:{key:function(t){ try{ if(t===CA_TAB) return null; }catch(e){}
+        const x=MON_CA_TABS[t]; return x?'campaigns.'+x[0]+'.view_'+x[1].toLowerCase()+'_tab':null; },
+      meta:function(t){ const x=MON_CA_TABS[t]; return x?{tab:x[1]}:null; }},
+    caPerPick:{key:function(v){ try{ if(String(v)===String(OB_P.period)) return null; }catch(e){} return monCaKey('select_date_range'); },
+      meta:function(v){ return {period:monCaPeriod(v)}; }},
+    caSt:{key:function(v){ try{ if(v===CA_ST) return null; }catch(e){} return monCaKey('filter_by_status_active_inactive_both'); },
+      meta:function(v){ return v?{status:String(v)}:null; }},
+    caCmpToggle:{key:function(){ return monCaKey('toggle_compare_with_another_period'); },
+      meta:function(on){ return {compare:on?'on':'off'}; }},
+    caCmpPick:{key:function(){ return monCaKey('select_compare_period'); },
+      meta:function(v){ return {compare_with:v==='prev'?'Previous period':monCaPeriod(v)}; }},
+    caXcSet:{key:function(){ return monCaKey('toggle_extra_column'); },
+      meta:function(tab,k,on){ try{ return {column:(CA_XC_NAMES[k]||String(k)), shown:on?'yes':'no'}; }catch(e){ return null; } }},
+    caToggle:{key:function(){ return monCaKey('expand_project_row'); },
+      meta:function(i){ try{ const p=window._caP[i]; return p?{project:String(p)}:null; }catch(e){ return null; } }},
+    caPlat:{key:function(){ return monCaKey('expand_platform_row'); },
+      meta:function(p){ return p?{platform:String(p)}:null; }},
+    caCamp:{key:function(){ return monCaKey('expand_campaign_row'); },
+      meta:function(id){ const n=monCaEnt('campaign',id); return n?{title:n}:null; }},
+    caSet:{key:function(){ return monCaKey('expand_ad_set_row'); },
+      meta:function(id){ const n=monCaEnt('adset',id); return n?{title:n}:null; }},
+    caAx:function(level){ return 'campaigns.ads.'+(level==='ad'?'expand_ad_row':level==='camp'?'expand_campaign_row':'expand_ad_set_row'); },
+    caAu:function(level){ return 'campaigns.audience.'+(level==='camp'?'expand_campaign_row':'expand_audience_row'); },
+    caAdOpen:{key:function(){ return monCaKey('open_ad_preview'); },
+      meta:function(i){ try{ return monCaAd((window._caAds||[])[i]); }catch(e){ return null; } }},
+    caAdOpenRow:{key:function(){ return monCaKey('open_ad_preview'); },
+      meta:function(i){ try{ return monCaAd((window._caRowAds||[])[i]); }catch(e){ return null; } }},
+    caAdTabOpen:{key:function(){ return monCaKey('open_ad_preview'); },
+      meta:function(i){ try{ return monCaAd((window._caAdsTab||[])[i]); }catch(e){ return null; } }},
+    // public campaign report (ads-report.html) - super admins and CA_SHARE_PEOPLE only
+    caShareSet:{key:function(){ return monCaKey('toggle_public_report_link'); },
+      meta:function(on){ return {link:on?'switched on':'switched off'}; }},
+    caShareCopy:function(){ return monCaKey('copy_public_report_link'); },
+    // Checklist tab
+    ckPlat:{key:function(k){ try{ if(k===CK_PLAT) return null; }catch(e){} return 'campaigns.checklist.switch_facebook_google_checklist'; },
+      meta:function(k){ return {checklist:k==='google'?'Google Checklist':'Facebook Checklist'}; }},
+    ckPdf:{key:'campaigns.checklist.download_checklist_pdf',
+      meta:function(){ try{ return {checklist:CK_PLAT==='google'?'Google Checklist':'Facebook Checklist'}; }catch(e){ return null; } }},
+    ckShareSet:{key:'campaigns.checklist.toggle_public_checklist_link', meta:function(on){ return {link:on?'switched on':'switched off'}; }},
+    ckShareCopy:'campaigns.checklist.copy_public_checklist_link',
+    // Analytics tab (45-48): eleven insight cards, each opened with maGo(id); maGo(null) is the Back button
+    maGo:{key:function(v){ return v?'campaigns.analytics.open_insight_card':null; },
+      meta:function(v){ try{ const m=(MA_REG||[]).filter(function(x){ return x.id===v; })[0]; return {card:m?m.title:String(v)}; }catch(e){ return v?{card:String(v)}:null; } }},
+    maSetWin:{key:'campaigns.analytics.select_lookback_window', meta:function(v){ return {window:String(v)+' days'}; }},
+    maSetWin2:{key:'campaigns.analytics.select_lookback_window', meta:function(v){ return {window:String(v)+' days'}; }},
+    maQTab:{key:'campaigns.analytics.switch_lead_quality_view',
+      meta:function(t){ return {view:({camp:'Campaigns',plat:'Google vs Facebook',trend:'Quality trend'})[t]||String(t)}; }},
+    maGeoProj:{key:'campaigns.analytics.select_geography_project', meta:function(p){ return p?{project:String(p)}:null; }},
+    maSetExtra:{key:'campaigns.analytics.select_budget_optimiser_amount', meta:function(v){ return {amount:String(v)}; }},
+    maOpen:{key:'campaigns.analytics.expand_project_row', meta:function(p){ return p?{project:String(p)}:null; }},
+    maAllToggle:'campaigns.analytics.toggle_show_all_campaigns',
+    // Sources tab (49-crm-sources.js)
+    srcPickA:{key:'campaigns.sources.select_date_range', meta:function(v){ return {period:monCaPeriod(v)}; }},
+    srcPickB:{key:'campaigns.sources.select_compare_period', meta:function(v){ return {compare_with:v==='prev'?'Previous period':monCaPeriod(v)}; }},
+    srcPickP:{key:'campaigns.sources.filter_by_project', meta:function(v){ return {project:v==='all'?'All projects':String(v)}; }},
+    srcCmp:{key:'campaigns.sources.toggle_compare_mode', meta:function(on){ return {compare:on?'on':'off'}; }},
+    srcToggle:'campaigns.sources.expand_project_or_source_row',
+  });
+}
+
+/* ---------------------------------------------------------------- the tab each event happened on */
+const MON_SUBTAB={
+  campaigns:function(){ try{
+    const t=(typeof CA_TAB!=='undefined')?CA_TAB:'overview', x=MON_CA_TABS[t]; if(!x) return null;
+    if(t==='checklist') return 'Checklist · '+((typeof CK_PLAT!=='undefined'&&CK_PLAT==='google')?'Google':'Facebook');
+    if(t==='analytics'&&typeof MA_VIEW!=='undefined'&&MA_VIEW){ const m=(MA_REG||[]).filter(function(r){ return r.id===MA_VIEW; })[0]; return 'Analytics · '+(m?m.title:MA_VIEW); }
+    return x[1]; }catch(e){ return null; } },
+};
+
+/* ---------------------------------------------------------------- every tracked feature, by tab (for "never used") */
+const MON_PLAN={
+  campaigns:{label:'Campaign Analytics', page:'campaigns',
+    note:'One route (campaigns/0, view key campaigns.overview.view_spend_leads_cost_charts from 37). The six tabs are in-page (caTab) - seg is the CA_TAB id, and view_key is logged on the tab click, without time spent.',
+    tabs:[
+      {seg:'overview', in_page:true, label:'Campaigns', view_key:'campaigns.campaigns.view_campaigns_tab', subtabs:['Active','Inactive','Both'],
+       features:['campaigns.campaigns.select_date_range','campaigns.campaigns.select_custom_date_range','campaigns.campaigns.filter_by_status_active_inactive_both',
+         'campaigns.campaigns.toggle_compare_with_another_period','campaigns.campaigns.select_compare_period','campaigns.campaigns.select_custom_compare_range',
+         'campaigns.campaigns.toggle_extra_column','campaigns.campaigns.expand_project_row','campaigns.campaigns.expand_platform_row','campaigns.campaigns.expand_campaign_row',
+         'campaigns.campaigns.expand_ad_set_row','campaigns.campaigns.open_ad_preview','campaigns.campaigns.show_more_ads',
+         'campaigns.campaigns.toggle_public_report_link','campaigns.campaigns.copy_public_report_link']},
+      {seg:'ads', in_page:true, label:'Ads', view_key:'campaigns.ads.view_ads_tab', subtabs:['Active','Inactive','Both'],
+       features:['campaigns.ads.select_date_range','campaigns.ads.filter_by_status_active_inactive_both','campaigns.ads.toggle_compare_with_another_period',
+         'campaigns.ads.select_compare_period','campaigns.ads.toggle_extra_column','campaigns.ads.expand_ad_row','campaigns.ads.expand_campaign_row',
+         'campaigns.ads.expand_ad_set_row','campaigns.ads.open_ad_preview','campaigns.ads.toggle_public_report_link','campaigns.ads.copy_public_report_link']},
+      {seg:'audience', in_page:true, label:'Audience', view_key:'campaigns.audience.view_audience_tab', subtabs:['Active','Inactive','Both'],
+       features:['campaigns.audience.select_date_range','campaigns.audience.filter_by_status_active_inactive_both','campaigns.audience.expand_audience_row',
+         'campaigns.audience.expand_campaign_row','campaigns.audience.expand_project_row','campaigns.audience.expand_platform_row']},
+      {seg:'checklist', in_page:true, label:'Checklist', view_key:'campaigns.checklist.view_checklist_tab', subtabs:['Facebook Checklist','Google Checklist'],
+       features:['campaigns.checklist.switch_facebook_google_checklist','campaigns.checklist.download_checklist_pdf',
+         'campaigns.checklist.toggle_public_checklist_link','campaigns.checklist.copy_public_checklist_link']},
+      {seg:'analytics', in_page:true, label:'Analytics', view_key:'campaigns.analytics.view_analytics_tab',
+       subtabs:['Tomorrow & this month','Watch list','Budget optimiser','Lead quality','Creative performance','Geography','Competitors','Action impact','Early quality','Bookings ahead','Best hours'],
+       features:['campaigns.analytics.open_insight_card','campaigns.analytics.select_lookback_window','campaigns.analytics.switch_lead_quality_view',
+         'campaigns.analytics.select_geography_project','campaigns.analytics.select_budget_optimiser_amount','campaigns.analytics.expand_project_row',
+         'campaigns.analytics.toggle_show_all_campaigns']},
+      {seg:'sources', in_page:true, label:'Sources', view_key:'campaigns.sources.view_sources_tab', subtabs:'dynamic',
+       features:['campaigns.sources.select_date_range','campaigns.sources.select_custom_date_range','campaigns.sources.select_compare_period',
+         'campaigns.sources.filter_by_project','campaigns.sources.toggle_compare_mode','campaigns.sources.expand_project_or_source_row']}
+    ],
+    gaps:[
+      'Time spent per in-page tab: the tabs never change the hash, so only the click into a tab is counted, not how long it stayed open.',
+      'Landing tab: opening the page logs campaigns/0 with the old Overview key; which tab it opened on (remembered in localStorage) shows only as the sub-tab.',
+      'The old numeric views (cmpSetSource, cmpSetPeriod, cmpShowProject ... in 37) are unreachable since VIEWS.campaigns moved to 40-marketing-modules.js - those entries can never fire.',
+      'Opening the column / period dropdowns (caXcOpen, srcPop) - incidental, not mapped.',
+      'Background loads (caCkLoad, caAudLoad, caReachLoad, caGisLoad) run on render - not user actions.'
+    ]},
+};
+
+/* ---------------------------------------------------------------- listeners: inline handlers + the click map */
+const MON_CLICK_KEY='campaigns.click_map.record_click_position';
+function monQ(key,meta){ try{ if(typeof usageQueue==='function') usageQueue(key,usageActionFromKey(key)||'view',meta||null); }catch(_e){} }
+function monClickLabel(el){
+  try{ const t=el.closest('button,a,[onclick],[role="button"],.tab,th,tr,label,select,input')||el;
+    let s=(t.getAttribute&&(t.getAttribute('title')||t.getAttribute('aria-label')))||'';
+    if(!s&&t.tagName==='INPUT') s=(t.getAttribute('placeholder')||t.type||'input')+' box';
+    if(!s&&t.tagName==='SELECT') s='dropdown';
+    if(!s) s=String(t.innerText||t.textContent||'').replace(/\s+/g,' ').trim();
+    if(t.tagName==='TR'&&s.length>40) s='Row: '+s.slice(0,40);
+    const kind=t.tagName==='TR'?'row':t.tagName==='TH'?'column header':t.classList&&t.classList.contains('tab')?'tab':(t.tagName==='INPUT'||t.tagName==='SELECT')?'field':(t.tagName==='BUTTON'||t.getAttribute('onclick'))?'button':t.tagName==='A'?'link':'area';
+    return {label:s.slice(0,60)||'(empty space)', kind:kind}; }catch(e){ return {label:'?',kind:'area'}; }
+}
+if(!window._monTrackWired){ window._monTrackWired=true;
+  document.addEventListener('click',function(ev){
+    try{
+      if(window.__monPreview||(typeof PAGE!=='undefined'&&PAGE)!=='campaigns') return;
+      const t=ev.target; if(!t||!t.closest) return;
+      // the click map: only clicks on the module's own screen (not the menu or the top bar)
+      const v=document.getElementById('view');
+      if(v&&v.contains(t)){ const r=v.getBoundingClientRect(), w=Math.round(r.width);
+        if(w>0){ const lb=monClickLabel(t);
+          monQ(MON_CLICK_KEY,{x:Math.round((ev.clientX-r.left)/w*1000)/1000, y:Math.round(ev.clientY-r.top), w:w,
+            tab:(typeof CA_TAB!=='undefined'?CA_TAB:'overview'), label:lb.label, kind:lb.kind}); } }
+      const el=t.closest('[onclick]'); if(el&&/CA\.showAds\+=/.test(el.getAttribute('onclick')||'')) monQ(monCaKey('show_more_ads'));
+    }catch(_e){}
+  },true);
+  document.addEventListener('change',function(ev){
+    try{
+      if((typeof PAGE!=='undefined'&&PAGE)!=='campaigns') return;
+      const el=ev.target; if(!el||!el.getAttribute) return; const h=el.getAttribute('onchange')||'';
+      if(/OB_P\.(from|to)=/.test(h)) monQ(monCaKey('select_custom_date_range'),{date:String(el.value||'')});
+      else if(/CA\.cmp\.(from|to)=/.test(h)) monQ(monCaKey('select_custom_compare_range'),{date:String(el.value||'')});
+      else if(/SRC\.(from|to|bfrom|bto)=/.test(h)) monQ('campaigns.sources.select_custom_date_range',{date:String(el.value||'')});
+    }catch(_e){}
+  },true);
 }
