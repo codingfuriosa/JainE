@@ -3,6 +3,8 @@
 // "Rishi Jain" though no one said that name. Now every turn is "Speaker N" unless the recording itself proves
 // the name (said by that speaker, or called and answered); the staff list is only for spelling and task owners.
 // The starter or an editor names the speakers afterwards in the transcript window (ops_rec_speakers).
+// 1 Dec 2026: every line starts with its time in the recording ("[12:40] Speaker 1: ..."), so the page can
+// split the transcript into sessions - one per agenda step, from the agenda timer's log (agenda_run.log).
 //
 // Takes ONE saved recording (ops_rec_claim), joins its parts from S3 (portal/meetings/recordings/
 // <meeting>/<recording>/part-00001.<ext>, part-00002...; the first part holds the file header, so the
@@ -143,8 +145,8 @@ lists above. When in doubt, keep "Speaker N".
 Reply with ONE JSON object, nothing else:
 {
   "languages": "the languages spoken, e.g. English, Hindi",
-  "transcript": "everything said, in order, one line per turn, each line starting with its label and a colon ('Speaker 1: ...', or a proven name as above). Write each turn in the language it was spoken (Hindi in Devanagari, Bengali in Bengali script). Leave out only silence and noise.",
-  "transcript_en": "the same transcript in English, turn by turn, with exactly the same labels on the same lines. If everything was in English, repeat it.",
+  "transcript": "everything said, in order, one line per turn. Each line starts with the time the turn begins, counted from the start of this recording, in square brackets ('[0:05]', '[12:40]', '[1:02:13]'), then its label and a colon ('[12:40] Speaker 1: ...', or a proven name as above). A turn longer than about a minute is split into lines of up to a minute, each with its own time. Write each turn in the language it was spoken (Hindi in Devanagari, Bengali in Bengali script). Leave out only silence and noise.",
+  "transcript_en": "the same transcript in English, turn by turn, with exactly the same times and labels on the same lines. If everything was in English, repeat it.",
   "summary": "5 to 10 short lines in plain English, each starting with '- ': what was discussed and agreed.",
   "decisions": ["each decision taken, one short English sentence"],
   "tasks": [{"title": "what is to be done, a short English imperative ('Send the revised price sheet to sales')",
@@ -186,9 +188,9 @@ function shape(o: any) {
 async function fromText(rec: any, transcript: string, what: "rest" | "english") {
   const head = prompt(rec).split("\nReply with ONE JSON object")[0]
     .replace(/^This is the sound of/, "This is the transcript of")
-    .replace(/\nWHO IS SPEAKING[\s\S]*$/, "\nKeep the speaker labels exactly as they are in the transcript.");
+    .replace(/\nWHO IS SPEAKING[\s\S]*$/, "\nKeep the times in square brackets and the speaker labels exactly as they are in the transcript.");
   const ask = what === "english"
-    ? `Reply with ONE JSON object, nothing else: {"transcript_en": "the transcript in English, turn by turn, one line per turn, with exactly the same labels on the same lines"}`
+    ? `Reply with ONE JSON object, nothing else: {"transcript_en": "the transcript in English, one line for each line above, with exactly the same [time] and label at the start of the same lines"}`
     : `Reply with ONE JSON object, nothing else - the same fields as below, leaving out the transcripts:\n{` +
       prompt(rec).split("\nReply with ONE JSON object, nothing else:\n{")[1]
         .replace(/\s*"transcript": "[^\n]*\n/, "\n").replace(/\s*"transcript_en": "[^\n]*\n/, "\n");

@@ -777,26 +777,76 @@ window.wmRecTx=function(b,k){ const v=WM.recView||{}; v.txk=k; v.line=null; [...
    recording proves it); the starter or an editor says who each one is, kept on the recording in
    suggestions.speakers (ops_rec_speakers) and shown in place of the label in both transcripts, for everyone. */
 const WM_REC_LBL=/^(\s*)([^:\n]{1,40}):(.*)$/;
+/* 1 Dec: each line starts with its time in the recording, "[12:40] Speaker 1: ..." (from that day on). */
+const WM_REC_TS=/^\s*\[(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\]\s*/;
+// A line -> {secs (null when it has no time), rest (the line without its time)}.
+function wmRecTs(l){ const x=String(l||'').match(WM_REC_TS); if(!x) return {secs:null,rest:String(l||'')};
+  return {secs:(Number(x[1]||0)*3600)+Number(x[2])*60+Number(x[3]),rest:String(l).slice(x[0].length)}; }
+const wmRecClk=s=>{ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=String(s%60).padStart(2,'0'); return h?h+':'+String(mm).padStart(2,'0')+':'+ss:mm+':'+ss; };
 // The labels of both transcripts, in order of first appearance: {lines, first words said}.
 function wmRecLabels(){
   const v=WM.recView||{}, m=new Map();
-  [v.t,v.en].forEach((t,ti)=>String(t||'').split('\n').forEach(l=>{ const x=l.match(WM_REC_LBL); if(!x) return; const k=x[2].trim();
+  [v.t,v.en].forEach((t,ti)=>String(t||'').split('\n').forEach(l=>{ const x=wmRecTs(l).rest.match(WM_REC_LBL); if(!x) return; const k=x[2].trim();
     const o=m.get(k)||{n:0,first:'',firstEn:''}; if(ti===0) o.n++; if(ti===0&&!o.first) o.first=x[3].trim(); if(ti===1&&!o.firstEn) o.firstEn=x[3].trim(); m.set(k,o); }));
   return m;
 }
+/* 1 Dec: sessions - one per agenda step. The agenda timer logs when each step began (agenda_run.log, clock
+   time); a recording made in the meeting (not an uploaded file, whose start is not the meeting's) is laid
+   against it from its own start, so each timed line falls in the step that was running when it was said.
+   Talk before the timer started is "Before the agenda", after it finished "After the agenda". A step gone
+   back to is a session again. [] when there is nothing to split by. */
+function wmRecSessions(r){
+  const m=wmMeeting(r.meeting_id), log=(m&&m.agenda_run&&Array.isArray(m.agenda_run.log))?m.agenda_run.log:[];
+  if(!log.length||r.source!=='recorded'||!r.started_at) return [];
+  const t0=Date.parse(r.started_at), items=wmAgOn(m), out=[];
+  if((Number(log[0].at)-t0)/1000>0) out.push({k:'__pre',l:'Before the agenda',from:-Infinity});
+  log.forEach(e=>{ const j=items.findIndex(x=>x.k===e.k);
+    out.push({k:e.k,l:e.k==='__end'?'After the agenda':j<0?'A step since removed':(j+1)+'. '+items[j].l,from:(Number(e.at)-t0)/1000}); });
+  out.forEach((x,i)=>{ x.to=i+1<out.length?out[i+1].from:Infinity; });
+  return out;
+}
+// The transcript's lines with their session (si, an index into the sessions; null when there are none).
+// A line with no time of its own goes with the line before it.
+function wmRecLines(t,ses){
+  let last=0;
+  return String(t).split('\n').map((l,i)=>{ const {secs,rest}=wmRecTs(l); if(secs!=null) last=secs;
+    let si=null; if(ses.length){ si=0; for(let j=0;j<ses.length;j++) if(last>=ses[j].from) si=j; }
+    return {i,l,rest,secs,at:last,si}; });
+}
+window.wmRecSv=function(x){ const v=WM.recView; v.sv=x; v.line=null; v.dup=null; wmRecPaintTx(); };
 function wmRecTxHtml(t){
   if(!t) return '<div class="wm-mute">No speech was heard.</div>';
   const v=WM.recView, g=v.r.suggestions||{}, sp=g.speakers||{}, rv=g.review||{}, can=wmRecCanAct(), p='lt';
-  return '<div class="wm-rt-tx'+(can?' can':'')+'">'+String(t).split('\n').map((l,i)=>{ const x=l.match(WM_REC_LBL);
-    let h; if(!x) h=esc(l); else { const k=x[2].trim(), nm=sp[k]; h=`<b class="${nm?'nm':'sp'}"${nm?` title="Labelled ${esc(k)} by the transcriber"`:''}>${esc(nm||k)}:</b>${esc(x[3])}`; }
+  const all=wmRecSessions(v.r), lines=wmRecLines(t,all), timed=lines.some(o=>o.secs!=null);
+  // only the sessions something was said in
+  const ses=timed?[...new Set(lines.filter(o=>o.l.trim()).map(o=>o.si))].filter(x=>x!=null):[];
+  // when the step ran, within this recording
+  const dur=Number(v.r.duration_seconds)||Math.max(0,...lines.map(o=>o.at));
+  const span=si=>{ const x=all[si]; return wmRecClk(Math.max(0,x.from))+' – '+wmRecClk(Math.min(dur,x.to)); };
+  let sv=v.sv==null?'full':v.sv; if(sv!=='full'&&!ses.includes(sv)) sv=ses.length?ses[0]:'full';
+  let top='';
+  if(ses.length){
+    top=`<div class="wm-rt-sv"><span class="wm-rt-tg"><button type="button" class="${sv==='full'?'on':''}" onclick="wmRecSv('full')">Full meeting</button><button type="button" class="${sv!=='full'?'on':''}" onclick="wmRecSv(${ses[0]})">Session-wise</button></span><span class="wm-mute">${ses.length} session${ses.length===1?'':'s'} · split by the agenda timer</span></div>`;
+    if(sv!=='full') top+=`<div class="wm-rt-chips">${ses.map(si=>`<button type="button" class="${si===sv?'on':''}" onclick="wmRecSv(${si})"><b>${esc(all[si].l)}</b><small>${span(si)} · ${(n=>n+" line"+(n===1?"":"s"))(lines.filter(o=>o.si===si&&o.l.trim()).length)}</small></button>`).join('')}</div>`;
+  } else if(timed&&v.r.source==='recorded') top='<div class="wm-rt-sv"><span class="wm-mute">No sessions - the agenda timer was not running while this was recorded.</span></div>';
+  let prev=null;
+  const body=lines.map(o=>{
+    const {i,l,rest}=o;
+    if(sv!=='full'&&o.si!==sv) return '';
+    let head='';
+    if(ses.length&&sv==='full'&&o.si!==prev&&l.trim()){ prev=o.si; head=`<div class="wm-rt-ses"><b>${esc(all[o.si].l)}</b><span>${span(o.si)}</span></div>`; }
     if(!l.trim()) return `<div class="ln"><br></div>`;
+    const x=rest.match(WM_REC_LBL);
+    let h; if(!x) h=esc(rest); else { const k=x[2].trim(), nm=sp[k]; h=`<b class="${nm?'nm':'sp'}"${nm?` title="Labelled ${esc(k)} by the transcriber"`:''}>${esc(nm||k)}:</b>${esc(x[3])}`; }
+    if(o.secs!=null) h=`<span class="tm">${wmRecClk(o.secs)}</span>`+h;
     const d=rv[p+i], open=v.line===i, busy=v.busy===p+i;
     const tag=d&&d.s==='added'?`<span class="wm-rl-tag ${esc(d.kind||'task')}"><i class="fa-solid fa-check"></i> ${WM_RL_K[d.kind]||'Added'}</span>`
       :d?`<span class="wm-rl-tag there" title="It was already in the meeting, so nothing new was added"><i class="fa-solid fa-clone"></i> Already there</span>`
       :busy?'<i class="fa-solid fa-spinner fa-spin wm-rl-sp"></i>'
       :can?`<button type="button" class="wm-rl-add${open?' on':''}" title="Make this a task, obstacle or opportunity" onclick="wmRecLine(${i})"><i class="fa-solid fa-plus"></i></button>`:'';
-    return `<div class="ln${open?' open':''}${d?' done':''}"><span class="t">${h}</span>${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:l).trim()):'');
-  }).join('')+'</div>';
+    return head+`<div class="ln${open?' open':''}${d?' done':''}"><span class="t">${h}</span>${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:rest).trim()):'');
+  }).join('');
+  return top+'<div class="wm-rt-tx'+(can?' can':'')+'">'+(body||'<div class="wm-mute">Nothing was said in this session.</div>')+'</div>';
 }
 function wmRecPaintTx(){ const v=WM.recView, h=$('wmRtTx'); if(h) h.innerHTML=wmRecTxHtml(v.txk==='en'?v.en:v.t); }
 window.wmRecSpk=function(open){
@@ -1271,7 +1321,7 @@ window.wmMeetingSave=async function(mode){
   const emails=[...(WM.formPpl||[])], ag=(WM.formAg||[]).some(x=>x.on)?{items:wmAgSer(WM.formAg)}:null;
   const on=k=>!!ag&&ag.items.some(x=>x.k===k&&x.on), kpi=on('kpi'), oo=on('oo');
   // Started now: the timer starts with it, on the first step.
-  const run=ag&&!later?{k:ag.items.find(x=>x.on).k,at:Date.now(),paused:false}:null;
+  const run=ag&&!later?(k=>({k,at:Date.now(),paused:false,log:[{k,at:Date.now()}]}))(ag.items.find(x=>x.on).k):null;
   const recur=$('wmRecur')?$('wmRecur').value:'none';
   if(!kind){ toast('Choose which meeting this is','err'); return; }
   if(!date){ toast('Choose a date','err'); return; }
@@ -1398,7 +1448,13 @@ function wmAgSegLabel(s,x,j,now,past){
   return l+(past?' · done':'');
 }
 const wmMMSS=s=>{ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+/* 1 Dec: the run also keeps a log of when each step began - {k, at: clock ms}, '__end' when the agenda is
+   finished - kept across Start / Pause / Back / Next and when the meeting ends (ops_meeting_end). A recording
+   of the meeting is split by it into sessions, one per step (wmRecSessions). */
 async function wmAgSaveRun(m,run){
+  if(run){ const log=(((m.agenda_run||{}).log)||[]).slice(), cur=run.done?'__end':run.k, last=log[log.length-1];
+    if(cur&&(!last||last.k!==cur)) log.push({k:cur,at:Date.now()});
+    run=Object.assign({},run,{log:log.slice(-80)}); }
   m.agenda_run=run;
   if(!wmCanEdit(m.id)) return;   // someone reading the meeting follows the timer; only an editor moves it
   if(WM.ro) return;
@@ -3120,6 +3176,12 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rl-sp{flex:none;color:#5B4BE8;margin-top:5px}'
   +'.wm-rl-tag{flex:none;font-size:11px;font-weight:700;border-radius:10px;padding:1px 8px;margin-top:3px;white-space:nowrap}'
   +'.wm-rl-tag.task{background:#EEF0FF;color:#4A3FC0}.wm-rl-tag.obstacle{background:#FFF4E5;color:#B45309}.wm-rl-tag.opportunity{background:#E9F8EF;color:#15803D}'
+  +'.wm-rt-sv{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;font-size:12px}.wm-rt-sv .wm-rt-tg{margin-left:0}'
+  +'.wm-rt-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}'
+  +'.wm-rt-chips button{border:1px solid #E3E5EC;background:#fff;border-radius:9px;padding:5px 10px;font:inherit;font-size:12.5px;text-align:left;cursor:pointer;color:#2B2F40}'
+  +'.wm-rt-chips button small{display:block;color:#7A8095;font-size:11px}.wm-rt-chips button.on{border-color:#5B4BE8;background:#F4F2FF}.wm-rt-chips button.on b{color:#4A3FC0}'
+  +'.wm-rt-ses{display:flex;align-items:baseline;gap:8px;margin:10px -4px 4px;padding:5px 8px;border-radius:7px;background:#EEF0FF;color:#4A3FC0;font-size:12.5px}.wm-rt-ses:first-child{margin-top:0}.wm-rt-ses span{color:#7A8095;font-size:11.5px}'
+  +'.wm-rt-tx .tm{display:inline-block;min-width:38px;color:#9AA0B4;font-size:11px;font-variant-numeric:tabular-nums;margin-right:6px}'
   +'.wm-rl-tag.there{background:#F0F1F5;color:#5D6378}'
   +'.wm-rt-dup{background:#FFFBEB;border:1px solid #FCD9A8;border-radius:8px;padding:8px 10px;margin:4px 0 8px;width:100%;box-sizing:border-box}'
   +'.wm-rt-dup .hd{font-weight:700;color:#92400E;margin-bottom:6px}.wm-rt-dup .hd i{margin-right:4px}'
