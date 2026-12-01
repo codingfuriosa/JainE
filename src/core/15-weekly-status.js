@@ -767,7 +767,7 @@ window.wmRecOpen=async function(id){
       <div class="wm-rt-note"><i class="fa-solid fa-circle-info"></i> Written by AI from the sound - check names and dates.${wmRecCanAct()?' Add puts it in this meeting just as typing it on the action line would; Edit lets you change it first. The + at the end of any transcript line makes that line a task, an obstacle or an opportunity.':''}</div>
       ${r.summary?`<div class="wm-rt-sec"><h4>Summary</h4><div class="wm-rt-sum">${esc(r.summary).replace(/\n/g,'<br>')}</div></div>`:''}
       <div id="wmRtSug">${wmRecSugHtml()}</div>
-      <div class="wm-rt-sec"><h4>Transcript${wmRecCanAct()&&wmRecLabels().size?` <button type="button" class="wm-quiet wm-rt-spkb" onclick="wmRecSpk(true)"><i class="fa-solid fa-user-pen"></i> Name the speakers</button>`:''}${same?'':` <span class="wm-rt-tg"><button type="button" class="on" onclick="wmRecTx(this,'t')">As spoken</button><button type="button" onclick="wmRecTx(this,'en')">English</button></span>`}</h4><div id="wmRtSpk"></div><div id="wmRtTx">${wmRecTxHtml(r.transcript)}</div></div>
+      <div class="wm-rt-sec"><h4>Transcript${wmRecCanAct()&&wmRecLabels().size?` <button type="button" class="wm-quiet wm-rt-spkb" onclick="wmRecSpk(true)"><i class="fa-solid fa-user-pen"></i> Name the speakers</button>`:''}${same?(r.en_state==='pending'||r.en_state==='working'?' <span class="wm-rt-enw" title="A long recording gets its English copy in a run of its own, a few minutes after the transcript">English copy in a few minutes</span>':''):` <span class="wm-rt-tg"><button type="button" class="on" onclick="wmRecTx(this,'t')">As spoken</button><button type="button" onclick="wmRecTx(this,'en')">English</button></span>`}</h4><div id="wmRtSpk"></div><div id="wmRtTx">${wmRecTxHtml(r.transcript)}</div></div>
     </div>`);
   const md=document.querySelector('.modal'); if(md) md.classList.add('wm-rt-modal');
 };
@@ -3182,6 +3182,7 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rt-chips button small{display:block;color:#7A8095;font-size:11px}.wm-rt-chips button.on{border-color:#5B4BE8;background:#F4F2FF}.wm-rt-chips button.on b{color:#4A3FC0}'
   +'.wm-rt-ses{display:flex;align-items:baseline;gap:8px;margin:10px -4px 4px;padding:5px 8px;border-radius:7px;background:#EEF0FF;color:#4A3FC0;font-size:12.5px}.wm-rt-ses:first-child{margin-top:0}.wm-rt-ses span{color:#7A8095;font-size:11.5px}'
   +'.wm-rt-tx .tm{display:inline-block;min-width:38px;color:#9AA0B4;font-size:11px;font-variant-numeric:tabular-nums;margin-right:6px}'
+  +'.wm-rt-enw{margin-left:auto;font-size:11.5px;font-weight:600;text-transform:none;letter-spacing:0;color:#7A8095}'
   +'.wm-rl-tag.there{background:#F0F1F5;color:#5D6378}'
   +'.wm-rt-dup{background:#FFFBEB;border:1px solid #FCD9A8;border-radius:8px;padding:8px 10px;margin:4px 0 8px;width:100%;box-sizing:border-box}'
   +'.wm-rt-dup .hd{font-weight:700;color:#92400E;margin-bottom:6px}.wm-rt-dup .hd i{margin-right:4px}'

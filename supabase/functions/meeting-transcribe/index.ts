@@ -209,8 +209,16 @@ async function fromText(rec: any, transcript: string, what: "rest" | "english") 
   return shape(JSON.parse(text));
 }
 
+// 1 Dec 2026: a recording longer than this is transcribed without the English copy, which is written in a
+// later run of its own (ops_rec_en_queue / ops_rec_claim_en / ops_rec_set_en): one run has a few minutes, and
+// a 74-minute meeting with times on every line plus a full English copy did not fit.
+const LONG_SECS = 25 * 60;
+const englishOnly = (langs: string) => /^\s*english\s*$/i.test(langs || "");
+
 async function transcribe(rec: any) {
   if (!GKEY) throw new Error("GEMINI_API_KEY is not set");
+  // an uploaded file's length may be unknown (0): then its size decides (about 25 minutes of a phone recording)
+  const long = Number(rec.duration_seconds) > LONG_SECS || (!Number(rec.duration_seconds) && Number(rec.bytes) > 15e6);
   const { bytes, ext } = await joinParts(rec);
   const mime = mimeFor(rec, ext);
   const up = await geminiUpload(bytes, mime, `meeting-${rec.meeting_id}-rec-${rec.id}.${ext}`);
@@ -218,7 +226,8 @@ async function transcribe(rec: any) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: up.uri } }, { text: prompt(rec) }] }],
+        contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: up.uri } },
+          { text: long ? prompt(rec).replace(/\n\s*"transcript_en": "[^\n]*/, "") : prompt(rec) }] }],
         generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 },
       }),
     });
@@ -242,7 +251,8 @@ async function transcribe(rec: any) {
         if (!s.languages) s.languages = f.languages;
       } catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: suggestions from text failed: ${String((e as any)?.message || e)}`); }
     }
-    if (s.transcript && !s.transcript_en && !/^\s*english\s*$/i.test(s.languages)) {
+    if (long) s.transcript_en = "";   // written in a run of its own (work -> ops_rec_en_queue)
+    else if (s.transcript && !s.transcript_en && !englishOnly(s.languages)) {
       try { s.transcript_en = (await fromText(rec, s.transcript, "english")).transcript_en; }
       catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: English copy failed: ${String((e as any)?.message || e)}`); }
     }
@@ -253,15 +263,34 @@ async function transcribe(rec: any) {
   }
 }
 
+// A run with no recording to transcribe writes the English copy of one that is waiting for it.
+async function workEnglish() {
+  const rec = await rpc("ops_rec_claim_en", {});
+  if (!rec || !rec.id) return { idle: true };
+  const job = async () => {
+    let en: string | null = null;
+    try { en = (await fromText(rec, String(rec.transcript || ""), "english")).transcript_en || null; }
+    catch (e) { console.error(`[meeting-transcribe] recording ${rec.id} English copy (try ${rec.attempt}): ${String((e as any)?.message || e)}`); }
+    try { await rpc("ops_rec_set_en", { p_id: rec.id, p_en: en }); } catch (e2) { console.error(String(e2)); }
+    if (en) console.log(`[meeting-transcribe] recording ${rec.id}: English copy written`);
+  };
+  const wu = (globalThis as any).EdgeRuntime?.waitUntil;
+  if (wu) { (globalThis as any).EdgeRuntime.waitUntil(job()); return { english: rec.id, background: true }; }
+  await job();
+  return { english: rec.id };
+}
+
 async function work() {
   const rec = await rpc("ops_rec_claim", {});
-  if (!rec || !rec.id) return { idle: true };
+  if (!rec || !rec.id) return await workEnglish();
   const job = async () => {
     try {
       const s = await transcribe(rec);
       const { transcript, transcript_en, summary, ...sugg } = s;
       await rpc("ops_rec_done", { p_id: rec.id, p_transcript: transcript, p_transcript_en: transcript_en, p_summary: summary,
         p_suggestions: sugg, p_model: MODEL, p_error: null });
+      // the English copy, when it is still missing, comes in a later run
+      await rpc("ops_rec_en_queue", { p_id: rec.id, p_need: !!(transcript && !transcript_en && !englishOnly(s.languages)) });
       console.log(`[meeting-transcribe] recording ${rec.id}: ready, ${sugg.tasks.length} tasks`);
     } catch (e) {
       const msg = String((e as any)?.message || e);
