@@ -68,7 +68,7 @@ function wmItem(r){
   return {id:r.id, meeting:r.meeting_id, date:r.meeting_date, kind:r.kind||'Meeting', t:r.item||'', linked, draft:!!r.is_draft,
     ptask:r.ptask_id, st, due:linked?r.task_due:r.due_date, dueRaw:r.due_raw,
     mem:linked?(r.task_assignees||[]):[], owner:r.owner||r.owner_raw||'',
-    doneOn:linked?(r.task_approved_at||r.task_completed_at):r.done_at, recur:r.task_recur, delegator:r.task_delegator, sec:r.todo_section||null, prio:r.todo_prio==null?null:Number(r.todo_prio)};
+    doneOn:linked?(r.task_approved_at||r.task_completed_at):r.done_at, recur:r.task_recur, delegator:r.task_delegator, sec:r.todo_section||null};
 }
 const wmOpen=it=>it.st!=='done';
 const wmOverdue=it=>wmOpen(it)&&it.due&&String(it.due).slice(0,10)<wmToday();
@@ -1740,9 +1740,7 @@ function wmTdTasks(m,sec){
   const ok=it=>it.linked&&!it.draft&&!fromNote.has(it.ptask)&&(it.sec||'target')===sec;
   const here=WM.items.filter(it=>it.meeting===m.id&&ok(it));
   const carried=WM.items.filter(it=>it.meeting!==m.id&&it.kind===m.kind&&String(it.date)<String(m.meeting_date)&&wmOpen(it)&&ok(it));
-  // 1 Dec: in the order of priority the starter dragged them into (todo_prio), the rest after as before
-  const pr=it=>it.prio==null?Infinity:it.prio;
-  return here.concat(carried).sort((a,b)=>(wmOpen(b)-wmOpen(a))||(pr(a)-pr(b))||(String(a.date)<String(b.date)?-1:String(a.date)>String(b.date)?1:a.id-b.id));
+  return here.concat(carried).sort((a,b)=>(wmOpen(b)-wmOpen(a))||(String(a.date)<String(b.date)?-1:String(a.date)>String(b.date)?1:a.id-b.id));
 }
 function wmTdTaskRow(it,m){
   const from=it.meeting!==m.id, ed=wmCanEdit(it.meeting)&&wmCanEdit(m.id)&&!WM.ro, cur=it.sec||'target', other=cur==='target'?'trying':'target';
@@ -1770,7 +1768,7 @@ window.wmTdFold=function(sec){ const s=wmTdFoldState(); s[sec]=!s[sec]; try{ loc
 // One task, drawn as the Actions task list draws it, draggable, with a "Move to…" list.
 function wmTdWrap(it,m,k){
   const ed=wmCanEdit(it.meeting)&&wmCanEdit(m.id)&&!WM.ro, cur=it.sec||'target';
-  return `<div class="wm-tdt2" data-id="${it.id}" data-sec="${cur}" ${ed?`draggable="true" ondragstart="wmTdDrag(event,${it.id})" ondragend="wmTdDragEnd()" title="Drag up or down to put it in order, onto another person to give it to them, or onto Target / Trying / Future above"`:''} ondragover="wmTdRowOver(event,this)" ondragleave="this.classList.remove('ins-b','ins-a')" ondrop="wmTdRowDrop(event,this)">${wmRow(it,k)}
+  return `<div class="wm-tdt2" data-id="${it.id}" ${ed?`draggable="true" ondragstart="wmTdDrag(event,${it.id})" ondragend="wmTdDragEnd()" title="Drag to another list"`:''}>${wmRow(it,k)}
     ${ed?`<select class="wm-tdmv-s" onchange="wmTdMove(${it.id},this.value)" aria-label="Move to another list"><option value="">Move to…</option>${WM_TD.filter(x=>x[0]!==cur).map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('')}</select>`:''}</div>`;
 }
 /* 24 Nov, later still: person cards (the owner's pick, option B of todos_prototypes.html, changed so a card
@@ -1800,7 +1798,7 @@ function wmTdHtml(m){
     const all=per.flatMap(p=>p.list.map(it=>({it,sec:p.sec}))), n=all.filter(x=>wmOpen(x.it)).length, off=!!cardOff[k];
     const split=per.map(p=>{ const c=p.list.filter(wmOpen).length; return c?`<i title="${c} ${esc(WM_TD_TAG[p.sec])}" style="flex:${c};background:${WM_TD_COL[p.sec]}"></i>`:''; }).join('');
     const rows=all.map(x=>wmTdWrap(x.it,m,k).replace('<span class="tx1">',tag(x.sec)+'<span class="tx1">')).join('');
-    return `<div class="wm-tdb-card ${off?'off':''}" data-k="${esc(k)}" ondragover="wmTdCardOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="wmTdCardDrop(event,this)"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
+    return `<div class="wm-tdb-card ${off?'off':''}"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
   const empty=keys.length?'':`<div class="wm-tdb-card wm-tdb-none"><div class="wm-mute wm-td-empty">No tasks yet. Every task given in this meeting shows here, under Target.</div></div>`;
   const nsecs=open.filter(s=>s.sec!=='target'&&s.notes.length); // typed to-dos are added from the action line (24 Nov)
   const notes=nsecs.length?`<div class="wm-tdb-card wm-tdb-notes"><div class="wm-tdb-hd static"><i class="fa-regular fa-note-sticky"></i><span class="nm"><b>Typed to-dos</b><span>Not given to anyone yet - add more on the action line with Trying or Future</span></span></div>${nsecs.map(s=>`<div class="wm-tdb-ns">${tag(s.sec)}<div class="wm-nt-list">${s.notes.map(n=>wmNoteRow(n,m)).join('')}</div></div>`).join('')}</div>`:'';
@@ -1808,67 +1806,8 @@ function wmTdHtml(m){
     +bar+`<div class="wm-tdb">${cards}${empty}${notes}</div>`;
 }
 async function wmSetSec(id){ const s=WM.tdSec||'target'; if(id&&s!=='target'){ const {error}=await sb.rpc('ops_item_set_section',{p_id:id,p_section:s}); if(error) throw error; } }
-window.wmTdDrag=function(e,id){ WM.tdDrag=id; const c=e.currentTarget&&e.currentTarget.closest&&e.currentTarget.closest('.wm-tdb-card'); WM.tdFrom=c?c.getAttribute('data-k'):null;
-  try{ e.dataTransfer.setData('text/plain',String(id)); e.dataTransfer.effectAllowed='move'; }catch(_){} if(e.currentTarget&&e.currentTarget.classList) e.currentTarget.classList.add('dragging'); };
-window.wmTdDragEnd=function(){ WM.tdDrag=null; WM.tdFrom=null; document.querySelectorAll('.wm-td-box.drop,.wm-tdg-c.drop,.wm-tdb-chip.drop,.wm-tdb-card.drop,.wm-tdt.dragging,.wm-tdt2.dragging,.wm-tdt2.ins-b,.wm-tdt2.ins-a').forEach(x=>x.classList.remove('drop','dragging','ins-b','ins-a')); };
-/* 1 Dec: in the person cards a task is dragged
-   - up or down among the tasks - its place in order of priority (ops_item_set_prio); dropped beside a task of
-     another list (Target / Trying / Future) it moves to that list too;
-   - onto another person's card - given to that person instead (the task's people, as the edit window does:
-     only whoever gave the task may, Accountability's rule), and put where it was dropped. */
-window.wmTdRowOver=function(e,el){
-  if(WM.tdDrag==null) return; e.preventDefault(); e.stopPropagation(); try{ e.dataTransfer.dropEffect='move'; }catch(_){}
-  document.querySelectorAll('.wm-tdb-card.drop').forEach(x=>x.classList.remove('drop'));
-  const r=el.getBoundingClientRect(), after=e.clientY>r.top+r.height/2; el.classList.toggle('ins-a',after); el.classList.toggle('ins-b',!after);
-};
-window.wmTdRowDrop=function(e,el){
-  if(WM.tdDrag==null) return; e.preventDefault(); e.stopPropagation();
-  const id=WM.tdDrag, from=WM.tdFrom, card=el.closest('.wm-tdb-card'), to=card?card.getAttribute('data-k'):from;
-  const tid=Number(el.getAttribute('data-id')), after=el.classList.contains('ins-a'), sec=el.getAttribute('data-sec')||'target';
-  wmTdDragEnd(); if(tid===id) return;
-  wmTdPlace(id,from,to,sec,tid,after);
-};
-window.wmTdCardOver=function(e,el){ if(WM.tdDrag==null) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} if(el.getAttribute('data-k')!==WM.tdFrom) el.classList.add('drop'); };
-window.wmTdCardDrop=function(e,el){
-  if(WM.tdDrag==null) return; e.preventDefault();
-  const id=WM.tdDrag, from=WM.tdFrom, to=el.getAttribute('data-k'), it=wmFind(id); wmTdDragEnd();
-  if(!it||to===from) return;
-  wmTdPlace(id,from,to,it.sec||'target',null,true);
-};
-async function wmTdPlace(id,from,to,sec,tid,after){
-  const it=wmFind(id), m=wmMeeting(WM.cur); if(!it||!m) return;
-  if(!wmCanEdit(it.meeting)||!wmCanEdit(m.id)||WM.ro){ toast('Only whoever started that meeting, or one of its editors, can move this task','warn'); return; }
-  try{
-    if(to&&from&&to!==from){ if(!await wmTdGive(it,from,to)) return; }
-    if((it.sec||'target')!==sec){ const {error}=await sb.rpc('ops_item_set_section',{p_id:id,p_section:sec}); if(error) throw error; it.sec=sec; }
-    // the new order of that person's list
-    const list=wmTdTasks(m,sec).filter(x=>x.id!==id&&(!to||wmWhoKeys(x).includes(to))).map(x=>x.id);
-    let at=tid==null?list.length:list.indexOf(tid); if(at<0) at=list.length; else if(after&&tid!=null) at++;
-    list.splice(at,0,id);
-    const {error}=await sb.rpc('ops_item_set_prio',{p_ids:list}); if(error) throw error;
-    list.forEach((x,i)=>{ const t=wmFind(x); if(t) t.prio=(i+1)*10; });
-  }catch(e){ wmErr('Could not move the task',e); try{ await wmReload(); }catch(_e){} }
-  wmRepaintTd(); wmPaintWTabs();
-}
-// Give a task to the person of another card instead of the one it was dragged from. true when done.
-async function wmTdGive(it,from,to){
-  if(!it.linked){ toast('Only a task can be given to someone - this line has no person yet','warn'); return false; }
-  if(!wmIsMe(it.delegator)){ toast('Only '+wmName(it.delegator)+', who gave this task, can give it to someone else','warn'); return false; }
-  if(!String(to).startsWith('e:')){ toast('That person has no JainE login, so a task cannot go to them','warn'); return false; }
-  const toE=to.slice(2).toLowerCase(), fromE=String(from||'').startsWith('e:')?from.slice(2).toLowerCase():null;
-  const was=it.mem.map(e=>String(e).toLowerCase());
-  if(was.includes(toE)){ toast('It is already '+wmName(toE)+'\'s task','warn'); return false; }
-  if(!wmSelfOK()&&wmIsMe(toE)){ toast('You cannot give yourself a task in a meeting you did not start','err'); return false; }
-  if(!confirm('Give "'+it.t+'" to '+wmName(toE)+(fromE?' instead of '+wmName(fromE):'')+'?')) return false;
-  const mem=was.filter(e=>e!==fromE).concat(toE);
-  let r=await ACCX().from('ptask_assignees').insert({task_id:it.ptask,email:toE}); if(r.error) throw r.error;
-  if(fromE&&was.includes(fromE)){ r=await ACCX().from('ptask_assignees').delete().eq('task_id',it.ptask).eq('email',fromE); if(r.error) throw r.error; }
-  try{ await ACCX().from('ptask_activity').insert({task_id:it.ptask,action:'edited',detail:'people: '+mem.map(wmName).join(', ')}); }catch(_e){}
-  const s=await sb.rpc('ops_item_set_owner',{p_id:it.id,p_owner:mem.map(wmName).join(', ')}); if(s.error) throw s.error;
-  it.mem=mem; it.owner=mem.map(wmName).join(', ');
-  toast('Given to '+wmName(toE),'ok');
-  return true;
-}
+window.wmTdDrag=function(e,id){ WM.tdDrag=id; try{ e.dataTransfer.setData('text/plain',String(id)); e.dataTransfer.effectAllowed='move'; }catch(_){} if(e.currentTarget&&e.currentTarget.classList) e.currentTarget.classList.add('dragging'); };
+window.wmTdDragEnd=function(){ WM.tdDrag=null; document.querySelectorAll('.wm-td-box.drop,.wm-tdg-c.drop,.wm-tdt.dragging,.wm-tdt2.dragging').forEach(x=>x.classList.remove('drop','dragging')); };
 window.wmTdOver=function(e,el){ if(WM.tdDrag==null) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} el.classList.add('drop'); };
 window.wmTdDrop=function(e,sec,el){ if(WM.tdDrag==null) return; e.preventDefault(); el.classList.remove('drop'); const id=WM.tdDrag; wmTdDragEnd(); wmTdMove(id,sec); };
 window.wmTdMove=async function(id,sec){
@@ -3180,8 +3119,6 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-tdb-chip em{font-style:normal;font-size:11px;background:#F0F1F5;border-radius:20px;padding:0 7px;color:#5D6378}'
   +'.wm-tdb-chip.target i{color:#5B4BE8}.wm-tdb-chip.trying i{color:#E08A1E}.wm-tdb-chip.future i{color:#9AA0B4}'
   +'.wm-tdb-chip.off{background:#F6F7FA;color:#9AA0B4;text-decoration:line-through}.wm-tdb-chip.off i{color:#C4C8D6}'
-  +'.wm-tdt2.ins-b{box-shadow:inset 0 3px 0 #5B4BE8}.wm-tdt2.ins-a{box-shadow:inset 0 -3px 0 #5B4BE8}'
-  +'.wm-tdb-card.drop{outline:2px dashed #5B4BE8;outline-offset:2px;background:#F4F2FF}'
   +'.wm-tdb-chip.drop{outline:2px dashed #5B4BE8;outline-offset:1px;background:#F4F2FF}'
   +'.wm-tdb{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;align-items:start}'
   +'.wm-tdb-card{background:#fff;border:1px solid #ECEEF3;border-radius:12px;overflow:hidden;min-width:0}'
