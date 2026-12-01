@@ -541,6 +541,533 @@ function wmPaintBoardStats(){
   host.innerHTML=c(pend.length,'pending','')+(aw?c(aw,'to approve','a'):'')+(od?c(od,'overdue','r'):'');
   host.title='Every '+(m.kind||'')+' meeting, all dates';
 }
+/* ---------- Recordings of meetings held in a room (27 Nov 2026, step 1 of 3) ----------
+   A phone or laptop on the table records the meeting here. The sound goes to S3 (s3-sign, staff) in parts
+   of about two minutes, so a dead phone or a closed tab loses at most the last part. Parts are
+   <prefix>part-00001.<ext>, part-00002...; the first holds the file header, so joined in order they are
+   the whole recording. A file recorded elsewhere (a phone's voice recorder) can be uploaded instead, as
+   one part. Rows live in ops.meeting_recordings (ops_rec_start / _part / _finish / _list). Only the
+   starter or an editor may record or upload.
+   Step 2 (27 Nov, later): the edge function meeting-transcribe (pg_cron every 2 minutes, and poked from here
+   the moment a recording is saved) joins the parts, has Gemini transcribe them and stores the transcript, an
+   English version, a summary and suggested tasks / to-dos / notes / decisions. The chip opens them
+   (wmRecOpen, ops_rec_get). While one is waiting or being transcribed the list is read again every 30 s.
+   Step 3 (27 Nov, later still): the window lets the starter or an editor Add / Edit / Skip each suggestion. */
+const WM_REC={on:null};          // the recording running on THIS device, if any
+const WM_RECS={};                // meeting id -> {at, rows} from ops_rec_list
+const WM_REC_PART_MS=120000;     // a part every two minutes
+function wmRecFmt(s){ s=Math.max(0,Math.floor(s||0)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); }
+function wmRecMins(s){ s=Number(s)||0; return !s?'':s<60?'under 1 min':Math.round(s/60)+' min'; }
+function wmRecExt(mime,name){ const n=String(name||'').match(/\.([a-z0-9]{2,5})$/i); if(n) return n[1].toLowerCase();
+  return /mp4|m4a|aac/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':/mpeg|mp3/.test(mime)?'mp3':/wav/.test(mime)?'wav':'webm'; }
+function wmRecKey(R,n){ return R.prefix+'part-'+String(n).padStart(5,'0')+'.'+R.ext; }
+// One file to S3 through a signed link; onPct gets 0-100 while it goes (a big upload needs to show it is moving).
+async function wmS3Put(key,blob,onPct){
+  const s=await s3Sign('put',key); if(s.error) throw new Error(s.error.message);
+  await new Promise((res,rej)=>{ const x=new XMLHttpRequest(); x.open('PUT',s.data.url);
+    x.setRequestHeader('Content-Type',blob.type||'application/octet-stream');
+    if(onPct&&x.upload) x.upload.onprogress=e=>{ if(e.lengthComputable) onPct(Math.round(e.loaded*100/e.total)); };
+    x.onload=()=>x.status>=200&&x.status<300?res():rej(new Error('upload stopped ('+x.status+')'));
+    x.onerror=()=>rej(new Error('no connection')); x.send(blob); });
+}
+
+/* The header button: Record, or the running clock with Stop. */
+function wmRecBtnHtml(m){
+  const R=WM_REC.on;
+  if(R&&R.meeting===m.id) return `<div class="wm-recon" title="Recording on this device"><i class="dot"></i><b id="wmRecT">${wmRecFmt(R.secs)}</b><button class="wm-recstop" onclick="wmRecStop()" ${R.stopping?'disabled':''}><i class="fa-solid ${R.stopping?'fa-spinner fa-spin':'fa-stop'}"></i> ${R.stopping?'Saving…':'Stop'}</button></div>`;
+  if(R||!wmCanEdit(m.id)||WM.ro) return '';
+  return `<button class="wm-recb" onclick="wmRecStart()" title="Record this meeting - put this phone or laptop in the middle of the table"><i class="fa-solid fa-microphone"></i> Record</button>`;
+}
+/* Under the header: the live recording's banner, an upload's progress, and this meeting's recordings. */
+function wmRecsHtml(m){
+  const R=WM_REC.on&&WM_REC.on.meeting===m.id?WM_REC.on:null, U=WM.recUp&&WM.recUp.meeting===m.id?WM.recUp:null;
+  const rows=((WM_RECS[m.id]||{}).rows||[]).filter(r=>!(R&&r.id===R.id)&&!(U&&r.id===U.id));
+  let h='';
+  if(R) h+=`<div class="wm-recbar"><i class="dot"></i><div><b>${R.stopping?'Saving the recording…':'Recording'}</b> - tell everyone in the room. Keep this screen on and this page open until you press Stop.
+    <small>${R.saved} part${R.saved===1?'':'s'} saved - sound is saved every 2 minutes${R.queue.length?` · ${R.queue.length} waiting to upload${R.err?' (no connection - it keeps trying)':''}`:''}</small></div></div>`;
+  if(U) h+=`<div class="wm-recbar up"><i class="fa-solid fa-cloud-arrow-up"></i><div><b>Uploading ${esc(U.name)}</b> - keep this page open.<small>${U.pct}%</small><span class="bar"><i style="width:${U.pct}%"></i></span></div></div>`;
+  if(rows.length){
+    const st=r=>r.status==='saved'?(r.attempts&&r.error_text?'waiting to be transcribed again (last try: '+r.error_text+')':'waiting to be transcribed'):r.status==='transcribing'?'transcribing - a few minutes':r.status==='ready'?'transcript ready'+(r.n_left?' · '+r.n_left+' to review':r.n_tasks?' · reviewed':''):r.status==='failed'?(r.parts?'not transcribed':'not saved')+(r.error_text?' - '+r.error_text:'')
+      :(Date.now()-new Date(r.started_at).getTime()>6*3600e3?'stopped before it finished - the parts that arrived are kept':r.source==='uploaded'?'uploading on another device':'recording on another device');
+    h+=`<div class="wm-reclist">`+rows.map(r=>{ const what=r.source==='uploaded'?esc(r.file_name||'Uploaded file'):'Recorded '+esc(wmClock(r.started_at))+(r.ended_at?' – '+esc(wmClock(r.ended_at)):'');
+      const d=wmRecMins(r.duration_seconds);
+      const by=(r.source==='uploaded'?'Uploaded':'Recorded')+' by '+wmName(r.created_by);
+      return r.status==='ready'?`<button type="button" class="wm-recrow ready" onclick="wmRecOpen(${r.id})" title="${esc(by)} - open the transcript"><i class="fa-solid fa-file-lines"></i>${what}${d?' · '+d:''} · ${esc(st(r))}<b>Open</b></button>`
+        :`<span class="wm-recrow ${r.status}" title="${esc(by)}">${r.status==='transcribing'?'<i class="fa-solid fa-spinner fa-spin"></i>':`<i class="fa-solid ${r.source==='uploaded'?'fa-file-audio':'fa-microphone'}"></i>`}${what}${d?' · '+d:''} · ${esc(st(r))}</span>`; }).join('')+`</div>`;
+  }
+  return h;
+}
+function wmPaintRecUi(){
+  const m=wmMeeting(WM.cur); if(!m) return;
+  const b=$('wmRecBtn'); if(b) b.innerHTML=wmRecBtnHtml(m);
+  const h=$('wmRecs'); if(h) h.innerHTML=wmRecsHtml(m);
+}
+async function wmLoadRecs(id,force){
+  const c=WM_RECS[id]; if(!force&&c&&Date.now()-c.at<30000) return;
+  WM_RECS[id]={at:Date.now(),rows:c?c.rows:[]};
+  try{ const {data,error}=await sb.rpc('ops_rec_list',{p_meeting:id}); if(error) throw error; WM_RECS[id]={at:Date.now(),rows:data||[]}; }catch(e){ return; }
+  if(WM.cur===id) wmPaintRecUi();
+  clearTimeout(WM.recPoll);
+  if((WM_RECS[id].rows||[]).some(r=>r.status==='saved'||r.status==='transcribing'))
+    WM.recPoll=setTimeout(()=>{ if(WM.cur===id&&$('wmRecs')) wmLoadRecs(id,true); },30000);
+}
+// Start the transcriber now rather than at its next two-minute round (it only works its queue).
+async function wmRecPoke(){
+  try{ const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) return;
+    fetch(SUPABASE_URL+'/functions/v1/meeting-transcribe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,apikey:SUPABASE_KEY},body:'{"work":true}'}).catch(()=>{}); }catch(e){}
+}
+// Off the meeting page (or on another meeting) a dark pill keeps the recording in sight and leads back.
+function wmRecPill(R){
+  let p=$('wmRecPill'); const onPage=!!$('wmRecT');
+  if(!R||onPage){ if(p) p.remove(); return; }
+  if(!p){ p=document.createElement('button'); p.id='wmRecPill'; p.className='wm-recpill'; p.onclick=()=>wmOpenMeeting(R.meeting); document.body.appendChild(p); }
+  p.innerHTML='<i class="dot"></i> Recording '+esc(R.kind||'')+' · '+wmRecFmt(R.secs);
+}
+
+window.wmRecStart=async function(){
+  const m=wmMeeting(WM.cur); if(!m||WM_REC.on||!wmCanEdit(m.id)||WM.ro) return;
+  if(typeof MediaRecorder==='undefined'||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    toast('This browser cannot record. Use Chrome, or record on the phone and use More → Upload a recording.','err'); return; }
+  if(!confirm('Record this meeting?\n\nTell everyone in the room it is being recorded. Put this phone or laptop in the middle of the table and keep this screen on until you press Stop.')) return;
+  let stream;
+  try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); }
+  catch(e){ toast('Allow the microphone for this site to record.','err'); return; }
+  let mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'', rec;
+  try{ rec=mime?new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:32000}):new MediaRecorder(stream); }catch(e){ rec=new MediaRecorder(stream); }
+  mime=rec.mimeType||mime||'audio/webm';
+  let row;
+  try{ const {data,error}=await sb.rpc('ops_rec_start',{p_meeting:m.id,p_source:'recorded',p_mime:mime,p_file_name:null}); if(error) throw error;
+    row=Array.isArray(data)?data[0]:data; if(!row||!row.id) throw new Error('no recording was made'); }
+  catch(e){ stream.getTracks().forEach(t=>t.stop()); toast('Could not start the recording: '+(e.message||e),'err'); return; }
+  const R=WM_REC.on={meeting:m.id,kind:m.kind,rec,stream,id:row.id,prefix:row.s3_prefix,mime:mime.split(';')[0],ext:wmRecExt(mime),buf:[],part:0,saved:0,queue:[],busy:false,t0:Date.now(),secs:0,err:''};
+  rec.ondataavailable=e=>{ if(e.data&&e.data.size) R.buf.push(e.data); };
+  rec.onerror=()=>wmRecStop();
+  stream.getAudioTracks().forEach(t=>t.onended=()=>{ if(WM_REC.on===R&&!R.stopping){ toast('The microphone stopped - the recording is being saved.','err'); wmRecStop(); } });
+  rec.start(1000);
+  R.timer=setInterval(()=>{ R.secs=Math.floor((Date.now()-R.t0)/1000); const t=$('wmRecT'); if(t) t.textContent=wmRecFmt(R.secs); wmRecPill(R); },1000);
+  R.cutT=setInterval(()=>wmRecCut(R),WM_REC_PART_MS);
+  try{ if(navigator.wakeLock) R.wake=await navigator.wakeLock.request('screen'); }catch(e){}
+  document.addEventListener('visibilitychange',wmRecVis);
+  window.addEventListener('beforeunload',wmRecUnload);
+  WM_RECS[m.id]=null; toast('Recording - tell everyone in the room','ok'); wmPaintRecUi();
+};
+// Hidden (screen off, another app): save what there is now; back again: keep the screen awake again.
+async function wmRecVis(){
+  const R=WM_REC.on; if(!R) return;
+  if(document.visibilityState==='hidden') wmRecCut(R);
+  else if(!R.stopping){ try{ if(navigator.wakeLock) R.wake=await navigator.wakeLock.request('screen'); }catch(e){} }
+}
+function wmRecUnload(e){ if(!WM_REC.on) return; wmRecCut(WM_REC.on); e.preventDefault(); e.returnValue=''; return ''; }
+// Close the current part and send it; parts go one at a time, in order, and a failed one is tried again.
+function wmRecCut(R){ if(!R||!R.buf.length) return; R.part++; R.queue.push({n:R.part,blob:new Blob(R.buf.splice(0),{type:R.mime})}); wmRecPump(R); }
+async function wmRecPump(R){
+  if(R.busy) return; R.busy=true;
+  try{ while(R.queue.length){ const p=R.queue[0];
+      try{ await wmS3Put(wmRecKey(R,p.n),p.blob);
+        const {error}=await sb.rpc('ops_rec_part',{p_id:R.id,p_part:p.n,p_bytes:p.blob.size}); if(error) throw error;
+        R.queue.shift(); R.saved=p.n; R.err=''; }
+      catch(e){ R.err=String(e.message||e); break; } } }
+  finally{ R.busy=false; if(WM.cur===R.meeting) wmPaintRecUi(); }
+}
+window.wmRecStop=async function(){
+  const R=WM_REC.on; if(!R||R.stopping) return; R.stopping=true; wmPaintRecUi();
+  clearInterval(R.cutT); clearInterval(R.timer); R.secs=Math.floor((Date.now()-R.t0)/1000);
+  await new Promise(res=>{ R.rec.onstop=res; try{ if(R.rec.state==='inactive') res(); else R.rec.stop(); }catch(e){ res(); } });
+  R.stream.getTracks().forEach(t=>t.stop());
+  try{ if(R.wake) R.wake.release(); }catch(e){}
+  document.removeEventListener('visibilitychange',wmRecVis);
+  wmRecCut(R);
+  // Keep trying until every part is on the server; only then is the recording closed.
+  for(let i=0;;i++){
+    while(R.busy) await new Promise(r=>setTimeout(r,300));
+    if(!R.queue.length) break;
+    await wmRecPump(R);
+    if(!R.queue.length) break;
+    if(i===2) toast('Some of the sound has not reached the server yet - keep this page open, it keeps trying.','err');
+    await new Promise(r=>setTimeout(r,Math.min(30000,3000*(i+1))));
+  }
+  try{ const {error}=await sb.rpc('ops_rec_finish',{p_id:R.id,p_seconds:R.secs}); if(error) throw error; }
+  catch(e){ toast('The sound is saved, but the recording could not be closed: '+(e.message||e),'err'); }
+  WM_REC.on=null; window.removeEventListener('beforeunload',wmRecUnload); wmRecPill(null);
+  toast('Recording saved'+(R.secs>=60?' - '+wmRecMins(R.secs):''),'ok');
+  WM_RECS[R.meeting]=null; if(WM.cur===R.meeting){ wmPaintRecUi(); wmLoadRecs(R.meeting,true); }
+  if(R.saved) wmRecPoke();
+};
+
+/* The transcript window (step 3, 27 Nov): summary, then every suggestion with Add / Edit / Skip for the
+   starter or an editor, then the transcript as spoken and in English. Add goes through the meeting's own
+   paths - a person found: a real Accountability task (wmCreateTask + ops_item_add), in its list; nobody
+   found: an unassigned line on To-dos; a to-do: ops_note_add trying / future; an obstacle / opportunity:
+   ops_note_add - so it is what typing it on the action line would have made. Each choice is kept on the
+   recording (ops_rec_mark, suggestions.review: t0.. tasks, d0.. to-dos, n0.. notes), the same for everyone.
+   Others see the same list with what was added or skipped, without the buttons. */
+const WM_RT_L={target:'Target',trying:'Trying',future:'Future'};
+// A name Gemini heard -> a JainE person: the full name exactly, else a first name only one person has.
+function wmRecWho(name){
+  const n=String(name||'').trim().toLowerCase(); if(!n) return null;
+  const all=(WM.people||[]).filter(p=>typeof wmAssignable!=='function'||wmAssignable(p));
+  const ex=all.filter(p=>p.name.toLowerCase()===n); if(ex.length===1) return ex[0];
+  const f=n.split(/\s+/)[0], fm=all.filter(p=>p.name.toLowerCase().split(/\s+/)[0]===f);
+  return fm.length===1?fm[0]:null;
+}
+function wmRecCanAct(){ const v=WM.recView; return !!(v&&v.r&&v.r.status==='ready'&&wmCanEdit(v.r.meeting_id)&&!WM.ro); }
+function wmRecItem(k){ const g=(WM.recView.r.suggestions||{}), i=Number(k.slice(1)); return (k[0]==='t'?g.tasks:k[0]==='d'?g.todos:g.notes||[])[i]; }
+function wmRecRowHtml(k){
+  const v=WM.recView, x=wmRecItem(k), rv=((v.r.suggestions||{}).review||{})[k], ed=v.edit===k, can=wmRecCanAct(), busy=v.busy===k;
+  if(!x) return '';
+  if(v.dup&&v.dup.k===k) return `<div class="wm-rt-it ed" data-k="${k}">${wmRecDupHtml()}</div>`;
+  const tag=k[0]==='n'?`<span class="wm-tdb-tag">${x.kind==='opportunity'?'Opportunity':'Obstacle'}</span>`:`<span class="wm-tdb-tag ${x.list}">${WM_RT_L[x.list]||'Target'}</span>`;
+  if(ed){
+    if(k[0]==='t'){
+      const p=wmRecWho(x.person)||wmRecWho(x.person_said), m=wmMeeting(v.r.meeting_id), here=new Set((m&&m.attendees)||[]);
+      const ppl=(WM.people||[]).filter(q=>typeof wmAssignable!=='function'||wmAssignable(q));
+      const opt=q=>`<option value="${esc(q.email)}" ${p&&p.email===q.email?'selected':''}>${esc(q.name)}${q.dept?' · '+esc(q.dept):''}</option>`;
+      const inRoom=ppl.filter(q=>here.has(q.name)), rest=ppl.filter(q=>!here.has(q.name));
+      return `<div class="wm-rt-it ed" data-k="${k}"><div class="wm-rt-f">
+        <input id="wmRtTitle" value="${esc(x.title)}" placeholder="What is to be done">
+        <div class="r"><select id="wmRtWho"><option value="">No one yet - an unassigned line</option>${inRoom.length?`<optgroup label="In this meeting">${inRoom.map(opt).join('')}</optgroup><optgroup label="Everyone else">${rest.map(opt).join('')}</optgroup>`:rest.map(opt).join('')}</select>
+        <input type="date" id="wmRtDue" value="${esc(x.due||'')}">
+        <select id="wmRtList">${['target','trying','future'].map(s=>`<option value="${s}" ${x.list===s?'selected':''}>${WM_RT_L[s]}</option>`).join('')}</select></div>
+        <div class="b"><button class="wm-btn wm-sm" onclick="wmRecAdd('${k}',true)">Add</button><button class="wm-quiet" onclick="wmRecEdit(null)">Cancel</button></div></div></div>`;
+    }
+    const sel=k[0]==='d'?`<select id="wmRtList">${['trying','future'].map(s=>`<option value="${s}" ${x.list===s?'selected':''}>${WM_RT_L[s]}</option>`).join('')}</select>`
+      :`<select id="wmRtList">${['obstacle','opportunity'].map(s=>`<option value="${s}" ${x.kind===s?'selected':''}>${s==='obstacle'?'Obstacle':'Opportunity'}</option>`).join('')}</select>`;
+    return `<div class="wm-rt-it ed" data-k="${k}"><div class="wm-rt-f"><input id="wmRtTitle" value="${esc(x.text)}"><div class="r">${sel}</div>
+      <div class="b"><button class="wm-btn wm-sm" onclick="wmRecAdd('${k}',true)">Add</button><button class="wm-quiet" onclick="wmRecEdit(null)">Cancel</button></div></div></div>`;
+  }
+  let main, sub='';
+  if(k[0]==='t'){
+    const p=wmRecWho(x.person)||wmRecWho(x.person_said), due=x.due?'by '+esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):'';
+    // once added or skipped the hints about what Add would do are no longer true (it may have been edited)
+    const who=rv?(p?esc(p.name):x.person_said?esc(x.person_said):''):p?esc(p.name):x.person_said?esc(x.person_said)+' <em>not matched - Edit to pick</em>':'<em>no one named - goes in as an unassigned line</em>';
+    main=`<b>${esc(x.title)}</b>`; sub=[who,due,x.quote?'“'+esc(x.quote)+'”':''].filter(Boolean).join(' · ');
+  } else main=esc(x.text);
+  const st=rv?`<span class="wm-rt-st ${rv.s}">${rv.s==='added'?'<i class="fa-solid fa-check"></i> Added':'Skipped'}${can&&rv.s==='skipped'?` <button class="wm-quiet" onclick="wmRecMark('${k}','')">Undo</button>`:''}</span>`
+    :can?`<span class="wm-rt-acts">${busy?'<i class="fa-solid fa-spinner fa-spin"></i>':`<button class="wm-btn wm-sm" onclick="wmRecAdd('${k}')">Add</button><button class="wm-quiet" onclick="wmRecEdit('${k}')">Edit</button><button class="wm-quiet" onclick="wmRecMark('${k}','skipped')">Skip</button>`}</span>`:'';
+  return `<div class="wm-rt-it ${rv?'rv '+rv.s:''}" data-k="${k}">${tag}<div class="tx">${main}${sub?`<small>${sub}</small>`:''}</div>${st}</div>`;
+}
+function wmRecSugHtml(){
+  const g=WM.recView.r.suggestions||{}, rv=g.review||{};
+  const keys=(p,a)=>(a||[]).map((_,i)=>p+i);
+  const sec=(h,ks)=>ks.length?`<div class="wm-rt-sec"><h4>${h} <span>${ks.length}</span></h4>${ks.map(wmRecRowHtml).join('')}</div>`:'';
+  const all=[...keys('t',g.tasks),...keys('d',g.todos),...keys('n',g.notes)], left=all.filter(k=>!rv[k]).length;
+  const head=all.length&&wmRecCanAct()?`<div class="wm-rt-left">${left?`<b>${left}</b> of ${all.length} still to add or skip`:'<i class="fa-solid fa-circle-check"></i> All reviewed'}</div>`:'';
+  const body=sec('Suggested tasks',keys('t',g.tasks))+sec('To try or for later',keys('d',g.todos))+sec('Obstacles and opportunities',keys('n',g.notes))
+    +((g.decisions||[]).length?`<div class="wm-rt-sec"><h4>Decisions <span>${g.decisions.length}</span></h4>${g.decisions.map(t=>`<div class="wm-rt-it"><i class="fa-solid fa-check"></i><div class="tx">${esc(t)}</div></div>`).join('')}</div>`:'');
+  return head+(body||'<div class="wm-mute" style="margin:8px 0">Nothing to suggest - no tasks, to-dos or decisions were heard.</div>');
+}
+function wmRecPaintSug(){ const h=$('wmRtSug'); if(h) h.innerHTML=wmRecSugHtml(); }
+window.wmRecOpen=async function(id){
+  let r;
+  try{ const {data,error}=await sb.rpc('ops_rec_get',{p_id:id}); if(error) throw error; r=Array.isArray(data)?data[0]:data; if(!r) throw new Error('not found'); }
+  catch(e){ toast('Could not open the transcript: '+(e.message||e),'err'); return; }
+  const g=r.suggestions||{}, same=!r.transcript_en||r.transcript_en===r.transcript;
+  WM.recView={r,t:r.transcript||'',en:r.transcript_en||'',edit:null,busy:null,txk:'t',spk:false};
+  openModal(`<div class="modal-head"><h3>Meeting recording${r.duration_seconds?' · '+wmRecMins(r.duration_seconds):''}${g.languages?' · '+esc(g.languages):''}</h3><span class="x" onclick="wmRecClose()">&times;</span></div>
+    <div class="modal-body wm-rt">
+      <div class="wm-rt-note"><i class="fa-solid fa-circle-info"></i> Written by AI from the sound - check names and dates.${wmRecCanAct()?' Add puts it in this meeting just as typing it on the action line would; Edit lets you change it first. The + at the end of any transcript line makes that line a task, an obstacle or an opportunity.':''}</div>
+      ${r.summary?`<div class="wm-rt-sec"><h4>Summary</h4><div class="wm-rt-sum">${esc(r.summary).replace(/\n/g,'<br>')}</div></div>`:''}
+      <div id="wmRtSug">${wmRecSugHtml()}</div>
+      <div class="wm-rt-sec"><h4>Transcript${wmRecCanAct()&&wmRecLabels().size?` <button type="button" class="wm-quiet wm-rt-spkb" onclick="wmRecSpk(true)"><i class="fa-solid fa-user-pen"></i> Name the speakers</button>`:''}${same?(r.en_state==='pending'||r.en_state==='working'?' <span class="wm-rt-enw" title="A long recording gets its English copy in a run of its own, a few minutes after the transcript">English copy in a few minutes</span>':''):` <span class="wm-rt-tg"><button type="button" class="on" onclick="wmRecTx(this,'t')">As spoken</button><button type="button" onclick="wmRecTx(this,'en')">English</button></span>`}</h4><div id="wmRtSpk"></div><div id="wmRtTx">${wmRecTxHtml(r.transcript)}</div></div>
+    </div>`);
+  const md=document.querySelector('.modal'); if(md) md.classList.add('wm-rt-modal');
+};
+window.wmRecClose=function(){ const v=WM.recView; closeModal(); if(v&&v.r){ WM_RECS[v.r.meeting_id]=null; if(WM.cur===v.r.meeting_id) wmLoadRecs(v.r.meeting_id,true); } };
+window.wmRecTx=function(b,k){ const v=WM.recView||{}; v.txk=k; v.line=null; [...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b)); wmRecPaintTx(); };
+/* 28 Nov: naming the speakers. The transcriber labels voices "Speaker 1", "Speaker 2"... (a name only when the
+   recording proves it); the starter or an editor says who each one is, kept on the recording in
+   suggestions.speakers (ops_rec_speakers) and shown in place of the label in both transcripts, for everyone. */
+const WM_REC_LBL=/^(\s*)([^:\n]{1,40}):(.*)$/;
+/* 1 Dec: each line starts with its time in the recording, "[12:40] Speaker 1: ..." (from that day on). */
+const WM_REC_TS=/^\s*\[(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\]\s*/;
+// A line -> {secs (null when it has no time), rest (the line without its time)}.
+function wmRecTs(l){ const x=String(l||'').match(WM_REC_TS); if(!x) return {secs:null,rest:String(l||'')};
+  return {secs:(Number(x[1]||0)*3600)+Number(x[2])*60+Number(x[3]),rest:String(l).slice(x[0].length)}; }
+const wmRecClk=s=>{ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=String(s%60).padStart(2,'0'); return h?h+':'+String(mm).padStart(2,'0')+':'+ss:mm+':'+ss; };
+// The labels of both transcripts, in order of first appearance: {lines, first words said}.
+function wmRecLabels(){
+  const v=WM.recView||{}, m=new Map();
+  [v.t,v.en].forEach((t,ti)=>String(t||'').split('\n').forEach(l=>{ const x=wmRecTs(l).rest.match(WM_REC_LBL); if(!x) return; const k=x[2].trim();
+    const o=m.get(k)||{n:0,first:'',firstEn:''}; if(ti===0) o.n++; if(ti===0&&!o.first) o.first=x[3].trim(); if(ti===1&&!o.firstEn) o.firstEn=x[3].trim(); m.set(k,o); }));
+  return m;
+}
+/* 1 Dec: sessions - one per agenda step. The agenda timer logs when each step began (agenda_run.log, clock
+   time); a recording made in the meeting (not an uploaded file, whose start is not the meeting's) is laid
+   against it from its own start, so each timed line falls in the step that was running when it was said.
+   Talk before the timer started is "Before the agenda", after it finished "After the agenda". A step gone
+   back to is a session again. [] when there is nothing to split by. */
+function wmRecSessions(r){
+  const m=wmMeeting(r.meeting_id), log=(m&&m.agenda_run&&Array.isArray(m.agenda_run.log))?m.agenda_run.log:[];
+  if(!log.length||r.source!=='recorded'||!r.started_at) return [];
+  const t0=Date.parse(r.started_at), items=wmAgOn(m), out=[];
+  if((Number(log[0].at)-t0)/1000>0) out.push({k:'__pre',l:'Before the agenda',from:-Infinity});
+  log.forEach(e=>{ const j=items.findIndex(x=>x.k===e.k);
+    out.push({k:e.k,l:e.k==='__end'?'After the agenda':j<0?'A step since removed':(j+1)+'. '+items[j].l,from:(Number(e.at)-t0)/1000}); });
+  out.forEach((x,i)=>{ x.to=i+1<out.length?out[i+1].from:Infinity; });
+  return out;
+}
+// The transcript's lines with their session (si, an index into the sessions; null when there are none).
+// A line with no time of its own goes with the line before it.
+function wmRecLines(t,ses){
+  let last=0;
+  return String(t).split('\n').map((l,i)=>{ const {secs,rest}=wmRecTs(l); if(secs!=null) last=secs;
+    let si=null; if(ses.length){ si=0; for(let j=0;j<ses.length;j++) if(last>=ses[j].from) si=j; }
+    return {i,l,rest,secs,at:last,si}; });
+}
+window.wmRecSv=function(x){ const v=WM.recView; v.sv=x; v.line=null; v.dup=null; wmRecPaintTx(); };
+function wmRecTxHtml(t){
+  if(!t) return '<div class="wm-mute">No speech was heard.</div>';
+  const v=WM.recView, g=v.r.suggestions||{}, sp=g.speakers||{}, rv=g.review||{}, can=wmRecCanAct(), p='lt';
+  const all=wmRecSessions(v.r), lines=wmRecLines(t,all), timed=lines.some(o=>o.secs!=null);
+  // only the sessions something was said in
+  const ses=timed?[...new Set(lines.filter(o=>o.l.trim()).map(o=>o.si))].filter(x=>x!=null):[];
+  // when the step ran, within this recording
+  const dur=Number(v.r.duration_seconds)||Math.max(0,...lines.map(o=>o.at));
+  const span=si=>{ const x=all[si]; return wmRecClk(Math.max(0,x.from))+' – '+wmRecClk(Math.min(dur,x.to)); };
+  let sv=v.sv==null?'full':v.sv; if(sv!=='full'&&!ses.includes(sv)) sv=ses.length?ses[0]:'full';
+  let top='';
+  if(ses.length){
+    top=`<div class="wm-rt-sv"><span class="wm-rt-tg"><button type="button" class="${sv==='full'?'on':''}" onclick="wmRecSv('full')">Full meeting</button><button type="button" class="${sv!=='full'?'on':''}" onclick="wmRecSv(${ses[0]})">Session-wise</button></span><span class="wm-mute">${ses.length} session${ses.length===1?'':'s'} · split by the agenda timer</span></div>`;
+    if(sv!=='full') top+=`<div class="wm-rt-chips">${ses.map(si=>`<button type="button" class="${si===sv?'on':''}" onclick="wmRecSv(${si})"><b>${esc(all[si].l)}</b><small>${span(si)} · ${(n=>n+" line"+(n===1?"":"s"))(lines.filter(o=>o.si===si&&o.l.trim()).length)}</small></button>`).join('')}</div>`;
+  } else if(timed&&v.r.source==='recorded') top='<div class="wm-rt-sv"><span class="wm-mute">No sessions - the agenda timer was not running while this was recorded.</span></div>';
+  let prev=null;
+  const body=lines.map(o=>{
+    const {i,l,rest}=o;
+    if(sv!=='full'&&o.si!==sv) return '';
+    let head='';
+    if(ses.length&&sv==='full'&&o.si!==prev&&l.trim()){ prev=o.si; head=`<div class="wm-rt-ses"><b>${esc(all[o.si].l)}</b><span>${span(o.si)}</span></div>`; }
+    if(!l.trim()) return `<div class="ln"><br></div>`;
+    const x=rest.match(WM_REC_LBL);
+    let h; if(!x) h=esc(rest); else { const k=x[2].trim(), nm=sp[k]; h=`<b class="${nm?'nm':'sp'}"${nm?` title="Labelled ${esc(k)} by the transcriber"`:''}>${esc(nm||k)}:</b>${esc(x[3])}`; }
+    if(o.secs!=null) h=`<span class="tm">${wmRecClk(o.secs)}</span>`+h;
+    const d=rv[p+i], open=v.line===i, busy=v.busy===p+i;
+    const tag=d&&d.s==='added'?`<span class="wm-rl-tag ${esc(d.kind||'task')}"><i class="fa-solid fa-check"></i> ${WM_RL_K[d.kind]||'Added'}</span>`
+      :d?`<span class="wm-rl-tag there" title="It was already in the meeting, so nothing new was added"><i class="fa-solid fa-clone"></i> Already there</span>`
+      :busy?'<i class="fa-solid fa-spinner fa-spin wm-rl-sp"></i>'
+      :can?`<button type="button" class="wm-rl-add${open?' on':''}" title="Make this a task, obstacle or opportunity" onclick="wmRecLine(${i})"><i class="fa-solid fa-plus"></i></button>`:'';
+    return head+`<div class="ln${open?' open':''}${d?' done':''}"><span class="t">${h}</span>${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:rest).trim()):'');
+  }).join('');
+  return top+'<div class="wm-rt-tx'+(can?' can':'')+'">'+(body||'<div class="wm-mute">Nothing was said in this session.</div>')+'</div>';
+}
+function wmRecPaintTx(){ const v=WM.recView, h=$('wmRtTx'); if(h) h.innerHTML=wmRecTxHtml(v.txk==='en'?v.en:v.t); }
+window.wmRecSpk=function(open){
+  const v=WM.recView, h=$('wmRtSpk'); if(!h) return; v.spk=open;
+  if(!open){ h.innerHTML=''; return; }
+  const sp=((v.r.suggestions||{}).speakers)||{}, labs=wmRecLabels(), m=wmMeeting(v.r.meeting_id), here=new Set((m&&m.attendees)||[]);
+  const ppl=(WM.people||[]).map(p=>p.name), inRoom=ppl.filter(n=>here.has(n)), rest=ppl.filter(n=>!here.has(n));
+  const opts=cur=>{ const o=n=>`<option value="${esc(n)}" ${cur===n?'selected':''}>${esc(n)}</option>`;
+    return '<option value="">Not named</option>'+(cur&&!ppl.includes(cur)?o(cur):'')
+      +(inRoom.length?`<optgroup label="In this meeting">${inRoom.map(o).join('')}</optgroup><optgroup label="Everyone else">${rest.map(o).join('')}</optgroup>`:rest.map(o).join('')); };
+  const cut=t=>{ t=String(t||''); return t.length>70?t.slice(0,70)+'…':t; };
+  h.innerHTML=`<div class="wm-rt-spk"><div class="hd">Who is each voice? Pick a person - the transcript shows the name instead, for everyone.</div>${[...labs].map(([k,o],i)=>
+    `<div class="row"><div class="lb"><b>${esc(k)}</b><small>${o.n} line${o.n===1?'':'s'}${o.firstEn||o.first?' · “'+esc(cut(o.firstEn||o.first))+'”':''}</small></div><select data-k="${esc(k)}">${opts(sp[k]||'')}</select></div>`).join('')}
+    <div class="b"><button class="wm-btn wm-sm" onclick="wmRecSpkSave(this)">Save names</button><button class="wm-quiet" onclick="wmRecSpk(false)">Cancel</button></div></div>`;
+};
+window.wmRecSpkSave=async function(btn){
+  const v=WM.recView; if(!wmRecCanAct()) return;
+  const map={}; document.querySelectorAll('#wmRtSpk select[data-k]').forEach(sel=>{ if(sel.value) map[sel.getAttribute('data-k')]=sel.value; });
+  btn.disabled=true;
+  try{ const {data,error}=await sb.rpc('ops_rec_speakers',{p_id:v.r.id,p_map:map}); if(error) throw error;
+    v.r.suggestions=Object.assign({},v.r.suggestions||{},{speakers:data||{}}); wmRecSpk(false); wmRecPaintTx();
+    const n=Object.keys(data||{}).length; toast(n?n+' speaker'+(n===1?'':'s')+' named':'Speaker names cleared','ok'); }
+  catch(e){ btn.disabled=false; wmErr('Could not save the names',e); }
+};
+window.wmRecEdit=function(k){ WM.recView.edit=k; wmRecPaintSug(); const i=$('wmRtTitle'); if(i){ i.focus(); i.select(); } };
+async function wmRecSave(k,state,ref,kind){
+  const v=WM.recView, a={p_id:v.r.id,p_key:k,p_state:state,p_ref:ref||null}; if(kind) a.p_kind=kind;
+  const {data,error}=await sb.rpc('ops_rec_mark',a); if(error) throw error;
+  v.r.suggestions=Object.assign({},v.r.suggestions||{},{review:data||{}});
+}
+window.wmRecMark=async function(k,state){
+  const v=WM.recView; if(!wmRecCanAct()||v.busy) return; v.busy=k; wmRecPaintSug();
+  try{ await wmRecSave(k,state); }catch(e){ wmErr('Could not save that',e); }
+  finally{ v.busy=null; wmRecPaintSug(); }
+};
+window.wmRecAdd=async function(k,fromEdit){
+  const v=WM.recView, x=wmRecItem(k), m=wmMeeting(v.r.meeting_id); if(!x||!m||!wmRecCanAct()||v.busy) return;
+  let title, email=null, due='', list, kind;
+  if(fromEdit){
+    title=(($('wmRtTitle')||{}).value||'').replace(/\s+/g,' ').trim();
+    if(k[0]==='t'){ email=($('wmRtWho')||{}).value||null; due=($('wmRtDue')||{}).value||''; list=($('wmRtList')||{}).value||'target'; }
+    else if(k[0]==='d') list=($('wmRtList')||{}).value||'trying'; else kind=($('wmRtList')||{}).value||'obstacle';
+  } else if(k[0]==='t'){ const p=wmRecWho(x.person)||wmRecWho(x.person_said); title=x.title; email=p?p.email:null; due=x.due||''; list=x.list||'target'; }
+  else { title=x.text; list=x.list; kind=x.kind; }
+  if(!title){ toast('Type what it is first','err'); return; }
+  v.edit=null;
+  await wmRecGo(k,k[0]==='t'?{task:true,title,email,due,list}:{sec:k[0]==='d'?list:kind,title},null);
+};
+/* 30 Nov: before anything is added from a recording, it is compared with what this meeting already has -
+   its tasks and unassigned lines (and tasks still open from earlier meetings of the same kind), and its
+   to-dos, obstacles and opportunities (with the unsolved ones carried over). If something looks the same
+   the starter is asked which to keep: the one already there (nothing is added; the suggestion or line is
+   marked as such), the new one (it is added and the old one removed - only a note or an unassigned line
+   written in this meeting can be removed; a real task stays, so then the choice is "keep both"), or both. */
+const WM_DUP_STOP=new Set('a an the to of for and or in on at by with from is are was be will we us our it this that these those has have do does did as up get got go make please also need needs should can all any'.split(' '));
+function wmDupWords(t){ return new Set((String(t||'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).map(w=>w.length>3&&w.endsWith('s')?w.slice(0,-1):w).filter(w=>!WM_DUP_STOP.has(w))); }
+function wmDupLike(a,b){
+  const A=wmDupWords(a), B=wmDupWords(b); if(!A.size||!B.size) return false;
+  let n=0; A.forEach(w=>{ if(B.has(w)) n++; });
+  if(n===A.size&&n===B.size) return true;
+  return n>=2&&n/Math.min(A.size,B.size)>=0.7;
+}
+// What this meeting already has that reads like t: [{id, what:'item'|'note', text, label, from, removable}].
+function wmRecDupes(m,t){
+  const out=[];
+  (WM.items||[]).filter(it=>it.meeting===m.id||(it.kind===m.kind&&String(it.date)<String(m.meeting_date)&&it.linked&&wmOpen(it))).forEach(it=>{
+    if(!wmDupLike(t,it.t)) return;
+    out.push({id:it.id,what:'item',text:it.t,label:it.linked?'Task for '+wmNames(it):it.draft?'Unassigned line':'Line'+(it.owner?' for '+it.owner:''),
+      from:it.meeting!==m.id?it.date:null,removable:it.meeting===m.id&&it.draft&&!it.linked});
+  });
+  ['target','trying','future','obstacle','opportunity'].forEach(s=>wmNotesFor(m,s).filter(n=>!n.solved).forEach(n=>{
+    if(!wmDupLike(t,n.body)) return;
+    out.push({id:n.id,what:'note',text:n.body,label:WM_SEC_H[n.section]||n.section,from:n.meeting_id!==m.id?n.meeting_date:null,removable:n.meeting_id===m.id});
+  }));
+  return out.slice(0,4);
+}
+// Add, or - if it looks like something already there - stop and ask (v.dup, painted on the row or line).
+async function wmRecGo(k,o,lineKind,force){
+  const v=WM.recView, m=wmMeeting(v.r.meeting_id); if(!m||!wmRecCanAct()||v.busy) return;
+  if(!force){ const d=wmRecDupes(m,o.title); if(d.length){ v.dup={k,o,lineKind,list:d}; wmRecRepaint(k); return; } }
+  v.dup=null; v.busy=k; wmRecRepaint(k);
+  try{
+    const {ref,msg}=await wmRecPut(m,o);
+    if(lineKind) v.line=null;
+    await wmRecSave(k,'added',ref,lineKind);
+    toast(msg,'ok'); await wmRecAfterAdd(m);
+  }catch(e){ wmErr('Could not add that',e); }
+  finally{ v.busy=null; wmRecRepaint(k); }
+}
+function wmRecRepaint(k){ if(k[0]==='l') wmRecPaintTx(); else wmRecPaintSug(); }
+function wmRecDupHtml(){
+  const d=WM.recView.dup, t=d.lineKind?(WM_RL_K[d.lineKind]||'').toLowerCase():d.o.task?'task':(WM_SEC_L[d.o.sec]||'note');
+  return `<div class="wm-rt-dup"><div class="hd"><i class="fa-solid fa-clone"></i> This looks like ${d.list.length===1?'something':'things'} already in the meeting. Which one do you keep?</div>
+    <div class="nw"><div><span class="lb">New ${esc(t)}</span>${esc(d.o.title)}</div></div>
+    ${d.list.map((x,i)=>`<div class="ex"><div><span class="lb">${esc(x.label)}${x.from?' · from '+esc(wmFmtS(x.from)):''}</span>${esc(x.text)}</div>
+      ${x.removable?`<button class="wm-quiet" onclick="wmRecDupNew(${i})" title="Adds the new one and removes this one">Keep the new one, remove this</button>`:''}</div>`).join('')}
+    <div class="b"><button class="wm-btn wm-sm" onclick="wmRecDupOld()">Keep ${d.list.length===1?'the one':'what is'} already there</button>
+      <button class="wm-quiet" onclick="wmRecDupBoth()">Keep both</button><button class="wm-quiet" onclick="wmRecDupCancel()">Cancel</button></div></div>`;
+}
+window.wmRecDupCancel=function(){ const v=WM.recView, d=v.dup; if(!d) return; v.dup=null; wmRecRepaint(d.k); };
+window.wmRecDupBoth=function(){ const d=WM.recView.dup; if(d) wmRecGo(d.k,d.o,d.lineKind,true); };
+// Nothing new is added; the suggestion (Skipped) or line ("Already there") points at the one kept.
+window.wmRecDupOld=async function(){
+  const v=WM.recView, d=v.dup; if(!d||v.busy) return; v.dup=null; v.busy=d.k; wmRecRepaint(d.k);
+  try{ if(d.lineKind) v.line=null; await wmRecSave(d.k,'skipped',d.list[0].id,d.lineKind); toast('Kept the one already there - nothing new was added','ok'); }
+  catch(e){ wmErr('Could not save that',e); }
+  finally{ v.busy=null; wmRecRepaint(d.k); }
+};
+// The new one goes in and the old note / unassigned line is removed.
+window.wmRecDupNew=async function(i){
+  const v=WM.recView, d=v.dup, x=d&&d.list[i]; if(!x||!x.removable||v.busy) return;
+  const m=wmMeeting(v.r.meeting_id);
+  await wmRecGo(d.k,d.o,d.lineKind,true);
+  const rv=((v.r.suggestions||{}).review||{})[d.k]; if(!rv||rv.s!=='added') return; // the add did not go through
+  try{ const {error}=await sb.rpc(x.what==='note'?'ops_note_delete':'ops_item_delete_draft',{p_id:x.id}); if(error) throw error;
+    toast('Removed the old one','ok'); await wmRecAfterAdd(m); }
+  catch(e){ wmErr('The new one was added, but the old one could not be removed',e); }
+};
+/* Puts one item in the meeting through its own paths - a task: with a person a real Accountability task
+   (wmCreateTask + ops_item_add), else an unassigned line, in its list; a to-do / obstacle / opportunity:
+   ops_note_add. o: {task:true,title,email,due,list} or {sec:'trying'|'future'|'obstacle'|'opportunity',title}. */
+async function wmRecPut(m,o){
+  let ref=null, msg;
+  if(o.task){
+    if(o.email){
+      const tid=await wmCreateTask(o.title,[o.email],o.due||null,'none');
+      const {data,error}=await sb.rpc('ops_item_add',{p_meeting:m.id,p_item:o.title,p_ptask:tid,p_owner:wmName(o.email),p_due:o.due||null}); if(error) throw error;
+      ref=data; msg='Task created for '+wmName(o.email);
+    } else {
+      const {data,error}=await sb.rpc('ops_item_add',{p_meeting:m.id,p_item:o.title,p_ptask:null,p_owner:null,p_due:o.due||null}); if(error) throw error;
+      ref=data; msg='Added as an unassigned line - give it a person on To-dos';
+    }
+    if(ref&&o.list&&o.list!=='target'){ const {error}=await sb.rpc('ops_item_set_section',{p_id:ref,p_section:o.list}); if(error) throw error; }
+  } else {
+    const {data,error}=await sb.rpc('ops_note_add',{p_meeting:m.id,p_section:o.sec,p_body:o.title}); if(error) throw error;
+    ref=data; msg=WM_RT_L[o.sec]?'Added to Typed to-dos ('+WM_RT_L[o.sec]+')':'Added to '+(o.sec==='opportunity'?'Opportunities':'Obstacles');
+  }
+  return {ref,msg};
+}
+async function wmRecAfterAdd(m){
+  try{ await wmReload(); await wmReloadNotes(); }catch(_e){}
+  if(WM.cur===m.id){ try{ wmCounts(); wmPaintDrafts(); wmPaintTabs(); wmPaintNav(); if($('wmTdCard')) wmRepaintTd(); if($('wmOoCard')) wmRepaintOo(); }catch(_e){} }
+}
+// The people a task can go to, those in the meeting first; sel = the email picked.
+function wmRecWhoOpts(m,sel){
+  const here=new Set((m&&m.attendees)||[]), ppl=(WM.people||[]).filter(q=>typeof wmAssignable!=='function'||wmAssignable(q));
+  const opt=q=>`<option value="${esc(q.email)}" ${sel===q.email?'selected':''}>${esc(q.name)}${q.dept?' · '+esc(q.dept):''}</option>`;
+  const inRoom=ppl.filter(q=>here.has(q.name)), rest=ppl.filter(q=>!here.has(q.name));
+  return `<option value="">No one yet - an unassigned line</option>${inRoom.length?`<optgroup label="In this meeting">${inRoom.map(opt).join('')}</optgroup><optgroup label="Everyone else">${rest.map(opt).join('')}</optgroup>`:rest.map(opt).join('')}`;
+}
+
+/* 28 Nov: any line of the transcript can be made a task, an obstacle or an opportunity (the starter or an
+   editor; the + at the end of the line). The words said are the starting text, to be shortened. What a line
+   became is kept on the recording (ops_rec_mark, key lt<n> with its kind) and shown on it for everyone. */
+const WM_RL_K={task:'Task',obstacle:'Obstacle',opportunity:'Opportunity'};
+// Both transcripts have the same turns on the same lines, so a line is one key in either view.
+function wmRecLineKey(i){ return 'lt'+i; }
+window.wmRecLine=function(i){
+  const v=WM.recView; if(!wmRecCanAct()||v.busy) return;
+  v.line=v.line===i?null:i; v.lineKind='task'; wmRecPaintTx();
+  const f=$('wmRlText'); if(f){ f.focus(); f.select(); }
+};
+function wmRecLineForm(i,said){
+  const v=WM.recView, m=wmMeeting(v.r.meeting_id), ty=v.lineKind||'task';
+  const seg=Object.keys(WM_RL_K).map(s=>`<button type="button" class="${s===ty?'on':''}" data-t="${s}" onclick="wmRecLineKind(this)">${WM_RL_K[s]}</button>`).join('');
+  return `<div class="wm-rl-f wm-rt-f ${ty}"><div class="wm-rl-seg">${seg}</div>
+    <input id="wmRlText" value="${esc(said)}" placeholder="What it is, in a few words">
+    <div class="r tk"><select id="wmRlWho">${wmRecWhoOpts(m,'')}</select><input type="date" id="wmRlDue">
+      <select id="wmRlList">${['target','trying','future'].map(s=>`<option value="${s}">${WM_RT_L[s]}</option>`).join('')}</select></div>
+    <div class="b"><button class="wm-btn wm-sm" onclick="wmRecLineAdd(${i})">Add</button><button class="wm-quiet" onclick="wmRecLine(null)">Cancel</button></div></div>`;
+}
+window.wmRecLineKind=function(b){
+  const t=b.getAttribute('data-t'), f=b.closest('.wm-rl-f'); WM.recView.lineKind=t;
+  [...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));
+  Object.keys(WM_RL_K).forEach(s=>f.classList.toggle(s,s===t));
+  const i=$('wmRlText'); if(i) i.focus();
+};
+window.wmRecLineAdd=async function(i){
+  const v=WM.recView, m=wmMeeting(v.r.meeting_id); if(!m||!wmRecCanAct()||v.busy) return;
+  const ty=v.lineKind||'task', k=wmRecLineKey(i), title=(($('wmRlText')||{}).value||'').replace(/\s+/g,' ').trim();
+  if(!title){ toast('Type what it is first','err'); return; }
+  const o=ty==='task'?{task:true,title,email:($('wmRlWho')||{}).value||null,due:($('wmRlDue')||{}).value||'',list:($('wmRlList')||{}).value||'target'}:{sec:ty,title};
+  await wmRecGo(k,o,ty);
+};
+
+/* More → Upload a recording: a file recorded on a phone (or anywhere) for this meeting, any date. */
+window.wmRecUpload=function(){
+  const m=wmMeeting(WM.cur); if(!m||!wmCanEdit(m.id)||WM.ro) return;
+  if(WM.recUp){ toast('An upload is already going - wait for it to finish.','err'); return; }
+  const inp=document.createElement('input'); inp.type='file';
+  inp.accept='audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.opus,.webm,.amr,.3gp,.mp4';
+  inp.onchange=()=>{ const f=inp.files&&inp.files[0]; if(f) wmRecUploadFile(m,f); };
+  inp.click();
+};
+function wmMediaSecs(f){
+  return new Promise(res=>{ let done=false; const u=URL.createObjectURL(f), a=document.createElement('audio');
+    const end=v=>{ if(done) return; done=true; URL.revokeObjectURL(u); res(v); };
+    a.preload='metadata'; a.onloadedmetadata=()=>end(isFinite(a.duration)?Math.round(a.duration):0); a.onerror=()=>end(0);
+    setTimeout(()=>end(0),8000); a.src=u; });
+}
+async function wmRecUploadFile(m,f){
+  if(!/^(audio|video)\//.test(f.type||'')&&!/\.(m4a|mp3|wav|aac|ogg|opus|webm|amr|3gp|mp4)$/i.test(f.name)){ toast('Pick a sound (or video) file of the meeting.','err'); return; }
+  if(f.size>150*1024*1024){ toast('That file is over 150 MB - the transcriber cannot take it. Send a sound-only copy (a voice recorder file of a 2-hour meeting is about 100 MB).','err'); return; }
+  const secs=await wmMediaSecs(f);
+  let row;
+  try{ const {data,error}=await sb.rpc('ops_rec_start',{p_meeting:m.id,p_source:'uploaded',p_mime:f.type||null,p_file_name:f.name}); if(error) throw error;
+    row=Array.isArray(data)?data[0]:data; if(!row||!row.id) throw new Error('no recording was made'); }
+  catch(e){ toast('Could not start the upload: '+(e.message||e),'err'); return; }
+  const U=WM.recUp={meeting:m.id,id:row.id,name:f.name,pct:0};
+  const paint=()=>{ if(WM.cur===m.id) wmPaintRecUi(); }; paint();
+  const warn=e=>{ e.preventDefault(); e.returnValue=''; return ''; }; window.addEventListener('beforeunload',warn);
+  try{
+    await wmS3Put(wmRecKey({prefix:row.s3_prefix,ext:wmRecExt(f.type,f.name)},1),f,p=>{ if(p!==U.pct){ U.pct=p; const b=document.querySelector('.wm-recbar.up'); if(b){ b.querySelector('small').textContent=p+'%'; b.querySelector('.bar i').style.width=p+'%'; } } });
+    let r=await sb.rpc('ops_rec_part',{p_id:row.id,p_part:1,p_bytes:f.size}); if(r.error) throw r.error;
+    r=await sb.rpc('ops_rec_finish',{p_id:row.id,p_seconds:secs}); if(r.error) throw r.error;
+    toast('Recording uploaded - it is transcribed in a few minutes','ok'); wmRecPoke();
+  }catch(e){ toast('The upload stopped: '+(e.message||e)+'. Try again.','err'); try{ await sb.rpc('ops_rec_finish',{p_id:row.id,p_seconds:secs}); }catch(_e){} }
+  finally{ WM.recUp=null; window.removeEventListener('beforeunload',warn); WM_RECS[m.id]=null; paint(); wmLoadRecs(m.id,true); }
+}
+
 function wmPaintBoard(){
   clearInterval(WM.timer);
   const main=$('wmMain'); if(!main) return;
@@ -576,14 +1103,16 @@ function wmPaintBoard(){
           <div class="wm-more" id="wmMore"><button class="wm-quiet" onclick="wmMoreToggle(event)" aria-haspopup="true" aria-expanded="false"><i class="fa-solid fa-ellipsis"></i> More</button>
             <div class="wm-more-panel" style="display:none">
               <div class="wm-more-info">${moreInfo}</div>
+              ${wmCanEdit(m.id)&&!WM.ro?`<button class="it" onclick="wmMoreToggle();wmRecUpload()"><i class="fa-solid fa-file-audio"></i> Upload a recording</button>`:''}
               ${canRs?`<button class="it" onclick="wmMoreToggle();wmReschedule(${m.id})"><i class="fa-regular fa-calendar"></i> Reschedule</button>`:''}
               ${others.length?`<div class="wm-more-h">Earlier and later ${esc(m.kind||'')} meetings</div>`+others.map(x=>`<button class="it" onclick="wmOpenMeeting(${x.id})"><i class="fa-regular fa-calendar-check"></i> ${esc(x.meeting_date===today?'Today':wmFmt(x.meeting_date))}${x.start_time?', '+esc(wmTime(x.start_time)):''}</button>`).join(''):''}
               ${canStop?`<button class="it danger" onclick="wmMoreToggle();wmSeriesStop(${m.series_id})"><i class="fa-solid fa-ban"></i> Stop repeating</button>`:''}
             </div></div>
         </div>
       </div>
-      ${isToday&&!ended?`<div class="wm-mh-r">${started?`<div class="wm-clock" title="Meeting running since ${esc(wmClock(started))}"><i class="fa-regular fa-clock"></i><b id="wmTimer">0m 00s</b></div>`:''}<button class="wm-btn wm-red" onclick="wmEndMeeting()">End meeting</button></div>`:''}
+      ${isToday&&!ended?`<div class="wm-mh-r">${started?`<div class="wm-clock" title="Meeting running since ${esc(wmClock(started))}"><i class="fa-regular fa-clock"></i><b id="wmTimer">0m 00s</b></div>`:''}<span id="wmRecBtn"></span><button class="wm-btn wm-red" onclick="wmEndMeeting()">End meeting</button></div>`:''}
     </div>
+    <div class="wm-recs" id="wmRecs"></div>
     ${m.agenda?'<div class="wm-ag wm-bd-ag" id="wmAg"></div>':`<div class="wm-addsec" style="margin:0 22px 16px"><button class="wm-quiet" onclick="wmAgAdd()"><i class="fa-solid fa-stopwatch"></i> Run this meeting on the timed agenda</button></div>`}
   </div>
   <div class="wm-card wm-bd-ws" id="wmWs">
@@ -599,6 +1128,7 @@ function wmPaintBoard(){
   </div>`;
   if(!WM.wtab){ const s0=m.agenda?wmAgState(m):null; WM.wtab=s0&&s0.run&&!s0.done&&!s0.finished&&s0.items[s0.i]?wmTabOf(s0.items[s0.i].k):'td'; }
   wmRepaintKpi(); wmRepaintTd(); wmRepaintOo(); wmParse(); wmPaintDrafts(); wmPaintTabs(); wmPaintWTabs();
+  wmPaintRecUi(); wmLoadRecs(m.id); wmRecPill(WM_REC.on);
   if(m.agenda) wmPaintAgenda(true);
   if(isToday&&started&&!ended){
     const tick=()=>{ const t=$('wmTimer'); if(!t) return; const x=Math.max(0,Math.floor((Date.now()-started)/1000)), hh=Math.floor(x/3600), mm=Math.floor(x%3600/60), ss=x%60;
@@ -792,7 +1322,7 @@ window.wmMeetingSave=async function(mode){
   const emails=[...(WM.formPpl||[])], ag=(WM.formAg||[]).some(x=>x.on)?{items:wmAgSer(WM.formAg)}:null;
   const on=k=>!!ag&&ag.items.some(x=>x.k===k&&x.on), kpi=on('kpi'), oo=on('oo');
   // Started now: the timer starts with it, on the first step.
-  const run=ag&&!later?{k:ag.items.find(x=>x.on).k,at:Date.now(),paused:false}:null;
+  const run=ag&&!later?(k=>({k,at:Date.now(),paused:false,log:[{k,at:Date.now()}]}))(ag.items.find(x=>x.on).k):null;
   const recur=$('wmRecur')?$('wmRecur').value:'none';
   if(!kind){ toast('Choose which meeting this is','err'); return; }
   if(!date){ toast('Choose a date','err'); return; }
@@ -919,7 +1449,13 @@ function wmAgSegLabel(s,x,j,now,past){
   return l+(past?' · done':'');
 }
 const wmMMSS=s=>{ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+/* 1 Dec: the run also keeps a log of when each step began - {k, at: clock ms}, '__end' when the agenda is
+   finished - kept across Start / Pause / Back / Next and when the meeting ends (ops_meeting_end). A recording
+   of the meeting is split by it into sessions, one per step (wmRecSessions). */
 async function wmAgSaveRun(m,run){
+  if(run){ const log=(((m.agenda_run||{}).log)||[]).slice(), cur=run.done?'__end':run.k, last=log[log.length-1];
+    if(cur&&(!last||last.k!==cur)) log.push({k:cur,at:Date.now()});
+    run=Object.assign({},run,{log:log.slice(-80)}); }
   m.agenda_run=run;
   if(!wmCanEdit(m.id)) return;   // someone reading the meeting follows the timer; only an editor moves it
   if(WM.ro) return;
@@ -2602,4 +3138,80 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-tdb-none{grid-column:1/-1}.wm-tdb-none .wm-td-empty{padding:12px}'
   +'.wm-cap-in .wm-cap-sec{flex:none;display:inline-flex;align-items:center;margin:0 8px}'
   +'@media(max-width:600px){.wm-ws-cap .wm-cap-in{flex-wrap:wrap;row-gap:6px}.wm-ws-cap .wm-cap-in input{flex:1 1 calc(100% - 30px);min-width:0}.wm-ws-cap .wm-cap-in .kbd{display:none}.wm-cap-in .wm-cap-sec{margin:0 0 0 23px}}'
+  +'.wm-recb{display:inline-flex;align-items:center;gap:6px;border:1px solid #F3C4CC;background:#fff;color:#C2263E;border-radius:10px;padding:7px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;margin-right:8px}'
+  +'.wm-recb:hover{background:#FFF5F6}'
+  +'.wm-recon{display:inline-flex;align-items:center;gap:8px;background:#FDECEE;border:1px solid #F3C4CC;border-radius:10px;padding:4px 5px 4px 11px;color:#B3263E;font-size:13px;margin-right:8px}'
+  +'.wm-recon b{font-variant-numeric:tabular-nums;min-width:38px}'
+  +'.wm-recstop{display:inline-flex;align-items:center;gap:5px;border:0;background:#C2263E;color:#fff;border-radius:7px;padding:5px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}.wm-recstop:disabled{opacity:.7;cursor:default}'
+  +'.wm-recon .dot,.wm-recbar .dot,.wm-recpill .dot{flex:none;width:9px;height:9px;border-radius:50%;background:#E0313F;animation:wmRecBl 1.2s infinite}'
+  +'@keyframes wmRecBl{50%{opacity:.25}}'
+  +'.wm-recs{margin:0 22px 14px;display:flex;flex-direction:column;gap:8px}.wm-recs:empty{display:none}'
+  +'.wm-recbar{display:flex;gap:10px;align-items:flex-start;background:#FFF5F6;border:1px solid #F6D3D9;border-radius:10px;padding:9px 12px;font-size:12.5px;color:#4A4F63;line-height:1.45}'
+  +'.wm-recbar .dot{margin-top:5px}.wm-recbar>div{flex:1;min-width:0}.wm-recbar small{display:block;color:#7A8095;margin-top:2px;font-size:11.5px}'
+  +'.wm-recbar.up{background:#F4F2FF;border-color:#DDD8FF}.wm-recbar.up>i{color:#5B4BE8;margin-top:2px}'
+  +'.wm-recbar .bar{display:block;height:5px;background:#E6E3FA;border-radius:3px;margin-top:5px;overflow:hidden}.wm-recbar .bar i{display:block;height:100%;background:#5B4BE8;transition:width .3s}'
+  +'.wm-reclist{display:flex;flex-wrap:wrap;gap:6px}'
+  +'.wm-recrow{display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:12px;color:#4A4F63;background:#F6F7FA;border:1px solid #ECEEF3;border-radius:20px;padding:3px 10px}'
+  +'.wm-recrow i{color:#9AA0B4}.wm-recrow.failed{color:#B3263E;background:#FDECEE;border-color:#F6D3D9}.wm-recrow.ready i{color:#1E8A55}'
+  +'.wm-recpill{position:fixed;right:16px;bottom:16px;z-index:60;display:inline-flex;align-items:center;gap:8px;background:#1C1F2E;color:#fff;border:0;border-radius:22px;padding:9px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.2)}'
+  +'@media(max-width:600px){.wm-recs{margin:0 14px 12px}.wm-recb,.wm-recon{margin-right:6px}}'
+  +'button.wm-recrow{font:inherit;font-size:12px;cursor:pointer;background:#EAF7F0;border-color:#CBEBD9;color:#1C5E3C}button.wm-recrow:hover{background:#DDF2E6}'
+  +'button.wm-recrow b{margin-left:4px;color:#1E8A55}'
+  +'.wm-recrow.transcribing{background:#F4F2FF;border-color:#DDD8FF;color:#4A3FC0}.wm-recrow.transcribing i{color:#5B4BE8}'
+  +'.wm-rt-modal{max-width:760px;width:calc(100% - 32px)}'
+  +'.wm-rt{max-height:72vh;overflow:auto;font-size:13px;color:#2B2F40}'
+  +'.wm-rt-note{display:flex;gap:8px;align-items:flex-start;background:#F6F7FA;border-radius:8px;padding:8px 10px;color:#5D6378;font-size:12px;margin-bottom:10px}'
+  +'.wm-rt-sec{margin:12px 0 4px}.wm-rt-sec h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#5D6378}'
+  +'.wm-rt-sec h4>span:not(.wm-rt-tg){background:#F0F1F5;border-radius:10px;padding:0 7px;font-size:11px}'
+  +'.wm-rt-sum{line-height:1.55}'
+  +'.wm-rt-it{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid #F1F2F6}.wm-rt-it:first-of-type{border-top:0}'
+  +'.wm-rt-it>i{color:#1E8A55;margin-top:3px}.wm-rt-it .wm-tdb-tag{margin-top:2px}.wm-rt-it small{display:block;color:#7A8095;margin-top:2px}.wm-rt-it em{color:#C46E12;font-style:normal}'
+  +'.wm-rt-tg{margin-left:auto;display:inline-flex;border:1px solid #E3E5EC;border-radius:20px;padding:2px;text-transform:none;letter-spacing:0}'
+  +'.wm-rt-tg button{border:0;background:none;font:inherit;font-size:11.5px;font-weight:700;color:#6B7083;padding:2px 10px;border-radius:20px;cursor:pointer}.wm-rt-tg button.on{background:#5B4BE8;color:#fff}'
+  +'.wm-rt-tx{white-space:normal;line-height:1.6;background:#FAFAFD;border:1px solid #ECEEF3;border-radius:8px;padding:10px 12px}'
+  +'.wm-rt-it .tx{flex:1;min-width:0}'
+  +'.wm-rt-tx .ln{display:flex;align-items:flex-start;gap:8px;border-radius:6px;padding:1px 4px;margin:0 -4px}.wm-rt-tx .ln .t{flex:1;min-width:0}'
+  +'.wm-rt-tx.can .ln:hover,.wm-rt-tx .ln.open{background:#F0EEFF}'
+  +'.wm-rl-add{flex:none;border:1px solid #DDD8FF;background:#fff;color:#5B4BE8;width:22px;height:22px;border-radius:6px;cursor:pointer;font-size:11px;margin-top:2px;opacity:.35}'
+  +'.wm-rt-tx .ln:hover .wm-rl-add,.wm-rl-add.on,.wm-rl-add:focus{opacity:1}.wm-rl-add.on{background:#5B4BE8;color:#fff}'
+  +'.wm-rl-sp{flex:none;color:#5B4BE8;margin-top:5px}'
+  +'.wm-rl-tag{flex:none;font-size:11px;font-weight:700;border-radius:10px;padding:1px 8px;margin-top:3px;white-space:nowrap}'
+  +'.wm-rl-tag.task{background:#EEF0FF;color:#4A3FC0}.wm-rl-tag.obstacle{background:#FFF4E5;color:#B45309}.wm-rl-tag.opportunity{background:#E9F8EF;color:#15803D}'
+  +'.wm-rt-sv{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;font-size:12px}.wm-rt-sv .wm-rt-tg{margin-left:0}'
+  +'.wm-rt-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}'
+  +'.wm-rt-chips button{border:1px solid #E3E5EC;background:#fff;border-radius:9px;padding:5px 10px;font:inherit;font-size:12.5px;text-align:left;cursor:pointer;color:#2B2F40}'
+  +'.wm-rt-chips button small{display:block;color:#7A8095;font-size:11px}.wm-rt-chips button.on{border-color:#5B4BE8;background:#F4F2FF}.wm-rt-chips button.on b{color:#4A3FC0}'
+  +'.wm-rt-ses{display:flex;align-items:baseline;gap:8px;margin:10px -4px 4px;padding:5px 8px;border-radius:7px;background:#EEF0FF;color:#4A3FC0;font-size:12.5px}.wm-rt-ses:first-child{margin-top:0}.wm-rt-ses span{color:#7A8095;font-size:11.5px}'
+  +'.wm-rt-tx .tm{display:inline-block;min-width:38px;color:#9AA0B4;font-size:11px;font-variant-numeric:tabular-nums;margin-right:6px}'
+  +'.wm-rt-enw{margin-left:auto;font-size:11.5px;font-weight:600;text-transform:none;letter-spacing:0;color:#7A8095}'
+  +'.wm-rl-tag.there{background:#F0F1F5;color:#5D6378}'
+  +'.wm-rt-dup{background:#FFFBEB;border:1px solid #FCD9A8;border-radius:8px;padding:8px 10px;margin:4px 0 8px;width:100%;box-sizing:border-box}'
+  +'.wm-rt-dup .hd{font-weight:700;color:#92400E;margin-bottom:6px}.wm-rt-dup .hd i{margin-right:4px}'
+  +'.wm-rt-dup .nw,.wm-rt-dup .ex{display:flex;align-items:flex-start;gap:10px;justify-content:space-between;background:#fff;border:1px solid #F1E3C8;border-radius:7px;padding:6px 8px;margin:4px 0}'
+  +'.wm-rt-dup .nw{border-color:#DDD8FF}.wm-rt-dup .lb{display:block;font-size:11px;font-weight:700;color:#7A8095;text-transform:uppercase;letter-spacing:.03em}'
+  +'.wm-rt-dup .ex .wm-quiet{flex:none;font-size:12px;white-space:nowrap}'
+  +'.wm-rt-dup .b{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}'
+  +'.wm-rl-f{background:#fff;border:1px solid #DDD8FF;border-radius:8px;padding:8px 10px;margin:4px 0 8px}'
+  +'.wm-rl-f .r.tk{display:none}.wm-rl-f.task .r.tk{display:flex}'
+  +'.wm-rl-seg{display:inline-flex;border:1px solid #E3E5EC;border-radius:20px;padding:2px;margin-bottom:6px}'
+  +'.wm-rl-seg button{border:0;background:none;font:inherit;font-size:12px;font-weight:700;color:#6B7083;padding:3px 12px;border-radius:20px;cursor:pointer}'
+  +'.wm-rl-f.task .wm-rl-seg .on{background:#5B4BE8;color:#fff}.wm-rl-f.obstacle .wm-rl-seg .on{background:#D97706;color:#fff}.wm-rl-f.opportunity .wm-rl-seg .on{background:#16A34A;color:#fff}'
+  +'.wm-rt-acts{flex:none;display:inline-flex;align-items:center;gap:10px;margin-left:8px}.wm-rt-acts .wm-quiet{font-size:12.5px}'
+  +'.wm-rt-st{flex:none;margin-left:8px;font-size:12px;font-weight:700;color:#7A8095;display:inline-flex;align-items:center;gap:6px}'
+  +'.wm-rt-st.added{color:#1E8A55}.wm-rt-it.rv.skipped .tx{color:#9AA0B4;text-decoration:line-through}.wm-rt-it.rv.added .tx b{color:#4A4F63}'
+  +'.wm-rt-left{margin:14px 0 2px;padding:7px 10px;border-radius:8px;background:#F4F2FF;font-size:12.5px;color:#4A3FC0}.wm-rt-left i{color:#1E8A55}'
+  +'.wm-rt-it.ed{display:block;background:#FAFAFD;border:1px solid #ECEEF3;border-radius:8px;padding:8px 10px;margin:4px 0}'
+  +'.wm-rt-f input,.wm-rt-f select{font:inherit;font-size:13px;border:1px solid #DADDE6;border-radius:7px;padding:6px 8px;background:#fff;min-width:0}'
+  +'.wm-rt-f>input{width:100%;box-sizing:border-box}.wm-rt-f .r{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.wm-rt-f .r select:first-child{flex:1 1 200px}'
+  +'.wm-rt-f .b{display:flex;gap:12px;align-items:center;margin-top:8px}'
+  +'@media(max-width:600px){.wm-rt-it{flex-wrap:wrap}.wm-rt-acts,.wm-rt-st{margin-left:0;width:100%;padding-left:2px}}'
+  +'.wm-rt-spkb{margin-left:8px;font-size:12px;text-transform:none;letter-spacing:0;font-weight:700}'
+  +'.wm-rt-tx b.sp{color:#5D6378}.wm-rt-tx b.nm{color:#4A3FC0}'
+  +'.wm-rt-spk{background:#F4F2FF;border:1px solid #DDD8FF;border-radius:10px;padding:10px 12px;margin:0 0 10px}'
+  +'.wm-rt-spk .hd{font-size:12.5px;color:#4A3FC0;margin-bottom:6px}'
+  +'.wm-rt-spk .row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #E6E3FA}.wm-rt-spk .row:first-of-type{border-top:0}'
+  +'.wm-rt-spk .lb{flex:1;min-width:0}.wm-rt-spk .lb small{display:block;color:#7A8095;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+  +'.wm-rt-spk select{flex:0 0 190px;font:inherit;font-size:13px;border:1px solid #DADDE6;border-radius:7px;padding:6px 8px;background:#fff;min-width:0}'
+  +'.wm-rt-spk .b{display:flex;gap:12px;align-items:center;margin-top:8px}'
+  +'@media(max-width:600px){.wm-rt-spk .row{flex-wrap:wrap}.wm-rt-spk select{flex:1 1 100%}}'
 +'</style>';
