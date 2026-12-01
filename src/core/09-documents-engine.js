@@ -66,6 +66,8 @@ function isS3Path(p){return typeof p==='string'&&p.indexOf('s3:')===0;}
    portal/recruitment/descriptions/...           Job Descriptions
    legal/<category path>/...                     Legal Vault (own top-level root, NOT under portal/)
    portal/postsales/adhoc/...                    Post Sales ADHOC-replace converted output files
+   portal/post-sales/call-recordings/<y>/<m>/<d>/<callId>.mp3  Post Sales call recordings, copied
+                                                 from FasterQ before they delete them (postsales-calls-sync)
    customer-portal/projects/<id>/photos/...      Customer Portal — project-wide construction photos
    customer-portal/projects/<id>/<docType>/...   Customer Portal — brochure / legal (project-scoped)
    customer-portal/units/<id>/photos/...          Customer Portal — per-flat construction photos
