@@ -1224,7 +1224,8 @@ function expandModules(ss){
   });
   if(ss.has('custportal_photos')||ss.has('custportal_photo_approver')||ss.has('custportal_photo_backup')) ss.add('custportal_admin');
   if(ss.has('campaigns')) ss.add('wa_templates');   // WhatsApp Templates: everyone with Campaign Analytics (17 Nov 2026)
-  if(watTplDept()) ss.add('wa_templates');   // ...and its Templates tab for the whole Sales and Pre Sales departments (27 Nov 2026) - see watTplOnly()
+  if(watTplDept()) ss.add('wa_templates');
+  if(ss.has('wa_tpl')) ss.add('wa_templates');   // WhatsApp Templates, Templates tab only, for one person (1 Dec 2026) - see watTplOnly()   // ...and its Templates tab for the whole Sales and Pre Sales departments (27 Nov 2026) - see watTplOnly()
   if(ss.has('competitors_jg')) ss.add('competitors');   // Competitor Data, Jain Group tabs only (18 Nov 2026) - see cdJgOnly()
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
   if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
@@ -1243,7 +1244,12 @@ const CD_ADMIN_NO_COMPETITORS=false;
    and Sales Dept"). By department, so new joiners get it too. Someone with only this sees the Templates tab alone; holding
    'campaigns' or 'wa_templates' still gives every tab. */
 function watTplDept(){ return typeof fhMyDepts==='function'&&fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'; }); }
-function watTplOnly(){ if(state.super) return false; const m=(state.roles&&state.roles.modules)||[]; return watTplDept()&&m.indexOf('campaigns')===-1&&m.indexOf('wa_templates')===-1; }
+/* 1 Dec 2026 (Ayush: "To Sales and Pre Sales ... only the Templates tab, the others will be disabled"): most of Sales also hold
+   Campaign Analytics, which used to give them every tab. Now the department decides: Sales and Pre Sales see Templates alone even with
+   'campaigns'. Only a direct 'wa_templates' grant in the Control Panel (or an administrator) still opens every tab. */
+function watTplOnly(){ if(state.super) return false; const m=(state.roles&&state.roles.modules)||[]; return (watTplDept()||m.indexOf('wa_tpl')!==-1)&&m.indexOf('wa_templates')===-1; }
+/* 'wa_tpl' (1 Dec 2026, Ayush: "Abhisek Shaw will see Templates only") = WhatsApp Templates with only its Templates tab, for someone outside
+   Sales / Pre Sales. */
 function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_perf')!==-1&&m.indexOf('crm')===-1; }
 /* 'crm_ql' = CRM & Sales limited to its Qualified Leads tab (30 Nov 2026, Ayush: "give CRM & Sales Module with only Qualified Leads tab
    to Suchandra Das"). Someone who also holds 'crm' sees every tab; with 'crm_perf' as well, those two tabs. acc.crm_qualified_report
@@ -10584,6 +10590,7 @@ async function secUserDetail(v,email){
               '<label class="chk-tile" title="May approve like an approver, but is only told when photos have waited more than 2 days"><input type="checkbox" class="secMod" value="custportal_photo_backup" '+(mods.includes('custportal_photo_backup')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-shield tile-ic"></i>Customer Portal: backup photo approver</label>']:[])
             .concat(m.id==='crm'?['<label class="chk-tile" title="Opens CRM &amp; Sales with only the Performance Report tab, and may type its Spent amounts"><input type="checkbox" class="secMod" value="crm_perf" '+(mods.includes('crm_perf')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-chart-column tile-ic"></i>CRM &amp; Sales: Performance Report only</label>',
               '<label class="chk-tile" title="Opens CRM &amp; Sales with only the Qualified Leads tab"><input type="checkbox" class="secMod" value="crm_ql" '+(mods.includes('crm_ql')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-check tile-ic"></i>CRM &amp; Sales: Qualified Leads only</label>']:[])
+              .concat(m.id==='wa_templates'?['<label class="chk-tile" title="Opens WhatsApp Templates with only the Templates tab"><input type="checkbox" class="secMod" value="wa_tpl" '+(mods.includes('wa_tpl')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-brands fa-whatsapp tile-ic"></i>WhatsApp Templates: Templates tab only</label>']:[])
             .concat(m.id==='competitors'?['<label class="chk-tile" title="Opens Competitor Data with only the Jain Group Fb Ads and Jain Group Google Ads tabs"><input type="checkbox" class="secMod" value="competitors_jg" '+(mods.includes('competitors_jg')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-building-flag tile-ic"></i>Competitor Data: Jain Group tabs only</label>']:[]))];}).join('')}</div>
       </div>
     </div>
@@ -44763,6 +44770,7 @@ const WAT_STAGE_COL={'enquiry':'#2563eb','qualified':'#7c3aed','ov':'#d97706','s
    the stage = full-width rows (day, kind, headline, template id); a click opens the WhatsApp look under the row. */
 const WAT_CSS='<style>'
 +'.wat-top{display:flex;align-items:center;gap:12px;margin:0 0 16px}'
++'.wat-seg-all{flex-wrap:nowrap;scrollbar-width:thin}.wat-seg-all button{flex:0 0 auto;white-space:nowrap}'   // all projects on one row, scrolled sideways (1 Dec 2026)
 +'.wat-seg{display:inline-flex;background:#f1f5f9;border-radius:12px;padding:4px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}'
 +'.wat-seg::-webkit-scrollbar{display:none}'
 +'.wat-seg button{border:0;background:transparent;border-radius:9px;padding:9px 18px;font-size:14px;font-weight:600;color:#475569;cursor:pointer;font-family:inherit;white-space:nowrap}'
@@ -44828,7 +44836,7 @@ async function watLoad(){
   WAT_ERR=null;
   if(location.protocol==='file:'){ WAT_ERR='file'; return; }
   for(let tries=0;tries<2&&!WAT_DATA;tries++){
-    try{ const r=await fetch('assets/wa-templates/flows.json?v=2',{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status);
+    try{ const r=await fetch('assets/wa-templates/flows.json?v=3',{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status);
       const d=await r.json(); if(d&&Array.isArray(d.projects)&&d.projects.length) WAT_DATA=d; else throw new Error('empty'); }
     catch(e){ WAT_ERR=String((e&&e.message)||e); }
   }
@@ -44856,7 +44864,7 @@ function watButtons(s){ const m=String(s.text||'').match(/CTA\s*[-–—:]+\s*(.
 function watIsPlan(s){ return !s.name&&!s.text; }
 function watIsSkip(s){ return /^skip$/i.test(String(s.status||'')); }
 
-function watProj(){ const P=WAT_DATA.projects; return P.filter(function(x){ return x.key===WAT_PROJ; })[0]||P[0]; }
+function watProj(){ const P=WAT_DATA.projects; return P.filter(function(x){ return x.key===WAT_PROJ; })[0]||P[0]; }   // a Meta-only project (m_*) falls back to the first flow outside Templates
 // the message without its "CTA - ..." line (those become the buttons under the bubble)
 function watBody(s){ return String(s.text||'').replace(/\n?\s*CTA\s*[-–—:]+.*$/im,'').trim(); }
 function watBtnList(s){ const b=watButtons(s); if(!b) return []; return b.replace(/[👇👆.\s]+$/u,'').split(/\s*(?:&|,|\band\b)\s*/i).map(function(x){ return x.trim(); }).filter(Boolean); }
@@ -44878,13 +44886,53 @@ function watDetail(st,s){
     +'<div>Kind</div><div>'+esc(k[1]||'-')+'</div>'+(s.status?'<div>Status</div><div>'+esc(s.status)+'</div>':'')+'</div></div>'; }
 window.watCopy=function(t){ try{ navigator.clipboard.writeText(t); toast('Copied','ok'); }catch(_e){} };
 
+/* ALL PROJECTS (1 Dec 2026, Ayush: "In Templates ... data of all Projects not only the 3"). The drip sheet has flows for
+   Dream Gurukul, Dream World City, Dream Ananta and (added 1 Dec) Dream Exotica. The other projects have no drip plan in the
+   sheet, so for them the tab lists every APPROVED template on the project's own WhatsApp number at Meta (camp.wa_templates,
+   read nightly), newest knocking questions last; a click opens the same WhatsApp look. Hotels / group numbers (Jain Group,
+   Holiday Inn, Golpo, Durbaar) are not projects and are left out. */
+const WAT_META_PROJ=[['m_valley','Dream Valley'],['m_ecocity','Dream Eco City'],['m_one','Dream One'],['m_diamond','Dream Diamond'],['m_diamond_old','Dream Diamond Bungalow (Old)']];
+const WAT_META={};   // account name -> {rows} | {err}
+function watMetaLoad(label){
+  if(WAT_META[label]) return; WAT_META[label]={loading:true};
+  const C=sb.schema('camp');
+  C.from('wa_accounts').select('id,name').eq('name',label).then(function(a){
+    const acc=(a.data||[])[0]; if(a.error||!acc){ WAT_META[label]={err:a.error?a.error.message:'not found'}; if(PAGE==='wa_templates') renderPage(); return; }
+    return C.from('wa_templates').select('id,name,category,status,components').eq('waba_id',acc.id).eq('status','APPROVED').order('name').then(function(t){
+      WAT_META[label]=t.error?{err:t.error.message}:{rows:t.data||[]}; if(PAGE==='wa_templates') renderPage(); });
+  }).catch(function(e){ WAT_META[label]={err:String((e&&e.message)||e)}; if(PAGE==='wa_templates') renderPage(); });
+}
+function watMetaStep(t){
+  const C=t.components||[], g=function(k){ return C.filter(function(x){ return x.type===k; })[0]||null; };
+  const body=(g('BODY')||{}).text||'', head=g('HEADER'), btns=((g('BUTTONS')||{}).buttons||[]).map(function(b){ return b.text; });
+  const fmt=head?String(head.format||'').toLowerCase():'text';
+  return {text:body+(btns.length?'\nCTA - '+btns.join(' & '):''), name:t.name, day:null, status:'', type:fmt==='document'?'pdf':fmt, attach:''};
+}
+function watMetaView(label,P){
+  const sw=watProjSwitch(P,label);
+  const M=WAT_META[label]; if(!M||M.loading){ watMetaLoad(label); return sw+'<div class="loader"><div class="spin"></div></div>'; }
+  if(M.err) return sw+'<div class="card card-pad" style="color:var(--slate)">Templates for '+esc(label)+' could not be read'+(/permission|denied/i.test(M.err)?' - your access to them starts tonight.':': '+esc(M.err))+'</div>';
+  const rows=M.rows.slice().sort(function(a,b){ return (/^ask_question/i.test(a.name)?1:0)-(/^ask_question/i.test(b.name)?1:0)||a.name.localeCompare(b.name); });
+  window._watRows=[];
+  const groups=[['Templates',rows.filter(function(t){ return !/^ask_question/i.test(t.name); })],['Knocking questions',rows.filter(function(t){ return /^ask_question/i.test(t.name); })]];
+  let h=sw+'<div class="mon-note" style="font-size:12.5px;color:var(--slate);margin:0 0 10px">No drip plan in the sheet for '+esc(label)+' - these are all '+rows.length+' approved templates on its WhatsApp number at Meta.</div>';
+  groups.forEach(function(g){ if(!g[1].length) return;
+    let r=''; g[1].forEach(function(t){ const s2=watMetaStep(t), k=watKind(s2.type), i=window._watRows.push({p:{label:label},st:{name:(t.category||'').charAt(0)+String(t.category||'').slice(1).toLowerCase()},s:s2})-1;
+      r+='<div class="wat-row" onclick="watPop('+i+')"><div class="d"></div><div class="k" title="'+esc(k[1])+'"><i class="'+k[0]+'"></i></div><div class="t">'+esc(watTitle(s2))+'</div><div class="id">'+esc(t.name)+'</div><i class="fa-solid fa-chevron-right cv"></i></div>'; });
+    h+='<div style="font-weight:700;font-size:13px;margin:12px 2px 6px">'+esc(g[0])+' <span style="color:var(--slate);font-weight:500">('+g[1].length+')</span></div><div class="wat-list">'+r+'</div>'; });
+  return h;
+}
+function watProjSwitch(P,cur){
+  return '<div class="wat-top"><div class="wat-seg wat-seg-all">'+P.map(function(x){ return '<button class="'+(x.key===cur||x.label===cur?'on':'')+'" onclick="watPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')
+    +WAT_META_PROJ.map(function(x){ return '<button class="'+(x[1]===cur?'on':'')+'" onclick="watPick(\''+x[0]+'\')">'+esc(x[1])+'</button>'; }).join('')+'</div></div>'; }
 function watTemplates(){
-  const P=WAT_DATA.projects, p=watProj();
+  const P=WAT_DATA.projects;
+  const mp=WAT_META_PROJ.filter(function(x){ return x[0]===WAT_PROJ; })[0]; if(mp) return watMetaView(mp[1],P);
+  const p=watProj();
   if(!p) return '<div class="card card-pad" style="color:var(--slate)">The template sheet could not be read.</div>';
   if(WAT_STAGE>=p.stages.length) WAT_STAGE=0;
   const real=function(st){ return st.steps.filter(function(t){ return !watIsPlan(t); }); };
-  let h='<div class="wat-top"><div class="wat-seg">'+P.map(function(x){ return '<button class="'+(x.key===p.key?'on':'')+'" onclick="watPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')+'</div>'
-    +'</div>';
+  let h=watProjSwitch(P,p.key);
   h+='<div class="wat-journey">'+p.stages.map(function(st,i){
     const c=WAT_STAGE_COL[st.name.toLowerCase()]||'#64748b', on=i===WAT_STAGE;
     return '<button class="wat-step'+(on?' on':'')+'" style="'+(on?'border-color:'+c:'')+'" onclick="watStage('+i+')"><div class="nm"><i style="background:'+c+'"></i>'+esc(st.name)+'</div>'
@@ -46596,6 +46644,7 @@ function cpmToday(){ return new Date(Date.now()+330*60000).toISOString().slice(0
 function cpmDays(a,b){ return Math.round((Date.parse(b)-Date.parse(a))/864e5); }
 function cpmEsc(s){ return esc(s==null?'':String(s)); }
 async function cpmPages(mk){ const out=[]; for(let f=0;;f+=1000){ const r=await mk().range(f,f+999); if(r.error) throw r.error; out.push.apply(out,r.data||[]); if(!r.data||r.data.length<1000) break; } return out; }
+let CPM_CL=[];   // the executive claims, read before the rows are worked out (a Full 100% claim changes Exec 50% / Full)
 async function cpmLoad(){
   const S=sb.schema('cpm');
   const got=await Promise.all([
@@ -46608,15 +46657,17 @@ async function cpmLoad(){
     S.from('settings').select('key,value').then(r=>{ if(r.error) throw r.error; return r.data||[]; }),
     S.from('rb_runs').select('ran_at,ok').order('ran_at',{ascending:false}).limit(1).then(r=>r.data||[]),
     S.from('exec_claims').select('*,items:exec_claim_items(*)').order('submitted_at',{ascending:false}).limit(500).then(r=>r.error?[]:(r.data||[])),
-    S.from('slab_config').select('project,min_count,max_count,pct,effective_from,effective_to,needs_confirm').then(r=>r.error?[]:(r.data||[]))]);
-  const [bk,pt,sn,ms,po,em,st,rb,cl,sl]=got;
+    S.from('slab_config').select('project,min_count,max_count,pct,effective_from,effective_to,needs_confirm').then(r=>r.error?[]:(r.data||[])),
+    S.from('exec_links').select('booking_id,token,saved_at').then(r=>r.error?[]:(r.data||[]))]);   // 1 Dec 2026: each booking's own Executive form link
+  const [bk,pt,sn,ms,po,em,st,rb,cl,sl,lnk]=got;
+  const LNK={}; (lnk||[]).forEach(x=>LNK[x.booking_id]=x); CPM_CL=cl||[];
   const P={}; pt.forEach(p=>P[p.id]=p);
   const snap={}; sn.forEach(s=>{ (snap[s.booking_id]=snap[s.booking_id]||{})[s.kind]=s; });
   const M={}; ms.forEach(m=>M[m.booking_id]=m);
   const PO={}; po.forEach(p=>{ (PO[p.booking_id]=PO[p.booking_id]||{})[p.kind]=p; });
   const set={}; st.forEach(s=>set[s.key]=s.value);
   const target=+set.pay_target_days||7;
-  CPM={P:P,partners:pt,emails:em,set:set,target:target,snap:snap,M:M,PO:PO,rb:rb[0]||null,claims:cl,slabs:sl,raw:bk,rows:bk.map(b=>cpmRow(b,P,snap,M,PO,target))};
+  CPM={P:P,partners:pt,emails:em,set:set,target:target,snap:snap,M:M,PO:PO,rb:rb[0]||null,claims:cl,slabs:sl,links:LNK,raw:bk,rows:bk.map(b=>cpmRow(b,P,snap,M,PO,target))};
 }
 // one booking with everything worked out (status of each payment, amounts pending)
 function cpmRow(b,P,snap,M,PO,target){
@@ -46629,12 +46680,14 @@ function cpmRow(b,P,snap,M,PO,target){
     payable:!!m.brokerage_payable,active:b.unit_status==='Active'});
   r.bPay=pay(po.brokerage); r.e50=pay(po.exec50); r.eFull=pay(po.execfull);
   const half=r.incFull!=null?r.incFull/2:null;
+  // 1 Dec 2026: claimed as Full 100% -> Exec Full is the whole incentive and Exec 50% stays empty (shown faded)
+  r.fullClaim=!!(CPM_CL||[]).some(c=>(c.items||[]).some(it=>it.booking_id===b.id&&it.stage==='full'));
   r.brokPaid=po.brokerage&&po.brokerage.paid_date?(r.brok||0):0;
   r.brokBilledUnpaid=po.brokerage&&po.brokerage.bill_date&&!po.brokerage.paid_date?(r.brok||0):0;
   r.brokNotBilled=r.active&&!(po.brokerage&&po.brokerage.bill_date)?(r.brok||0):0;
-  r.incPaid=(po.exec50&&po.exec50.paid_date?half||0:0)+(po.execfull&&po.execfull.paid_date?half||0:0);
+  r.incPaid=r.fullClaim?(po.execfull&&po.execfull.paid_date?(r.incFull||0):0):(po.exec50&&po.exec50.paid_date?half||0:0)+(po.execfull&&po.execfull.paid_date?half||0:0);
   r.incPending=r.active?((half||0)*2-r.incPaid):0;
-  r.incNotBilled=r.active?((po.exec50&&po.exec50.bill_date?0:half||0)+(po.execfull&&po.execfull.bill_date?0:half||0)):0;
+  r.incNotBilled=!r.active?0:r.fullClaim?(po.execfull&&po.execfull.bill_date?0:(r.incFull||0)):((po.exec50&&po.exec50.bill_date?0:half||0)+(po.execfull&&po.execfull.bill_date?0:half||0));
   return r;
 }
 function cpmRecalc(){ CPM.P={}; CPM.partners.forEach(p=>CPM.P[p.id]=p); CPM.rows=CPM.raw.map(b=>cpmRow(b,CPM.P,CPM.snap,CPM.M,CPM.PO,CPM.target)); }
@@ -46644,7 +46697,7 @@ function cpmRecalc(){ CPM.P={}; CPM.partners.forEach(p=>CPM.P[p.id]=p); CPM.rows
 function cpmTabs(base,tabs,ti){ return '<div class="tabs">'+tabs.map((t,i)=>'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'cp_monitor/'+base+'/'+i+'\')">'+esc(t)+'</div>').join('')+'</div>'; }
 function cpmHead(title,back){ return CPM_CSS+'<div class="page-head cpm-head"><div>'+(back?'<button class="cpm-back" onclick="navTo(\'cp_monitor\')"><i class="fa-solid fa-arrow-left"></i> Back to CP Monitoring</button>':'')
   +'<h1><i class="fa-solid fa-handshake-angle" style="color:#0f766e"></i> '+esc(title)+'</h1></div>'
-  +(title==='Booking Monitoring'?'<div class="cpm-hb"><button class="cpm-btn" onclick="cpmFormLink()"><i class="fa-solid fa-link"></i> Executive form link</button></div>':'')+'</div>'; }
+  +'</div>'; }   // 1 Dec 2026 (Ayush): the general "Executive form link" button removed - each booking has its own link (copy icon in its row)
 VIEWS.cp_monitor=async function(v,seg){
   seg=seg||[];
   if(!window._cpmIntro){ window._cpmIntro=1; cpmReactor(); }
@@ -46733,12 +46786,12 @@ function cpmComboDraw(focus){ const P=CPM_POP; if(!P) return; const q=P.q.trim()
   const list=cpmComboList(P.kind,P.id).filter(o=>!ql||o.t.toLowerCase().indexOf(ql)!==-1);
   const exact=cpmComboList(P.kind,P.id).some(o=>o.t.toLowerCase()===ql);
   cpmPopShow(P.btn,'<input class="cpm-pq" placeholder="'+(P.kind==='cp'?'Search or add a channel partner':'Search or add an executive')+'" value="'+cpmEsc(P.q)+'" oninput="CPM_POP.q=this.value;cpmComboDraw(true)" onkeydown="if(event.key===\'Enter\'){const f=document.querySelector(\'#cpmPop .cpm-po\');if(f)f.click();}">'
-    +'<div class="cpm-pl">'+(q&&!exact?'<div class="cpm-po add" onclick="cpmComboAdd()"><i class="fa-solid fa-plus"></i> Add “'+cpmEsc(q)+'”</div>':'')
+    +'<div class="cpm-pl">'+(P.kind==='cp'&&!q&&cur?'<div class="cpm-po" style="color:#b91c1c" onclick="cpmComboPick(\'\')"><i class="fa-solid fa-xmark"></i> None (no channel partner)</div>':'')+(q&&!exact?'<div class="cpm-po add" onclick="cpmComboAdd()"><i class="fa-solid fa-plus"></i> Add “'+cpmEsc(q)+'”</div>':'')
     +list.map(o=>'<div class="cpm-po'+(String(o.v).toLowerCase()===cur.toLowerCase()?' sel':'')+'" onclick="cpmComboPick(\''+cpmEsc(o.v).replace(/'/g,"\\'")+'\')">'+cpmEsc(o.t)+(o.mine?'<small>this partner</small>':'')+(String(o.v).toLowerCase()===cur.toLowerCase()?'<i class="fa-solid fa-check"></i>':'')+'</div>').join('')
     +(!list.length&&!q?'<div class="cpm-pe">Nothing yet - type a name to add it</div>':'')+'</div>',260);
   if(focus){ const i=document.querySelector('#cpmPop .cpm-pq'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } }
 window.cpmComboPick=async function(v){ const P=CPM_POP; cpmPopClose();
-  if(P.kind==='cp') await cpmSetCp(P.id,Number(v)); else await cpmSetField(P.id,'cp_executive',v); };
+  if(P.kind==='cp') await cpmSetCp(P.id,v===''?null:Number(v)); else await cpmSetField(P.id,'cp_executive',v); };
 window.cpmComboAdd=async function(){ const P=CPM_POP, n=P.q.trim().replace(/\s+/g,' '); if(!n) return; cpmPopClose();
   if(P.kind==='cp'){ const {data,error}=await sb.schema('cpm').from('partners').insert({name:n,created_by:state.email}).select('*').single();
     if(error){ toast(error.message,'err'); return; } CPM.partners.push(data); CPM.partners.sort((a,b)=>a.name.localeCompare(b.name)); CPM.P[data.id]=data; await cpmSetCp(P.id,data.id); }
@@ -46783,11 +46836,18 @@ window.cpmSetP=async function(btn,id,kind,field){
   if(error){ toast(error.message,'err'); return; }
   (CPM.PO[id]=CPM.PO[id]||{})[kind]=data; cpmSaved();
 };
+/* 1 Dec 2026 (Ayush picked five CPs in a row on John Ravi Gomes and could not go back to none; the brokerage stayed blank and a
+   Blox.xyz email stayed): None is a choice; an email that was the old CP's saved one follows the CP (the new CP's, or blank); after
+   a change the page reads the booking again, since the database works out its brokerage (and redoes it when the CP changes). */
 async function cpmSetCp(id,pid){
-  const b=CPM.raw.find(x=>x.id===id); const {error}=await sb.schema('cpm').from('bookings').update({partner_id:pid,updated_at:new Date().toISOString()}).eq('id',id);
-  if(error){ toast(error.message,'err'); return; } b.partner_id=pid;
-  const p=CPM.P[pid]; if(p&&p.primary_email&&!b.cp_email){ await sb.schema('cpm').from('bookings').update({cp_email:p.primary_email}).eq('id',id); b.cp_email=p.primary_email; }
-  cpmSaved();
+  const b=CPM.raw.find(x=>x.id===id); if(!b) return;
+  const oldP=CPM.P[b.partner_id], newP=pid?CPM.P[pid]:null;
+  const upd={partner_id:pid||null,updated_at:new Date().toISOString()};
+  const auto=!b.cp_email||(oldP&&oldP.primary_email&&String(b.cp_email).toLowerCase()===String(oldP.primary_email).toLowerCase());
+  if(auto) upd.cp_email=(newP&&newP.primary_email)||null;
+  const {error}=await sb.schema('cpm').from('bookings').update(upd).eq('id',id);
+  if(error){ toast(error.message,'err'); return; }
+  toast(pid?'Saved - working out the brokerage':'Channel partner removed','ok'); cpmReload();
 }
 
 /* ---------------------------------------------------------------- 1. Booking Log */
@@ -46800,17 +46860,24 @@ window.cpmToggle=function(g){ const i=CPM_OPEN.indexOf(g); if(i===-1) CPM_OPEN.p
 window.cpmAll=function(open){ CPM_OPEN=open?CPM_GROUPS.map(g=>g.k):[]; try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
 function cpmPayCols(kind,lab){ // the 3 payouts share their columns
   const key=kind==='brokerage'?'bPay':kind==='exec50'?'e50':'eFull';
-  const cols=[
+  const cols0=[
     [lab[0],r=>cpmIn('date',(r.po[kind]||{}).bill_date,"cpmSetP(this,'"+r.id+"','"+kind+"','bill_date')")],
-    [lab[1],r=>cpmIn('text',(r.po[kind]||{}).doc_id,"cpmSetP(this,'"+r.id+"','"+kind+"','doc_id')",'JainE Id',96)],
+    [lab[1],r=>(r.po[kind]||{}).doc_id?'<b>'+cpmEsc((r.po[kind]||{}).doc_id)+'</b>':'<span class="cpm-na" title="Filled from Bill Recording">-</span>'],   // 1 Dec 2026: not typed - from JainE Bill Recording
     [lab[2],r=>cpmIn('date',(r.po[kind]||{}).paid_date,"cpmSetP(this,'"+r.id+"','"+kind+"','paid_date')")],
     [lab[3],r=>r[key].days==null?'':'<b>'+r[key].days+'</b>','n'],
     ['Status',r=>cpmSt(r[key].st)]];
-  if(kind==='brokerage') cols.push(['Invoice Email Sent',r=>cpmD((r.po.brokerage||{}).email_sent_on)||'<span class="cpm-na">Not sent</span>']);
+  if(kind==='brokerage') cols0.push(['Invoice Email Sent',r=>cpmD((r.po.brokerage||{}).email_sent_on)||'<span class="cpm-na">Not sent</span>']);
+  // Exec 50% of a booking claimed as Full 100%: faded, nothing to fill
+  const cols=kind!=='exec50'?cols0:cols0.map(c=>[c[0],r=>r.fullClaim?'<span class="cpm-na" style="opacity:.45" title="Claimed as Full 100% - see Executive full">-</span>':c[1](r),c[2],c[3]]);
   return cols;
 }
+// each booking's own Executive Incentive Claim link (cpm.exec_links), copied with one click
+window.cpmExecLink=function(id){ const l=(CPM.links||{})[id]; if(!l) return; const u=location.origin+'/exec-claim.html?t='+l.token;
+  try{ navigator.clipboard.writeText(u); toast('Executive form link copied','ok'); }catch(e){ prompt('Executive form link for this booking',u); } };
+function cpmExecLinkCell(r){ const l=(CPM.links||{})[r.id]; return l?'<a class="cpm-lk" title="Copy the Executive Incentive Claim link for this booking'+(l.saved_at?' (the executive has started filling it)':'')+'" onclick="cpmExecLink(\''+r.id+'\')"><i class="fa-regular fa-copy"></i></a>':''; }
 const CPM_GROUPS=[
   {k:'bk',t:'Booking',main:[
+      ['',r=>cpmExecLinkCell(r)],   // 1 Dec 2026: the booking's own Executive form link - a copy icon before Booking Date
       ['Booking Date',r=>'<b>'+cpmD(r.booking_date)+'</b>'],
       ['Channel Partner',r=>cpmCombo('cp',r.id,r.cp)],
       ['Project',r=>cpmEsc(r.project)],
@@ -46836,8 +46903,8 @@ const CPM_GROUPS=[
     more:[['10% Paid',r=>cpmMs(r.m.p10,r.m.p10_date)],['20% Paid',r=>cpmMs(r.m.p20,r.m.p20_date)],['Agreement',r=>cpmMs(r.m.agreement,r.m.agreement_date)],['Brokerage Payable',r=>cpmSt(r.payable?'Yes':'No')]]},
   {k:'cp',t:'CP invoice & payout',main:[['CP Payout',r=>cpmSt(r.bPay.st)+((r.po.brokerage||{}).paid_date?' <span class="cpm-na">'+cpmD(r.po.brokerage.paid_date)+'</span>':'')]],
     more:cpmPayCols('brokerage',['Bill Raised','CP Invoice Doc ID','Payout Date','Days to Pay'])},
-  {k:'e5',t:'Executive 50%',main:[['Exec 50%',r=>cpmSt(r.e50.st)]],more:cpmPayCols('exec50',['Invoice Date','Doc ID','Cheque Date','Days'])},
-  {k:'ef',t:'Executive full',main:[['Exec Full',r=>cpmSt(r.eFull.st)]],more:cpmPayCols('execfull',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'e5',t:'Executive 50%',main:[['Exec 50%',r=>r.fullClaim?'<span class="cpm-na" style="opacity:.5" title="Claimed as Full 100%">Full claim</span>':cpmSt(r.e50.st)]],more:cpmPayCols('exec50',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'ef',t:'Executive full',main:[['Exec Full',r=>cpmSt(r.eFull.st)+(r.fullClaim?' <span class="cpm-na">100%</span>':'')]],more:cpmPayCols('execfull',['Invoice Date','Doc ID','Cheque Date','Days'])},
   {k:'cx',t:'Cancellation',main:[['Unit Status',r=>cpmSt(r.unit_status)]],
     more:[['Unit Status',r=>cpmSt(r.unit_status)],['Cancellation Date',r=>r.active&&!r.cancellation_date?'<span class="cpm-na">-</span>':cpmIn('date',r.cancellation_date,"cpmSetB(this,'"+r.id+"','cancellation_date')")]]}];
 function cpmLog(){
@@ -47138,18 +47205,22 @@ window.cpmDoc=async function(path){
   const d=await r.json().catch(()=>({})); if(d&&d.url){ if(w) w.location=d.url; else location.href=d.url; } else { if(w) w.close(); toast((d&&d.error)||'Could not open the document','err'); } };
 function cpmClaims(){
   const C=CPM.claims||[];
-  if(!C.length) return '<div class="cpm-bar"><span class="cpm-na">No executive claims yet. Share the form with "Executive form link" above.</span></div>';
+  if(!C.length) return '<div class="cpm-bar"><span class="cpm-na">No executive claims yet. Send each booking its own form link - the copy icon at the start of its row in the Booking Log.</span></div>';
   const rows=[]; C.forEach(c=>(c.items||[]).sort((a,b)=>a.seq-b.seq).forEach(it=>rows.push({c:c,it:it})));
   const fileBtn=(c,k,lab)=>{ const f=(c.files||[]).find(x=>x.kind===k); return f?'<a class="cpm-lk" onclick="cpmDoc(\''+cpmEsc(f.path)+'\')">'+lab+'</a>':''; };
   return cpmKpis([['Claims',String(C.length),''],['Bookings claimed',String(rows.length),rows.filter(x=>!x.it.booking_id).length+' not linked yet'],['Amount claimed',cpmInrT(C.reduce((a,c)=>a+(+c.total_amount||0),0)),'']])
-    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Submitted</th><th>Invoice No</th><th>Executive</th><th>Contact</th><th>Stage</th><th>Project</th><th>Flat</th><th>Client</th><th>Booking Date</th><th class="n">Amount</th><th>Booking Log</th><th>Bank</th><th>Documents</th></tr></thead><tbody>'
+    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Submitted</th><th>Invoice No</th><th>Executive</th><th>Contact</th><th>Stage</th><th>Project</th><th>Flat</th><th>Client</th><th>Client Contact</th><th>Booking Date</th><th>Cheque / UTR</th><th>Clearance</th><th>Agreement</th><th class="n">Amount</th><th>Booking Log</th><th>Address &amp; IDs</th><th>Bank</th><th>Documents</th><th>Invoice</th><th>Email to CP team</th></tr></thead><tbody>'
     +rows.map(x=>{ const c=x.c, it=x.it, b=it.booking_id?CPM.raw.find(r=>r.id===it.booking_id):null;
       return '<tr><td>'+cpmD((c.submitted_at||'').slice(0,10))+'</td><td class="b">'+cpmEsc(it.invoice_no)+'</td><td class="b">'+cpmEsc(c.exec_name)+(c.company?'<div class="cpm-na">'+cpmEsc(c.company)+'</div>':'')+'</td>'
         +'<td>'+cpmEsc(c.phone)+'<div class="cpm-na">'+cpmEsc(c.email)+'</div></td><td>'+cpmEsc(CPM_STAGE[it.stage]||it.stage)+'</td><td>'+cpmEsc(it.project)+'</td><td>'+cpmEsc([it.block,it.flat].filter(Boolean).join('-'))+(it.unit_type?'<div class="cpm-na">'+cpmEsc(it.unit_type)+'</div>':'')+'</td>'
-        +'<td>'+cpmEsc(it.client_name)+'</td><td>'+cpmD(it.booking_date)+'</td><td class="n">'+(it.amount!=null?cpmInr(it.amount):'<span class="cpm-na">To confirm</span>')+'</td>'
+        +'<td>'+cpmEsc(it.client_name)+'</td><td>'+cpmEsc(it.client_phone||'')+(it.client_email?'<div class="cpm-na">'+cpmEsc(it.client_email)+'</div>':'')+'</td><td>'+cpmD(it.booking_date)+'</td><td>'+cpmEsc(it.cheque_utr||'')+'</td><td>'+cpmD(it.cheque_clear_date)+'</td><td>'+cpmD(it.agreement_date)+'</td><td class="n">'+(it.amount!=null?cpmInr(it.amount):'<span class="cpm-na">To confirm</span>')+'</td>'
         +'<td>'+(b?'<span class="cpm-st g">'+cpmEsc(b.client_name.split('|')[0].trim())+'</span>':'<span class="cpm-st n" title="'+cpmEsc(it.match_note||'')+'">Not linked</span>')+'</td>'
+        +'<td style="white-space:normal;min-width:200px">'+cpmEsc(c.address)+'<div class="cpm-na">PAN '+cpmEsc(c.pan)+' · Aadhaar ••••'+cpmEsc(String(c.aadhaar||'').slice(-4))+'</div></td>'
         +'<td>'+cpmEsc(c.bank_name)+'<div class="cpm-na">'+cpmEsc(c.account_no)+' · '+cpmEsc(c.ifsc)+'</div></td>'
-        +'<td>'+[fileBtn(c,'pan','PAN'),fileBtn(c,'aadhaar','Aadhaar'),fileBtn(c,'cheque','Cheque')].filter(Boolean).join(' · ')+'</td></tr>'; }).join('')
+        +'<td>'+[fileBtn(c,'pan','PAN'),fileBtn(c,'aadhaar','Aadhaar'),fileBtn(c,'cheque','Cheque')].filter(Boolean).join(' · ')+'</td>'
+        // 1 Dec 2026: the invoice PDF (invoice + the executive's documents) and the email to Sandip Das, Sourish Podder and Sanhita Mukherjee
+        +'<td>'+(it.invoice_pdf?'<a class="cpm-lk" onclick="cpmDoc(\''+cpmEsc(it.invoice_pdf)+'\')"><i class="fa-regular fa-file-pdf"></i> Invoice</a>':'<span class="cpm-na">-</span>')+'</td>'
+        +'<td>'+(!it.mail?'<span class="cpm-na">-</span>':it.mail.ok?'<span class="cpm-st g">Sent '+cpmD(String(it.mail.at||'').slice(0,10))+'</span>':'<span class="cpm-st a" title="'+cpmEsc(it.mail.error||'')+'">Not sent</span>')+'</td></tr>'; }).join('')
     +'</tbody></table></div></div>';
 }
 

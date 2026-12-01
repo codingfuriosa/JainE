@@ -20,6 +20,7 @@ const WAT_STAGE_COL={'enquiry':'#2563eb','qualified':'#7c3aed','ov':'#d97706','s
    the stage = full-width rows (day, kind, headline, template id); a click opens the WhatsApp look under the row. */
 const WAT_CSS='<style>'
 +'.wat-top{display:flex;align-items:center;gap:12px;margin:0 0 16px}'
++'.wat-seg-all{flex-wrap:nowrap;scrollbar-width:thin}.wat-seg-all button{flex:0 0 auto;white-space:nowrap}'   // all projects on one row, scrolled sideways (1 Dec 2026)
 +'.wat-seg{display:inline-flex;background:#f1f5f9;border-radius:12px;padding:4px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}'
 +'.wat-seg::-webkit-scrollbar{display:none}'
 +'.wat-seg button{border:0;background:transparent;border-radius:9px;padding:9px 18px;font-size:14px;font-weight:600;color:#475569;cursor:pointer;font-family:inherit;white-space:nowrap}'
@@ -85,7 +86,7 @@ async function watLoad(){
   WAT_ERR=null;
   if(location.protocol==='file:'){ WAT_ERR='file'; return; }
   for(let tries=0;tries<2&&!WAT_DATA;tries++){
-    try{ const r=await fetch('assets/wa-templates/flows.json?v=2',{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status);
+    try{ const r=await fetch('assets/wa-templates/flows.json?v=3',{cache:'no-cache'}); if(!r.ok) throw new Error('HTTP '+r.status);
       const d=await r.json(); if(d&&Array.isArray(d.projects)&&d.projects.length) WAT_DATA=d; else throw new Error('empty'); }
     catch(e){ WAT_ERR=String((e&&e.message)||e); }
   }
@@ -113,7 +114,7 @@ function watButtons(s){ const m=String(s.text||'').match(/CTA\s*[-–—:]+\s*(.
 function watIsPlan(s){ return !s.name&&!s.text; }
 function watIsSkip(s){ return /^skip$/i.test(String(s.status||'')); }
 
-function watProj(){ const P=WAT_DATA.projects; return P.filter(function(x){ return x.key===WAT_PROJ; })[0]||P[0]; }
+function watProj(){ const P=WAT_DATA.projects; return P.filter(function(x){ return x.key===WAT_PROJ; })[0]||P[0]; }   // a Meta-only project (m_*) falls back to the first flow outside Templates
 // the message without its "CTA - ..." line (those become the buttons under the bubble)
 function watBody(s){ return String(s.text||'').replace(/\n?\s*CTA\s*[-–—:]+.*$/im,'').trim(); }
 function watBtnList(s){ const b=watButtons(s); if(!b) return []; return b.replace(/[👇👆.\s]+$/u,'').split(/\s*(?:&|,|\band\b)\s*/i).map(function(x){ return x.trim(); }).filter(Boolean); }
@@ -135,13 +136,53 @@ function watDetail(st,s){
     +'<div>Kind</div><div>'+esc(k[1]||'-')+'</div>'+(s.status?'<div>Status</div><div>'+esc(s.status)+'</div>':'')+'</div></div>'; }
 window.watCopy=function(t){ try{ navigator.clipboard.writeText(t); toast('Copied','ok'); }catch(_e){} };
 
+/* ALL PROJECTS (1 Dec 2026, Ayush: "In Templates ... data of all Projects not only the 3"). The drip sheet has flows for
+   Dream Gurukul, Dream World City, Dream Ananta and (added 1 Dec) Dream Exotica. The other projects have no drip plan in the
+   sheet, so for them the tab lists every APPROVED template on the project's own WhatsApp number at Meta (camp.wa_templates,
+   read nightly), newest knocking questions last; a click opens the same WhatsApp look. Hotels / group numbers (Jain Group,
+   Holiday Inn, Golpo, Durbaar) are not projects and are left out. */
+const WAT_META_PROJ=[['m_valley','Dream Valley'],['m_ecocity','Dream Eco City'],['m_one','Dream One'],['m_diamond','Dream Diamond'],['m_diamond_old','Dream Diamond Bungalow (Old)']];
+const WAT_META={};   // account name -> {rows} | {err}
+function watMetaLoad(label){
+  if(WAT_META[label]) return; WAT_META[label]={loading:true};
+  const C=sb.schema('camp');
+  C.from('wa_accounts').select('id,name').eq('name',label).then(function(a){
+    const acc=(a.data||[])[0]; if(a.error||!acc){ WAT_META[label]={err:a.error?a.error.message:'not found'}; if(PAGE==='wa_templates') renderPage(); return; }
+    return C.from('wa_templates').select('id,name,category,status,components').eq('waba_id',acc.id).eq('status','APPROVED').order('name').then(function(t){
+      WAT_META[label]=t.error?{err:t.error.message}:{rows:t.data||[]}; if(PAGE==='wa_templates') renderPage(); });
+  }).catch(function(e){ WAT_META[label]={err:String((e&&e.message)||e)}; if(PAGE==='wa_templates') renderPage(); });
+}
+function watMetaStep(t){
+  const C=t.components||[], g=function(k){ return C.filter(function(x){ return x.type===k; })[0]||null; };
+  const body=(g('BODY')||{}).text||'', head=g('HEADER'), btns=((g('BUTTONS')||{}).buttons||[]).map(function(b){ return b.text; });
+  const fmt=head?String(head.format||'').toLowerCase():'text';
+  return {text:body+(btns.length?'\nCTA - '+btns.join(' & '):''), name:t.name, day:null, status:'', type:fmt==='document'?'pdf':fmt, attach:''};
+}
+function watMetaView(label,P){
+  const sw=watProjSwitch(P,label);
+  const M=WAT_META[label]; if(!M||M.loading){ watMetaLoad(label); return sw+'<div class="loader"><div class="spin"></div></div>'; }
+  if(M.err) return sw+'<div class="card card-pad" style="color:var(--slate)">Templates for '+esc(label)+' could not be read'+(/permission|denied/i.test(M.err)?' - your access to them starts tonight.':': '+esc(M.err))+'</div>';
+  const rows=M.rows.slice().sort(function(a,b){ return (/^ask_question/i.test(a.name)?1:0)-(/^ask_question/i.test(b.name)?1:0)||a.name.localeCompare(b.name); });
+  window._watRows=[];
+  const groups=[['Templates',rows.filter(function(t){ return !/^ask_question/i.test(t.name); })],['Knocking questions',rows.filter(function(t){ return /^ask_question/i.test(t.name); })]];
+  let h=sw+'<div class="mon-note" style="font-size:12.5px;color:var(--slate);margin:0 0 10px">No drip plan in the sheet for '+esc(label)+' - these are all '+rows.length+' approved templates on its WhatsApp number at Meta.</div>';
+  groups.forEach(function(g){ if(!g[1].length) return;
+    let r=''; g[1].forEach(function(t){ const s2=watMetaStep(t), k=watKind(s2.type), i=window._watRows.push({p:{label:label},st:{name:(t.category||'').charAt(0)+String(t.category||'').slice(1).toLowerCase()},s:s2})-1;
+      r+='<div class="wat-row" onclick="watPop('+i+')"><div class="d"></div><div class="k" title="'+esc(k[1])+'"><i class="'+k[0]+'"></i></div><div class="t">'+esc(watTitle(s2))+'</div><div class="id">'+esc(t.name)+'</div><i class="fa-solid fa-chevron-right cv"></i></div>'; });
+    h+='<div style="font-weight:700;font-size:13px;margin:12px 2px 6px">'+esc(g[0])+' <span style="color:var(--slate);font-weight:500">('+g[1].length+')</span></div><div class="wat-list">'+r+'</div>'; });
+  return h;
+}
+function watProjSwitch(P,cur){
+  return '<div class="wat-top"><div class="wat-seg wat-seg-all">'+P.map(function(x){ return '<button class="'+(x.key===cur||x.label===cur?'on':'')+'" onclick="watPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')
+    +WAT_META_PROJ.map(function(x){ return '<button class="'+(x[1]===cur?'on':'')+'" onclick="watPick(\''+x[0]+'\')">'+esc(x[1])+'</button>'; }).join('')+'</div></div>'; }
 function watTemplates(){
-  const P=WAT_DATA.projects, p=watProj();
+  const P=WAT_DATA.projects;
+  const mp=WAT_META_PROJ.filter(function(x){ return x[0]===WAT_PROJ; })[0]; if(mp) return watMetaView(mp[1],P);
+  const p=watProj();
   if(!p) return '<div class="card card-pad" style="color:var(--slate)">The template sheet could not be read.</div>';
   if(WAT_STAGE>=p.stages.length) WAT_STAGE=0;
   const real=function(st){ return st.steps.filter(function(t){ return !watIsPlan(t); }); };
-  let h='<div class="wat-top"><div class="wat-seg">'+P.map(function(x){ return '<button class="'+(x.key===p.key?'on':'')+'" onclick="watPick(\''+x.key+'\')">'+esc(x.label)+'</button>'; }).join('')+'</div>'
-    +'</div>';
+  let h=watProjSwitch(P,p.key);
   h+='<div class="wat-journey">'+p.stages.map(function(st,i){
     const c=WAT_STAGE_COL[st.name.toLowerCase()]||'#64748b', on=i===WAT_STAGE;
     return '<button class="wat-step'+(on?' on':'')+'" style="'+(on?'border-color:'+c:'')+'" onclick="watStage('+i+')"><div class="nm"><i style="background:'+c+'"></i>'+esc(st.name)+'</div>'

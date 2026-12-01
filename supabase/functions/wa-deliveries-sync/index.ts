@@ -73,7 +73,13 @@ Deno.serve(async (req) => {
       out["metric " + m] = r.err ? { err: r.err } : { sample: JSON.stringify(r).slice(0, 1500) };
     }
     out.subscribed_apps = await gget(G + "/" + wid + "/subscribed_apps?" + tk);
-    out.phones = await gget(G + "/" + wid + "/phone_numbers?fields=id,display_phone_number,verified_name&" + tk);
+    out.phones = await gget(G + "/" + wid + "/phone_numbers?fields=id,display_phone_number,verified_name,webhook_configuration,platform_type,status&" + tk);
+    // 1 Dec 2026 (replies never reach wa-replies): READ-ONLY - which callback Meta uses for this account / app, and the app's own subscriptions
+    out.waba_webhook = await gget(G + "/" + wid + "?fields=webhook_configuration&" + tk);
+    try {
+      const { data: s2 } = await db.schema("acc").from("job_secrets").select("value").eq("name", "wa_replies_app_secret").maybeSingle();
+      if (s2?.value) out.app_subscriptions = await gget(G + "/1668341828331253/subscriptions?access_token=" + encodeURIComponent("1668341828331253|" + s2.value));
+    } catch (e) { out.app_subscriptions = { err: String(e) }; }
     for (const f of ["conversation_analytics.start(" + s + ").end(" + e + ").granularity(DAILY).dimensions([\"CONVERSATION_DIRECTION\",\"CONVERSATION_TYPE\"])",
                      "pricing_analytics.start(" + s + ").end(" + e + ").granularity(DAILY).dimensions([\"PRICING_CATEGORY\",\"PRICING_TYPE\"])"]) {
       const r: any = await gget(G + "/" + wid + "?fields=" + encodeURIComponent(f) + "&" + tk);

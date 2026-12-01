@@ -123,7 +123,8 @@ function expandModules(ss){
   });
   if(ss.has('custportal_photos')||ss.has('custportal_photo_approver')||ss.has('custportal_photo_backup')) ss.add('custportal_admin');
   if(ss.has('campaigns')) ss.add('wa_templates');   // WhatsApp Templates: everyone with Campaign Analytics (17 Nov 2026)
-  if(watTplDept()) ss.add('wa_templates');   // ...and its Templates tab for the whole Sales and Pre Sales departments (27 Nov 2026) - see watTplOnly()
+  if(watTplDept()) ss.add('wa_templates');
+  if(ss.has('wa_tpl')) ss.add('wa_templates');   // WhatsApp Templates, Templates tab only, for one person (1 Dec 2026) - see watTplOnly()   // ...and its Templates tab for the whole Sales and Pre Sales departments (27 Nov 2026) - see watTplOnly()
   if(ss.has('competitors_jg')) ss.add('competitors');   // Competitor Data, Jain Group tabs only (18 Nov 2026) - see cdJgOnly()
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
   if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
@@ -142,7 +143,12 @@ const CD_ADMIN_NO_COMPETITORS=false;
    and Sales Dept"). By department, so new joiners get it too. Someone with only this sees the Templates tab alone; holding
    'campaigns' or 'wa_templates' still gives every tab. */
 function watTplDept(){ return typeof fhMyDepts==='function'&&fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'; }); }
-function watTplOnly(){ if(state.super) return false; const m=(state.roles&&state.roles.modules)||[]; return watTplDept()&&m.indexOf('campaigns')===-1&&m.indexOf('wa_templates')===-1; }
+/* 1 Dec 2026 (Ayush: "To Sales and Pre Sales ... only the Templates tab, the others will be disabled"): most of Sales also hold
+   Campaign Analytics, which used to give them every tab. Now the department decides: Sales and Pre Sales see Templates alone even with
+   'campaigns'. Only a direct 'wa_templates' grant in the Control Panel (or an administrator) still opens every tab. */
+function watTplOnly(){ if(state.super) return false; const m=(state.roles&&state.roles.modules)||[]; return (watTplDept()||m.indexOf('wa_tpl')!==-1)&&m.indexOf('wa_templates')===-1; }
+/* 'wa_tpl' (1 Dec 2026, Ayush: "Abhisek Shaw will see Templates only") = WhatsApp Templates with only its Templates tab, for someone outside
+   Sales / Pre Sales. */
 function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_perf')!==-1&&m.indexOf('crm')===-1; }
 /* 'crm_ql' = CRM & Sales limited to its Qualified Leads tab (30 Nov 2026, Ayush: "give CRM & Sales Module with only Qualified Leads tab
    to Suchandra Das"). Someone who also holds 'crm' sees every tab; with 'crm_perf' as well, those two tabs. acc.crm_qualified_report

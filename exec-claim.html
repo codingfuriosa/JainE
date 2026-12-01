@@ -9,7 +9,10 @@
 <title>Executive Incentive Claim · The Jain Group</title>
 <!-- Executive Incentive Claim (26 Nov 2026): the JainE version of the Google Apps Script form, for executives only (CPs get
      no form). Public page - no login, no Supabase key; it posts to the exec-claim edge function, which checks everything
-     again, keeps the documents in the private S3 bucket and fills the CP Booking Monitoring module. -->
+     again, keeps the documents in the private S3 bucket and fills the CP Booking Monitoring module.
+     1 Dec 2026: exec-claim.html?t=<token> is ONE booking's own link (made when the booking enters the Booking Log). The booking is
+     shown, not typed; every answer is saved as it is typed and the documents as soon as they are picked, so the same link brings it
+     all back for the 2nd 50%; only the stages still open can be chosen. Without t it is the general form, as before. -->
 <link href="vendor/inter/inter.css?v=20261300" rel="stylesheet">
 <style>
   :root{--ink:#111827;--ink2:#374151;--slate:#6b7280;--line:#dfe2e6;--line2:#eceef1;--bg:#f4f5f7;--card:#fff;--brand:#b3171d;--brand-d:#8f1217;--soft:#fbf3f3;--ok:#15803d;--focus:rgba(179,23,29,.14)}
@@ -80,6 +83,11 @@
   .done .ok{width:64px;height:64px;border-radius:50%;background:#dcfce7;color:var(--ok);font-size:32px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
   .done table{width:100%;border-collapse:collapse;margin:18px 0;font-size:14px;text-align:left}.done td{padding:8px 6px;border-bottom:1px solid var(--line2)}.done td:last-child{text-align:right;font-weight:600}
   .hp{position:absolute;left:-9999px}
+  .saved{display:inline-block;margin-left:10px;font-size:12px;font-weight:600;opacity:.9}
+  .bkcard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;background:#f8f9fa;border:1px solid var(--line2);border-radius:10px;padding:14px 16px;margin-bottom:6px}
+  .bkcard div small{display:block;font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--slate);text-transform:uppercase}.bkcard div b{font-size:14px}
+  .stg label.off{opacity:.38;cursor:not-allowed;pointer-events:none}
+  @media(max-width:720px){.bkcard{grid-template-columns:1fr 1fr}}
   .bar{display:none}.go{white-space:nowrap}
   @media(max-width:520px){.bar .sm{font-size:12px}.bar small{font-size:10px}.go{padding:0 18px;height:44px;font-size:14px}}
   @media(max-width:1100px){.layout{grid-template-columns:1fr;padding:20px 24px 140px}.side{display:none}.bar{display:block}}
@@ -90,7 +98,7 @@
 <body>
 <div class="top"><div class="in"><img class="logo" src="assets/brand/jaingroup-logo.png" alt="The Jain Group - Caring for your dreams">
   <div><h1>Executive Incentive Claim</h1><p>Add every booking you are claiming for: one form covers all of them, and each gets its own invoice number. Your incentive is worked out from the applicable slab as you fill this in.</p>
-  <div class="chips"><span>One form, many bookings</span><span>Paid within 7 days of a valid invoice</span><span>Documents stored securely</span></div></div></div></div>
+  <div class="chips" id="chips"><span>One form, many bookings</span><span>Paid within 7 days of a valid invoice</span><span>Documents stored securely</span></div></div></div></div>
 
 <div class="layout" id="app">
 <div class="wrap">
@@ -150,24 +158,54 @@
 <script>
 const FN='https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/exec-claim';
 let OPT=[], BK=[], FILES={};
+const T=new URLSearchParams(location.search).get('t')||'';   // a booking's own link
+let LK=null, SAVED={}, SAVE_T=null;   // the link's booking, its saved documents, the autosave timer
 const STG=[['first50','50%','1st claim','After booking cheque cleared'],['second50','50%','2nd claim','After 20% received & agreement signed'],['full','100%','Full claim','Entire incentive in one payout']];
 const UNIT_ANY=['1 BHK','2 BHK','3 BHK','4 BHK','Bungalow','Other'];
 const $=id=>document.getElementById(id), esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
-fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'options'})}).then(r=>r.json()).then(d=>{ OPT=(d&&d.projects)||[]; render(); }).catch(()=>render());
+if(T) linkStart(); else fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'options'})}).then(r=>r.json()).then(d=>{ OPT=(d&&d.projects)||[]; render(); }).catch(()=>render());
+// ---- a booking's own link: load the booking, the saved answers and documents
+async function linkStart(){
+  try{ const r=await fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'load',t:T})}); const d=await r.json(); if(!r.ok||!d.ok) throw new Error(d.error||'This link could not be opened.'); LK=d; }
+  catch(e){ document.querySelector('.bar').remove(); const sd=document.querySelector('.side'); if(sd) sd.remove(); $('app').style.display='block'; $('app').innerHTML='<div class="done"><h2 style="margin:0">Link not available</h2><p style="color:var(--slate)">'+esc(e.message)+'</p></div>'; return; }
+  const dr=LK.draft||{}, b=LK.booking||{};
+  ['exec_name','company','address','phone','email','pan','aadhaar','bank_name','account_no','ifsc'].forEach(k=>{ if(dr[k]!=null&&$(k)) $(k).value=dr[k]; });
+  const it=(dr.items&&dr.items[0])||{};
+  BK=[Object.assign(newBk(),it,{project:b.project||'',unit_type:b.unit_type||'',flat:b.flat||'',block:'',booking_date:b.booking_date||'',client_name:it.client_name||b.client_name||'',stage:allowed().indexOf(it.stage)!==-1?it.stage:''})];
+  (LK.docs||[]).forEach(x=>{ SAVED[x.kind]=x; const el=$('d_'+x.kind); if(el){ el.classList.add('has'); el.querySelector('.ic').textContent='✓'; el.querySelector('span').textContent=x.name+' · saved'; } });
+  document.querySelector('.add').style.display='none';
+  $('chips').innerHTML='<span>'+esc(b.client_name||'')+' · '+esc(b.project||'')+' '+esc(b.flat||'')+'</span><span id="savedChip">Your answers are saved as you type</span>';
+  if(!allowed().length&&(LK.claimed||[]).indexOf('first50')!==-1&&(LK.claimed||[]).indexOf('second50')===-1&&(LK.claimed||[]).indexOf('full')===-1){ document.querySelector('.bar').remove(); const sd0=document.querySelector('.side'); if(sd0) sd0.remove(); $('app').style.display='block'; $('app').innerHTML='<div class="done"><div class="ok" style="background:#fef3c7;color:#92400e">…</div><h2 style="margin:0">1st 50% claimed</h2><p style="color:var(--slate)">The balance 50% can be claimed once 20% of the consideration is received from the client and the agreement is signed. Still pending: '+esc(whyOff('second50'))+'. Open this same link again then - your details will still be filled in.</p></div>'; return; }
+  const cl=LK.claimed||[]; if(cl.indexOf('full')!==-1||cl.indexOf('second50')!==-1){ document.querySelector('.bar').remove(); const sd=document.querySelector('.side'); if(sd) sd.remove(); $('app').style.display='block'; $('app').innerHTML='<div class="done"><div class="ok">✓</div><h2 style="margin:0">Fully claimed</h2><p style="color:var(--slate)">The full incentive for this booking has already been claimed. Queries: marketing@thejaingroup.com</p></div>'; return; }
+  render();
+}
+// 1 Dec 2026: the 2nd 50% and Full 100% only once 20% is received AND the agreement is signed (LK.ready, from JainE)
+function allowed(){ const c=(LK&&LK.claimed)||[], r=(LK&&LK.ready)||{}, late=!!(r.p20&&r.agreement);
+  if(c.indexOf('full')!==-1||c.indexOf('second50')!==-1) return []; if(c.indexOf('first50')!==-1) return late?['second50']:[]; return late?['first50','full']:['first50']; }
+function whyOff(st){ const c=(LK&&LK.claimed)||[], r=(LK&&LK.ready)||{};
+  if(st==='first50'&&c.indexOf('first50')!==-1) return 'Already claimed';
+  if(st==='full'&&c.length) return 'Not possible after a 50% claim';
+  const miss=[!r.p20?'20% not yet received':'',!r.agreement?'agreement not yet signed':''].filter(Boolean); return miss.length?miss.join(' and '):''; }
+function draftNow(){ const v=id=>($(id)&&$(id).value)||''; return {exec_name:v('exec_name'),company:v('company'),address:v('address'),phone:v('phone'),email:v('email'),pan:v('pan'),aadhaar:v('aadhaar'),bank_name:v('bank_name'),account_no:v('account_no'),ifsc:v('ifsc'),items:BK.slice(0,1)}; }
+function autosave(){ if(!T||!LK) return; clearTimeout(SAVE_T); const c=$('savedChip'); if(c) c.textContent='Saving…';
+  SAVE_T=setTimeout(async()=>{ try{ const r=await fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save',t:T,draft:draftNow()})}); const d=await r.json(); if(c) c.textContent=d.ok?'Saved ✓':'Not saved - check your connection'; }catch(e){ if(c) c.textContent='Not saved - check your connection'; } },700); }
 function newBk(){ return {stage:'',project:'',unit_type:'',flat:'',block:'',booking_date:'',cheque_utr:'',cheque_clear_date:'',agreement_date:'',client_name:'',client_phone:'',client_email:''}; }
 BK.push(newBk());
 function units(p){ const o=OPT.find(x=>x.project===p); if(!o) return UNIT_ANY; const u=o.units.map(x=>x.unit_type); return u.indexOf('Any')!==-1?UNIT_ANY:u; }
 function rate(b){ const o=OPT.find(x=>x.project===b.project); if(!o||!b.booking_date) return null;
   const c=o.units.filter(x=>(x.unit_type===b.unit_type||x.unit_type==='Any')&&b.booking_date>=x.from&&(!x.to||b.booking_date<=x.to));
   if(!c.length) return null; c.sort((a,z)=>(z.unit_type===b.unit_type)-(a.unit_type===b.unit_type)); return Number(c[0].amount); }
-function amount(b){ const r=rate(b); if(r==null||!b.stage) return null; return b.stage==='full'?r:r/2; }
+function amount(b){ const r=LK?(LK.incentive!=null?Number(LK.incentive):null):rate(b); if(r==null||!b.stage) return null; return b.stage==='full'?r:r/2; }
 function fld(i,k,lab,attrs){ return '<div><label>'+lab+'</label><input '+(attrs||'')+' value="'+esc(BK[i][k])+'" oninput="setB('+i+',\''+k+'\',this.value)"></div>'; }
 function render(){
   $('bks').innerHTML=BK.map((b,i)=>{ const a=amount(b);
     return '<div class="bk"><div class="bh"><span>BOOKING '+(i+1)+(a!=null?'<span class="amt">'+inr(a)+'</span>':'')+'</span>'+(BK.length>1?'<button type="button" onclick="delBk('+i+')">Remove</button>':'')+'</div><div class="bb">'
-      +'<div class="sub first">Claim stage</div><div class="stg">'+STG.map(s=>'<label><input type="radio" name="st'+i+'" value="'+s[0]+'"'+(b.stage===s[0]?' checked':'')+' onchange="setB('+i+',\'stage\',this.value,1)"><div><div class="p">'+s[1]+'</div><div class="t">'+s[2]+'</div><div class="d">'+s[3]+'</div></div></label>').join('')+'</div>'
-      +'<div class="sub">Unit &amp; booking</div><div class="g g3">'
+      +'<div class="sub first">Claim stage</div><div class="stg">'+STG.map(s=>'<label class="'+(LK&&allowed().indexOf(s[0])===-1?'off':'')+'"><input type="radio" name="st'+i+'" value="'+s[0]+'"'+(b.stage===s[0]?' checked':'')+' onchange="setB('+i+',\'stage\',this.value,1)"><div><div class="p">'+s[1]+'</div><div class="t">'+s[2]+'</div><div class="d">'+(LK&&allowed().indexOf(s[0])===-1&&whyOff(s[0])?'<b style="color:#b3171d">'+esc(whyOff(s[0]))+'</b>':s[3])+'</div></div></label>').join('')+'</div>'
+      +(LK?'<div class="sub">Booking</div><div class="bkcard"><div><small>Project</small><b>'+esc(b.project)+'</b></div><div><small>Unit</small><b>'+esc(b.flat)+(b.unit_type?' · '+esc(b.unit_type):'')+'</b></div><div><small>Client</small><b>'+esc(LK.booking.client_name||'')+'</b></div><div><small>Booking date</small><b>'+esc(b.booking_date)+'</b></div></div><div class="g g3" style="margin-top:12px">'
+        +fld(i,'cheque_utr','Booking cheque / UTR no <em>— optional</em>')+'<div><label>Cheque clearance date <em>— optional</em></label><input type="date" value="'+esc(b.cheque_clear_date)+'" onchange="setB('+i+',\'cheque_clear_date\',this.value)"></div>'
+        +'<div><label>Agreement signed date <em>— optional</em></label><input type="date" value="'+esc(b.agreement_date)+'" onchange="setB('+i+',\'agreement_date\',this.value)"></div></div>'
+      :'<div class="sub">Unit &amp; booking</div><div class="g g3">'
       +'<div><label>Project</label><select onchange="setB('+i+',\'project\',this.value,1)"><option value="">Select a project…</option>'+OPT.map(o=>'<option'+(o.project===b.project?' selected':'')+'>'+esc(o.project)+'</option>').join('')+'</select></div>'
       +'<div><label>Unit type</label><select onchange="setB('+i+',\'unit_type\',this.value,1)"'+(b.project?'':' disabled')+'><option value="">'+(b.project?'Select…':'Select the project first')+'</option>'+(b.project?units(b.project).map(u=>'<option'+(u===b.unit_type?' selected':'')+'>'+esc(u)+'</option>').join(''):'')+'</select></div>'
       +fld(i,'flat','Unit / flat no','placeholder="e.g. 1204"')
@@ -175,13 +213,13 @@ function render(){
       +'<div><label>Booking date</label><input type="date" value="'+esc(b.booking_date)+'" onchange="setB('+i+',\'booking_date\',this.value,1)"></div>'
       +fld(i,'cheque_utr','Booking cheque / UTR no <em>— optional</em>')
       +'<div><label>Cheque clearance date <em>— optional</em></label><input type="date" value="'+esc(b.cheque_clear_date)+'" onchange="setB('+i+',\'cheque_clear_date\',this.value)"></div>'
-      +'<div><label>Agreement signed date <em>— optional</em></label><input type="date" value="'+esc(b.agreement_date)+'" onchange="setB('+i+',\'agreement_date\',this.value)"></div></div>'
+      +'<div><label>Agreement signed date <em>— optional</em></label><input type="date" value="'+esc(b.agreement_date)+'" onchange="setB('+i+',\'agreement_date\',this.value)"></div></div>')
       +'<div class="sub">Client</div><div class="g g3">'
       +fld(i,'client_name','Client name')+fld(i,'client_phone','Client contact no','inputmode="numeric" maxlength="10" placeholder="10 digits"')+fld(i,'client_email','Client email <em>— optional</em>','type="email"')+'</div>'
       +'</div></div>'; }).join('');
   total();
 }
-function setB(i,k,v,re){ BK[i][k]=v; if(k==='project') BK[i].unit_type=''; if(re) render(); else total(); }
+function setB(i,k,v,re){ BK[i][k]=v; if(k==='project') BK[i].unit_type=''; if(re) render(); else total(); autosave(); }
 function addBk(){ BK.push(newBk()); render(); }
 function delBk(i){ BK.splice(i,1); render(); }
 function side(){ const r=$('sumRows'); if(!r) return; const STN={first50:'1st 50%',second50:'2nd 50%',full:'Full'};
@@ -192,7 +230,7 @@ function side(){ const r=$('sumRows'); if(!r) return; const STN={first50:'1st 50
   const items=[['Your details',v('exec_name').length>1&&/^[6-9]d{9}$/.test(v('phone'))&&/@/.test(v('email'))&&/^[A-Za-z]{5}d{4}[A-Za-z]$/.test(v('pan'))&&/^d{12}$/.test(v('aadhaar'))&&v('address').length>7],
     ['Bank account',v('bank_name').length>2&&/^d{6,20}$/.test(v('account_no'))&&/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(v('ifsc'))],
     ['Bookings complete',BK.every(b=>b.stage&&b.project&&b.flat&&b.booking_date&&b.client_name.length>1&&/^[6-9]d{9}$/.test(b.client_phone))],
-    ['PAN, Aadhaar & cheque uploaded',!!(FILES.pan&&FILES.aadhaar&&FILES.cheque)],['Declaration ticked',!!($('declared')&&$('declared').checked)]];
+    ['PAN, Aadhaar & cheque uploaded',['pan','aadhaar','cheque'].every(k=>FILES[k]||SAVED[k])],['Declaration ticked',!!($('declared')&&$('declared').checked)]];
   $('chk').innerHTML=items.map(x=>'<li class="'+(x[1]?'ok':'')+'"><i>'+(x[1]?'✓':'')+'</i>'+x[0]+'</li>').join(''); }
 function total(){ side(); const a=BK.map(amount); const known=a.filter(x=>x!=null);
   $('tot').innerHTML=known.length?inr(known.reduce((s,x)=>s+x,0))+(known.length<a.length?' <span class="sm">+ amounts to be confirmed</span>':''):(BK.some(b=>b.stage&&b.project&&b.booking_date)?'<span class="sm">To be confirmed by the CP team</span>':'<span class="sm">Complete a booking to see the amount</span>');
@@ -204,7 +242,13 @@ async function shrink(f){ if(!/^image\/(jpeg|png|webp)$/.test(f.type)) return f;
 async function pick(k,inp){ const f=inp.files&&inp.files[0]; if(!f) return;
   if(!/^(image\/|application\/pdf)/.test(f.type)){ alert('Please choose a photo or a PDF.'); inp.value=''; return; }
   const g=await shrink(f); if(g.size>8*1024*1024){ alert('This file is bigger than 8 MB. Please choose a smaller one.'); inp.value=''; return; }
-  FILES[k]=g; const d=$('d_'+k); d.classList.add('has'); d.querySelector('.ic').textContent='✓'; d.querySelector('span').textContent=g.name+' · '+Math.round(g.size/1024)+' KB'; side(); }
+  const d=$('d_'+k);
+  if(T&&LK){ d.querySelector('span').textContent='Uploading…';
+    try{ const fd=new FormData(); fd.append('action','upload'); fd.append('t',T); fd.append('kind',k); fd.append('file',g); const r=await fetch(FN,{method:'POST',body:fd}); const x=await r.json(); if(!r.ok||!x.ok) throw new Error(x.error||'Upload failed');
+      SAVED[k]={kind:k,name:x.name}; d.classList.add('has'); d.querySelector('.ic').textContent='✓'; d.querySelector('span').textContent=x.name+' · saved'; side(); }
+    catch(e){ d.querySelector('span').textContent=e.message; alert(e.message); }
+    return; }
+  FILES[k]=g; d.classList.add('has'); d.querySelector('.ic').textContent='✓'; d.querySelector('span').textContent=g.name+' · '+Math.round(g.size/1024)+' KB'; side(); }
 function val(id){ return ($(id).value||'').trim(); }
 async function send(){
   const err=$('err'); err.style.display='none'; document.querySelectorAll('.bad').forEach(x=>x.classList.remove('bad'));
@@ -214,10 +258,10 @@ async function send(){
   need('exec_name',data.exec_name.length>1); need('address',data.address.length>7); need('phone',/^[6-9]\d{9}$/.test(data.phone)); need('email',/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email));
   need('pan',/^[A-Z]{5}\d{4}[A-Z]$/.test(data.pan)); need('aadhaar',/^\d{12}$/.test(data.aadhaar)); need('bank_name',data.bank_name.length>2); need('account_no',/^\d{6,20}$/.test(data.account_no)); need('ifsc',/^[A-Z]{4}0[A-Z0-9]{6}$/.test(data.ifsc));
   BK.forEach((b,i)=>{ if(!b.stage||!b.project||!b.flat||!b.booking_date||b.client_name.length<2||!/^[6-9]\d{9}$/.test(b.client_phone)) miss.push('booking '+(i+1)); });
-  ['pan','aadhaar','cheque'].forEach(k=>{ if(!FILES[k]) miss.push(k+' document'); });
+  ['pan','aadhaar','cheque'].forEach(k=>{ if(!FILES[k]&&!SAVED[k]) miss.push(k+' document'); });
   if(!data.declared) miss.push('declaration');
   if(miss.length){ err.innerHTML='Please complete: '+miss.map(m=>({exec_name:'your name',bank_name:'bank name',account_no:'account no',ifsc:'IFSC',pan:'PAN',aadhaar:'Aadhaar',phone:'contact no'}[m]||m)).join(', ')+'.'; err.style.display='block'; window.scrollTo({top:0,behavior:'smooth'}); return; }
-  const fd=new FormData(); fd.append('data',JSON.stringify(data)); fd.append('website',$('website').value); Object.keys(FILES).forEach(k=>fd.append(k,FILES[k]));
+  const fd=new FormData(); fd.append('data',JSON.stringify(data)); fd.append('website',$('website').value); if(T) fd.append('t',T); Object.keys(FILES).forEach(k=>fd.append(k,FILES[k]));
   const go=$('go'), go2=$('go2'); [go,go2].forEach(b=>{ if(b){ b.disabled=true; b.textContent='Submitting…'; } });
   try{ const r=await fetch(FN,{method:'POST',body:fd}); const d=await r.json();
     if(!r.ok||!d.ok) throw new Error(d.error||'Could not submit');
@@ -228,8 +272,8 @@ async function send(){
     window.scrollTo({top:0});
   }catch(e){ err.textContent=e.message; err.style.display='block'; [go,go2].forEach(b=>{ if(b){ b.disabled=false; b.textContent='Submit claim'; } }); window.scrollTo({top:0,behavior:'smooth'}); }
 }
-document.addEventListener('input',()=>side()); document.addEventListener('change',()=>side());
-render();
+document.addEventListener('input',()=>{ side(); autosave(); }); document.addEventListener('change',()=>{ side(); autosave(); });
+if(!T) render();
 </script>
 </body>
 </html>

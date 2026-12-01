@@ -28,6 +28,7 @@ function cpmToday(){ return new Date(Date.now()+330*60000).toISOString().slice(0
 function cpmDays(a,b){ return Math.round((Date.parse(b)-Date.parse(a))/864e5); }
 function cpmEsc(s){ return esc(s==null?'':String(s)); }
 async function cpmPages(mk){ const out=[]; for(let f=0;;f+=1000){ const r=await mk().range(f,f+999); if(r.error) throw r.error; out.push.apply(out,r.data||[]); if(!r.data||r.data.length<1000) break; } return out; }
+let CPM_CL=[];   // the executive claims, read before the rows are worked out (a Full 100% claim changes Exec 50% / Full)
 async function cpmLoad(){
   const S=sb.schema('cpm');
   const got=await Promise.all([
@@ -40,15 +41,17 @@ async function cpmLoad(){
     S.from('settings').select('key,value').then(r=>{ if(r.error) throw r.error; return r.data||[]; }),
     S.from('rb_runs').select('ran_at,ok').order('ran_at',{ascending:false}).limit(1).then(r=>r.data||[]),
     S.from('exec_claims').select('*,items:exec_claim_items(*)').order('submitted_at',{ascending:false}).limit(500).then(r=>r.error?[]:(r.data||[])),
-    S.from('slab_config').select('project,min_count,max_count,pct,effective_from,effective_to,needs_confirm').then(r=>r.error?[]:(r.data||[]))]);
-  const [bk,pt,sn,ms,po,em,st,rb,cl,sl]=got;
+    S.from('slab_config').select('project,min_count,max_count,pct,effective_from,effective_to,needs_confirm').then(r=>r.error?[]:(r.data||[])),
+    S.from('exec_links').select('booking_id,token,saved_at').then(r=>r.error?[]:(r.data||[]))]);   // 1 Dec 2026: each booking's own Executive form link
+  const [bk,pt,sn,ms,po,em,st,rb,cl,sl,lnk]=got;
+  const LNK={}; (lnk||[]).forEach(x=>LNK[x.booking_id]=x); CPM_CL=cl||[];
   const P={}; pt.forEach(p=>P[p.id]=p);
   const snap={}; sn.forEach(s=>{ (snap[s.booking_id]=snap[s.booking_id]||{})[s.kind]=s; });
   const M={}; ms.forEach(m=>M[m.booking_id]=m);
   const PO={}; po.forEach(p=>{ (PO[p.booking_id]=PO[p.booking_id]||{})[p.kind]=p; });
   const set={}; st.forEach(s=>set[s.key]=s.value);
   const target=+set.pay_target_days||7;
-  CPM={P:P,partners:pt,emails:em,set:set,target:target,snap:snap,M:M,PO:PO,rb:rb[0]||null,claims:cl,slabs:sl,raw:bk,rows:bk.map(b=>cpmRow(b,P,snap,M,PO,target))};
+  CPM={P:P,partners:pt,emails:em,set:set,target:target,snap:snap,M:M,PO:PO,rb:rb[0]||null,claims:cl,slabs:sl,links:LNK,raw:bk,rows:bk.map(b=>cpmRow(b,P,snap,M,PO,target))};
 }
 // one booking with everything worked out (status of each payment, amounts pending)
 function cpmRow(b,P,snap,M,PO,target){
@@ -61,12 +64,14 @@ function cpmRow(b,P,snap,M,PO,target){
     payable:!!m.brokerage_payable,active:b.unit_status==='Active'});
   r.bPay=pay(po.brokerage); r.e50=pay(po.exec50); r.eFull=pay(po.execfull);
   const half=r.incFull!=null?r.incFull/2:null;
+  // 1 Dec 2026: claimed as Full 100% -> Exec Full is the whole incentive and Exec 50% stays empty (shown faded)
+  r.fullClaim=!!(CPM_CL||[]).some(c=>(c.items||[]).some(it=>it.booking_id===b.id&&it.stage==='full'));
   r.brokPaid=po.brokerage&&po.brokerage.paid_date?(r.brok||0):0;
   r.brokBilledUnpaid=po.brokerage&&po.brokerage.bill_date&&!po.brokerage.paid_date?(r.brok||0):0;
   r.brokNotBilled=r.active&&!(po.brokerage&&po.brokerage.bill_date)?(r.brok||0):0;
-  r.incPaid=(po.exec50&&po.exec50.paid_date?half||0:0)+(po.execfull&&po.execfull.paid_date?half||0:0);
+  r.incPaid=r.fullClaim?(po.execfull&&po.execfull.paid_date?(r.incFull||0):0):(po.exec50&&po.exec50.paid_date?half||0:0)+(po.execfull&&po.execfull.paid_date?half||0:0);
   r.incPending=r.active?((half||0)*2-r.incPaid):0;
-  r.incNotBilled=r.active?((po.exec50&&po.exec50.bill_date?0:half||0)+(po.execfull&&po.execfull.bill_date?0:half||0)):0;
+  r.incNotBilled=!r.active?0:r.fullClaim?(po.execfull&&po.execfull.bill_date?0:(r.incFull||0)):((po.exec50&&po.exec50.bill_date?0:half||0)+(po.execfull&&po.execfull.bill_date?0:half||0));
   return r;
 }
 function cpmRecalc(){ CPM.P={}; CPM.partners.forEach(p=>CPM.P[p.id]=p); CPM.rows=CPM.raw.map(b=>cpmRow(b,CPM.P,CPM.snap,CPM.M,CPM.PO,CPM.target)); }
@@ -76,7 +81,7 @@ function cpmRecalc(){ CPM.P={}; CPM.partners.forEach(p=>CPM.P[p.id]=p); CPM.rows
 function cpmTabs(base,tabs,ti){ return '<div class="tabs">'+tabs.map((t,i)=>'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'cp_monitor/'+base+'/'+i+'\')">'+esc(t)+'</div>').join('')+'</div>'; }
 function cpmHead(title,back){ return CPM_CSS+'<div class="page-head cpm-head"><div>'+(back?'<button class="cpm-back" onclick="navTo(\'cp_monitor\')"><i class="fa-solid fa-arrow-left"></i> Back to CP Monitoring</button>':'')
   +'<h1><i class="fa-solid fa-handshake-angle" style="color:#0f766e"></i> '+esc(title)+'</h1></div>'
-  +(title==='Booking Monitoring'?'<div class="cpm-hb"><button class="cpm-btn" onclick="cpmFormLink()"><i class="fa-solid fa-link"></i> Executive form link</button></div>':'')+'</div>'; }
+  +'</div>'; }   // 1 Dec 2026 (Ayush): the general "Executive form link" button removed - each booking has its own link (copy icon in its row)
 VIEWS.cp_monitor=async function(v,seg){
   seg=seg||[];
   if(!window._cpmIntro){ window._cpmIntro=1; cpmReactor(); }
@@ -165,12 +170,12 @@ function cpmComboDraw(focus){ const P=CPM_POP; if(!P) return; const q=P.q.trim()
   const list=cpmComboList(P.kind,P.id).filter(o=>!ql||o.t.toLowerCase().indexOf(ql)!==-1);
   const exact=cpmComboList(P.kind,P.id).some(o=>o.t.toLowerCase()===ql);
   cpmPopShow(P.btn,'<input class="cpm-pq" placeholder="'+(P.kind==='cp'?'Search or add a channel partner':'Search or add an executive')+'" value="'+cpmEsc(P.q)+'" oninput="CPM_POP.q=this.value;cpmComboDraw(true)" onkeydown="if(event.key===\'Enter\'){const f=document.querySelector(\'#cpmPop .cpm-po\');if(f)f.click();}">'
-    +'<div class="cpm-pl">'+(q&&!exact?'<div class="cpm-po add" onclick="cpmComboAdd()"><i class="fa-solid fa-plus"></i> Add “'+cpmEsc(q)+'”</div>':'')
+    +'<div class="cpm-pl">'+(P.kind==='cp'&&!q&&cur?'<div class="cpm-po" style="color:#b91c1c" onclick="cpmComboPick(\'\')"><i class="fa-solid fa-xmark"></i> None (no channel partner)</div>':'')+(q&&!exact?'<div class="cpm-po add" onclick="cpmComboAdd()"><i class="fa-solid fa-plus"></i> Add “'+cpmEsc(q)+'”</div>':'')
     +list.map(o=>'<div class="cpm-po'+(String(o.v).toLowerCase()===cur.toLowerCase()?' sel':'')+'" onclick="cpmComboPick(\''+cpmEsc(o.v).replace(/'/g,"\\'")+'\')">'+cpmEsc(o.t)+(o.mine?'<small>this partner</small>':'')+(String(o.v).toLowerCase()===cur.toLowerCase()?'<i class="fa-solid fa-check"></i>':'')+'</div>').join('')
     +(!list.length&&!q?'<div class="cpm-pe">Nothing yet - type a name to add it</div>':'')+'</div>',260);
   if(focus){ const i=document.querySelector('#cpmPop .cpm-pq'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } }
 window.cpmComboPick=async function(v){ const P=CPM_POP; cpmPopClose();
-  if(P.kind==='cp') await cpmSetCp(P.id,Number(v)); else await cpmSetField(P.id,'cp_executive',v); };
+  if(P.kind==='cp') await cpmSetCp(P.id,v===''?null:Number(v)); else await cpmSetField(P.id,'cp_executive',v); };
 window.cpmComboAdd=async function(){ const P=CPM_POP, n=P.q.trim().replace(/\s+/g,' '); if(!n) return; cpmPopClose();
   if(P.kind==='cp'){ const {data,error}=await sb.schema('cpm').from('partners').insert({name:n,created_by:state.email}).select('*').single();
     if(error){ toast(error.message,'err'); return; } CPM.partners.push(data); CPM.partners.sort((a,b)=>a.name.localeCompare(b.name)); CPM.P[data.id]=data; await cpmSetCp(P.id,data.id); }
@@ -215,11 +220,18 @@ window.cpmSetP=async function(btn,id,kind,field){
   if(error){ toast(error.message,'err'); return; }
   (CPM.PO[id]=CPM.PO[id]||{})[kind]=data; cpmSaved();
 };
+/* 1 Dec 2026 (Ayush picked five CPs in a row on John Ravi Gomes and could not go back to none; the brokerage stayed blank and a
+   Blox.xyz email stayed): None is a choice; an email that was the old CP's saved one follows the CP (the new CP's, or blank); after
+   a change the page reads the booking again, since the database works out its brokerage (and redoes it when the CP changes). */
 async function cpmSetCp(id,pid){
-  const b=CPM.raw.find(x=>x.id===id); const {error}=await sb.schema('cpm').from('bookings').update({partner_id:pid,updated_at:new Date().toISOString()}).eq('id',id);
-  if(error){ toast(error.message,'err'); return; } b.partner_id=pid;
-  const p=CPM.P[pid]; if(p&&p.primary_email&&!b.cp_email){ await sb.schema('cpm').from('bookings').update({cp_email:p.primary_email}).eq('id',id); b.cp_email=p.primary_email; }
-  cpmSaved();
+  const b=CPM.raw.find(x=>x.id===id); if(!b) return;
+  const oldP=CPM.P[b.partner_id], newP=pid?CPM.P[pid]:null;
+  const upd={partner_id:pid||null,updated_at:new Date().toISOString()};
+  const auto=!b.cp_email||(oldP&&oldP.primary_email&&String(b.cp_email).toLowerCase()===String(oldP.primary_email).toLowerCase());
+  if(auto) upd.cp_email=(newP&&newP.primary_email)||null;
+  const {error}=await sb.schema('cpm').from('bookings').update(upd).eq('id',id);
+  if(error){ toast(error.message,'err'); return; }
+  toast(pid?'Saved - working out the brokerage':'Channel partner removed','ok'); cpmReload();
 }
 
 /* ---------------------------------------------------------------- 1. Booking Log */
@@ -232,17 +244,24 @@ window.cpmToggle=function(g){ const i=CPM_OPEN.indexOf(g); if(i===-1) CPM_OPEN.p
 window.cpmAll=function(open){ CPM_OPEN=open?CPM_GROUPS.map(g=>g.k):[]; try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
 function cpmPayCols(kind,lab){ // the 3 payouts share their columns
   const key=kind==='brokerage'?'bPay':kind==='exec50'?'e50':'eFull';
-  const cols=[
+  const cols0=[
     [lab[0],r=>cpmIn('date',(r.po[kind]||{}).bill_date,"cpmSetP(this,'"+r.id+"','"+kind+"','bill_date')")],
-    [lab[1],r=>cpmIn('text',(r.po[kind]||{}).doc_id,"cpmSetP(this,'"+r.id+"','"+kind+"','doc_id')",'JainE Id',96)],
+    [lab[1],r=>(r.po[kind]||{}).doc_id?'<b>'+cpmEsc((r.po[kind]||{}).doc_id)+'</b>':'<span class="cpm-na" title="Filled from Bill Recording">-</span>'],   // 1 Dec 2026: not typed - from JainE Bill Recording
     [lab[2],r=>cpmIn('date',(r.po[kind]||{}).paid_date,"cpmSetP(this,'"+r.id+"','"+kind+"','paid_date')")],
     [lab[3],r=>r[key].days==null?'':'<b>'+r[key].days+'</b>','n'],
     ['Status',r=>cpmSt(r[key].st)]];
-  if(kind==='brokerage') cols.push(['Invoice Email Sent',r=>cpmD((r.po.brokerage||{}).email_sent_on)||'<span class="cpm-na">Not sent</span>']);
+  if(kind==='brokerage') cols0.push(['Invoice Email Sent',r=>cpmD((r.po.brokerage||{}).email_sent_on)||'<span class="cpm-na">Not sent</span>']);
+  // Exec 50% of a booking claimed as Full 100%: faded, nothing to fill
+  const cols=kind!=='exec50'?cols0:cols0.map(c=>[c[0],r=>r.fullClaim?'<span class="cpm-na" style="opacity:.45" title="Claimed as Full 100% - see Executive full">-</span>':c[1](r),c[2],c[3]]);
   return cols;
 }
+// each booking's own Executive Incentive Claim link (cpm.exec_links), copied with one click
+window.cpmExecLink=function(id){ const l=(CPM.links||{})[id]; if(!l) return; const u=location.origin+'/exec-claim.html?t='+l.token;
+  try{ navigator.clipboard.writeText(u); toast('Executive form link copied','ok'); }catch(e){ prompt('Executive form link for this booking',u); } };
+function cpmExecLinkCell(r){ const l=(CPM.links||{})[r.id]; return l?'<a class="cpm-lk" title="Copy the Executive Incentive Claim link for this booking'+(l.saved_at?' (the executive has started filling it)':'')+'" onclick="cpmExecLink(\''+r.id+'\')"><i class="fa-regular fa-copy"></i></a>':''; }
 const CPM_GROUPS=[
   {k:'bk',t:'Booking',main:[
+      ['',r=>cpmExecLinkCell(r)],   // 1 Dec 2026: the booking's own Executive form link - a copy icon before Booking Date
       ['Booking Date',r=>'<b>'+cpmD(r.booking_date)+'</b>'],
       ['Channel Partner',r=>cpmCombo('cp',r.id,r.cp)],
       ['Project',r=>cpmEsc(r.project)],
@@ -268,8 +287,8 @@ const CPM_GROUPS=[
     more:[['10% Paid',r=>cpmMs(r.m.p10,r.m.p10_date)],['20% Paid',r=>cpmMs(r.m.p20,r.m.p20_date)],['Agreement',r=>cpmMs(r.m.agreement,r.m.agreement_date)],['Brokerage Payable',r=>cpmSt(r.payable?'Yes':'No')]]},
   {k:'cp',t:'CP invoice & payout',main:[['CP Payout',r=>cpmSt(r.bPay.st)+((r.po.brokerage||{}).paid_date?' <span class="cpm-na">'+cpmD(r.po.brokerage.paid_date)+'</span>':'')]],
     more:cpmPayCols('brokerage',['Bill Raised','CP Invoice Doc ID','Payout Date','Days to Pay'])},
-  {k:'e5',t:'Executive 50%',main:[['Exec 50%',r=>cpmSt(r.e50.st)]],more:cpmPayCols('exec50',['Invoice Date','Doc ID','Cheque Date','Days'])},
-  {k:'ef',t:'Executive full',main:[['Exec Full',r=>cpmSt(r.eFull.st)]],more:cpmPayCols('execfull',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'e5',t:'Executive 50%',main:[['Exec 50%',r=>r.fullClaim?'<span class="cpm-na" style="opacity:.5" title="Claimed as Full 100%">Full claim</span>':cpmSt(r.e50.st)]],more:cpmPayCols('exec50',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'ef',t:'Executive full',main:[['Exec Full',r=>cpmSt(r.eFull.st)+(r.fullClaim?' <span class="cpm-na">100%</span>':'')]],more:cpmPayCols('execfull',['Invoice Date','Doc ID','Cheque Date','Days'])},
   {k:'cx',t:'Cancellation',main:[['Unit Status',r=>cpmSt(r.unit_status)]],
     more:[['Unit Status',r=>cpmSt(r.unit_status)],['Cancellation Date',r=>r.active&&!r.cancellation_date?'<span class="cpm-na">-</span>':cpmIn('date',r.cancellation_date,"cpmSetB(this,'"+r.id+"','cancellation_date')")]]}];
 function cpmLog(){
@@ -570,17 +589,21 @@ window.cpmDoc=async function(path){
   const d=await r.json().catch(()=>({})); if(d&&d.url){ if(w) w.location=d.url; else location.href=d.url; } else { if(w) w.close(); toast((d&&d.error)||'Could not open the document','err'); } };
 function cpmClaims(){
   const C=CPM.claims||[];
-  if(!C.length) return '<div class="cpm-bar"><span class="cpm-na">No executive claims yet. Share the form with "Executive form link" above.</span></div>';
+  if(!C.length) return '<div class="cpm-bar"><span class="cpm-na">No executive claims yet. Send each booking its own form link - the copy icon at the start of its row in the Booking Log.</span></div>';
   const rows=[]; C.forEach(c=>(c.items||[]).sort((a,b)=>a.seq-b.seq).forEach(it=>rows.push({c:c,it:it})));
   const fileBtn=(c,k,lab)=>{ const f=(c.files||[]).find(x=>x.kind===k); return f?'<a class="cpm-lk" onclick="cpmDoc(\''+cpmEsc(f.path)+'\')">'+lab+'</a>':''; };
   return cpmKpis([['Claims',String(C.length),''],['Bookings claimed',String(rows.length),rows.filter(x=>!x.it.booking_id).length+' not linked yet'],['Amount claimed',cpmInrT(C.reduce((a,c)=>a+(+c.total_amount||0),0)),'']])
-    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Submitted</th><th>Invoice No</th><th>Executive</th><th>Contact</th><th>Stage</th><th>Project</th><th>Flat</th><th>Client</th><th>Booking Date</th><th class="n">Amount</th><th>Booking Log</th><th>Bank</th><th>Documents</th></tr></thead><tbody>'
+    +'<div class="cpm-card"><div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Submitted</th><th>Invoice No</th><th>Executive</th><th>Contact</th><th>Stage</th><th>Project</th><th>Flat</th><th>Client</th><th>Client Contact</th><th>Booking Date</th><th>Cheque / UTR</th><th>Clearance</th><th>Agreement</th><th class="n">Amount</th><th>Booking Log</th><th>Address &amp; IDs</th><th>Bank</th><th>Documents</th><th>Invoice</th><th>Email to CP team</th></tr></thead><tbody>'
     +rows.map(x=>{ const c=x.c, it=x.it, b=it.booking_id?CPM.raw.find(r=>r.id===it.booking_id):null;
       return '<tr><td>'+cpmD((c.submitted_at||'').slice(0,10))+'</td><td class="b">'+cpmEsc(it.invoice_no)+'</td><td class="b">'+cpmEsc(c.exec_name)+(c.company?'<div class="cpm-na">'+cpmEsc(c.company)+'</div>':'')+'</td>'
         +'<td>'+cpmEsc(c.phone)+'<div class="cpm-na">'+cpmEsc(c.email)+'</div></td><td>'+cpmEsc(CPM_STAGE[it.stage]||it.stage)+'</td><td>'+cpmEsc(it.project)+'</td><td>'+cpmEsc([it.block,it.flat].filter(Boolean).join('-'))+(it.unit_type?'<div class="cpm-na">'+cpmEsc(it.unit_type)+'</div>':'')+'</td>'
-        +'<td>'+cpmEsc(it.client_name)+'</td><td>'+cpmD(it.booking_date)+'</td><td class="n">'+(it.amount!=null?cpmInr(it.amount):'<span class="cpm-na">To confirm</span>')+'</td>'
+        +'<td>'+cpmEsc(it.client_name)+'</td><td>'+cpmEsc(it.client_phone||'')+(it.client_email?'<div class="cpm-na">'+cpmEsc(it.client_email)+'</div>':'')+'</td><td>'+cpmD(it.booking_date)+'</td><td>'+cpmEsc(it.cheque_utr||'')+'</td><td>'+cpmD(it.cheque_clear_date)+'</td><td>'+cpmD(it.agreement_date)+'</td><td class="n">'+(it.amount!=null?cpmInr(it.amount):'<span class="cpm-na">To confirm</span>')+'</td>'
         +'<td>'+(b?'<span class="cpm-st g">'+cpmEsc(b.client_name.split('|')[0].trim())+'</span>':'<span class="cpm-st n" title="'+cpmEsc(it.match_note||'')+'">Not linked</span>')+'</td>'
+        +'<td style="white-space:normal;min-width:200px">'+cpmEsc(c.address)+'<div class="cpm-na">PAN '+cpmEsc(c.pan)+' · Aadhaar ••••'+cpmEsc(String(c.aadhaar||'').slice(-4))+'</div></td>'
         +'<td>'+cpmEsc(c.bank_name)+'<div class="cpm-na">'+cpmEsc(c.account_no)+' · '+cpmEsc(c.ifsc)+'</div></td>'
-        +'<td>'+[fileBtn(c,'pan','PAN'),fileBtn(c,'aadhaar','Aadhaar'),fileBtn(c,'cheque','Cheque')].filter(Boolean).join(' · ')+'</td></tr>'; }).join('')
+        +'<td>'+[fileBtn(c,'pan','PAN'),fileBtn(c,'aadhaar','Aadhaar'),fileBtn(c,'cheque','Cheque')].filter(Boolean).join(' · ')+'</td>'
+        // 1 Dec 2026: the invoice PDF (invoice + the executive's documents) and the email to Sandip Das, Sourish Podder and Sanhita Mukherjee
+        +'<td>'+(it.invoice_pdf?'<a class="cpm-lk" onclick="cpmDoc(\''+cpmEsc(it.invoice_pdf)+'\')"><i class="fa-regular fa-file-pdf"></i> Invoice</a>':'<span class="cpm-na">-</span>')+'</td>'
+        +'<td>'+(!it.mail?'<span class="cpm-na">-</span>':it.mail.ok?'<span class="cpm-st g">Sent '+cpmD(String(it.mail.at||'').slice(0,10))+'</span>':'<span class="cpm-st a" title="'+cpmEsc(it.mail.error||'')+'">Not sent</span>')+'</td></tr>'; }).join('')
     +'</tbody></table></div></div>';
 }
