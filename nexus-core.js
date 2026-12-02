@@ -30903,7 +30903,8 @@ window.cpaModReqAcknowledge=async function(id){
    their manager; a per-agent wall would be ceremony, not privacy. The wall that matters is the one
    on the tab itself - the photo-only roles (site engineers, the photo backup) never see it. */
 
-const CPA_CALL = { rows:null, cust:{}, agent:'', kind:'', q:'', days:7, busy:false, status:null };
+const CPA_CALL = { rows:null, cust:{}, agent:'', kind:'', q:'', days:7, busy:false, status:null,
+                   deep:new Set(), deepFor:'', deepTimer:null };
 
 /* A week of calls is around 1,500 rows and PostgREST stops at 1,000 without a word about it, so
    the pages are asked for explicitly. (The same silent ceiling that FasterQ's own API has; the
@@ -30913,8 +30914,12 @@ async function cpaCallLoad(days){
   const out = [];
   for (let from = 0; from < 20000; from += 1000){
     const { data, error } = await sb.schema('postsales').from('agent_calls')
+      /* has_transcript is a generated column and transcript_summary is a line or two; the
+          transcript ITSELF is fetched only when somebody opens one. A page of 1,500 calls that
+          carried every transcript would be megabytes to show a table. */
       .select('call_id,start_time,answered,inbound,duration_sec,number,phone_e164,phonebook_name,'
-             +'agent_name,agent_email,storage_path,rec_bytes,mirror_error,customer_id,transcript')
+             +'agent_name,agent_email,storage_path,rec_bytes,mirror_error,customer_id,'
+             +'has_transcript,transcript_summary,transcript_lang')
       .gte('start_time', since)
       .order('start_time', { ascending:false })
       .range(from, from+999);
@@ -30971,15 +30976,18 @@ async function cpaRenderCalls(host){
       +'</select></div>'
       +'<div class="frm" style="min-width:170px"><label>Show</label><select onchange="CPA_CALL.kind=this.value;cpaCallPaint()">'
         + opt('','Every call',CPA_CALL.kind) + opt('rec','With a recording',CPA_CALL.kind)
+        + opt('txt','With a transcript',CPA_CALL.kind)
         + opt('ans','Answered only',CPA_CALL.kind) + opt('miss','Not answered',CPA_CALL.kind)
       +'</select></div>'
       +'<div class="frm" style="flex:1 1 200px"><label>Search</label>'
-        +'<input placeholder="Number or customer" value="'+esc(CPA_CALL.q)+'" oninput="CPA_CALL.q=this.value;cpaCallPaint()"></div>'
+        +'<input placeholder="Number, customer, or a word that was said" value="'+esc(CPA_CALL.q)+'" oninput="cpaCallSearch(this.value)"></div>'
       +'<button class="btn btn-sm" onclick="cpaCallSync()" id="cpaCallSyncBtn"><i class="fa-solid fa-rotate"></i> Fetch now</button>'
      +'</div>'
     +'<div id="cpaCallSummary"></div>'
     +'<div id="cpaCallList"></div>'
-    +'<div style="font-size:12px;color:var(--slate);margin-top:10px">Calls arrive from FasterQ every three hours and the recording is copied into our own storage within fifteen minutes of that. '
+    +'<div style="font-size:12px;color:var(--slate);margin-top:10px">Answered calls over fifteen seconds are written down automatically, in whichever of Bengali, Hindi and English was spoken, with a summary in English. '
+      +'Searching looks in the numbers, the customer names and the words of the call itself. '
+      +'Calls arrive from FasterQ every three hours and the recording is copied into our own storage within fifteen minutes of that. '
       +'FasterQ deletes each month\'s recordings when the next begins, so for anything older than that the copy here is the only one. '
       +'Play opens a link that works for five minutes and for you alone.</div>';
   cpaCallPaint();
@@ -30998,9 +31006,13 @@ window.cpaCallPaint = function(){
   const list = CPA_CALL.rows.filter(r =>
        (!CPA_CALL.agent || (r.agent_name||'—') === CPA_CALL.agent)
     && (CPA_CALL.kind !== 'rec'  || !!r.storage_path)
+    && (CPA_CALL.kind !== 'txt'  || !!r.has_transcript)
     && (CPA_CALL.kind !== 'ans'  || r.answered)
     && (CPA_CALL.kind !== 'miss' || !r.answered)
-    && (!q || [r.number, r.phone_e164, r.phonebook_name, CPA_CALL.cust[r.customer_id]]
+    /* what is on the row, matched here and at once; what is only in the transcript, matched by
+       the database and arriving a moment later as CPA_CALL.deep. */
+    && (!q || CPA_CALL.deep.has(r.call_id)
+           || [r.number, r.phone_e164, r.phonebook_name, r.transcript_summary, CPA_CALL.cust[r.customer_id]]
                 .some(x => String(x||'').toLowerCase().indexOf(q) !== -1)));
 
   const mins = Math.round(list.reduce((s,r)=>s+(r.duration_sec||0),0)/60);
@@ -31030,11 +31042,16 @@ window.cpaCallPaint = function(){
     return [
       cpaCallWhen(r.start_time),
       esc(r.agent_name||'—'),
-      esc(num) + (who ? '<div style="font-size:11.5px;color:var(--slate)">'+esc(who)+'</div>' : ''),
+      esc(num) + (who ? '<div style="font-size:11.5px;color:var(--slate)">'+esc(who)+'</div>' : '')
+        + (r.transcript_summary
+            ? '<div style="font-size:11.5px;color:var(--slate);max-width:420px;margin-top:2px">'+esc(r.transcript_summary)+'</div>'
+            : ''),
       r.inbound ? 'Incoming' : 'Outgoing',
       r.answered ? cpaCallDur(r.duration_sec)
                  : '<span style="color:var(--slate)">not answered</span>',
-      play
+      play + (r.has_transcript
+        ? ' <button class="btn btn-sm" title="Read the call" onclick="cpaCallText(\''+escJs(r.call_id)+'\')"><i class="fa-solid fa-align-left"></i></button>'
+        : '')
     ];
   });
 
@@ -31095,6 +31112,81 @@ window.cpaCallSync = async function(){
     const b = $('cpaCallSyncBtn');
     if (b){ b.disabled = false; b.innerHTML = '<i class="fa-solid fa-rotate"></i> Fetch now'; }
   }
+};
+
+/* Typing searches the rows at once and the TRANSCRIPTS a moment later. The words of a call are not
+   on the row - carrying 1,500 transcripts into the page to search them there would cost megabytes
+   to find one sentence - so the database is asked instead, and what it finds joins the filter when
+   it arrives. A reply for a search the person has already typed past is dropped. */
+window.cpaCallSearch = function(v){
+  CPA_CALL.q = v;
+  cpaCallPaint();
+  if (CPA_CALL.deepTimer) clearTimeout(CPA_CALL.deepTimer);
+  const q = String(v||'').trim();
+  if (q.length < 3){
+    if (CPA_CALL.deep.size){ CPA_CALL.deep = new Set(); CPA_CALL.deepFor=''; cpaCallPaint(); }
+    return;
+  }
+  if (q === CPA_CALL.deepFor) return;
+  CPA_CALL.deepTimer = setTimeout(async function(){
+    const since = new Date(Date.now() - CPA_CALL.days*86400e3).toISOString();
+    // % and _ are wildcards to ilike; a person searching for "50%" means the characters.
+    const safe = q.replace(/[\\%_]/g, function(m){ return '\\' + m; });
+    const { data, error } = await sb.schema('postsales').from('agent_calls')
+      .select('call_id').gte('start_time', since).ilike('transcript', '%'+safe+'%').limit(1000);
+    if (error) return;                       // the row search still stands; no need to shout
+    if (String(CPA_CALL.q||'').trim() !== q) return;   // they have typed on since
+    CPA_CALL.deep = new Set((data||[]).map(r => r.call_id));
+    CPA_CALL.deepFor = q;
+    cpaCallPaint();
+  }, 400);
+};
+
+/* The call itself: what was said, and the recording beside it. The transcript is fetched for this
+   one call only - see the select in cpaCallLoad for why it is not already here. */
+window.cpaCallText = async function(callId){
+  const row = (CPA_CALL.rows||[]).find(r => r.call_id === callId);
+  const host = $('cpaCallAudio'); if (!host) return;
+  host.innerHTML = '<div class="card card-pad" style="margin-top:12px"><div class="loader"><div class="spin"></div></div></div>';
+  try { host.scrollIntoView({ behavior:'smooth', block:'nearest' }); } catch(_e){}
+
+  const { data, error } = await sb.schema('postsales').from('agent_calls')
+    .select('transcript,transcript_turns,transcript_lang,transcript_summary')
+    .eq('call_id', callId).maybeSingle();
+  if (error || !data){
+    host.innerHTML = '<div class="card card-pad empty" style="margin-top:12px">That call could not be opened just now.</div>';
+    return;
+  }
+
+  const turns = Array.isArray(data.transcript_turns) ? data.transcript_turns : [];
+  const body = turns.length
+    ? turns.map(t => {
+        const mine = String(t && t.speaker) === 'Agent';
+        return '<div style="margin:0 0 8px;display:flex;gap:8px">'
+          +'<span style="flex:0 0 72px;font-size:11.5px;color:'+(mine?'#0f766e':'var(--slate)')+';font-weight:600">'
+            +esc(mine?'Agent':'Customer')+'</span>'
+          +'<span style="font-size:13px;line-height:1.55">'+esc(String((t&&t.text)||''))+'</span></div>';
+      }).join('')
+    : '<div style="font-size:13px;white-space:pre-wrap;line-height:1.55">'+esc(data.transcript||'')+'</div>';
+
+  let audio = '';
+  if (row && row.storage_path){
+    const { data:sig } = await s3Sign('get', String(row.storage_path).replace(/^s3:/,''));
+    if (sig && sig.url) audio = '<audio controls style="width:100%;margin:10px 0" src="'+esc(sig.url)+'"></audio>';
+  }
+
+  host.innerHTML = '<div class="card card-pad" style="margin-top:12px">'
+    +'<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:6px">'
+      +'<div style="flex:1 1 240px"><b>'+esc((row&&row.agent_name)||'—')+'</b> &middot; '+esc((row&&(row.number||row.phone_e164))||'')
+        +'<div style="font-size:11.5px;color:var(--slate)">'+esc(row?cpaCallWhen(row.start_time):'')
+          +(row?' &middot; '+esc(cpaCallDur(row.duration_sec)):'')
+          +(data.transcript_lang?' &middot; '+esc(data.transcript_lang):'')+'</div></div>'
+      +'<button class="btn btn-sm" onclick="document.getElementById(\'cpaCallAudio\').innerHTML=\'\'">Close</button></div>'
+    +(data.transcript_summary?'<div style="font-size:12.5px;color:var(--slate);margin-bottom:8px">'+esc(data.transcript_summary)+'</div>':'')
+    +audio
+    +'<div style="max-height:46vh;overflow:auto;border-top:1px solid var(--line,#e5e7eb);padding-top:10px">'+body+'</div>'
+    +'<div style="font-size:11px;color:var(--slate);margin-top:8px">Written down automatically from the recording. Worth checking against the audio before it is relied on.</div>'
+    +'</div>';
 };
 /* ============================ CUSTOMER-FACING PORTAL ============================ */
 let CUST_DATA=null,CUST_SELECTED_UNIT=null;
