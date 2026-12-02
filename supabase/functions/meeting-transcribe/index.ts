@@ -32,6 +32,14 @@ const GKEY = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GEMINI_KEY") || "";
 // The same default as the call transcriptions (transcription-sync): an alias Google repoints; a secret
 // MEETING_TRANSCRIBE_MODEL overrides it without a redeploy.
 const MODEL = Deno.env.get("MEETING_TRANSCRIBE_MODEL") || Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
+// 1 Dec 2026: Gemini only writes down what was said (the transcript and its English copy). The summary,
+// decisions, tasks, to-dos and obstacles / opportunities are written by ChatGPT from that transcript text.
+// The key is the project's CHATGPT_API_KEY (the same one the CRM call checks use); MEETING_ANALYSIS_MODEL
+// overrides the model. If ChatGPT fails or has no key, Gemini writes them as before, so a meeting is never
+// left without suggestions; the recording's model column then says so.
+const OKEY = Deno.env.get("CHATGPT_API_KEY") || Deno.env.get("OPENAI_API_KEY") || "";
+const OURL = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
+const GPT = Deno.env.get("MEETING_ANALYSIS_MODEL") || "gpt-4.1";
 const MAX_BYTES = 150 * 1024 * 1024; // what one run can hold in memory; the page refuses bigger uploads
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -121,12 +129,13 @@ async function geminiUpload(bytes: Uint8Array, mime: string, name: string) {
   return { uri, name: fname as string };
 }
 
-function prompt(rec: any): string {
+// The meeting, its people and the words used in it - the start of every prompt (audio = Gemini hears the sound).
+function context(rec: any, audio: boolean): string {
   const d = new Date(String(rec.meeting_date) + "T00:00:00Z");
   const day = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const staff = (rec.staff || []).map((p: any) => `- ${p.name}${p.dept ? " (" + p.dept + (p.title ? ", " + p.title : "") + ")" : ""}`).join("\n");
   const att = (rec.attendees || []).join(", ") || "not recorded";
-  return `This is the sound of a "${rec.kind || "team"}" meeting of the Jain Group (a real estate developer in Kolkata),
+  return `This is the ${audio ? "sound" : "transcript"} of a "${rec.kind || "team"}" meeting of the Jain Group (a real estate developer in Kolkata),
 held in a room on ${day}${rec.start_time ? " at " + String(rec.start_time).slice(0, 5) : ""}. People speak English, Hindi and Bengali,
 often mixed in one sentence. Words you will hear: JainE / JAIN-E (the company's own software), FarVision (a software; never
 "Fire Vision"), CRM, RERA, site, flat, booking, possession, Dream Gurukul, Dream Pailan, Jain Group.
@@ -134,20 +143,22 @@ often mixed in one sentence. Words you will hear: JainE / JAIN-E (the company's 
 People marked present in JainE (they may not all speak, and others may speak): ${att}
 Everyone in the company - ONLY to spell correctly a name that is actually said aloud, and to fill "person" on a task.
 Never use this list to guess who is speaking:
-${staff}
+${staff}`;
+}
 
-WHO IS SPEAKING. You cannot know who a voice belongs to, so do not guess. Label every turn "Speaker 1:", "Speaker 2:"...
+const WHO = `WHO IS SPEAKING. You cannot know who a voice belongs to, so do not guess. Label every turn "Speaker 1:", "Speaker 2:"...
 (the same number for the same voice all the way through, numbered in the order they first speak). Use a person's name
 instead ONLY when the recording itself proves it: that speaker says their own name ("Pallabi Deb here"), or is called
 by name and answers in the very next turn. The name must be one you heard in the recording, never one taken from the
-lists above. When in doubt, keep "Speaker N".
+lists above. When in doubt, keep "Speaker N".`;
 
-Reply with ONE JSON object, nothing else:
-{
-  "languages": "the languages spoken, e.g. English, Hindi",
+// What was said - Gemini, from the sound.
+const TX_FIELDS = `  "languages": "the languages spoken, e.g. English, Hindi",
   "transcript": "everything said, in order, one line per turn. Each line starts with the time the turn begins, counted from the start of this recording, in square brackets ('[0:05]', '[12:40]', '[1:02:13]'), then its label and a colon ('[12:40] Speaker 1: ...', or a proven name as above). A turn longer than about a minute is split into lines of up to a minute, each with its own time. Write each turn in the language it was spoken (Hindi in Devanagari, Bengali in Bengali script). Leave out only silence and noise.",
-  "transcript_en": "the same transcript in English, turn by turn, with exactly the same times and labels on the same lines. If everything was in English, repeat it.",
-  "summary": "5 to 10 short lines in plain English, each starting with '- ': what was discussed and agreed.",
+  "transcript_en": "the same transcript in English, turn by turn, with exactly the same times and labels on the same lines. If everything was in English, repeat it."`;
+
+// What it means - ChatGPT, from the transcript text.
+const AN_FIELDS = `  "summary": "ONE string (not a list): 5 to 10 short lines in plain English separated by new lines, each starting with '- ': what was discussed and agreed.",
   "decisions": ["each decision taken, one short English sentence"],
   "tasks": [{"title": "what is to be done, a short English imperative ('Send the revised price sheet to sales')",
              "person": "who will do it - EXACTLY a name from the company list above, or '' when no one is named or the name is not in the list",
@@ -157,10 +168,37 @@ Reply with ONE JSON object, nothing else:
              "list": "target (to be done by the next meeting), trying (something the team will try) or future (later)",
              "quote": "the few words where it was given, as spoken, under 20 words"}],
   "todos": [{"text": "an idea to try or work for later that no one was given, short English", "list": "trying or future"}],
-  "notes": [{"text": "an obstacle in the way, or an opportunity, short English", "kind": "obstacle or opportunity"}]
+  "notes": [{"text": "an obstacle in the way, or an opportunity, short English", "kind": "obstacle or opportunity"}]`;
+const AN_RULES = `Only list what was really said. A task needs something to be done; a person only when one was named or clearly answered
+"I will do it" - a "Speaker N" label is not a name. When a day or time is said ("on Monday", "by Friday", "next week"),
+work out its date from the meeting date above and put it in "due"; when none is said, leave "due" empty - never invent one. If the transcript is empty, return empty strings and empty lists.`;
+
+// Gemini's prompt: only what was said (the English copy left out of a long recording - see LONG_SECS).
+function prompt(rec: any, long = false): string {
+  const fields = long ? TX_FIELDS.replace(/,\n\s*"transcript_en": "[^\n]*/, "") : TX_FIELDS;
+  return `${context(rec, true)}
+
+${WHO}
+
+Reply with ONE JSON object, nothing else:
+{
+${fields}
 }
-Only list what was really said. A task needs something to be done; a person only when one was named or clearly answered
-"I will do it". Do not invent dates. If the sound has no speech, return empty strings and empty lists.`;
+Write down only what was said. If the sound has no speech, return empty strings.`;
+}
+
+// The analysis prompt, for a transcript already written (ChatGPT, or Gemini when ChatGPT cannot).
+function analysisPrompt(rec: any): string {
+  return `${context(rec, false)}
+
+Each transcript line starts with its time in the recording in square brackets and the speaker's label ("Speaker 1",
+or a name the recording itself proved). Lines may be in English, Hindi (Devanagari) or Bengali (Bengali script).
+
+Reply with ONE JSON object, nothing else:
+{
+${AN_FIELDS}
+}
+${AN_RULES}`;
 }
 
 function clean(s: unknown, n = 400): string { return String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n); }
@@ -169,7 +207,8 @@ function shape(o: any) {
     languages: clean(o?.languages, 120),
     transcript: String(o?.transcript ?? "").trim(),
     transcript_en: String(o?.transcript_en ?? "").trim(),
-    summary: String(o?.summary ?? "").trim().slice(0, 4000),
+    // ChatGPT may send the summary as a list of lines
+    summary: (Array.isArray(o?.summary) ? o.summary.map((x: unknown) => { const t = clean(x); return t && !t.startsWith("- ") ? "- " + t : t; }).filter(Boolean).join("\n") : String(o?.summary ?? "")).trim().slice(0, 4000),
     decisions: (Array.isArray(o?.decisions) ? o.decisions : []).map((x: unknown) => clean(x)).filter(Boolean).slice(0, 40),
     tasks: (Array.isArray(o?.tasks) ? o.tasks : []).map((t: any) => ({
       title: clean(t?.title, 300), person: clean(t?.person, 120), person_said: clean(t?.person_said, 120),
@@ -183,30 +222,59 @@ function shape(o: any) {
   };
 }
 
-// A second, text-only reply about a transcript already written: "rest" = languages, summary, decisions, tasks,
-// todos and notes (the same rules as the first prompt); "english" = the English copy only.
-async function fromText(rec: any, transcript: string, what: "rest" | "english") {
-  const head = prompt(rec).split("\nReply with ONE JSON object")[0]
-    .replace(/^This is the sound of/, "This is the transcript of")
-    .replace(/\nWHO IS SPEAKING[\s\S]*$/, "\nKeep the times in square brackets and the speaker labels exactly as they are in the transcript.");
-  const ask = what === "english"
-    ? `Reply with ONE JSON object, nothing else: {"transcript_en": "the transcript in English, one line for each line above, with exactly the same [time] and label at the start of the same lines"}`
-    : `Reply with ONE JSON object, nothing else - the same fields as below, leaving out the transcripts:\n{` +
-      prompt(rec).split("\nReply with ONE JSON object, nothing else:\n{")[1]
-        .replace(/\s*"transcript": "[^\n]*\n/, "\n").replace(/\s*"transcript_en": "[^\n]*\n/, "\n");
+// A text-only Gemini reply (no sound): its JSON, shaped.
+async function geminiText(text: string) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `${head}\n\nTRANSCRIPT:\n${transcript}\n\n${ask}` }] }],
+      contents: [{ role: "user", parts: [{ text }] }],
       generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 },
     }),
   });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Gemini ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`);
   const cand = body?.candidates?.[0];
-  const text = (cand?.content?.parts || []).map((p: any) => p?.text || "").join("");
-  if (!text) throw new Error(`Gemini returned nothing (${cand?.finishReason || "no reason given"})`);
-  return shape(JSON.parse(text));
+  const out = (cand?.content?.parts || []).map((p: any) => p?.text || "").join("");
+  if (!out) throw new Error(`Gemini returned nothing (${cand?.finishReason || "no reason given"})`);
+  return shape(JSON.parse(out));
+}
+
+// The English copy of a transcript already written (Gemini, text only).
+async function englishCopy(rec: any, transcript: string) {
+  const head = `${context(rec, false)}\nKeep the times in square brackets and the speaker labels exactly as they are in the transcript.`;
+  const ask = `Reply with ONE JSON object, nothing else: {"transcript_en": "the transcript in English, one line for each line above, with exactly the same [time] and label at the start of the same lines"}`;
+  return (await geminiText(`${head}\n\nTRANSCRIPT:\n${transcript}\n\n${ask}`)).transcript_en;
+}
+
+// The summary, decisions, tasks, to-dos and obstacles / opportunities - by ChatGPT from the transcript text.
+async function chatgptAnalysis(rec: any, transcript: string) {
+  if (!OKEY) throw new Error("CHATGPT_API_KEY is not set");
+  const reasoning = /^(o\d|gpt-5)/i.test(GPT);
+  const r = await fetch(`${OURL}/chat/completions`, {
+    method: "POST", signal: AbortSignal.timeout(180000),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${OKEY}` },
+    body: JSON.stringify({
+      model: GPT,
+      messages: [{ role: "system", content: analysisPrompt(rec) }, { role: "user", content: `TRANSCRIPT:\n${transcript}` }],
+      response_format: { type: "json_object" },
+      ...(reasoning ? { max_completion_tokens: 32000 } : { temperature: 0, max_tokens: 16000 }),
+    }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`ChatGPT ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`);
+  const ch = body?.choices?.[0];
+  const out = String(ch?.message?.content || "").trim();
+  if (!out || ch?.finish_reason === "length") throw new Error(`ChatGPT gave no full reply (${ch?.finish_reason || "nothing"})`);
+  return shape(JSON.parse(out));
+}
+
+// ChatGPT first; Gemini (text only) when ChatGPT cannot, so a meeting is never left without suggestions.
+async function analyse(rec: any, transcript: string): Promise<{ a: ReturnType<typeof shape>; by: string }> {
+  try { return { a: await chatgptAnalysis(rec, transcript), by: GPT }; }
+  catch (e) {
+    console.error(`[meeting-transcribe] recording ${rec.id}: ChatGPT analysis failed, Gemini writes it: ${String((e as any)?.message || e)}`);
+    return { a: await geminiText(`${analysisPrompt(rec)}\n\nTRANSCRIPT:\n${transcript}`), by: `${MODEL} (ChatGPT failed)` };
+  }
 }
 
 // 1 Dec 2026: a recording longer than this is transcribed without the English copy, which is written in a
@@ -222,12 +290,12 @@ async function transcribe(rec: any) {
   const { bytes, ext } = await joinParts(rec);
   const mime = mimeFor(rec, ext);
   const up = await geminiUpload(bytes, mime, `meeting-${rec.meeting_id}-rec-${rec.id}.${ext}`);
+  let s: ReturnType<typeof shape>;
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: up.uri } },
-          { text: long ? prompt(rec).replace(/\n\s*"transcript_en": "[^\n]*/, "") : prompt(rec) }] }],
+        contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: up.uri } }, { text: prompt(rec, long) }] }],
         generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 },
       }),
     });
@@ -240,27 +308,25 @@ async function transcribe(rec: any) {
     try { o = JSON.parse(text); } catch (_) {
       throw new Error(cand?.finishReason === "MAX_TOKENS" ? "the meeting is too long for one reply - upload it in shorter pieces" : "Gemini's reply was not readable");
     }
-    const s = shape(o);
-    // 28 Nov: a long meeting (the 56-minute Systems meeting) can fill the whole reply with the transcript as spoken,
-    // and Gemini then leaves the English copy, the summary and every suggestion empty. When that happens they are
-    // asked for again from the transcript text alone (no sound), in two smaller replies.
-    if (s.transcript && !s.summary && !s.tasks.length && !s.notes.length && !s.todos.length) {
-      try {
-        const f = await fromText(rec, s.transcript, "rest");
-        Object.assign(s, { summary: f.summary, decisions: f.decisions, tasks: f.tasks, todos: f.todos, notes: f.notes });
-        if (!s.languages) s.languages = f.languages;
-      } catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: suggestions from text failed: ${String((e as any)?.message || e)}`); }
-    }
-    if (long) s.transcript_en = "";   // written in a run of its own (work -> ops_rec_en_queue)
-    else if (s.transcript && !s.transcript_en && !englishOnly(s.languages)) {
-      try { s.transcript_en = (await fromText(rec, s.transcript, "english")).transcript_en; }
-      catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: English copy failed: ${String((e as any)?.message || e)}`); }
-    }
-    return s;
+    s = shape(o);
   } finally {
     // the sound is not left with Google once it is read
     fetch(`https://generativelanguage.googleapis.com/v1beta/${up.name}`, { method: "DELETE", headers: { "x-goog-api-key": GKEY } }).catch(() => {});
   }
+  let by = MODEL;
+  if (s.transcript) {
+    try {
+      const { a, by: who } = await analyse(rec, s.transcript);
+      Object.assign(s, { summary: a.summary, decisions: a.decisions, tasks: a.tasks, todos: a.todos, notes: a.notes });
+      by = `${MODEL} + ${who}`;
+    } catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: suggestions failed: ${String((e as any)?.message || e)}`); }
+  }
+  if (long) s.transcript_en = "";   // written in a run of its own (work -> ops_rec_en_queue)
+  else if (s.transcript && !s.transcript_en && !englishOnly(s.languages)) {
+    try { s.transcript_en = await englishCopy(rec, s.transcript); }
+    catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: English copy failed: ${String((e as any)?.message || e)}`); }
+  }
+  return { ...s, by };
 }
 
 // A run with no recording to transcribe writes the English copy of one that is waiting for it.
@@ -269,7 +335,7 @@ async function workEnglish() {
   if (!rec || !rec.id) return { idle: true };
   const job = async () => {
     let en: string | null = null;
-    try { en = (await fromText(rec, String(rec.transcript || ""), "english")).transcript_en || null; }
+    try { en = (await englishCopy(rec, String(rec.transcript || ""))) || null; }
     catch (e) { console.error(`[meeting-transcribe] recording ${rec.id} English copy (try ${rec.attempt}): ${String((e as any)?.message || e)}`); }
     try { await rpc("ops_rec_set_en", { p_id: rec.id, p_en: en }); } catch (e2) { console.error(String(e2)); }
     if (en) console.log(`[meeting-transcribe] recording ${rec.id}: English copy written`);
@@ -286,9 +352,9 @@ async function work() {
   const job = async () => {
     try {
       const s = await transcribe(rec);
-      const { transcript, transcript_en, summary, ...sugg } = s;
+      const { transcript, transcript_en, summary, by, ...sugg } = s;
       await rpc("ops_rec_done", { p_id: rec.id, p_transcript: transcript, p_transcript_en: transcript_en, p_summary: summary,
-        p_suggestions: sugg, p_model: MODEL, p_error: null });
+        p_suggestions: sugg, p_model: by, p_error: null });
       // the English copy, when it is still missing, comes in a later run
       await rpc("ops_rec_en_queue", { p_id: rec.id, p_need: !!(transcript && !transcript_en && !englishOnly(s.languages)) });
       console.log(`[meeting-transcribe] recording ${rec.id}: ready, ${sugg.tasks.length} tasks`);
