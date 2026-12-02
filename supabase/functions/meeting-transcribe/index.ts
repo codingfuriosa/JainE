@@ -6,6 +6,8 @@
 // 1 Dec 2026: every line starts with its time in the recording ("[12:40] Speaker 1: ..."), so the page can
 // split the transcript into sessions - one per agenda step, from the agenda timer's log (agenda_run.log).
 //
+// 2 Dec 2026: a recording that marked its sessions (segs) is written session by session, one per run (bySession).
+//
 // Takes ONE saved recording (ops_rec_claim), joins its parts from S3 (portal/meetings/recordings/
 // <meeting>/<recording>/part-00001.<ext>, part-00002...; the first part holds the file header, so the
 // parts joined in order are the whole file), uploads it to Gemini's Files API with the meeting's people,
@@ -76,7 +78,7 @@ function extFor(rec: any): string {
   return /mp4|m4a|aac/.test(m) ? "m4a" : /ogg/.test(m) ? "ogg" : /mpeg|mp3/.test(m) ? "mp3" : /wav/.test(m) ? "wav" : "webm";
 }
 
-async function joinParts(rec: any): Promise<{ bytes: Uint8Array; ext: string }> {
+async function joinParts(rec: any, p0 = 1, p1 = 0): Promise<{ bytes: Uint8Array; ext: string }> {
   const bucket = Deno.env.get("S3_BUCKET"), region = Deno.env.get("S3_REGION");
   const ak = Deno.env.get("AWS_ACCESS_KEY_ID"), sk = Deno.env.get("AWS_SECRET_ACCESS_KEY");
   if (!bucket || !region || !ak || !sk) throw new Error("S3 secrets are not set");
@@ -86,7 +88,9 @@ async function joinParts(rec: any): Promise<{ bytes: Uint8Array; ext: string }> 
   const ext = extFor(rec);
   const n = Number(rec.parts) || 0;
   if (!n) throw new Error("no parts of this recording reached the server");
-  const keys = Array.from({ length: n }, (_, i) => `${rec.s3_prefix}part-${String(i + 1).padStart(5, "0")}.${ext}`);
+  const last = p1 > 0 ? Math.min(p1, n) : n;   // a session's file: its own parts only (2 Dec)
+  if (last < p0) throw new Error("no parts of this session reached the server");
+  const keys = Array.from({ length: last - p0 + 1 }, (_, i) => `${rec.s3_prefix}part-${String(p0 + i).padStart(5, "0")}.${ext}`);
   const chunks: Uint8Array[] = []; let total = 0;
   for (const k of keys) {
     const r = await aws.fetch(`https://${bucket}.s3.${region}.amazonaws.com/${k.split("/").map(encodeURIComponent).join("/")}`);
@@ -283,14 +287,12 @@ async function analyse(rec: any, transcript: string): Promise<{ a: ReturnType<ty
 const LONG_SECS = 25 * 60;
 const englishOnly = (langs: string) => /^\s*english\s*$/i.test(langs || "");
 
-async function transcribe(rec: any) {
+// Gemini hears one sound file (the whole recording, or one session's file) and writes down what was said.
+async function hear(rec: any, p0: number, p1: number, long: boolean, part = "") {
   if (!GKEY) throw new Error("GEMINI_API_KEY is not set");
-  // an uploaded file's length may be unknown (0): then its size decides (about 25 minutes of a phone recording)
-  const long = Number(rec.duration_seconds) > LONG_SECS || (!Number(rec.duration_seconds) && Number(rec.bytes) > 15e6);
-  const { bytes, ext } = await joinParts(rec);
+  const { bytes, ext } = await joinParts(rec, p0, p1);
   const mime = mimeFor(rec, ext);
-  const up = await geminiUpload(bytes, mime, `meeting-${rec.meeting_id}-rec-${rec.id}.${ext}`);
-  let s: ReturnType<typeof shape>;
+  const up = await geminiUpload(bytes, mime, `meeting-${rec.meeting_id}-rec-${rec.id}${part ? "-" + part : ""}.${ext}`);
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
@@ -304,15 +306,17 @@ async function transcribe(rec: any) {
     const cand = body?.candidates?.[0];
     const text = (cand?.content?.parts || []).map((p: any) => p?.text || "").join("");
     if (!text) throw new Error(`Gemini returned nothing (${cand?.finishReason || body?.promptFeedback?.blockReason || "no reason given"})`);
-    let o: any;
-    try { o = JSON.parse(text); } catch (_) {
+    try { return shape(JSON.parse(text)); } catch (_) {
       throw new Error(cand?.finishReason === "MAX_TOKENS" ? "the meeting is too long for one reply - upload it in shorter pieces" : "Gemini's reply was not readable");
     }
-    s = shape(o);
   } finally {
     // the sound is not left with Google once it is read
     fetch(`https://generativelanguage.googleapis.com/v1beta/${up.name}`, { method: "DELETE", headers: { "x-goog-api-key": GKEY } }).catch(() => {});
   }
+}
+
+// The summary and suggestions by ChatGPT, and the English copy when it can be written in this run.
+async function finish(rec: any, s: any, long: boolean) {
   let by = MODEL;
   if (s.transcript) {
     try {
@@ -321,12 +325,77 @@ async function transcribe(rec: any) {
       by = `${MODEL} + ${who}`;
     } catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: suggestions failed: ${String((e as any)?.message || e)}`); }
   }
-  if (long) s.transcript_en = "";   // written in a run of its own (work -> ops_rec_en_queue)
+  if (long) s.transcript_en = s.transcript_en || "";   // else written in a run of its own (work -> ops_rec_en_queue)
   else if (s.transcript && !s.transcript_en && !englishOnly(s.languages)) {
     try { s.transcript_en = await englishCopy(rec, s.transcript); }
     catch (e) { console.error(`[meeting-transcribe] recording ${rec.id}: English copy failed: ${String((e as any)?.message || e)}`); }
   }
   return { ...s, by };
+}
+
+async function transcribe(rec: any) {
+  // an uploaded file's length may be unknown (0): then its size decides (about 25 minutes of a phone recording)
+  const long = Number(rec.duration_seconds) > LONG_SECS || (!Number(rec.duration_seconds) && Number(rec.bytes) > 15e6);
+  const s: any = await hear(rec, 1, 0, long);
+  if (long) s.transcript_en = "";
+  return await finish(rec, s, long);
+}
+
+/* 2 Dec 2026: sessions as they really happened. A recording made in the meeting starts a new sound file each
+   time the agenda moves on and keeps where each begins (segs: {k, part, s}). Each session is then written from
+   its own file - one session per run, kept in seg_tx (ops_rec_seg_save) - with its times moved on by the
+   moment it began (and never past its end), so every line is in the session it was said in. When the last one
+   is written they are put together and ChatGPT writes the analysis of the whole meeting. */
+function sessions(rec: any) {
+  const g = Array.isArray(rec.segs) ? rec.segs : [], n = Number(rec.parts) || 0, dur = Number(rec.duration_seconds) || 0;
+  if (g.length < 2) return null;
+  const out = g.map((x: any, i: number) => ({ i, k: String(x?.k || ""), s: i ? Number(x?.s) || 0 : 0, p0: Number(x?.part) || 1,
+    p1: i + 1 < g.length ? (Number(g[i + 1]?.part) || 1) - 1 : n, e: 0 }));
+  out.forEach((x: any, i: number) => { x.e = i + 1 < out.length ? out[i + 1].s : Math.max(dur, x.s); });
+  return out.filter((x: any) => x.p1 >= x.p0);   // a session nothing reached the server in
+}
+const clock = (t: number) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
+// "[2:05] ..." in a session's own file -> its time in the whole recording; never past the session's end.
+function shiftTimes(text: string, from: number, len: number) {
+  return String(text || "").split("\n").map((l) => l.replace(/^(\s*)\[(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\]/, (_m, sp, h, mm, ss) => {
+    let t = Number(h || 0) * 3600 + Number(mm) * 60 + Number(ss);
+    if (len > 0) t = Math.min(t, Math.max(0, Math.floor(len) - 1));
+    return `${sp}[${clock(from + t)}]`;
+  })).join("\n");
+}
+async function bySession(rec: any, segs: any[]) {
+  const done: any[] = Array.isArray(rec.seg_tx) ? rec.seg_tx : [];
+  const left = segs.filter((x) => !done.some((d) => d?.i === x.i));
+  let all = done;
+  if (left.length) {
+    const x = left[0], len = x.e - x.s, long = len > LONG_SECS;
+    const h: any = await hear(rec, x.p0, x.p1, long, `s${x.i + 1}`);
+    const tx = { i: x.i, k: x.k, languages: h.languages, transcript: shiftTimes(h.transcript, x.s, len),
+                 transcript_en: long ? "" : shiftTimes(h.transcript_en, x.s, len) };
+    if (left.length > 1) {   // more to write: keep this one, the next run takes the next session
+      await rpc("ops_rec_seg_save", { p_id: rec.id, p_tx: tx });
+      console.log(`[meeting-transcribe] recording ${rec.id}: session ${x.i + 1} of ${segs.length} written`);
+      return null;
+    }
+    all = [...done, tx];
+  }
+  all = all.slice().sort((a, b) => a.i - b.i);
+  const said = all.filter((t) => String(t.transcript || "").trim());
+  const langs = [...new Set(said.flatMap((t) => String(t.languages || "").split(/\s*,\s*/)).filter(Boolean))].join(", ");
+  const en = said.every((t) => String(t.transcript_en || "").trim() || englishOnly(t.languages))
+    ? said.map((t) => String(t.transcript_en || "").trim() || String(t.transcript).trim()).join("\n") : "";
+  const s: any = shape({ languages: langs, transcript: said.map((t) => String(t.transcript).trim()).join("\n"), transcript_en: en });
+  // the English copy, when a session's is missing, is written in a run of its own (from the whole text)
+  return await finish(rec, s, true);
+}
+// The next session is written at once rather than at the next two-minute round.
+async function pokeSelf() {
+  try {
+    const r = await fetch(`${SB}/rest/v1/job_secrets?name=eq.meeting_transcribe&select=value`, { headers: { ...H, "Accept-Profile": "acc" } });
+    const v = (await r.json().catch(() => []))?.[0]?.value;
+    if (v) await fetch(`${SB}/functions/v1/meeting-transcribe`, { method: "POST", headers: { "Content-Type": "application/json", "x-job-secret": v }, body: "{}" });
+  } catch (_) { /* the cron round takes it */ }
 }
 
 // A run with no recording to transcribe writes the English copy of one that is waiting for it.
@@ -351,7 +420,9 @@ async function work() {
   if (!rec || !rec.id) return await workEnglish();
   const job = async () => {
     try {
-      const s = await transcribe(rec);
+      const segs = rec.source === "recorded" ? sessions(rec) : null;
+      const s = segs ? await bySession(rec, segs) : await transcribe(rec);
+      if (!s) { await pokeSelf(); return; }   // a session written; the next run takes the next one
       const { transcript, transcript_en, summary, by, ...sugg } = s;
       await rpc("ops_rec_done", { p_id: rec.id, p_transcript: transcript, p_transcript_en: transcript_en, p_summary: summary,
         p_suggestions: sugg, p_model: by, p_error: null });
