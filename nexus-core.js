@@ -11476,7 +11476,7 @@ window.wmRecOpen=async function(id){
     </div>`);
   const md=document.querySelector('.modal'); if(md) md.classList.add('wm-rt-modal');
 };
-window.wmRecClose=function(){ const v=WM.recView; closeModal(); if(v&&v.r){ WM_RECS[v.r.meeting_id]=null; if(WM.cur===v.r.meeting_id) wmLoadRecs(v.r.meeting_id,true); } };
+window.wmRecClose=function(){ const v=WM.recView; if(v){ if(v.audio){ v.audio.pause(); v.audio.removeAttribute('src'); } if(v.au) URL.revokeObjectURL(v.au); } closeModal(); if(v&&v.r){ WM_RECS[v.r.meeting_id]=null; if(WM.cur===v.r.meeting_id) wmLoadRecs(v.r.meeting_id,true); } };
 window.wmRecTx=function(b,k){ const v=WM.recView||{}; v.txk=k; v.line=null; [...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b)); wmRecPaintTx(); };
 /* 28 Nov: naming the speakers. The transcriber labels voices "Speaker 1", "Speaker 2"... (a name only when the
    recording proves it); the starter or an editor says who each one is, kept on the recording in
@@ -11534,6 +11534,8 @@ function wmRecTxHtml(t){
     top=`<div class="wm-rt-sv"><span class="wm-rt-tg"><button type="button" class="${sv==='full'?'on':''}" onclick="wmRecSv('full')">Full meeting</button><button type="button" class="${sv!=='full'?'on':''}" onclick="wmRecSv(${ses[0]})">Session-wise</button></span><span class="wm-mute">${ses.length} session${ses.length===1?'':'s'} · split by the agenda timer</span></div>`;
     if(sv!=='full') top+=`<div class="wm-rt-chips">${ses.map(si=>`<button type="button" class="${si===sv?'on':''}" onclick="wmRecSv(${si})"><b>${esc(all[si].l)}</b><small>${span(si)} · ${(n=>n+" line"+(n===1?"":"s"))(lines.filter(o=>o.si===si&&o.l.trim()).length)}</small></button>`).join('')}</div>`;
   } else if(timed&&v.r.source==='recorded') top='<div class="wm-rt-sv"><span class="wm-mute">No sessions - the agenda timer was not running while this was recorded.</span></div>';
+  // 2 Dec: the sound - the session picked (its start to its end), or the whole meeting
+  top+=wmRecPlHtml(ses.length&&sv!=='full'?{from:Math.max(0,all[sv].from),to:Math.min(dur,all[sv].to),l:all[sv].l}:{from:0,to:dur,l:''});
   let prev=null;
   const body=lines.map(o=>{
     const {i,l,rest}=o;
@@ -11554,6 +11556,78 @@ function wmRecTxHtml(t){
   return top+'<div class="wm-rt-tx'+(can?' can':'')+'">'+(body||'<div class="wm-mute">Nothing was said in this session.</div>')+'</div>';
 }
 function wmRecPaintTx(){ const v=WM.recView, h=$('wmRtTx'); if(h) h.innerHTML=wmRecTxHtml(v.txk==='en'?v.en:v.t); }
+/* 2 Dec: hear the recording, session by session. Picking a session plays only its part of the recording - from
+   the moment its agenda step began to the moment the next one did - and stops at its end; Full meeting plays it
+   all. The sound is the recording's parts joined in order (each part after the first carries on from the one
+   before, as meeting-transcribe joins them), fetched once, when Play is first pressed, and kept while the
+   window is open. v.pl = {from, to, l (the session, '' = whole meeting), pos, st: idle|loading|playing|paused}. */
+async function wmS3Urls(keys){
+  const {data:{session}}=await sb.auth.getSession(), token=session&&session.access_token;
+  if(!token) throw new Error('not signed in');
+  const out={};
+  for(let i=0;i<keys.length;i+=200){
+    const res=await fetch(SUPABASE_URL+'/functions/v1/s3-sign',{method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'apikey':SUPABASE_KEY},
+      body:JSON.stringify({action:'get',keys:keys.slice(i,i+200)})});
+    const o=await res.json().catch(()=>({})); if(!res.ok||o.error) throw new Error(o.error||('s3-sign '+res.status));
+    Object.assign(out,o.urls||{});
+  }
+  return out;
+}
+async function wmRecAudioUrl(v){
+  if(v.au) return v.au;
+  const r=v.r, n=Number(r.parts)||0; if(!n||!r.s3_prefix) throw new Error('the sound of this recording was not saved');
+  const ext=wmRecExt(String(r.mime||''),r.file_name), keys=Array.from({length:n},(_,i)=>wmRecKey({prefix:r.s3_prefix,ext},i+1));
+  const urls=await wmS3Urls(keys), blobs=new Array(n); let got=0, next=0;
+  const one=async()=>{ while(next<n){ const i=next++, u=urls[keys[i]]; if(!u) throw new Error('you may not open this recording');
+    const res=await fetch(u); if(!res.ok) throw new Error('part '+(i+1)+' is missing ('+res.status+')');
+    blobs[i]=await res.blob(); got++; if(v.pl&&v.pl.st==='loading'){ v.pl.pct=Math.round(got*100/n); const t=$('wmRtPlT'); if(t) t.textContent=wmRecPlTxt(); } } };
+  await Promise.all([one(),one(),one(),one()]);
+  v.au=URL.createObjectURL(new Blob(blobs,{type:String(r.mime||'audio/webm').split(';')[0]}));
+  return v.au;
+}
+function wmRecPlTxt(){ const p=WM.recView&&WM.recView.pl; if(!p) return '';
+  if(p.st==='loading') return 'Getting the recording… '+(p.pct||0)+'%';
+  if(p.err) return p.err;
+  return wmRecClk(p.pos)+'  ·  '+wmRecClk(p.from)+' – '+wmRecClk(p.to); }
+function wmRecPlHtml(rng){
+  const v=WM.recView; if(!v||!(Number(v.r.parts)>0)||!(rng.to>rng.from)) return '';
+  if(!v.pl||v.pl.from!==rng.from||v.pl.to!==rng.to){   // another session picked: stop, and start from its beginning
+    const was=v.pl&&v.pl.st; if(v.audio&&!v.audio.paused){ v.pl.st='paused'; v.audio.pause(); }
+    v.pl={from:rng.from,to:rng.to,l:rng.l,pos:rng.from,st:was==='loading'?'loading':v.audio?'paused':'idle',pct:v.pl?v.pl.pct:0}; }
+  const p=v.pl, ic=p.st==='loading'?'fa-spinner fa-spin':p.st==='playing'?'fa-pause':'fa-play';
+  return `<div class="wm-rt-pl${p.st==='playing'?' on':''}" id="wmRtPl"><button type="button" class="pp" onclick="wmRecPlay()" title="${p.st==='playing'?'Pause':p.l?'Play this session':'Play the whole meeting'}"><i class="fa-solid ${ic}"></i></button>`
+    +`<div class="mid"><div class="lb"><b>${p.l?'<i class="fa-solid fa-headphones"></i> '+esc(p.l):'<i class="fa-solid fa-headphones"></i> Whole meeting'}</b><span id="wmRtPlT">${esc(wmRecPlTxt())}</span></div>`
+    +`<input type="range" id="wmRtPlR" min="${Math.floor(p.from)}" max="${Math.ceil(p.to)}" step="1" value="${Math.floor(p.pos)}" oninput="wmRecSeek(this.value)" aria-label="Position in the recording"></div></div>`;
+}
+function wmRecPlPaint(){ const v=WM.recView, h=$('wmRtPl'); if(!v||!h||!v.pl) return;
+  const x=document.createElement('div'); x.innerHTML=wmRecPlHtml(v.pl); if(x.firstElementChild) h.replaceWith(x.firstElementChild); }
+window.wmRecPlay=async function(){
+  const v=WM.recView; if(!v||!v.pl||v.pl.st==='loading') return;
+  if(v.pl.st==='playing'){ v.pl.st='paused'; v.audio.pause(); wmRecPlPaint(); return; }
+  if(!v.audio){
+    v.pl.st='loading'; v.pl.err=''; v.pl.pct=0; wmRecPlPaint();
+    try{ const a=new Audio(); a.preload='auto'; a.src=await wmRecAudioUrl(v); v.audio=a;
+      a.addEventListener('timeupdate',wmRecPlTick);
+      a.addEventListener('ended',()=>{ if(WM.recView===v&&v.pl.st==='playing'){ v.pl.st='paused'; v.pl.pos=v.pl.to; wmRecPlPaint(); } }); }
+    catch(e){ v.pl.st='idle'; v.pl.err='Could not get the recording: '+(e.message||e); wmRecPlPaint(); return; }
+    if(WM.recView!==v) return;
+  }
+  const a=v.audio, p=v.pl; p.err='';
+  if(p.pos>=p.to-0.5) p.pos=p.from;
+  try{ a.currentTime=p.pos; p.st='playing'; wmRecPlPaint(); await a.play(); }
+  catch(e){ p.st='paused'; p.err='Could not play it: '+(e.message||e); wmRecPlPaint(); }
+};
+function wmRecPlTick(){
+  const v=WM.recView, a=this; if(!v||v.audio!==a||!v.pl) { a.pause(); return; }
+  if(!$('wmRtTx')){ a.pause(); return; }            // the window was closed
+  const p=v.pl; if(p.st!=='playing') return;
+  p.pos=a.currentTime;
+  if(p.pos>=p.to){ p.pos=p.to; p.st='paused'; a.pause(); wmRecPlPaint(); return; }   // the session is over
+  const t=$('wmRtPlT'), r=$('wmRtPlR'); if(t) t.textContent=wmRecPlTxt(); if(r&&document.activeElement!==r) r.value=Math.floor(p.pos);
+}
+window.wmRecSeek=function(x){ const v=WM.recView; if(!v||!v.pl) return; const p=v.pl; p.pos=Number(x);
+  if(v.audio){ try{ v.audio.currentTime=p.pos; }catch(e){} } const t=$('wmRtPlT'); if(t) t.textContent=wmRecPlTxt(); };
 window.wmRecSpk=function(open){
   const v=WM.recView, h=$('wmRtSpk'); if(!h) return; v.spk=open;
   if(!open){ h.innerHTML=''; return; }
@@ -13885,6 +13959,10 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rt-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}'
   +'.wm-rt-chips button{border:1px solid #E3E5EC;background:#fff;border-radius:9px;padding:5px 10px;font:inherit;font-size:12.5px;text-align:left;cursor:pointer;color:#2B2F40}'
   +'.wm-rt-chips button small{display:block;color:#7A8095;font-size:11px}.wm-rt-chips button.on{border-color:#5B4BE8;background:#F4F2FF}.wm-rt-chips button.on b{color:#4A3FC0}'
+  +'.wm-rt-pl{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:8px 10px;border:1px solid #E3E5EC;border-radius:10px;background:#FAFAFD}.wm-rt-pl.on{border-color:#5B4BE8;background:#F4F2FF}'
+  +'.wm-rt-pl .pp{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:#5B4BE8;color:#fff;cursor:pointer;font-size:13px}.wm-rt-pl .pp:hover{background:#4A3FC0}'
+  +'.wm-rt-pl .mid{flex:1;min-width:0}.wm-rt-pl .lb{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#2B2F40}.wm-rt-pl .lb b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wm-rt-pl .lb b i{color:#5B4BE8;margin-right:3px}.wm-rt-pl .lb span{flex:none;color:#7A8095;font-size:11.5px;font-variant-numeric:tabular-nums}'
+  +'.wm-rt-pl input[type=range]{width:100%;margin:4px 0 0;accent-color:#5B4BE8}'
   +'.wm-rt-ses{display:flex;align-items:baseline;gap:8px;margin:10px -4px 4px;padding:5px 8px;border-radius:7px;background:#EEF0FF;color:#4A3FC0;font-size:12.5px}.wm-rt-ses:first-child{margin-top:0}.wm-rt-ses span{color:#7A8095;font-size:11.5px}'
   +'.wm-rt-tx .tm{display:inline-block;min-width:38px;color:#9AA0B4;font-size:11px;font-variant-numeric:tabular-nums;margin-right:6px}'
   +'.wm-rt-enw{margin-left:auto;font-size:11.5px;font-weight:600;text-transform:none;letter-spacing:0;color:#7A8095}'
