@@ -11337,19 +11337,23 @@ window.wmRecStart=async function(){
   try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); }
   catch(e){ toast('Allow the microphone for this site to record.','err'); return; }
   let mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'', rec;
-  try{ rec=mime?new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:32000}):new MediaRecorder(stream); }catch(e){ rec=new MediaRecorder(stream); }
+  const opts=mime?{mimeType:mime,audioBitsPerSecond:32000}:undefined;
+  try{ rec=opts?new MediaRecorder(stream,opts):new MediaRecorder(stream); }catch(e){ rec=new MediaRecorder(stream); }
   mime=rec.mimeType||mime||'audio/webm';
+  // the agenda step running now, as the server has it (it may be run from another device)
+  let run0=m.agenda_run; try{ const {data,error}=await sb.rpc('ops_meeting_run',{p_meeting:m.id}); if(!error) run0=data; }catch(e){}
   let row;
   try{ const {data,error}=await sb.rpc('ops_rec_start',{p_meeting:m.id,p_source:'recorded',p_mime:mime,p_file_name:null}); if(error) throw error;
     row=Array.isArray(data)?data[0]:data; if(!row||!row.id) throw new Error('no recording was made'); }
   catch(e){ stream.getTracks().forEach(t=>t.stop()); toast('Could not start the recording: '+(e.message||e),'err'); return; }
-  const R=WM_REC.on={meeting:m.id,kind:m.kind,rec,stream,id:row.id,prefix:row.s3_prefix,mime:mime.split(';')[0],ext:wmRecExt(mime),buf:[],part:0,saved:0,queue:[],busy:false,t0:Date.now(),secs:0,err:''};
-  rec.ondataavailable=e=>{ if(e.data&&e.data.size) R.buf.push(e.data); };
-  rec.onerror=()=>wmRecStop();
+  const R=WM_REC.on={meeting:m.id,kind:m.kind,rec,stream,opts,id:row.id,prefix:row.s3_prefix,mime:mime.split(';')[0],ext:wmRecExt(mime),buf:[],part:0,saved:0,queue:[],busy:false,t0:Date.now(),secs:0,err:'',
+    segs:[{k:wmRecStepK(run0),part:1,s:0}],logN:((run0&&run0.log)||[]).length,segQ:Promise.resolve()};
   stream.getAudioTracks().forEach(t=>t.onended=()=>{ if(WM_REC.on===R&&!R.stopping){ toast('The microphone stopped - the recording is being saved.','err'); wmRecStop(); } });
-  rec.start(1000);
+  wmRecWire(R,rec);
+  wmRecSegsSave(R);
   R.timer=setInterval(()=>{ R.secs=Math.floor((Date.now()-R.t0)/1000); const t=$('wmRecT'); if(t) t.textContent=wmRecFmt(R.secs); wmRecPill(R); },1000);
   R.cutT=setInterval(()=>wmRecCut(R),WM_REC_PART_MS);
+  R.runT=setInterval(()=>wmRecRunPoll(R),2000);
   try{ if(navigator.wakeLock) R.wake=await navigator.wakeLock.request('screen'); }catch(e){}
   document.addEventListener('visibilitychange',wmRecVis);
   window.addEventListener('beforeunload',wmRecUnload);
@@ -11362,6 +11366,41 @@ async function wmRecVis(){
   else if(!R.stopping){ try{ if(navigator.wakeLock) R.wake=await navigator.wakeLock.request('screen'); }catch(e){} }
 }
 function wmRecUnload(e){ if(!WM_REC.on) return; wmRecCut(WM_REC.on); e.preventDefault(); e.returnValue=''; return ''; }
+/* 2 Dec: sessions as they really happen. The moment the agenda moves on (Start, Next, Back, finished) the
+   sound file being written is closed and a new one started, so every session is a file of its own; where
+   each begins is kept on the recording (segs: {k: the step, '__pre' before the timer, '__end' after it;
+   part: the first part of its file; s: seconds into the recording}). The transcriber writes each session
+   from its own file, so a line is in its session because it was said in it. A step moved here is marked at
+   once (wmAgSaveRun); one moved on another device within about two seconds (wmRecRunPoll). */
+function wmRecStepK(run){ return !run?'__pre':run.done?'__end':(run.k||'__pre'); }
+function wmRecWire(R,rec){
+  rec.ondataavailable=e=>{ if(e.data&&e.data.size) R.buf.push(e.data); };
+  rec.onerror=()=>{ if(R.rec===rec) wmRecStop(); };
+  R.rec=rec; rec.start(1000);
+}
+async function wmRecSegsSave(R){ try{ const {error}=await sb.rpc('ops_rec_set_segs',{p_id:R.id,p_segs:R.segs}); R.segsOk=!error; }catch(e){ R.segsOk=false; } }
+function wmRecSeg(R,k){
+  if(!R||R.stopping) return;
+  const at=Date.now();
+  R.segQ=R.segQ.then(async()=>{
+    if(R.stopping||WM_REC.on!==R) return;
+    const last=R.segs[R.segs.length-1]; if(last&&last.k===k) return;
+    const old=R.rec;
+    await new Promise(res=>{ old.onstop=res; try{ if(old.state==='inactive') res(); else old.stop(); }catch(e){ res(); } });
+    wmRecCut(R);                       // the last part of the session just over
+    let rec; try{ rec=R.opts?new MediaRecorder(R.stream,R.opts):new MediaRecorder(R.stream); }catch(e){ rec=new MediaRecorder(R.stream); }
+    wmRecWire(R,rec);
+    R.segs.push({k,part:R.part+1,s:Math.round((at-R.t0)/100)/10});
+    wmRecSegsSave(R);
+  }).catch(()=>{});
+}
+async function wmRecRunPoll(R){
+  if(WM_REC.on!==R||R.stopping||R.polling) return; R.polling=true;
+  try{ const {data,error}=await sb.rpc('ops_meeting_run',{p_meeting:R.meeting}); if(error) throw error;
+    const n=((data&&data.log)||[]).length;
+    if(n>R.logN){ R.logN=n; wmRecSeg(R,wmRecStepK(data)); } }
+  catch(e){} finally{ R.polling=false; }
+}
 // Close the current part and send it; parts go one at a time, in order, and a failed one is tried again.
 function wmRecCut(R){ if(!R||!R.buf.length) return; R.part++; R.queue.push({n:R.part,blob:new Blob(R.buf.splice(0),{type:R.mime})}); wmRecPump(R); }
 async function wmRecPump(R){
@@ -11374,7 +11413,9 @@ async function wmRecPump(R){
   finally{ R.busy=false; if(WM.cur===R.meeting) wmPaintRecUi(); }
 }
 window.wmRecStop=async function(){
-  const R=WM_REC.on; if(!R||R.stopping) return; R.stopping=true; wmPaintRecUi();
+  const R=WM_REC.on; if(!R||R.stopping) return;
+  clearInterval(R.runT); await R.segQ;   // a session change under way finishes first
+  R.stopping=true; wmPaintRecUi();
   clearInterval(R.cutT); clearInterval(R.timer); R.secs=Math.floor((Date.now()-R.t0)/1000);
   await new Promise(res=>{ R.rec.onstop=res; try{ if(R.rec.state==='inactive') res(); else R.rec.stop(); }catch(e){ res(); } });
   R.stream.getTracks().forEach(t=>t.stop());
@@ -11390,6 +11431,7 @@ window.wmRecStop=async function(){
     if(i===2) toast('Some of the sound has not reached the server yet - keep this page open, it keeps trying.','err');
     await new Promise(r=>setTimeout(r,Math.min(30000,3000*(i+1))));
   }
+  await wmRecSegsSave(R);   // the sessions, before the recording is closed
   try{ const {error}=await sb.rpc('ops_rec_finish',{p_id:R.id,p_seconds:R.secs}); if(error) throw error; }
   catch(e){ toast('The sound is saved, but the recording could not be closed: '+(e.message||e),'err'); }
   WM_REC.on=null; window.removeEventListener('beforeunload',wmRecUnload); wmRecPill(null);
@@ -11476,7 +11518,7 @@ window.wmRecOpen=async function(id){
     </div>`);
   const md=document.querySelector('.modal'); if(md) md.classList.add('wm-rt-modal');
 };
-window.wmRecClose=function(){ const v=WM.recView; if(v){ if(v.audio){ v.audio.pause(); v.audio.removeAttribute('src'); } if(v.au) URL.revokeObjectURL(v.au); } closeModal(); if(v&&v.r){ WM_RECS[v.r.meeting_id]=null; if(WM.cur===v.r.meeting_id) wmLoadRecs(v.r.meeting_id,true); } };
+window.wmRecClose=function(){ const v=WM.recView; if(v){ if(v.audio){ v.audio.pause(); v.audio.removeAttribute('src'); } (v.files||[]).forEach(f=>{ if(f.url) URL.revokeObjectURL(f.url); }); } closeModal(); if(v&&v.r){ WM_RECS[v.r.meeting_id]=null; if(WM.cur===v.r.meeting_id) wmLoadRecs(v.r.meeting_id,true); } };
 window.wmRecTx=function(b,k){ const v=WM.recView||{}; v.txk=k; v.line=null; [...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b)); wmRecPaintTx(); };
 /* 28 Nov: naming the speakers. The transcriber labels voices "Speaker 1", "Speaker 2"... (a name only when the
    recording proves it); the starter or an editor says who each one is, kept on the recording in
@@ -11500,13 +11542,23 @@ function wmRecLabels(){
    against it from its own start, so each timed line falls in the step that was running when it was said.
    Talk before the timer started is "Before the agenda", after it finished "After the agenda". A step gone
    back to is a session again. [] when there is nothing to split by. */
+/* 2 Dec: a recording that marked its own sessions (segs - see wmRecSeg) is split by those marks, which are the
+   real moments the agenda moved on, and its transcript was written session by session; the clock-time log is
+   used only for a recording made before that (28 Nov - 1 Dec), and is then an estimate. */
 function wmRecSessions(r){
-  const m=wmMeeting(r.meeting_id), log=(m&&m.agenda_run&&Array.isArray(m.agenda_run.log))?m.agenda_run.log:[];
-  if(!log.length||r.source!=='recorded'||!r.started_at) return [];
-  const t0=Date.parse(r.started_at), items=wmAgOn(m), out=[];
-  if((Number(log[0].at)-t0)/1000>0) out.push({k:'__pre',l:'Before the agenda',from:-Infinity});
-  log.forEach(e=>{ const j=items.findIndex(x=>x.k===e.k);
-    out.push({k:e.k,l:e.k==='__end'?'After the agenda':j<0?'A step since removed':(j+1)+'. '+items[j].l,from:(Number(e.at)-t0)/1000}); });
+  const m=wmMeeting(r.meeting_id), items=m?wmAgOn(m):[], out=[];
+  const lab=k=>{ const j=items.findIndex(x=>x.k===k); return k==='__pre'?'Before the agenda':k==='__end'?'After the agenda':j<0?'A step since removed':(j+1)+'. '+items[j].l; };
+  const g=Array.isArray(r.segs)?r.segs:[];
+  if(g.length){
+    if(g.length===1&&g[0].k==='__pre') return [];   // the agenda never ran while it recorded
+    g.forEach((x,i)=>out.push({k:x.k,l:lab(x.k),from:i?Number(x.s)||0:-Infinity,real:true}));
+  } else {
+    const log=(m&&m.agenda_run&&Array.isArray(m.agenda_run.log))?m.agenda_run.log:[];
+    if(!log.length||r.source!=='recorded'||!r.started_at) return [];
+    const t0=Date.parse(r.started_at);
+    if((Number(log[0].at)-t0)/1000>0) out.push({k:'__pre',l:'Before the agenda',from:-Infinity});
+    log.forEach(e=>out.push({k:e.k,l:lab(e.k),from:(Number(e.at)-t0)/1000}));
+  }
   out.forEach((x,i)=>{ x.to=i+1<out.length?out[i+1].from:Infinity; });
   return out;
 }
@@ -11531,7 +11583,7 @@ function wmRecTxHtml(t){
   let sv=v.sv==null?'full':v.sv; if(sv!=='full'&&!ses.includes(sv)) sv=ses.length?ses[0]:'full';
   let top='';
   if(ses.length){
-    top=`<div class="wm-rt-sv"><span class="wm-rt-tg"><button type="button" class="${sv==='full'?'on':''}" onclick="wmRecSv('full')">Full meeting</button><button type="button" class="${sv!=='full'?'on':''}" onclick="wmRecSv(${ses[0]})">Session-wise</button></span><span class="wm-mute">${ses.length} session${ses.length===1?'':'s'} · split by the agenda timer</span></div>`;
+    top=`<div class="wm-rt-sv"><span class="wm-rt-tg"><button type="button" class="${sv==='full'?'on':''}" onclick="wmRecSv('full')">Full meeting</button><button type="button" class="${sv!=='full'?'on':''}" onclick="wmRecSv(${ses[0]})">Session-wise</button></span><span class="wm-mute">${ses.length} session${ses.length===1?'':'s'} · ${all[0]&&all[0].real?'marked while recording, as the agenda moved on':'estimated from the agenda timer - recorded before sessions were marked'}</span></div>`;
     if(sv!=='full') top+=`<div class="wm-rt-chips">${ses.map(si=>`<button type="button" class="${si===sv?'on':''}" onclick="wmRecSv(${si})"><b>${esc(all[si].l)}</b><small>${span(si)} · ${(n=>n+" line"+(n===1?"":"s"))(lines.filter(o=>o.si===si&&o.l.trim()).length)}</small></button>`).join('')}</div>`;
   } else if(timed&&v.r.source==='recorded') top='<div class="wm-rt-sv"><span class="wm-mute">No sessions - the agenda timer was not running while this was recorded.</span></div>';
   // 2 Dec: the sound - the session picked (its start to its end), or the whole meeting
@@ -11574,17 +11626,30 @@ async function wmS3Urls(keys){
   }
   return out;
 }
-async function wmRecAudioUrl(v){
-  if(v.au) return v.au;
-  const r=v.r, n=Number(r.parts)||0; if(!n||!r.s3_prefix) throw new Error('the sound of this recording was not saved');
-  const ext=wmRecExt(String(r.mime||''),r.file_name), keys=Array.from({length:n},(_,i)=>wmRecKey({prefix:r.s3_prefix,ext},i+1));
+/* The recording's sound files, each {from, to: seconds into the recording, p0..p1: its parts}: one per session
+   when the recording marked its sessions (every session's file starts afresh - see wmRecSeg), else one for the
+   whole recording. A session nothing reached the server in has no file. */
+function wmRecFiles(v){
+  if(v.files) return v.files;
+  const r=v.r, n=Number(r.parts)||0, dur=Number(r.duration_seconds)||0, g=Array.isArray(r.segs)?r.segs:[];
+  let f=g.length>1?g.map((x,i)=>({from:i?Number(x.s)||0:0,p0:Number(x.part)||1,p1:i+1<g.length?(Number(g[i+1].part)||1)-1:n}))
+    :[{from:0,p0:1,p1:n}];
+  f.forEach((x,i)=>{ x.to=i+1<f.length?f[i+1].from:Math.max(dur,x.from); });
+  return v.files=f.filter(x=>x.p1>=x.p0);
+}
+function wmRecFileAt(v,pos){ const fs=wmRecFiles(v); return fs.find(f=>pos>=f.from&&pos<f.to)||fs.find(f=>f.from>=pos)||null; }
+// One file's parts from S3, joined in order (each part after the first carries on from the one before).
+async function wmRecFileUrl(v,f){
+  if(f.url) return f.url;
+  const r=v.r; if(!r.s3_prefix) throw new Error('the sound of this recording was not saved');
+  const ext=wmRecExt(String(r.mime||''),r.file_name), n=f.p1-f.p0+1;
+  const keys=Array.from({length:n},(_,i)=>wmRecKey({prefix:r.s3_prefix,ext},f.p0+i));
   const urls=await wmS3Urls(keys), blobs=new Array(n); let got=0, next=0;
   const one=async()=>{ while(next<n){ const i=next++, u=urls[keys[i]]; if(!u) throw new Error('you may not open this recording');
-    const res=await fetch(u); if(!res.ok) throw new Error('part '+(i+1)+' is missing ('+res.status+')');
+    const res=await fetch(u); if(!res.ok) throw new Error('part '+(f.p0+i)+' is missing ('+res.status+')');
     blobs[i]=await res.blob(); got++; if(v.pl&&v.pl.st==='loading'){ v.pl.pct=Math.round(got*100/n); const t=$('wmRtPlT'); if(t) t.textContent=wmRecPlTxt(); } } };
   await Promise.all([one(),one(),one(),one()]);
-  v.au=URL.createObjectURL(new Blob(blobs,{type:String(r.mime||'audio/webm').split(';')[0]}));
-  return v.au;
+  return f.url=URL.createObjectURL(new Blob(blobs,{type:String(r.mime||'audio/webm').split(';')[0]}));
 }
 function wmRecPlTxt(){ const p=WM.recView&&WM.recView.pl; if(!p) return '';
   if(p.st==='loading') return 'Getting the recording… '+(p.pct||0)+'%';
@@ -11593,8 +11658,8 @@ function wmRecPlTxt(){ const p=WM.recView&&WM.recView.pl; if(!p) return '';
 function wmRecPlHtml(rng){
   const v=WM.recView; if(!v||!(Number(v.r.parts)>0)||!(rng.to>rng.from)) return '';
   if(!v.pl||v.pl.from!==rng.from||v.pl.to!==rng.to){   // another session picked: stop, and start from its beginning
-    const was=v.pl&&v.pl.st; if(v.audio&&!v.audio.paused){ v.pl.st='paused'; v.audio.pause(); }
-    v.pl={from:rng.from,to:rng.to,l:rng.l,pos:rng.from,st:was==='loading'?'loading':v.audio?'paused':'idle',pct:v.pl?v.pl.pct:0}; }
+    if(v.audio&&!v.audio.paused) v.audio.pause();
+    v.pl={from:rng.from,to:rng.to,l:rng.l,pos:rng.from,st:v.audio?'paused':'idle',pct:0}; }
   const p=v.pl, ic=p.st==='loading'?'fa-spinner fa-spin':p.st==='playing'?'fa-pause':'fa-play';
   return `<div class="wm-rt-pl${p.st==='playing'?' on':''}" id="wmRtPl"><button type="button" class="pp" onclick="wmRecPlay()" title="${p.st==='playing'?'Pause':p.l?'Play this session':'Play the whole meeting'}"><i class="fa-solid ${ic}"></i></button>`
     +`<div class="mid"><div class="lb"><b>${p.l?'<i class="fa-solid fa-headphones"></i> '+esc(p.l):'<i class="fa-solid fa-headphones"></i> Whole meeting'}</b><span id="wmRtPlT">${esc(wmRecPlTxt())}</span></div>`
@@ -11605,29 +11670,44 @@ function wmRecPlPaint(){ const v=WM.recView, h=$('wmRtPl'); if(!v||!h||!v.pl) re
 window.wmRecPlay=async function(){
   const v=WM.recView; if(!v||!v.pl||v.pl.st==='loading') return;
   if(v.pl.st==='playing'){ v.pl.st='paused'; v.audio.pause(); wmRecPlPaint(); return; }
-  if(!v.audio){
-    v.pl.st='loading'; v.pl.err=''; v.pl.pct=0; wmRecPlPaint();
-    try{ const a=new Audio(); a.preload='auto'; a.src=await wmRecAudioUrl(v); v.audio=a;
-      a.addEventListener('timeupdate',wmRecPlTick);
-      a.addEventListener('ended',()=>{ if(WM.recView===v&&v.pl.st==='playing'){ v.pl.st='paused'; v.pl.pos=v.pl.to; wmRecPlPaint(); } }); }
-    catch(e){ v.pl.st='idle'; v.pl.err='Could not get the recording: '+(e.message||e); wmRecPlPaint(); return; }
-    if(WM.recView!==v) return;
-  }
-  const a=v.audio, p=v.pl; p.err='';
-  if(p.pos>=p.to-0.5) p.pos=p.from;
-  try{ a.currentTime=p.pos; p.st='playing'; wmRecPlPaint(); await a.play(); }
-  catch(e){ p.st='paused'; p.err='Could not play it: '+(e.message||e); wmRecPlPaint(); }
+  if(!v.audio){ const a=new Audio(); a.preload='auto'; v.audio=a; a.addEventListener('timeupdate',wmRecPlTick); a.addEventListener('ended',wmRecPlEnded); }
+  const p=v.pl; p.err=''; if(p.pos>=p.to-0.5) p.pos=p.from;
+  await wmRecPlFrom(v,p.pos);
 };
+// Play from a moment of the recording: the file it is in, from that point in the file.
+async function wmRecPlFrom(v,pos){
+  const p=v.pl, a=v.audio, f=wmRecFileAt(v,pos);
+  if(!f||f.from>=p.to){ p.st='paused'; p.err='No sound was saved for this part'; wmRecPlPaint(); return; }
+  try{
+    if(v.cur!==f){
+      if(!f.url){ p.st='loading'; p.pct=0; wmRecPlPaint(); await wmRecFileUrl(v,f); if(WM.recView!==v||v.pl!==p) return; }
+      v.cur=f; a.src=f.url;
+      await new Promise(res=>{ if(a.readyState>=1) return res(); a.addEventListener('loadedmetadata',res,{once:true}); a.addEventListener('error',res,{once:true}); });
+    }
+    a.currentTime=Math.max(0,pos-f.from); p.pos=Math.max(pos,f.from); p.st='playing'; wmRecPlPaint(); await a.play();
+  }catch(e){ if(v.pl===p){ p.st=v.cur?'paused':'idle'; p.err='Could not play it: '+(e.message||e); wmRecPlPaint(); } }
+}
+// A session's file played to its end: the whole meeting carries on with the next one.
+function wmRecPlEnded(){
+  const v=WM.recView; if(!v||v.audio!==this||!v.pl||v.pl.st!=='playing') return;
+  const p=v.pl, fs=wmRecFiles(v), nx=fs[fs.indexOf(v.cur)+1];
+  if(nx&&nx.from<p.to) wmRecPlFrom(v,nx.from); else { p.st='paused'; p.pos=p.to; wmRecPlPaint(); }
+}
 function wmRecPlTick(){
-  const v=WM.recView, a=this; if(!v||v.audio!==a||!v.pl) { a.pause(); return; }
+  const v=WM.recView, a=this; if(!v||v.audio!==a||!v.pl||!v.cur) { a.pause(); return; }
   if(!$('wmRtTx')){ a.pause(); return; }            // the window was closed
   const p=v.pl; if(p.st!=='playing') return;
-  p.pos=a.currentTime;
+  p.pos=v.cur.from+a.currentTime;
   if(p.pos>=p.to){ p.pos=p.to; p.st='paused'; a.pause(); wmRecPlPaint(); return; }   // the session is over
   const t=$('wmRtPlT'), r=$('wmRtPlR'); if(t) t.textContent=wmRecPlTxt(); if(r&&document.activeElement!==r) r.value=Math.floor(p.pos);
 }
-window.wmRecSeek=function(x){ const v=WM.recView; if(!v||!v.pl) return; const p=v.pl; p.pos=Number(x);
-  if(v.audio){ try{ v.audio.currentTime=p.pos; }catch(e){} } const t=$('wmRtPlT'); if(t) t.textContent=wmRecPlTxt(); };
+window.wmRecSeek=function(x){
+  const v=WM.recView; if(!v||!v.pl) return; const p=v.pl; p.pos=Number(x);
+  if(v.audio&&v.cur){ const f=wmRecFileAt(v,p.pos);
+    if(f===v.cur){ try{ v.audio.currentTime=p.pos-f.from; }catch(e){} }
+    else if(p.st==='playing'){ v.audio.pause(); wmRecPlFrom(v,p.pos); } }
+  const t=$('wmRtPlT'); if(t) t.textContent=wmRecPlTxt();
+};
 window.wmRecSpk=function(open){
   const v=WM.recView, h=$('wmRtSpk'); if(!h) return; v.spk=open;
   if(!open){ h.innerHTML=''; return; }
@@ -12235,6 +12315,8 @@ async function wmAgSaveRun(m,run){
     if(cur&&(!last||last.k!==cur)) log.push({k:cur,at:Date.now()});
     run=Object.assign({},run,{log:log.slice(-80)}); }
   m.agenda_run=run;
+  // 2 Dec: a recording made on this device starts the new session's sound file now
+  const R=WM_REC.on; if(R&&R.meeting===m.id&&run){ R.logN=(run.log||[]).length; wmRecSeg(R,wmRecStepK(run)); }
   if(!wmCanEdit(m.id)) return;   // someone reading the meeting follows the timer; only an editor moves it
   if(WM.ro) return;
   try{ const {error}=await sb.rpc('ops_meeting_set_run',{p_meeting:m.id,p_run:run}); if(error) throw error; }
