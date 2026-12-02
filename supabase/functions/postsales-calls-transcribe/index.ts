@@ -1,0 +1,305 @@
+// POST SALES CALL RECORDINGS — transcription.
+//
+// Takes the calls postsales-calls-sync has already copied into our bucket and writes down what was
+// said. One call per Gemini request, a few per invocation, driven by a cron every minute: nothing
+// runs in parallel and nothing is held between invocations, the same shape transcription-sync uses
+// next door.
+//
+// THE CALLS ARE BENGALI, HINDI AND ENGLISH, OFTEN INSIDE ONE SENTENCE. Each turn is written in the
+// language actually spoken, in that language's own script, because transliterating Bengali into
+// Latin makes it harder to read for the very people who would read it. The SUMMARY is always in
+// English, so a manager can skim a day without reading three scripts.
+//
+// WHICH CALLS. Answered, fifteen seconds or longer, and already mirrored to S3 - sir's rule. Below
+// fifteen seconds there is no conversation to write down, only a greeting and a hang-up, and
+// paying Gemini to be told so is waste. The audio is read from OUR copy, not FasterQ's: their link
+// dies with the month, and a transcription pipeline that depends on it would quietly stop working
+// four weeks after anybody last checked.
+//
+// WHY THE GUARDS ARE NOT OPTIONAL. transcription-sync learned this the expensive way: asked to
+// listen and judge at once, an earlier version stopped transcribing and started COMPOSING - across
+// 175 calls the name it claimed to hear matched the CRM zero times out of the 20 it offered one.
+// Every shape check passed, because every shape check tested the shape. So the content is tested
+// too: a transcript far too thin for the seconds of audio it claims to cover, or one word repeated
+// past all sense, is recorded as a failure and retried - never saved as a confident transcript of
+// a call nobody listened to. Do not remove them.
+//
+// Actions: work (default, transcribe a few) | status.
+// Auth: the `postsales_calls` token in acc.job_secrets, or a user who passes can_see_calls().
+// Deployed with --no-verify-jwt; both paths are checked below.
+
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
+import { encodeBase64 } from "https://deno.land/std@0.224.0/encoding/base64.ts";
+
+const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
+const BATCH = 3;                   // per invocation; the cron comes back every minute
+const MIN_SECONDS = 15;            // sir's rule: answered calls over ~15 seconds
+const MAX_TRIES = 3;
+const MIN_CHARS = 40;              // a 15-second exchange still clears this
+const MIN_CHARS_PER_SECOND = 1.0;  // transcription-sync measured 6-16 on real calls; failures sit far below
+const DENSITY_FROM_SECONDS = 25;   // only judge density once there is enough audio to judge
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-job-token",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const j = (o: unknown, status = 200) =>
+  new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+/* ------------------------------------------------------------- TEXT REPAIR
+   Lifted from transcription-sync, because it is the same switchboard, the same city and the same
+   accents. The IVR is the recording, not the conversation, and it was being written down as the
+   agent's opening words. */
+const IVR_PATTERNS: RegExp[] = [
+  /welcome\s+to\s+ja[iy]n\s+group[.,!]?/gi,
+  /this\s+call\s+(?:will\s+be|is\s+being)\s+recorded\s+for\s+(?:monitoring\s+and\s+)?(?:training|quality)\s*(?:and\s+training\s*)?purposes?[.,!]?/gi,
+  /please\s+wait\s+while\s+we\s+connect\s+your\s+call[.,!]?/gi,
+  /please\s+hold\s+while\s+we\s+connect\s+you[.,!]?/gi,
+];
+const stripIvr = (t: string) => {
+  let out = String(t || "");
+  for (const re of IVR_PATTERNS) out = out.replace(re, " ");
+  return out.replace(/[ \t]{2,}/g, " ").trim();
+};
+
+/* Kolkata place names as a Bengali speaker says them, which is not how they are written. Pailan
+   comes back as "Poylan" every time. The prompt is primed with the right spellings AND they are
+   corrected afterwards: priming raises the odds, it does not guarantee them. */
+const SPELLINGS: [RegExp, string][] = [
+  [/\bpoylan\b/gi, "Pailan"], [/\bpoilan\b/gi, "Pailan"], [/\bpailaan\b/gi, "Pailan"],
+  [/\bjhoka\b/gi, "Joka"], [/\bjokha\b/gi, "Joka"],
+  [/\bmodhyomgram\b/gi, "Madhyamgram"], [/\bmadhyamgra?am\b/gi, "Madhyamgram"],
+  [/\bdoltola\b/gi, "Doltala"], [/\bdoltalla\b/gi, "Doltala"],
+  [/\brajarhaat\b/gi, "Rajarhat"], [/\brajarhut\b/gi, "Rajarhat"],
+  [/\bbarasaat\b/gi, "Barasat"], [/\bbarashat\b/gi, "Barasat"],
+  [/\bnarendrapore\b/gi, "Narendrapur"],
+  [/\bgems?\s+group\b/gi, "Jain Group"], [/\bjems?\s+group\b/gi, "Jain Group"],
+  [/\bdream\s+gurukool\b/gi, "Dream Gurukul"], [/\bdream\s+exotika\b/gi, "Dream Exotica"],
+];
+const fixSpellings = (t: string) => {
+  let out = String(t || "");
+  for (const [re, right] of SPELLINGS) out = out.replace(re, right);
+  return out;
+};
+
+/* One word repeated is a recogniser stuck in a loop, not a listen. Needs 8+ words before it will
+   call anything a loop, so a genuine "haan haan haan" is left alone. Latin, Devanagari and Bengali
+   letters all count - this is the whole point here. */
+function degenerateRepeat(text: string) {
+  const words = String(text || "").toLowerCase().replace(/[^a-zऀ-ॿঀ-৿ ]/g, " ")
+    .split(/\s+/).filter(Boolean);
+  if (words.length < 8) return null;
+  const freq: Record<string, number> = {};
+  for (const w of words) freq[w] = (freq[w] || 0) + 1;
+  let top = "", n = 0;
+  for (const w of Object.keys(freq)) if (freq[w] > n) { n = freq[w]; top = w; }
+  return n / words.length > 0.6 ? { word: top, count: n, total: words.length } : null;
+}
+
+const PROMPT = `You are writing down a recorded telephone call for an Indian real estate developer,
+The Jain Group, in Kolkata. One speaker is a Jain Group customer care agent (a woman, calling from
+the company). The other is a customer or prospective customer who has bought or is asking about a
+flat.
+
+THE LANGUAGE IS MIXED. These calls move between Bengali, Hindi and English, often inside a single
+sentence. Write each turn in the language ACTUALLY SPOKEN, in that language's own script: Bengali in
+Bengali script, Hindi in Devanagari, English in Latin. When a sentence mixes them, keep the mix
+exactly as spoken - do not translate it into one language and do not transliterate Bengali or Hindi
+into Latin letters.
+
+WRITE ONLY WHAT YOU HEAR. If a stretch is unclear, write [unclear] rather than a guess. If you
+cannot make out the call at all, say so in the "problem" field and leave "turns" empty. Never invent
+a name, a flat number, a project, a price or a date that was not said. An empty answer is correct
+when the recording is empty; an invented one never is.
+
+The recording may open with a switchboard message ("Welcome to Jain Group... this call is being
+recorded..."). That is not part of the conversation - leave it out.
+
+PROJECT AND PLACE NAMES you may hear, spelt correctly: Dream Gurukul, Dream Exotica, Dream Ananta,
+Dream Jain Pailan, Dream Valley; Pailan, Joka, Madhyamgram, Doltala, Rajarhat, Barasat,
+Narendrapur, Behala, Thakurpukur. These are a spelling guide ONLY. Do not mention any of them
+unless it was actually said.
+
+Return JSON, and nothing else:
+{
+  "turns": [ { "speaker": "Agent" or "Customer", "text": "what they said" } ],
+  "languages": ["Bengali"],            // the ones actually used, from Bengali / Hindi / English
+  "summary": "One or two sentences IN ENGLISH saying what the call was about and how it ended.",
+  "topic": "a short English label, e.g. Possession, Maintenance bill, Documents, Payment, Complaint, Site visit, No answer",
+  "problem": ""                        // non-empty only if the recording could not be transcribed, saying why
+}`;
+
+/* ------------------------------------------------------------------ S3 */
+function s3Client() {
+  const bucket = Deno.env.get("S3_BUCKET");
+  const region = Deno.env.get("S3_REGION");
+  const ak = Deno.env.get("AWS_ACCESS_KEY_ID");
+  const sk = Deno.env.get("AWS_SECRET_ACCESS_KEY");
+  if (!bucket || !region || !ak || !sk) throw new Error("S3 secrets not configured");
+  return { bucket, region, aws: new AwsClient({ accessKeyId: ak, secretAccessKey: sk, region, service: "s3" }) };
+}
+async function readAudio(storagePath: string) {
+  const { bucket, region, aws } = s3Client();
+  const key = String(storagePath).replace(/^s3:/, "");
+  const url = `https://${bucket}.s3.${region}.amazonaws.com/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const r = await aws.fetch(url, { method: "GET" });
+  if (!r.ok) throw new Error(`S3 GET ${r.status}`);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (!bytes.length) throw new Error("the stored recording is empty");
+  return bytes;
+}
+
+function parseJsonLoosely(raw: string) {
+  const t = String(raw || "").trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  try { return JSON.parse(t); } catch { /* fall through */ }
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* give up */ } }
+  return null;
+}
+
+/* ------------------------------------------------------------------ one call */
+async function transcribeOne(db: any, row: any, geminiKey: string) {
+  const fail = async (why: string) => {
+    await db.schema("postsales").from("agent_calls").update({
+      transcript_error: why.slice(0, 400),
+      transcript_tries: (row.transcript_tries || 0) + 1,
+      updated_at: new Date().toISOString(),
+    }).eq("call_id", row.call_id);
+    return { call_id: row.call_id, ok: false, why };
+  };
+
+  let audio: Uint8Array;
+  try { audio = await readAudio(row.storage_path); }
+  catch (e) { return await fail(`Could not read the stored recording: ${String((e as any)?.message || e)}`); }
+
+  let raw = "";
+  try {
+    const gr = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+      { method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+        body: JSON.stringify({
+          contents: [{ parts: [
+            { text: PROMPT },
+            { inline_data: { mime_type: "audio/mpeg", data: encodeBase64(audio) } },
+          ] }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 },
+        }) });
+    const gj = await gr.json().catch(() => ({}));
+    if (!gr.ok) throw new Error(`Gemini ${gr.status}: ${JSON.stringify(gj).slice(0, 250)}`);
+    raw = String(gj?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+    if (!raw) {
+      const why = gj?.candidates?.[0]?.finishReason;
+      throw new Error(why ? `Gemini returned no text (finishReason: ${why})` : "Gemini returned nothing");
+    }
+  } catch (e) { return await fail(String((e as any)?.message || e)); }
+  // the audio goes out of scope here; only the text is kept
+
+  const parsed = parseJsonLoosely(raw);
+  if (!parsed) return await fail("Gemini's reply was not valid JSON");
+  if (parsed.problem && String(parsed.problem).trim())
+    return await fail(`Gemini could not transcribe it: ${String(parsed.problem).slice(0, 200)}`);
+
+  const turns = Array.isArray(parsed.turns) ? parsed.turns : [];
+  const clean = turns
+    .map((t: any) => ({
+      speaker: String(t?.speaker || "").toLowerCase().indexOf("cust") !== -1 ? "Customer" : "Agent",
+      text: fixSpellings(stripIvr(String(t?.text || ""))).trim(),
+    }))
+    .filter((t: any) => t.text);
+  const text = clean.map((t: any) => t.speaker + ": " + t.text).join("\n");
+
+  /* ---- the content checks, before any of this is called a transcript ---- */
+  if (text.length < MIN_CHARS)
+    return await fail(`Too thin to be a transcript: ${text.length} characters for ${row.duration_sec}s of audio`);
+  const density = text.length / Math.max(1, row.duration_sec);
+  if (row.duration_sec >= DENSITY_FROM_SECONDS && density < MIN_CHARS_PER_SECOND)
+    return await fail(`Too thin for the length: ${density.toFixed(2)} characters a second over ${row.duration_sec}s`);
+  const loop = degenerateRepeat(text);
+  if (loop)
+    return await fail(`The recogniser looped: "${loop.word}" ${loop.count} times in ${loop.total} words`);
+
+  const langs = Array.isArray(parsed.languages)
+    ? parsed.languages.map((s: any) => String(s)).filter(Boolean).join(", ")
+    : null;
+  const summary = [String(parsed.topic || "").trim(), String(parsed.summary || "").trim()]
+    .filter(Boolean).join(" — ") || null;
+
+  const { error } = await db.schema("postsales").from("agent_calls").update({
+    transcript: text,
+    transcript_turns: clean,
+    transcript_lang: langs,
+    transcript_summary: summary,
+    transcribed_at: new Date().toISOString(),
+    transcript_error: null,
+    updated_at: new Date().toISOString(),
+  }).eq("call_id", row.call_id);
+  if (error) return await fail(`Could not save it: ${error.message}`);
+
+  return { call_id: row.call_id, ok: true, chars: text.length, turns: clean.length, langs };
+}
+
+/* ------------------------------------------------------------------ entry */
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return j({ error: "method not allowed" }, 405);
+
+  const SB = Deno.env.get("SUPABASE_URL")!;
+  const SRV = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const db = createClient(SB, SRV);
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const action = String(body.action || "work");
+
+    const { data: secrets } = await db.schema("acc").from("job_secrets")
+      .select("name,value").eq("name", "postsales_calls");
+    const jobToken = (secrets || [])[0]?.value || "";
+
+    const sent = req.headers.get("x-job-token") || "";
+    if (!(jobToken && sent && sent === jobToken)) {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token) return j({ error: "unauthorized" }, 401);
+      const asUser = createClient(SB, Deno.env.get("SUPABASE_ANON_KEY") || SRV, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data: ok, error } = await asUser.schema("postsales").rpc("can_see_calls");
+      if (error || ok !== true) return j({ error: "You do not have access to call recordings." }, 403);
+    }
+
+    if (action === "status") {
+      const { count: waiting } = await db.schema("postsales").from("agent_calls")
+        .select("call_id", { count: "exact", head: true })
+        .is("transcript", null).not("storage_path", "is", null)
+        .eq("answered", true).gte("duration_sec", MIN_SECONDS).lt("transcript_tries", MAX_TRIES);
+      const { count: done } = await db.schema("postsales").from("agent_calls")
+        .select("call_id", { count: "exact", head: true }).not("transcript", "is", null);
+      const { count: givenUp } = await db.schema("postsales").from("agent_calls")
+        .select("call_id", { count: "exact", head: true })
+        .is("transcript", null).gte("transcript_tries", MAX_TRIES);
+      return j({ ok: true, model: GEMINI_MODEL, transcribed: done ?? 0, waiting: waiting ?? 0, given_up: givenUp ?? 0 });
+    }
+
+    const geminiKey = Deno.env.get("GEMINI_API_KEY") || "";
+    if (!geminiKey) return j({ error: "GEMINI_API_KEY is not configured in Secrets" }, 500);
+
+    const { data: todo, error } = await db.schema("postsales").from("agent_calls")
+      .select("call_id,duration_sec,storage_path,transcript_tries")
+      .is("transcript", null).not("storage_path", "is", null)
+      .eq("answered", true).gte("duration_sec", MIN_SECONDS)
+      .lt("transcript_tries", MAX_TRIES)
+      .order("start_time", { ascending: false })
+      .limit(Math.min(Number(body.limit) || BATCH, 10));
+    if (error) return j({ error: `queue: ${error.message}` }, 500);
+    if (!todo?.length) return j({ ok: true, done: 0, note: "nothing waiting" });
+
+    const results = [];
+    for (const row of todo) results.push(await transcribeOne(db, row, geminiKey));
+    return j({ ok: true, done: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results });
+  } catch (e) {
+    console.error("postsales-calls-transcribe", e);
+    return j({ error: String(e) }, 500);
+  }
+});
