@@ -2373,7 +2373,10 @@ const ACCX=()=>sb.schema('acc');
    meeting they may change; each change is written to the task's own history as Accountability does.
    A line from the minutes sheet: its text, due date and owner - by whoever may change that meeting.
    Unassigned lines, KPI values and the notes boxes are edited in place already. */
-function wmItemEditable(it){ return !it.draft&&wmCanEdit(it.meeting)&&(!it.linked||wmIsMe(it.delegator)); }
+// 3 Dec: whoever started the meeting a task was given in may edit it too (its text, due date, people) - the
+// owner's ask, for the To-dos - not only the person who gave it. ops_item_set_* already let the starter.
+function wmItemEditable(it){ const m=wmMeeting(it.meeting);
+  return !it.draft&&wmCanEdit(it.meeting)&&(!it.linked||wmIsMe(it.delegator)||!!(m&&m.created_by&&wmIsMe(m.created_by))); }
 window.wmEditItem=function(id){
   const it=wmFind(id); if(!it||!wmItemEditable(it)) return;
   const due=it.due?String(it.due).slice(0,10):'';
