@@ -11295,9 +11295,9 @@ function wmRecsHtml(m){
       :(Date.now()-new Date(r.started_at).getTime()>6*3600e3?'stopped before it finished - the parts that arrived are kept':r.source==='uploaded'?'uploading on another device':'recording on another device');
     h+=`<div class="wm-reclist">`+rows.map(r=>{ const what=r.source==='uploaded'?esc(r.file_name||'Uploaded file'):'Recorded '+esc(wmClock(r.started_at))+(r.ended_at?' – '+esc(wmClock(r.ended_at)):'');
       const d=wmRecMins(r.duration_seconds);
-      const by=(r.source==='uploaded'?'Uploaded':'Recorded')+' by '+wmName(r.created_by);
-      return r.status==='ready'?`<button type="button" class="wm-recrow ready" onclick="wmRecOpen(${r.id})" title="${esc(by)} - open the transcript"><i class="fa-solid fa-file-lines"></i>${what}${d?' · '+d:''} · ${esc(st(r))}<b>Open</b></button>`
-        :`<span class="wm-recrow ${r.status}" title="${esc(by)}">${r.status==='transcribing'?'<i class="fa-solid fa-spinner fa-spin"></i>':`<i class="fa-solid ${r.source==='uploaded'?'fa-file-audio':'fa-microphone'}"></i>`}${what}${d?' · '+d:''} · ${esc(st(r))}</span>`; }).join('')+wmRecDlHtml(m,rows)+`</div>`;
+      const by=(r.source==='uploaded'?'Uploaded':'Recorded')+' by '+wmName(r.created_by), rvw=wmCanEdit(m.id)&&!WM.ro;
+      return r.status==='ready'?`<button type="button" class="wm-recrow ready" onclick="wmRecTab(${r.id})" title="${esc(by)} - open the transcript in a new tab"><i class="fa-solid fa-file-lines"></i>${what}${d?' · '+d:''} · ${esc(st(r))}<b>Open <i class="fa-solid fa-arrow-up-right-from-square"></i></b></button><button type="button" class="wm-recrow wm-recrv" onclick="wmRecOpen(${r.id})" title="${rvw?'Add, edit or skip the suggestions, name the speakers, play the sound':'See the suggestions and play the sound'}"><i class="fa-solid ${rvw?'fa-list-check':'fa-headphones'}"></i>${rvw?'Review'+(r.n_left?' '+r.n_left:''):'Listen'}</button>`
+        :`<span class="wm-recrow ${r.status}" title="${esc(by)}">${r.status==='transcribing'?'<i class="fa-solid fa-spinner fa-spin"></i>':`<i class="fa-solid ${r.source==='uploaded'?'fa-file-audio':'fa-microphone'}"></i>`}${what}${d?' · '+d:''} · ${esc(st(r))}</span>`; }).join('')+wmRecAllBtn(m,rows)+wmRecDlHtml(m,rows)+`</div>`;
   }
   return h;
 }
@@ -11389,6 +11389,59 @@ window.wmRecDownload=async function(mid){
   }catch(e){ toast('Could not make the download: '+(e.message||e),'err'); }
   finally{ WM.recDl=null; if(WM.cur===mid) wmPaintRecUi(); }
 };
+/* 3 Dec: a meeting recorded more than once - all its transcripts as one, in the order the recordings began. The
+   times run on as in the "Download all as one" MP3 above (each recording after the first starts 2 seconds after
+   the one before ended), so a time here is the same moment in that file. Read only: suggestions are reviewed in
+   each recording's own window. */
+function wmRecAllRows(rows){ return (rows||[]).filter(r=>r.status==='ready').sort((a,b)=>String(a.started_at)<String(b.started_at)?-1:1); }
+function wmRecAllBtn(m,rows){
+  const n=wmRecAllRows(rows).length; if(n<2) return '';
+  return `<button type="button" class="wm-recrow ready wm-recall" onclick="wmRecOpenAll(${m.id})" title="The transcripts of all ${n} recordings, one after the other, in one window"><i class="fa-solid fa-layer-group"></i>All ${n} transcripts as one<b>Open <i class="fa-solid fa-arrow-up-right-from-square"></i></b></button>`;
+}
+function wmRecAllWhat(r){ return r.source==='uploaded'?(r.file_name||'Uploaded file'):'Recorded '+wmClock(r.started_at)+(r.ended_at?' – '+wmClock(r.ended_at):''); }
+window.wmRecOpenAll=async function(mid){
+  const m=wmMeeting(mid), rows=wmRecAllRows((WM_RECS[mid]||{}).rows); if(!m||rows.length<2) return;
+  // the tab is opened at once, while the click still counts (a tab opened later is blocked as a pop-up)
+  const w=window.open('','_blank');
+  if(!w){ toast('Your browser blocked the new tab. Allow pop-ups for this site, then press Open again.','warn'); return; }
+  try{ w.document.open(); w.document.write('<!doctype html><meta charset="utf-8"><title>Meeting transcript</title><p style="font-family:Segoe UI,Arial,sans-serif;color:#5C6275;padding:28px">Putting the transcripts together…</p>'); w.document.close(); }catch(_e){}
+  const recs=[];
+  try{ for(const x of rows){ const {data,error}=await sb.rpc('ops_rec_get',{p_id:x.id}); if(error) throw error; const r=Array.isArray(data)?data[0]:data; if(r) recs.push(r); } }
+  catch(e){ try{ w.close(); }catch(_e){} toast('Could not open the transcripts: '+(e.message||e),'err'); return; }
+  let off=0;
+  const parts=recs.map((r,i)=>{ if(i) off+=2;
+    const last=Math.max(0,...String(r.transcript||'').split('\n').map(l=>wmRecTs(l).secs||0)), dur=Number(r.duration_seconds)||last;
+    const p={r,i,off,dur,sp:(r.suggestions||{}).speakers||{}}; off+=dur; return p; });
+  const A={m,parts,total:off,en:parts.some(p=>p.r.transcript_en&&p.r.transcript_en!==p.r.transcript)};
+  try{ w.document.open(); w.document.write(wmRecAllHtml(A)); w.document.close(); w.focus(); }
+  catch(e){ try{ w.close(); }catch(_e){} toast('Could not show the transcripts: '+(e.message||e),'err'); }
+};
+// The lines of all the recordings, as spoken (en=false) or in English.
+function wmRecAllBody(A,en){
+  return A.parts.map(p=>{
+    const t=en&&p.r.transcript_en?p.r.transcript_en:p.r.transcript||'';
+    const lines=String(t).split('\n').filter(l=>l.trim()).map(l=>{
+      const {secs,rest}=wmRecTs(l), x=rest.match(WM_REC_LBL), tm=secs!=null?wmRecClk(secs+p.off):'';
+      const h=x?`<b>${esc(p.sp[x[2].trim()]||x[2].trim())}:</b>${esc(x[3])}`:esc(rest);
+      return `<div class="ln"><span class="tm">${tm}</span><span>${h}</span></div>`; }).join('');
+    return `<div class="ses">Recording ${p.i+1} · ${esc(wmRecAllWhat(p.r))}<span>${wmRecClk(p.off)} – ${wmRecClk(p.off+p.dur)}</span></div>`+(lines||'<p class="none">No speech was heard.</p>');
+  }).join('');
+}
+// The page in its own tab: read it there, switch As spoken / English, print it from there.
+function wmRecAllHtml(A){
+  const m=A.m, when=wmFmt(m.meeting_date)+(m.start_time?', '+String(m.start_time).slice(0,5):'');
+  const langs=[...new Set(A.parts.flatMap(p=>String((p.r.suggestions||{}).languages||'').split(/\s*,\s*/)).filter(Boolean))].join(', ');
+  const sw=A.en?'<span class="sw noprint"><button class="on" onclick="sw(this,\'t\')">As spoken</button><button onclick="sw(this,\'en\')">English</button></span>':'';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc('Meeting transcript - '+(m.kind||'Meeting')+' '+wmFmtS(m.meeting_date))+'</title><style>'+WM_REC_PRINT_CSS+WM_REC_TAB_CSS+'</style></head><body>'
+    +'<div class="bar noprint"><span>All '+A.parts.length+' recordings of this meeting, one after the other. To keep a copy, press Print and choose “Save as PDF”.</span><button onclick="window.print()">Print</button></div>'
+    +`<div class="brand">THE JAIN GROUP · JAINE-MEETINGS</div><h1>${esc(m.kind||'Meeting')} — transcript</h1>`
+    +`<div class="meta">${[when,A.parts.length+' recordings',wmRecMins(A.total),langs?esc(langs):'',(m.attendees||[]).length?(m.attendees.length+' in the meeting: '+m.attendees.map(esc).join(', ')):''].filter(Boolean).join(' · ')}</div>`
+    +'<div class="ai">Written by AI from the sound of the meeting - names, figures and dates should be checked. The times run on from one recording to the next, as in the downloaded MP3. To add suggestions, press Review next to each recording in JainE-Meetings.</div>'
+    +`<h2>Transcript<small>${A.parts.length} recordings</small>${sw}</h2>`
+    +'<div id="tx-t">'+wmRecAllBody(A,false)+'</div>'+(A.en?'<div id="tx-en" style="display:none">'+wmRecAllBody(A,true)+'</div>':'')
+    +(A.en?'<script>function sw(b,k){document.getElementById("tx-t").style.display=k==="t"?"":"none";document.getElementById("tx-en").style.display=k==="en"?"":"none";[].forEach.call(b.parentNode.children,function(x){x.className=x===b?"on":""});}<\/script>':'')
+    +'</body></html>';
+}
 // Start the transcriber now rather than at its next two-minute round (it only works its queue).
 async function wmRecPoke(){
   try{ const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) return;
@@ -11609,7 +11662,10 @@ const WM_REC_PRINT_CSS='*{box-sizing:border-box}body{font-family:"Segoe UI","Nir
   +'.none{color:#7A8095;font-style:italic}'
   +'.ln.sg{background:#FFF6D6;border-left:3px solid #E0A100;padding-left:5px;margin-left:-8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ln .tg{font-style:normal;font-size:10px;font-weight:600;color:#8A6500;background:#FFE9A8;border-radius:3px;padding:0 4px;margin-left:4px;white-space:nowrap}'
   +'@media print{body{padding:0}.noprint{display:none}h2{break-after:avoid}.ses{break-after:avoid}tr,.ln{break-inside:avoid}@page{margin:14mm 12mm}}';
-function wmRecPrintHtml(){
+// 3 Dec: the same page opened to read in a tab of its own (wider, the As spoken / English switch).
+const WM_REC_TAB_CSS='body{max-width:980px;margin:0 auto}h2 .sw{margin-left:auto;display:inline-flex;gap:2px;background:#EEF0F5;border-radius:8px;padding:2px}h2{display:flex;align-items:baseline;gap:8px}'
+  +'h2 .sw button{font:inherit;font-size:12px;border:0;background:none;padding:3px 10px;border-radius:6px;cursor:pointer;color:#5C6275;text-transform:none;letter-spacing:0}h2 .sw button.on{background:#fff;color:#1F2433;font-weight:600}';
+function wmRecPrintHtml(view){
   const v=WM.recView, r=v.r, g=r.suggestions||{}, rv=g.review||{}, sp=g.speakers||{}, m=wmMeeting(r.meeting_id);
   const en=v.txk==='en'&&v.en, t=en?v.en:v.t;
   const when=m?wmFmt(m.meeting_date)+(m.start_time?', '+String(m.start_time).slice(0,5):''):'';
@@ -11628,8 +11684,8 @@ function wmRecPrintHtml(){
     const sk=wmRecSugAt().byLine.get(wmRecLid(o.secs,o.i))||[];
     return head+`<div class="ln${sk.length?' sg':''}"><span class="tm">${o.secs!=null?wmRecClk(o.secs):''}</span><span>${body}${sk.map(k=>` <em class="tg">${esc(wmRecSugLabel(k))}</em>`).join('')}</span></div>`; }).join('');
   const sec=(h,n,inner)=>`<h2>${h}<small>${n}</small></h2>${inner}`;
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'+esc('Meeting recording - '+(m?m.kind+' '+wmFmtS(m.meeting_date):''))+'</title><style>'+WM_REC_PRINT_CSS+'</style></head><body>'
-    +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc('Meeting recording - '+(m?m.kind+' '+wmFmtS(m.meeting_date):''))+'</title><style>'+WM_REC_PRINT_CSS+(view?WM_REC_TAB_CSS:'')+'</style></head><body>'
+    +(view?'<div class="bar noprint"><span>This recording in a tab of its own. To add or skip suggestions or play the sound, press Review next to it in JainE-Meetings. To keep a copy, press Print and choose “Save as PDF”.</span><button onclick="window.print()">Print</button></div>':'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>')
     +`<div class="brand">THE JAIN GROUP · JAINE-MEETINGS</div><h1>${esc(m?m.kind:'Meeting')} — recording</h1>`
     +`<div class="meta">${[when,r.duration_seconds?wmRecMins(r.duration_seconds):'',g.languages?esc(g.languages):'',m&&(m.attendees||[]).length?(m.attendees.length+' in the meeting: '+m.attendees.map(esc).join(', ')):'','Printed '+new Date().toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' · ')}</div>`
     +'<div class="ai">Written by AI from the sound of the meeting - names, figures and dates should be checked.</div>'
@@ -11642,6 +11698,23 @@ function wmRecPrintHtml(){
     +sec('Transcript'+(en?' (English)':v.en&&v.en!==v.t?' (as spoken)':''),all.length&&timed?all.length+' session'+(all.length===1?'':'s'):'',tx||'<p class="none">No speech was heard.</p>')
     +'</body></html>';
 }
+/* 3 Dec: Open = the recording in a tab of its own - the printout's page (summary, suggestions, transcript) without
+   the print dialog. The window (Review) is where suggestions are added or skipped and the sound is played. */
+window.wmRecTab=async function(id){
+  // the tab is opened at once, while the click still counts (a tab opened later is blocked as a pop-up)
+  const w=window.open('','_blank');
+  if(!w){ toast('Your browser blocked the new tab. Allow pop-ups for this site, then press Open again.','warn'); return; }
+  try{ w.document.open(); w.document.write('<!doctype html><meta charset="utf-8"><title>Meeting recording</title><p style="font-family:Segoe UI,Arial,sans-serif;color:#5C6275;padding:28px">Opening the transcript…</p>'); w.document.close(); }catch(_e){}
+  let r;
+  try{ const {data,error}=await sb.rpc('ops_rec_get',{p_id:id}); if(error) throw error; r=Array.isArray(data)?data[0]:data; if(!r) throw new Error('not found'); }
+  catch(e){ try{ w.close(); }catch(_e){} toast('Could not open the transcript: '+(e.message||e),'err'); return; }
+  // wmRecPrintHtml reads WM.recView: this recording for a moment, then whatever was open before
+  const keep=WM.recView;
+  WM.recView={r,t:r.transcript||'',en:r.transcript_en||'',edit:null,busy:null,txk:'t',spk:false};
+  try{ w.document.open(); w.document.write(wmRecPrintHtml(true)); w.document.close(); w.focus(); }
+  catch(e){ try{ w.close(); }catch(_e){} toast('Could not show the transcript: '+(e.message||e),'err'); }
+  finally{ WM.recView=keep; }
+};
 window.wmRecPrint=function(){
   if(!WM.recView) return;
   const w=window.open('','_blank');
@@ -14293,7 +14366,8 @@ const WM_CSS='<style id="wmCss">'
   +'@media(max-width:600px){.wm-recs{margin:0 14px 12px}.wm-recb,.wm-recon{margin-right:6px}}'
   +'button.wm-recrow{font:inherit;font-size:12px;cursor:pointer;background:#EAF7F0;border-color:#CBEBD9;color:#1C5E3C}button.wm-recrow:hover{background:#DDF2E6}'
   +'.wm-recrow.wm-recdl{background:#F1EFFF;border-color:#DAD5FF;color:#4A3FC0}button.wm-recrow.wm-recdl:hover{background:#E6E2FF}.wm-recrow.wm-recdl b{font-size:10.5px;opacity:.75}'
-  +'button.wm-recrow b{margin-left:4px;color:#1E8A55}'
+  +'button.wm-recrow b{margin-left:4px;color:#1E8A55}button.wm-recrow b i{color:inherit;font-size:10px;margin-left:2px}'
+  +'button.wm-recrow.wm-recrv{background:#fff;border-color:#DADDE6;color:#4A4F63}button.wm-recrow.wm-recrv:hover{background:#F6F7FA;border-color:#5B4BE8}button.wm-recrow.wm-recrv i{color:#5B4BE8}'
   +'.wm-recrow.transcribing{background:#F4F2FF;border-color:#DDD8FF;color:#4A3FC0}.wm-recrow.transcribing i{color:#5B4BE8}'
   +'.wm-rt-modal{max-width:760px;width:calc(100% - 32px)}'
   +'.wm-rt{max-height:72vh;overflow:auto;font-size:13px;color:#2B2F40}'
@@ -14326,7 +14400,7 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rt-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}'
   +'.wm-rt-chips button{border:1px solid #E3E5EC;background:#fff;border-radius:9px;padding:5px 10px;font:inherit;font-size:12.5px;text-align:left;cursor:pointer;color:#2B2F40}'
   +'.wm-rt-chips button small{display:block;color:#7A8095;font-size:11px}.wm-rt-chips button.on{border-color:#5B4BE8;background:#F4F2FF}.wm-rt-chips button.on b{color:#4A3FC0}'
-  +'.wm-rt-prb{margin-left:auto;margin-right:14px;font-size:12.5px}.wm-td-prb{margin-right:8px;font-size:12px}'
+  +'.wm-rt-prb{margin-left:auto;margin-right:14px;font-size:12.5px}.wm-rt-prb+.wm-rt-prb{margin-left:0}.wm-rt-prb:has(+.wm-rt-prb){margin-right:12px}.wm-td-prb{margin-right:8px;font-size:12px}'
   +'.wm-rt-pl{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:8px 10px;border:1px solid #E3E5EC;border-radius:10px;background:#FAFAFD}.wm-rt-pl.on{border-color:#5B4BE8;background:#F4F2FF}'
   +'.wm-rt-pl .pp{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:#5B4BE8;color:#fff;cursor:pointer;font-size:13px}.wm-rt-pl .pp:hover{background:#4A3FC0}'
   +'.wm-rt-pl .mid{flex:1;min-width:0}.wm-rt-pl .lb{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#2B2F40}.wm-rt-pl .lb b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wm-rt-pl .lb b i{color:#5B4BE8;margin-right:3px}.wm-rt-pl .lb span{flex:none;color:#7A8095;font-size:11.5px;font-variant-numeric:tabular-nums}'
