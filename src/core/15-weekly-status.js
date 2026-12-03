@@ -948,7 +948,9 @@ function wmRecSugHtml(){
     +((g.decisions||[]).length?`<div class="wm-rt-sec"><h4>Decisions <span>${g.decisions.length}</span></h4>${g.decisions.map(t=>`<div class="wm-rt-it"><i class="fa-solid fa-check"></i><div class="tx">${esc(t)}</div></div>`).join('')}</div>`:'');
   return head+(body||'<div class="wm-mute" style="margin:8px 0">Nothing to suggest - no tasks, to-dos or decisions were heard.</div>');
 }
-function wmRecPaintSug(){ const h=$('wmRtSug'); if(h) h.innerHTML=wmRecSugHtml(); }
+function wmRecPaintSug(){ const h=$('wmRtSug'); if(h) h.innerHTML=wmRecSugHtml(); wmRecRetag(); }
+// 3 Dec: the tags on the transcript lines follow who a task is given to (and Add / Skip) without redrawing the transcript.
+function wmRecRetag(){ document.querySelectorAll('#wmRtTx [data-sg]').forEach(b=>{ b.textContent=wmRecSugLabel(b.getAttribute('data-sg')); }); }
 /* 3 Dec: the recording printed - summary, decisions, every suggestion with what was done with it (added,
    skipped, not yet), and the transcript in the language on screen (As spoken / English), all of it, with its
    sessions, times and the speakers' names. A clean page in a new tab; the print window opens by itself and
@@ -986,7 +988,7 @@ function wmRecPrintHtml(){
   const tx=lines.map(o=>{ if(!o.l.trim()) return '';
     let head=''; if(timed&&all.length&&o.si!==prev){ prev=o.si; const x=all[o.si]; head=`<div class="ses">${esc(x.l)}<span>${wmRecClk(Math.max(0,x.from))} – ${wmRecClk(Math.min(dur,x.to))}</span></div>`; }
     const x=o.rest.match(WM_REC_LBL), body=x?`<b>${esc(sp[x[2].trim()]||x[2].trim())}:</b>${esc(x[3])}`:esc(o.rest);
-    const sk=wmRecSugAt().byLine.get(wmRecLid(o.secs,o.i))||[];
+    const sk=wmRecSugAt().byLine.get(wmRecLid(o.secs,o.i,o.ord))||[];
     return head+`<div class="ln${sk.length?' sg':''}"><span class="tm">${o.secs!=null?wmRecClk(o.secs):''}</span><span>${body}${sk.map(k=>` <em class="tg">${esc(wmRecSugLabel(k))}</em>`).join('')}</span></div>`; }).join('');
   const sec=(h,n,inner)=>`<h2>${h}<small>${n}</small></h2>${inner}`;
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc('Meeting recording - '+(m?m.kind+' '+wmFmtS(m.meeting_date):''))+'</title><style>'+WM_REC_PRINT_CSS+'</style></head><body>'
@@ -1090,10 +1092,11 @@ function wmRecSessions(r){
 // The transcript's lines with their session (si, an index into the sessions; null when there are none).
 // A line with no time of its own goes with the line before it.
 function wmRecLines(t,ses){
-  let last=0;
+  let last=0; const seen={};
   return String(t).split('\n').map((l,i)=>{ const {secs,rest}=wmRecTs(l); if(secs!=null) last=secs;
     let si=null; if(ses.length){ si=0; for(let j=0;j<ses.length;j++) if(last>=ses[j].from) si=j; }
-    return {i,l,rest,secs,at:last,si}; });
+    const ord=secs!=null?(seen[secs]=(seen[secs]||0)+1)-1:0;
+    return {i,l,rest,secs,at:last,si,ord}; });
 }
 window.wmRecSv=function(x){ const v=WM.recView; v.sv=x; v.line=null; v.dup=null; wmRecPaintTx(); };
 /* 3 Dec: the lines the suggestions came from are highlighted in the transcript, each with a small tag (Task 3,
@@ -1103,25 +1106,54 @@ window.wmRecSv=function(x){ const v=WM.recView; v.sv=x; v.line=null; v.dup=null;
    a transcript without times is matched line by line. Decisions have no place of their own and are not marked. */
 const wmRecNorm=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
 function wmRecAtSecs(a){ const x=String(a||'').trim().match(/^\[?(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\]?$/); return x?Number(x[1]||0)*3600+Number(x[2])*60+Number(x[3]):null; }
-const wmRecLid=(secs,i)=>secs!=null?'s'+secs:'i'+i;
+// 3 Dec: two lines can start in the same second ("[15:02] Speaker 6: হুম" then "[15:02] Speaker 2: ..."): each has its own id
+const wmRecLid=(secs,i,ord)=>secs!=null?'s'+secs+(ord?'.'+ord:''):'i'+i;
 function wmRecSugAt(){
   const v=WM.recView; if(v.sugAt) return v.sugAt;
   const g=v.r.suggestions||{}, byKey={}, byLine=new Map();
-  const rows=t=>String(t||'').split('\n').map((l,i)=>{ const o=wmRecTs(l), x=o.rest.match(WM_REC_LBL); return {i,secs:o.secs,n:wmRecNorm(x?x[3]:o.rest)}; }).filter(o=>o.n);
+  const rows=t=>{ const seen={}; return String(t||'').split('\n').map((l,i)=>{ const o=wmRecTs(l), x=o.rest.match(WM_REC_LBL);
+    const ord=o.secs!=null?(seen[o.secs]=(seen[o.secs]||0)+1)-1:0; return {i,secs:o.secs,ord,n:wmRecNorm(x?x[3]:o.rest)}; }).filter(o=>o.n); };
   const pool=[...rows(v.t),...(v.en&&v.en!==v.t?rows(v.en):[])], timed=pool.some(o=>o.secs!=null);
   const find=q=>{ q=wmRecNorm(q); if(q.length<4) return null;
     let hit=pool.find(o=>o.n.includes(q)); if(hit) return hit;
     const w=[...new Set(q.split(' ').filter(x=>x.length>2))]; if(w.length<2) return null;
     let best=null, bs=0; pool.forEach(o=>{ const s=w.filter(x=>o.n.includes(x)).length/w.length; if(s>bs){ bs=s; best=o; } });
     return bs>=0.6?best:null; };
-  const put=(k,x)=>{ let secs=timed?wmRecAtSecs(x.at):null, i=null;
-    if(secs!=null){ const near=pool.filter(o=>o.secs!=null).reduce((a,o)=>!a||Math.abs(o.secs-secs)<Math.abs(a.secs-secs)?o:a,null); if(near) secs=near.secs; }   // to a line's own time
-    else { const o=x.quote?find(x.quote):null; if(!o) return; secs=o.secs; i=o.i; }
-    const lid=wmRecLid(secs,i); byKey[k]={secs,i,lid}; byLine.set(lid,[...(byLine.get(lid)||[]),k]); };
+  /* 3 Dec: the time the analysis gives is only roughly right, and a one-word reply ("হুম", "yes", "ঠিক আছে") often starts
+     in the same second as the order itself. So, of the lines within 20 s of it, the one sharing most words with the
+     suggestion's quote (and its title) is marked; a line of under three words only when nothing else is near. */
+  const words=q=>[...new Set(wmRecNorm(q).split(' ').filter(x=>x.length>2))];
+  const put=(k,x)=>{ let secs=timed?wmRecAtSecs(x.at):null, i=null, ord=0;
+    if(secs!=null){
+      const w=words((x.quote||'')+' '+(x.title||x.text||'')), t0=secs;
+      let near=pool.filter(o=>o.secs!=null&&Math.abs(o.secs-t0)<=20);
+      const full=near.filter(o=>o.n.split(' ').length>=3); if(full.length) near=full;
+      if(!near.length) near=pool.filter(o=>o.secs!=null).sort((a,b)=>Math.abs(a.secs-t0)-Math.abs(b.secs-t0)).slice(0,1);
+      const sc=o=>(w.length?w.filter(y=>o.n.includes(y)).length/w.length:0)-Math.abs(o.secs-t0)/1000;
+      const best=near.reduce((a,o)=>!a||sc(o)>sc(a)?o:a,null);
+      if(best){ secs=best.secs; ord=best.ord; }
+    }
+    else { const o=x.quote?find(x.quote):null; if(!o) return; secs=o.secs; i=o.i; ord=o.ord||0; }
+    const lid=wmRecLid(secs,i,ord); byKey[k]={secs,i,lid}; byLine.set(lid,[...(byLine.get(lid)||[]),k]); };
   (g.tasks||[]).forEach((x,j)=>put('t'+j,x)); (g.todos||[]).forEach((x,j)=>put('d'+j,x)); (g.notes||[]).forEach((x,j)=>put('n'+j,x));
   return v.sugAt={byKey,byLine};
 }
-function wmRecSugLabel(k){ const x=wmRecItem(k)||{}; return k[0]==='t'?'Task '+(Number(k.slice(1))+1):k[0]==='d'?(x.list==='future'?'For later':'To try'):(x.kind==='opportunity'?'Opportunity':'Obstacle'); }
+/* 3 Dec: a task's tag on its transcript line says who it is for ("Task 1 · Riya", "Task 6 · Manash") - once added, the
+   people the task was really given to; before that, the ones picked or named; else "Unassigned". A task added as an
+   obstacle or opportunity says that instead. */
+function wmRecSugLabel(k){
+  const x=wmRecItem(k)||{};
+  if(k[0]==='d') return x.list==='future'?'For later':'To try';
+  if(k[0]==='n') return x.kind==='opportunity'?'Opportunity':'Obstacle';
+  const n='Task '+(Number(k.slice(1))+1), v=WM.recView, d=(((v&&v.r&&v.r.suggestions)||{}).review||{})[k];
+  if(d&&d.kind&&d.kind!=='task') return n+' · '+(d.kind==='opportunity'?'Opportunity':'Obstacle');
+  if(d&&d.s==='skipped') return n+' · Skipped';
+  let who=[];
+  if(d&&d.s==='added'){ const it=d.ref!=null?(WM.items||[]).find(o=>o.id===d.ref):null;
+    if(it) who=(it.mem||[]).length?it.mem.map(wmFirst):it.owner?[String(it.owner).trim().split(/\s+/)[0]]:[]; }
+  else if(v) who=wmRecWhoGet(k).map(wmFirst);
+  return n+' · '+(who.filter(Boolean).join(', ')||'Unassigned');
+}
 window.wmRecGoLine=function(k){
   const v=WM.recView, a=wmRecSugAt().byKey[k]; if(!v||!a) return;
   if(v.sv!=null&&v.sv!=='full'){ v.sv='full'; wmRecPaintTx(); }
@@ -1165,9 +1197,9 @@ function wmRecTxHtml(t){
       :d?`<span class="wm-rl-tag there" title="It was already in the meeting, so nothing new was added"><i class="fa-solid fa-clone"></i> Already there</span>`
       :busy?'<i class="fa-solid fa-spinner fa-spin wm-rl-sp"></i>'
       :can?`<button type="button" class="wm-rl-add${open?' on':''}" title="Make this a task, obstacle or opportunity" onclick="wmRecLine(${i})"><i class="fa-solid fa-plus"></i></button>`:'';
-    const sk=wmRecSugAt().byLine.get(wmRecLid(o.secs,i))||[];
-    const sg=sk.map(k=>{ const x=wmRecItem(k)||{}; return `<button type="button" class="wm-rl-sug ${k[0]==='t'?'s-t':k[0]==='d'?'s-d':x.kind==='opportunity'?'s-op':'s-ob'}" onclick="wmRecGoSug('${k}')" title="${esc('Suggested from this line: '+(x.title||x.text||''))}">${esc(wmRecSugLabel(k))}</button>`; }).join('');
-    return head+`<div class="ln${open?' open':''}${d?' done':''}${sk.length?' sug':''}" data-lid="${wmRecLid(o.secs,i)}"><span class="t">${h}</span>${sg}${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:rest).trim()):'');
+    const sk=wmRecSugAt().byLine.get(wmRecLid(o.secs,i,o.ord))||[];
+    const sg=sk.map(k=>{ const x=wmRecItem(k)||{}; return `<button type="button" data-sg="${k}" class="wm-rl-sug ${k[0]==='t'?'s-t':k[0]==='d'?'s-d':x.kind==='opportunity'?'s-op':'s-ob'}" onclick="wmRecGoSug('${k}')" title="${esc('Suggested from this line: '+(x.title||x.text||''))}">${esc(wmRecSugLabel(k))}</button>`; }).join('');
+    return head+`<div class="ln${open?' open':''}${d?' done':''}${sk.length?' sug':''}" data-lid="${wmRecLid(o.secs,i,o.ord)}"><span class="t">${h}</span>${sg}${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:rest).trim()):'');
   }).join('');
   return top+'<div class="wm-rt-tx'+(can?' can':'')+'">'+(body||'<div class="wm-mute">Nothing was said in this session.</div>')+'</div>';
 }

@@ -152,15 +152,26 @@ Never use this list to guess who is speaking:
 ${staff}`;
 }
 
+/* 3 Dec 2026: which letters. Gemini wrote Hindi in Bengali letters ("ঠিক হে", "কাহা পর") in these Kolkata meetings,
+   which the owner could not read or search. The script follows the LANGUAGE of each sentence, never the city. */
+const SCRIPT_SHORT = "write every language in its own letters: Hindi ONLY in Devanagari (ठीक है, कहाँ पर, हम लोग), Bengali ONLY in Bengali script (ঠিক আছে, আমরা), English and English words in English letters (video, shoot, CRM). Never write Hindi in Bengali letters, even when the speaker is Bengali or the sentence mixes languages; switch letters mid-sentence when the language switches.";
+const SCRIPT_RULE = `LETTERS. Decide the letters by the language of each sentence or phrase, not by the city or the speaker:
+- Hindi in Devanagari only: "ठीक है", "कहाँ पर क्या opportunity है", "हम लोग discuss करते हैं". WRONG: "ঠিক হে", "কাহা পর", "হাম লোগ".
+- Bengali in Bengali script only: "ঠিক আছে", "আমরা করছি".
+- English words in English letters: "video", "shoot", "CRM", "opportunity".
+A sentence that mixes Hindi and Bengali switches letters where the language switches.`;
+
 const WHO = `WHO IS SPEAKING. You cannot know who a voice belongs to, so do not guess. Label every turn "Speaker 1:", "Speaker 2:"...
 (the same number for the same voice all the way through, numbered in the order they first speak). Use a person's name
 instead ONLY when the recording itself proves it: that speaker says their own name ("Pallabi Deb here"), or is called
 by name and answers in the very next turn. The name must be one you heard in the recording, never one taken from the
-lists above. When in doubt, keep "Speaker N".`;
+lists above. When in doubt, keep "Speaker N".
+
+${SCRIPT_RULE}`;
 
 // What was said - Gemini, from the sound.
 const TX_FIELDS = `  "languages": "the languages spoken, e.g. English, Hindi",
-  "transcript": "everything said, in order, one line per turn. Each line starts with the time the turn begins, counted from the start of this recording, in square brackets ('[0:05]', '[12:40]', '[1:02:13]'), then its label and a colon ('[12:40] Speaker 1: ...', or a proven name as above). A turn longer than about a minute is split into lines of up to a minute, each with its own time. Write each turn in the language it was spoken (Hindi in Devanagari, Bengali in Bengali script). Leave out only silence and noise.",
+  "transcript": "everything said, in order, one line per turn. Each line starts with the time the turn begins, counted from the start of this recording, in square brackets ('[0:05]', '[12:40]', '[1:02:13]'), then its label and a colon ('[12:40] Speaker 1: ...', or a proven name as above). A turn longer than about a minute is split into lines of up to a minute, each with its own time. Write each turn in the language it was spoken, and ${SCRIPT_SHORT} Leave out only silence and noise.",
   "transcript_en": "the same transcript in English, turn by turn, with exactly the same times and labels on the same lines. If everything was in English, repeat it."`;
 
 // What it means - ChatGPT, from the transcript text.
@@ -178,9 +189,25 @@ const AN_FIELDS = `  "summary": "ONE string (not a list): 5 to 10 short lines in
              "quote": "the few words where it came up, as spoken, under 20 words", "at": "the time of that transcript line ('12:40')"}],
   "notes": [{"text": "an obstacle in the way, or an opportunity, short English", "kind": "obstacle or opportunity",
              "quote": "the few words where it came up, as spoken, under 20 words", "at": "the time of that transcript line ('12:40')"}]`;
+/* 3 Dec 2026: the owner found nonsense in the suggestions - a task pinned on "hmm" at 15:02, work said TO Shreyansh given
+   to Manash (who was only to brief him), a question line as the place a task was given, the same work listed twice.
+   These rules say how to pick the person and the line, and what is not an item at all. */
 const AN_RULES = `Only list what was really said. A task needs something to be done; a person only when one was named or clearly answered
 "I will do it" - a "Speaker N" label is not a name. When a day or time is said ("on Monday", "by Friday", "next week"),
-work out its date from the meeting date above and put it in "due"; when none is said, leave "due" empty - never invent one. If the transcript is empty, return empty strings and empty lists.`;
+work out its date from the meeting date above and put it in "due"; when none is said, leave "due" empty - never invent one. If the transcript is empty, return empty strings and empty lists.
+WHO DOES IT ("person"). The person is the one the work was GIVEN to: the one addressed by name when it was said
+("Shreyansh, you have to do this with ..."), the one who answered "I will do it", or the one who was asked "what are your
+to-dos, Riya?" and then listed them. A name only MENTIONED in the line is not the doer: in "Shreyansh, do this; Manas da will
+brief you" the doer is Shreyansh, not Manas. Names are said short or as nicknames ("Manas da", "Shreyansh") - put the matching
+full name from the company list in "person" (match by sound: Shreyansh = Sriyans), and the name as said in "person_said".
+When two people share it, name the one it was given to and say the other in the title ("... with Manas").
+WHICH LINE ("at" and "quote"). The line where the work itself was given or promised - the line that says WHAT is to be done
+or WHO will do it. Never a reply or filler ("hmm", "ok", "yes", "ঠিক আছে", "हाँ"), never a question ("which one?", "is this
+for both of you?"), never a line that is only about something else. When it was given over a few lines, take the first line
+that says what is to be done; the quote must be words from that same line.
+WHAT IS NOT AN ITEM. Acknowledgements, questions, jokes, chit-chat, calling someone into the room, examples of other
+companies' ads told as inspiration, and anything that only describes what someone did in the past. The same piece of work
+once only - not as two tasks, and not as both a task and a to-do; an obstacle or opportunity may still be a note.`;
 
 // Gemini's prompt: only what was said (the English copy left out of a long recording - see LONG_SECS).
 function prompt(rec: any, long = false): string {
@@ -235,8 +262,9 @@ function shape(o: any) {
   };
 }
 
-// A text-only Gemini reply (no sound): its JSON, shaped.
-async function geminiText(text: string) {
+// A text-only Gemini reply (no sound): its JSON as it came (geminiRaw), or shaped (geminiText).
+async function geminiText(text: string) { return shape(await geminiRaw(text)); }
+async function geminiRaw(text: string): Promise<any> {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
     body: JSON.stringify({
@@ -249,7 +277,44 @@ async function geminiText(text: string) {
   const cand = body?.candidates?.[0];
   const out = (cand?.content?.parts || []).map((p: any) => p?.text || "").join("");
   if (!out) throw new Error(`Gemini returned nothing (${cand?.finishReason || "no reason given"})`);
-  return shape(JSON.parse(out));
+  return JSON.parse(out);
+}
+
+// 3 Dec: put a kept transcript's Hindi into Devanagari, 60 lines at a time, 5 at once. A block whose answer does
+// not keep the same number of lines with the same "[time] label:" starts is left as it was.
+async function rescript(t: string, from = 0, to = Infinity) {
+  const lines = t.split("\n"), N = 60, blocks: string[][] = [];
+  for (let i = 0; i < lines.length; i += N) blocks.push(lines.slice(i, i + N));
+  const head = (l: string) => (l.match(/^\[[^\]]*\]\s*[^:]{0,60}:/) || [""])[0];
+  const ask = (b: string[]) => `Below are lines of a meeting transcript in English, Hindi and Bengali. Some Hindi was wrongly written in
+Bengali letters. Rewrite each line so that every language is in its own letters:
+${SCRIPT_RULE}
+Change ONLY the letters: do not translate, correct, shorten, add or drop any word. Keep the "[time] label:" at the start of
+each line exactly as it is. A line that is already right is returned unchanged.
+Reply with ONE JSON object, nothing else: {"lines": [${b.length} strings, one for each line below, in the same order]}
+
+LINES:
+${JSON.stringify(b)}`;
+  let fixed = 0, kept = 0;
+  const errors: string[] = [];
+  const out: string[][] = new Array(blocks.length);
+  // 3 Dec: only blocks from..to-1 are rewritten (the rest kept as they are), so a long meeting goes in a few calls
+  const lo = Math.max(0, from), hi = Math.min(blocks.length, to);
+  for (let i = 0; i < blocks.length; i++) if (i < lo || i >= hi) out[i] = blocks[i];
+  for (let i = lo; i < hi; i += 5) {
+    await Promise.all(blocks.slice(i, Math.min(i + 5, hi)).map(async (b, k) => {
+      const at = i + k;
+      try {
+        const r = await geminiRaw(ask(b));
+        const L = Array.isArray(r?.lines) ? r.lines.map((x: any) => String(x ?? "")) : [];
+        if (L.length === b.length && L.every((x: string, n: number) => head(x) === head(b[n]))) { out[at] = L; fixed++; return; }
+        const bad = L.findIndex((x: string, n: number) => head(x) !== head(b[n]));
+        errors.push(`block ${at + 1}: ${L.length} lines back for ${b.length}${bad >= 0 ? ", line " + (bad + 1) + " start changed: " + JSON.stringify(head(L[bad])) + " for " + JSON.stringify(head(b[bad])) : ""}`);
+      } catch (e) { errors.push(`block ${at + 1}: ${String((e as any)?.message || e).slice(0, 150)}`); }
+      out[at] = b; kept++;
+    }));
+  }
+  return { transcript: out.flat().join("\n"), blocks: blocks.length, fixed, kept, errors };
 }
 
 // The English copy of a transcript already written (Gemini, text only).
@@ -538,7 +603,8 @@ async function gptHear(rec: any): Promise<{ text: string; note: string | null }>
 
 const BOTH_RULES = `Be thorough - the team does not want to miss any work. List EVERY piece of work that was asked for, agreed or
 promised (even small ones, even said in passing), every idea to try or keep for later, every obstacle and every
-opportunity, and every decision. Keep the specifics that were said: names, numbers, amounts, places, projects, dates.
+opportunity, and every decision - but only real ones, by the rules above (no filler, questions or chit-chat, and the
+same work only once). Keep the specifics that were said: names, numbers, amounts, places, projects, dates.
 Two transcripts of the same meeting are given: TRANSCRIPT 1 (Gemini, with speakers) and TRANSCRIPT 2 (heard separately
 by ChatGPT, no speakers, may be in another script or translated). Use both - something missing or unclear in one may
 be in the other. "at" and "quote" are always from TRANSCRIPT 1 (the nearest line when it was only in TRANSCRIPT 2).`;
@@ -563,7 +629,11 @@ Two AIs analysed the same meeting. Put their two lists together into ONE. Rules:
 - NEVER drop an item. Every id from both lists must appear in "from" of exactly one item of your reply.
 - Join two items only when they are clearly the same piece of work / idea / obstacle / decision. When in doubt, keep both.
 - A joined item keeps every specific detail of both (names, numbers, amounts, places, dates, who, by when); pick the
-  clearer title and add what the other had. Keep a person and a due date when either had one.
+  clearer title and add what the other had. Keep a person and a due date when either had one. When the two name DIFFERENT
+  people for the same work, keep the one the work was given to - the one addressed by name, or who said "I will do it" -
+  never one only mentioned (e.g. the one who will brief); when you cannot tell, keep the person_said of both and leave
+  "person" empty. When the two give different "at" for it, keep the line that says what is to be done, never a reply
+  like "hmm"/"ok" or a question.
 - An item may move to the right list (e.g. a to-do that someone was clearly given becomes a task).
 - The summary: 6 to 12 short lines, each starting with '- ', covering everything important from both summaries.
 Reply with ONE JSON object, nothing else:
@@ -756,6 +826,29 @@ Deno.serve(async (req: Request) => {
   // 3 Dec: ChatGPT's analysis of a recording already written, returned and NOT saved - to compare it with
   // the one kept (job secret only).
   const body = await req.json().catch(() => ({}));
+  // 3 Dec: { rescript: id } - the kept transcript with only its letters fixed (Hindi written in Bengali letters
+  // put into Devanagari), line for line, every [time] and label unchanged; saved by ops_rec_set_script, which
+  // keeps the old text in ops.rec_tx_backup. Runs in the background (job secret only); the log says how it went.
+  if (body?.rescript) {
+    if (!bySecret) return j({ error: "job secret needed" }, 401);
+    const id = Number(body.rescript);
+    const job = async (): Promise<any> => {
+      try {
+        const rec = await rpc("ops_rec_context", { p_id: id });
+        const t = String(rec?.transcript || "");
+        if (!rec?.id || !t.trim()) { console.log(`[meeting-transcribe] rescript ${id}: no transcript`); return { error: "no transcript" }; }
+        const r = await rescript(t, Number(body.from) || 0, body.to != null ? Number(body.to) : Infinity);
+        const saved = r.fixed ? await rpc("ops_rec_set_script", { p_id: id, p_old: t, p_new: r.transcript }) : false;
+        console.log(`[meeting-transcribe] rescript ${id}: ${r.fixed} of ${r.blocks} blocks rewritten, ${r.kept} kept as they were, saved ${saved}`);
+        return { blocks: r.blocks, fixed: r.fixed, kept: r.kept, errors: r.errors, saved };
+      } catch (e) { const m = String((e as any)?.message || e); console.error(`[meeting-transcribe] rescript ${id}: ${m}`); return { error: m }; }
+    };
+    // sync: wait and answer with the result (one recording, under the time a call may take)
+    if (body?.sync) return j({ ok: true, rescript: id, ...(await job()) });
+    const wu = (globalThis as any).EdgeRuntime?.waitUntil;
+    if (wu) { (globalThis as any).EdgeRuntime.waitUntil(job()); return j({ ok: true, rescript: id, background: true }); }
+    return j({ ok: true, rescript: id, ...(await job()) });
+  }
   if (body?.reanalyse) {
     if (!bySecret) return j({ error: "job secret needed" }, 401);
     try {
