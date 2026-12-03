@@ -11503,13 +11503,68 @@ function wmRecSugHtml(){
   return head+(body||'<div class="wm-mute" style="margin:8px 0">Nothing to suggest - no tasks, to-dos or decisions were heard.</div>');
 }
 function wmRecPaintSug(){ const h=$('wmRtSug'); if(h) h.innerHTML=wmRecSugHtml(); }
+/* 3 Dec: the recording printed - summary, decisions, every suggestion with what was done with it (added,
+   skipped, not yet), and the transcript in the language on screen (As spoken / English), all of it, with its
+   sessions, times and the speakers' names. A clean page in a new tab; the print window opens by itself and
+   "Save as PDF" keeps a copy. */
+const WM_REC_PRINT_CSS='*{box-sizing:border-box}body{font-family:"Segoe UI","Nirmala UI",Arial,sans-serif;color:#1F2433;margin:0;padding:28px 34px;font-size:12.5px;line-height:1.45}'
+  +'.bar{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#F4F2FF;border:1px solid #DAD5FF;border-radius:8px;padding:8px 12px;margin:0 0 18px;font-size:12.5px;color:#4A3FC0}'
+  +'.bar button{border:0;background:#5B4BE8;color:#fff;border-radius:6px;padding:6px 14px;font:inherit;cursor:pointer}'
+  +'.brand{font-size:10.5px;letter-spacing:.14em;color:#7A8095;font-weight:600}h1{font-size:20px;margin:2px 0 4px}.meta{color:#5C6275;font-size:12px}'
+  +'.ai{margin:12px 0 4px;padding:7px 10px;border-left:3px solid #E0A100;background:#FFF9E8;font-size:11.5px;color:#6B5200}'
+  +'h2{font-size:14px;margin:20px 0 6px;padding-bottom:4px;border-bottom:1.5px solid #1F2433;display:flex;justify-content:space-between;align-items:baseline}h2 small{font-weight:400;color:#7A8095;font-size:11.5px}'
+  +'.sum p{margin:0 0 3px}ul{margin:4px 0 0;padding-left:18px}li{margin:2px 0}'
+  +'table{width:100%;border-collapse:collapse;margin-top:4px}th,td{text-align:left;vertical-align:top;padding:5px 6px;border-bottom:1px solid #E3E5EC}th{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:#5C6275;border-bottom:1px solid #9AA0B2}'
+  +'td.n{width:22px;color:#7A8095}td .q{display:block;color:#5C6275;font-size:11px;margin-top:2px}.st{white-space:nowrap;font-size:11px;font-weight:600}.st.added{color:#1F7A3A}.st.skipped{color:#9AA0B2}.st.open{color:#B45309}'
+  +'.ses{margin:14px 0 4px;padding:4px 8px;background:#EEF0FF;color:#4A3FC0;font-weight:600;border-radius:4px;display:flex;justify-content:space-between}.ses span{font-weight:400;color:#5C6275}'
+  +'.ln{display:flex;gap:8px;padding:1.5px 0}.ln .tm{flex:none;width:52px;color:#7A8095;font-variant-numeric:tabular-nums}.ln b{font-weight:600}'
+  +'.none{color:#7A8095;font-style:italic}'
+  +'@media print{body{padding:0}.noprint{display:none}h2{break-after:avoid}.ses{break-after:avoid}tr,.ln{break-inside:avoid}@page{margin:14mm 12mm}}';
+function wmRecPrintHtml(){
+  const v=WM.recView, r=v.r, g=r.suggestions||{}, rv=g.review||{}, sp=g.speakers||{}, m=wmMeeting(r.meeting_id);
+  const en=v.txk==='en'&&v.en, t=en?v.en:v.t;
+  const when=m?wmFmt(m.meeting_date)+(m.start_time?', '+String(m.start_time).slice(0,5):''):'';
+  const st=k=>{ const d=rv[k]; return d&&d.s==='added'?'<span class="st added">Added</span>':d&&d.s==='skipped'?'<span class="st skipped">Skipped</span>':'<span class="st open">Not yet reviewed</span>'; };
+  const tasks=(g.tasks||[]).map((x,i)=>{ const p=wmRecWho(x.person)||wmRecWho(x.person_said);
+    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${x.quote?`<span class="q">“${esc(x.quote)}”</span>`:''}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
+  const todos=(g.todos||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}</td><td>${esc(WM_RT_L[x.list]||'Trying')}</td><td>${st('d'+i)}</td></tr>`).join('');
+  const notes=(g.notes||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}</td><td>${x.kind==='opportunity'?'Opportunity':'Obstacle'}</td><td>${st('n'+i)}</td></tr>`).join('');
+  // the transcript, all of it, with the sessions as headings
+  const all=wmRecSessions(r), lines=wmRecLines(t||'',all), timed=lines.some(o=>o.secs!=null), dur=Number(r.duration_seconds)||Math.max(0,...lines.map(o=>o.at));
+  let prev=null;
+  const tx=lines.map(o=>{ if(!o.l.trim()) return '';
+    let head=''; if(timed&&all.length&&o.si!==prev){ prev=o.si; const x=all[o.si]; head=`<div class="ses">${esc(x.l)}<span>${wmRecClk(Math.max(0,x.from))} – ${wmRecClk(Math.min(dur,x.to))}</span></div>`; }
+    const x=o.rest.match(WM_REC_LBL), body=x?`<b>${esc(sp[x[2].trim()]||x[2].trim())}:</b>${esc(x[3])}`:esc(o.rest);
+    return head+`<div class="ln"><span class="tm">${o.secs!=null?wmRecClk(o.secs):''}</span><span>${body}</span></div>`; }).join('');
+  const sec=(h,n,inner)=>`<h2>${h}<small>${n}</small></h2>${inner}`;
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'+esc('Meeting recording - '+(m?m.kind+' '+wmFmtS(m.meeting_date):''))+'</title><style>'+WM_REC_PRINT_CSS+'</style></head><body>'
+    +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
+    +`<div class="brand">THE JAIN GROUP · JAINE-MEETINGS</div><h1>${esc(m?m.kind:'Meeting')} — recording</h1>`
+    +`<div class="meta">${[when,r.duration_seconds?wmRecMins(r.duration_seconds):'',g.languages?esc(g.languages):'',m&&(m.attendees||[]).length?(m.attendees.length+' in the meeting: '+m.attendees.map(esc).join(', ')):'','Printed '+new Date().toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' · ')}</div>`
+    +'<div class="ai">Written by AI from the sound of the meeting - names, figures and dates should be checked.</div>'
+    +(r.summary?sec('Summary','','<div class="sum">'+String(r.summary).split('\n').filter(l=>l.trim()).map(l=>'<p>'+esc(l)+'</p>').join('')+'</div>'):'')
+    +((g.decisions||[]).length?sec('Decisions',g.decisions.length,'<ul>'+g.decisions.map(d=>'<li>'+esc(d)+'</li>').join('')+'</ul>'):'')
+    +(tasks?sec('Suggested tasks',(g.tasks||[]).length,'<table><thead><tr><th></th><th>Task</th><th>Who</th><th>By when</th><th>List</th><th>Status</th></tr></thead><tbody>'+tasks+'</tbody></table>'):'')
+    +(todos?sec('To try or for later',(g.todos||[]).length,'<table><thead><tr><th></th><th>Idea</th><th>List</th><th>Status</th></tr></thead><tbody>'+todos+'</tbody></table>'):'')
+    +(notes?sec('Obstacles and opportunities',(g.notes||[]).length,'<table><thead><tr><th></th><th>What</th><th>Kind</th><th>Status</th></tr></thead><tbody>'+notes+'</tbody></table>'):'')
+    +(!tasks&&!todos&&!notes&&!(g.decisions||[]).length?sec('Suggestions','','<p class="none">Nothing to suggest - no tasks, to-dos or decisions were heard.</p>'):'')
+    +sec('Transcript'+(en?' (English)':v.en&&v.en!==v.t?' (as spoken)':''),all.length&&timed?all.length+' session'+(all.length===1?'':'s'):'',tx||'<p class="none">No speech was heard.</p>')
+    +'</body></html>';
+}
+window.wmRecPrint=function(){
+  if(!WM.recView) return;
+  const w=window.open('','_blank');
+  if(!w){ toast('Your browser blocked the printout window. Allow pop-ups for this site, then press Print again.','warn'); return; }
+  try{ w.document.open(); w.document.write(wmRecPrintHtml()); w.document.close(); w.focus(); setTimeout(()=>{ try{ w.print(); }catch(e){} },500); }
+  catch(e){ try{ w.close(); }catch(_){} toast('Could not prepare the printout: '+(e.message||e),'err'); }
+};
 window.wmRecOpen=async function(id){
   let r;
   try{ const {data,error}=await sb.rpc('ops_rec_get',{p_id:id}); if(error) throw error; r=Array.isArray(data)?data[0]:data; if(!r) throw new Error('not found'); }
   catch(e){ toast('Could not open the transcript: '+(e.message||e),'err'); return; }
   const g=r.suggestions||{}, same=!r.transcript_en||r.transcript_en===r.transcript;
   WM.recView={r,t:r.transcript||'',en:r.transcript_en||'',edit:null,busy:null,txk:'t',spk:false};
-  openModal(`<div class="modal-head"><h3>Meeting recording${r.duration_seconds?' · '+wmRecMins(r.duration_seconds):''}${g.languages?' · '+esc(g.languages):''}</h3><span class="x" onclick="wmRecClose()">&times;</span></div>
+  openModal(`<div class="modal-head"><h3>Meeting recording${r.duration_seconds?' · '+wmRecMins(r.duration_seconds):''}${g.languages?' · '+esc(g.languages):''}</h3><button type="button" class="wm-quiet wm-rt-prb" onclick="wmRecPrint()" title="Print the summary, suggestions and transcript (or save them as a PDF)"><i class="fa-solid fa-print"></i> Print</button><span class="x" onclick="wmRecClose()">&times;</span></div>
     <div class="modal-body wm-rt">
       <div class="wm-rt-note"><i class="fa-solid fa-circle-info"></i> Written by AI from the sound - check names and dates.${wmRecCanAct()?' Add puts it in this meeting just as typing it on the action line would; Edit lets you change it first. The + at the end of any transcript line makes that line a task, an obstacle or an opportunity.':''}</div>
       ${r.summary?`<div class="wm-rt-sec"><h4>Summary</h4><div class="wm-rt-sum">${esc(r.summary).replace(/\n/g,'<br>')}</div></div>`:''}
@@ -12678,10 +12733,50 @@ window.wmTdMove=async function(id,sec){
   try{ const {error}=await sb.rpc('ops_item_set_section',{p_id:id,p_section:sec}); if(error) throw error; toast('Moved to '+(WM_TD.find(x=>x[0]===sec)||[0,sec])[1],'ok'); }
   catch(e){ it.sec=was; wmRepaintTd(); wmPaintWTabs(); wmErr('Could not move the task',e); }
 };
+/* 3 Dec: the To-dos printed - one table per person as the cards show them (shortest first), each task with its
+   list (Target / Trying / Future), who else has it, when it is due, its status and the meeting it came from,
+   then the typed to-dos. Sections hidden with the chips on top are left out of the printout too (it says so);
+   a folded card is printed in full. Same page as the recording's printout (WM_REC_PRINT_CSS). */
+function wmTdPrintHtml(m){
+  const fold=wmTdFoldState(), secs=WM_TD.filter(x=>!fold[x[0]]).map(([sec,l])=>({sec,l,tasks:wmTdTasks(m,sec),notes:sec==='target'?[]:wmNotesFor(m,sec)}));
+  const hidden=WM_TD.filter(x=>fold[x[0]]).map(x=>x[1]);
+  const len=k=>secs.reduce((a,s)=>a+s.tasks.filter(it=>wmWhoKeys(it).includes(k)).length,0);
+  const keys=[...new Set(secs.flatMap(s=>s.tasks.flatMap(wmWhoKeys)))].sort((x,y)=>(len(x)-len(y))||(wmKeyName(x)<wmKeyName(y)?-1:1));
+  const stat=it=>it.st==='done'?'<span class="st added">Done</span>':it.st==='awaiting'?'<span class="st open">Awaiting approval</span>':wmOverdue(it)?'<span class="st overdue">Overdue</span>':'<span class="st pend">To do</span>';
+  const per=keys.map(k=>{
+    const rows=secs.flatMap(s=>s.tasks.filter(it=>wmWhoKeys(it).includes(k)).map(it=>({it,sec:s.sec})));
+    const n=rows.filter(x=>wmOpen(x.it)).length;
+    const tr=rows.map((x,i)=>{ const it=x.it, others=wmWhoKeys(it).filter(o=>o!==k).map(wmKeyName), due=it.due?String(it.due).slice(0,10):'';
+      return `<tr class="${it.st==='done'?'dn':''}"><td class="n">${i+1}</td><td class="ls ${x.sec}">${WM_TD_TAG[x.sec]}</td><td><b>${esc(it.t)}</b>${others.length?`<span class="q">With ${esc(others.join(', '))}</span>`:''}</td><td>${due?esc(wmFmtS(due)):''}</td><td>${stat(it)}</td><td>${it.meeting!==m.id?esc(wmFmtS(it.date)):'This meeting'}</td></tr>`; }).join('');
+    return `<h2>${esc(wmKeyName(k))}${wmKeyDept(k)?` <span class="dp">${esc(wmKeyDept(k))}</span>`:''}<small>${n} to do · ${rows.length} in all</small></h2><table class="tk"><thead><tr><th></th><th>List</th><th>Task</th><th>Due</th><th>Status</th><th>Given</th></tr></thead><tbody>${tr}</tbody></table>`; }).join('');
+  const typed=secs.flatMap(s=>s.notes.map(n=>({n,sec:s.sec})));
+  const notes=typed.length?`<h2>Typed to-dos<small>${typed.filter(x=>!x.n.solved).length} to do · not given to anyone yet</small></h2><table><thead><tr><th></th><th>List</th><th>To-do</th><th>Status</th><th>Written</th></tr></thead><tbody>${typed.map((x,i)=>`<tr class="${x.n.solved?'dn':''}"><td class="n">${i+1}</td><td class="ls ${x.sec}">${WM_TD_TAG[x.sec]}</td><td><b>${esc(x.n.body)}</b></td><td>${x.n.solved?'<span class="st added">Done</span>':'<span class="st pend">To do</span>'}</td><td>${x.n.meeting_id!==m.id?esc(wmFmtS(x.n.meeting_date)):'This meeting'}</td></tr>`).join('')}</tbody></table>`:'';
+  const open=secs.reduce((a,s)=>a+s.tasks.filter(wmOpen).length+s.notes.filter(n=>!n.solved).length,0);
+  const old=String((m.agenda_notes||{}).todos||'').trim();
+  const css=WM_REC_PRINT_CSS+'h2 .dp{font-weight:400;color:#7A8095;font-size:11.5px;margin-left:6px;margin-right:auto}h2{gap:8px}'
+    +'td.ls{width:64px;font-size:11px;font-weight:600}td.ls.target{color:#5B4BE8}td.ls.trying{color:#B86A0C}td.ls.future{color:#7A8095}'
+    +'.st.pend{color:#5C6275;font-weight:400}.st.overdue{color:#C0262D}tr.dn td b{text-decoration:line-through;color:#7A8095;font-weight:400}'
+    +'table{table-layout:fixed}th:nth-child(1){width:26px}th:nth-child(2){width:70px}th:nth-last-child(2){width:130px}th:last-child{width:100px}table.tk th:nth-child(4){width:80px}'
+    +'.old{margin:12px 0 0;padding:8px 10px;border:1px solid #E3E5EC;border-radius:6px}@media print{h2{break-after:avoid}}';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'+esc('To-dos - '+m.kind+' '+wmFmtS(m.meeting_date))+'</title><style>'+css+'</style></head><body>'
+    +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
+    +`<div class="brand">THE JAIN GROUP · JAINE-MEETINGS</div><h1>${esc(m.kind||'Meeting')} — to-dos</h1>`
+    +`<div class="meta">${[esc(wmFmt(m.meeting_date)),open+' to do',hidden.length?'Not printed (hidden on screen): '+esc(hidden.join(', ')):'','Printed '+new Date().toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})].filter(Boolean).join(' · ')}</div>`
+    +(old?`<div class="old"><b>To-do notes written earlier</b><div>${esc(old).replace(/\n/g,'<br>')}</div></div>`:'')
+    +(per||notes||(secs.length?'<p class="none">No to-dos yet.</p>':'<p class="none">All three sections are hidden on screen - show one to print it.</p>'))+notes
+    +'</body></html>';
+}
+window.wmTdPrint=function(){
+  const m=wmMeeting(WM.cur); if(!m) return;
+  const w=window.open('','_blank');
+  if(!w){ toast('Your browser blocked the printout window. Allow pop-ups for this site, then press Print again.','warn'); return; }
+  try{ w.document.open(); w.document.write(wmTdPrintHtml(m)); w.document.close(); w.focus(); setTimeout(()=>{ try{ w.print(); }catch(e){} },500); }
+  catch(e){ try{ w.close(); }catch(_){} toast('Could not prepare the printout: '+(e.message||e),'err'); }
+};
 function wmRepaintTd(focusSec){
   const m=wmMeeting(WM.cur), c=$('wmTdCard'); if(!m||!c) return;
   const open=WM_TD_SECS.flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved).length+WM_TD_SECS.flatMap(s=>wmTdTasks(m,s)).filter(wmOpen).length;
-  c.innerHTML=wmCardHead('td','wmTdCard','fa-list-check','To-dos',`<span class="wm-fh-n">${open} to do</span>`)+`<div class="wm-bd-in"><div class="wm-kpi-grey" style="margin:8px 0 4px">A to-do not ticked comes back at the next ${esc(m.kind||'')} meeting.</div>${wmTdHtml(m)}</div>`;
+  c.innerHTML=wmCardHead('td','wmTdCard','fa-list-check','To-dos',`<button type="button" class="wm-quiet wm-td-prb" onclick="event.stopPropagation();wmTdPrint()" title="Print these to-dos (or save them as a PDF)"><i class="fa-solid fa-print"></i> Print</button><span class="wm-fh-n">${open} to do</span>`)+`<div class="wm-bd-in"><div class="wm-kpi-grey" style="margin:8px 0 4px">A to-do not ticked comes back at the next ${esc(m.kind||'')} meeting.</div>${wmTdHtml(m)}</div>`;
   c.classList.toggle('folded',wmFolded('td'));
   if(focusSec){ const i=$('wmNtAdd_'+focusSec); if(i) i.focus(); }
 }
@@ -14041,6 +14136,7 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rt-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}'
   +'.wm-rt-chips button{border:1px solid #E3E5EC;background:#fff;border-radius:9px;padding:5px 10px;font:inherit;font-size:12.5px;text-align:left;cursor:pointer;color:#2B2F40}'
   +'.wm-rt-chips button small{display:block;color:#7A8095;font-size:11px}.wm-rt-chips button.on{border-color:#5B4BE8;background:#F4F2FF}.wm-rt-chips button.on b{color:#4A3FC0}'
+  +'.wm-rt-prb{margin-left:auto;margin-right:14px;font-size:12.5px}.wm-td-prb{margin-right:8px;font-size:12px}'
   +'.wm-rt-pl{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:8px 10px;border:1px solid #E3E5EC;border-radius:10px;background:#FAFAFD}.wm-rt-pl.on{border-color:#5B4BE8;background:#F4F2FF}'
   +'.wm-rt-pl .pp{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:#5B4BE8;color:#fff;cursor:pointer;font-size:13px}.wm-rt-pl .pp:hover{background:#4A3FC0}'
   +'.wm-rt-pl .mid{flex:1;min-width:0}.wm-rt-pl .lb{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#2B2F40}.wm-rt-pl .lb b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wm-rt-pl .lb b i{color:#5B4BE8;margin-right:3px}.wm-rt-pl .lb span{flex:none;color:#7A8095;font-size:11.5px;font-variant-numeric:tabular-nums}'
