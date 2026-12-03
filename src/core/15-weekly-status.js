@@ -587,7 +587,7 @@ function wmRecsHtml(m){
     <small>${R.saved} part${R.saved===1?'':'s'} saved - sound is saved every 2 minutes${R.queue.length?` · ${R.queue.length} waiting to upload${R.err?' (no connection - it keeps trying)':''}`:''}</small></div></div>`;
   if(U) h+=`<div class="wm-recbar up"><i class="fa-solid fa-cloud-arrow-up"></i><div><b>Uploading ${esc(U.name)}</b> - keep this page open.<small>${U.pct}%</small><span class="bar"><i style="width:${U.pct}%"></i></span></div></div>`;
   if(rows.length){
-    const st=r=>r.status==='saved'?(r.attempts&&r.error_text?'waiting to be transcribed again (last try: '+r.error_text+')':'waiting to be transcribed'):r.status==='transcribing'?'transcribing - a few minutes':r.status==='ready'?'transcript ready'+(r.n_left?' · '+r.n_left+' to review':r.n_tasks?' · reviewed':''):r.status==='failed'?(r.parts?'not transcribed':'not saved')+(r.error_text?' - '+r.error_text:'')
+    const st=r=>r.status==='saved'?(r.attempts&&r.error_text?'waiting to be transcribed again (last try: '+r.error_text+')':'waiting to be transcribed'):r.status==='transcribing'?'transcribing - a few minutes':r.status==='ready'&&wmRecAnBusy(r)?'transcript ready · both AIs are writing the suggestions':r.status==='ready'?'transcript ready'+(r.n_left?' · '+r.n_left+' to review':r.n_tasks?' · reviewed':''):r.status==='failed'?(r.parts?'not transcribed':'not saved')+(r.error_text?' - '+r.error_text:'')
       :(Date.now()-new Date(r.started_at).getTime()>6*3600e3?'stopped before it finished - the parts that arrived are kept':r.source==='uploaded'?'uploading on another device':'recording on another device');
     h+=`<div class="wm-reclist">`+rows.map(r=>{ const what=r.source==='uploaded'?esc(r.file_name||'Uploaded file'):'Recorded '+esc(wmClock(r.started_at))+(r.ended_at?' – '+esc(wmClock(r.ended_at)):'');
       const d=wmRecMins(r.duration_seconds);
@@ -608,7 +608,7 @@ async function wmLoadRecs(id,force){
   try{ const {data,error}=await sb.rpc('ops_rec_list',{p_meeting:id}); if(error) throw error; WM_RECS[id]={at:Date.now(),rows:data||[]}; }catch(e){ return; }
   if(WM.cur===id) wmPaintRecUi();
   clearTimeout(WM.recPoll);
-  if((WM_RECS[id].rows||[]).some(r=>r.status==='saved'||r.status==='transcribing'))
+  if((WM_RECS[id].rows||[]).some(r=>r.status==='saved'||r.status==='transcribing'||wmRecAnBusy(r)))
     WM.recPoll=setTimeout(()=>{ if(WM.cur===id&&$('wmRecs')) wmLoadRecs(id,true); },30000);
 }
 /* 3 Dec: the meeting's sound to keep - one MP3 (plays on any phone or computer, and goes on WhatsApp). A
@@ -857,13 +857,26 @@ function wmRecRowHtml(k){
     // once added or skipped the hints about what Add would do are no longer true (it may have been edited)
     const who=rv?(p?esc(p.name):x.person_said?esc(x.person_said):''):p?esc(p.name):x.person_said?esc(x.person_said)+' <em>not matched - Edit to pick</em>':'<em>no one named - goes in as an unassigned line</em>';
     main=`<b>${esc(x.title)}</b>`; sub=[who,due,x.quote?'“'+esc(x.quote)+'”':''].filter(Boolean).join(' · ');
-  } else main=esc(x.text);
+  } else { main=esc(x.text); if(x.quote) sub='“'+esc(x.quote)+'”'; }
+  // 3 Dec: where it was said - a click shows that line, highlighted, in the transcript
+  const at=wmRecSugAt().byKey[k];
+  if(at) sub=`<button type="button" class="wm-rt-at" onclick="wmRecGoLine('${k}')" title="Show where this was said in the transcript"><i class="fa-solid fa-quote-left"></i> ${at.secs!=null?wmRecClk(at.secs):'in the transcript'}</button>`+(sub?' · '+sub:'');
   const st=rv?`<span class="wm-rt-st ${rv.s}">${rv.s==='added'?'<i class="fa-solid fa-check"></i> Added':'Skipped'}${can&&rv.s==='skipped'?` <button class="wm-quiet" onclick="wmRecMark('${k}','')">Undo</button>`:''}</span>`
     :can?`<span class="wm-rt-acts">${busy?'<i class="fa-solid fa-spinner fa-spin"></i>':`<button class="wm-btn wm-sm" onclick="wmRecAdd('${k}')">Add</button><button class="wm-quiet" onclick="wmRecEdit('${k}')">Edit</button><button class="wm-quiet" onclick="wmRecMark('${k}','skipped')">Skip</button>`}</span>`:'';
+  const by=WM_REC_BY[x.by]; if(by) sub=`<span class="wm-rt-by ${esc(x.by)}" title="${by[1]}">${by[0]}</span>`+(sub?' '+sub:'');
   return `<div class="wm-rt-it ${rv?'rv '+rv.s:''}" data-k="${k}">${tag}<div class="tx">${main}${sub?`<small>${sub}</small>`:''}</div>${st}</div>`;
 }
+/* 3 Dec: both AIs. After Gemini's transcript, ChatGPT hears the sound too and both write the analysis, put together
+   with nothing dropped (meeting-transcribe, an_state). Until that is done the list is not shown - it is about to
+   change - and each suggestion then says who found it. */
+const WM_REC_AN_BUSY=['hear','hearing','analyse','analysing'];
+const wmRecAnBusy=r=>WM_REC_AN_BUSY.includes(r&&r.an_state);
+const WM_REC_BY={both:['both','Found by both AIs'],gemini:['Gemini','Found by Gemini only'],chatgpt:['ChatGPT','Found by ChatGPT only']};
 function wmRecSugHtml(){
-  const g=WM.recView.r.suggestions||{}, rv=g.review||{};
+  const r0=WM.recView.r;
+  if(wmRecAnBusy(r0)) return `<div class="wm-rt-busy"><i class="fa-solid fa-spinner fa-spin"></i><div><b>${r0.an_state==='hear'||r0.an_state==='hearing'?'ChatGPT is hearing the recording too':'Gemini and ChatGPT are writing the suggestions together'}</b>
+    <small>Both AIs go through the meeting and their lists are put together, so no work is missed. It takes a few minutes - close this and open it again.</small></div></div>`;
+  const g=r0.suggestions||{}, rv=g.review||{};
   const keys=(p,a)=>(a||[]).map((_,i)=>p+i);
   const sec=(h,ks)=>ks.length?`<div class="wm-rt-sec"><h4>${h} <span>${ks.length}</span></h4>${ks.map(wmRecRowHtml).join('')}</div>`:'';
   const all=[...keys('t',g.tasks),...keys('d',g.todos),...keys('n',g.notes)], left=all.filter(k=>!rv[k]).length;
@@ -889,23 +902,26 @@ const WM_REC_PRINT_CSS='*{box-sizing:border-box}body{font-family:"Segoe UI","Nir
   +'.ses{margin:14px 0 4px;padding:4px 8px;background:#EEF0FF;color:#4A3FC0;font-weight:600;border-radius:4px;display:flex;justify-content:space-between}.ses span{font-weight:400;color:#5C6275}'
   +'.ln{display:flex;gap:8px;padding:1.5px 0}.ln .tm{flex:none;width:52px;color:#7A8095;font-variant-numeric:tabular-nums}.ln b{font-weight:600}'
   +'.none{color:#7A8095;font-style:italic}'
+  +'.ln.sg{background:#FFF6D6;border-left:3px solid #E0A100;padding-left:5px;margin-left:-8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ln .tg{font-style:normal;font-size:10px;font-weight:600;color:#8A6500;background:#FFE9A8;border-radius:3px;padding:0 4px;margin-left:4px;white-space:nowrap}'
   +'@media print{body{padding:0}.noprint{display:none}h2{break-after:avoid}.ses{break-after:avoid}tr,.ln{break-inside:avoid}@page{margin:14mm 12mm}}';
 function wmRecPrintHtml(){
   const v=WM.recView, r=v.r, g=r.suggestions||{}, rv=g.review||{}, sp=g.speakers||{}, m=wmMeeting(r.meeting_id);
   const en=v.txk==='en'&&v.en, t=en?v.en:v.t;
   const when=m?wmFmt(m.meeting_date)+(m.start_time?', '+String(m.start_time).slice(0,5):''):'';
+  const byP=x=>WM_REC_BY[x.by]?`<span class="q">${WM_REC_BY[x.by][1]}</span>`:'';
   const st=k=>{ const d=rv[k]; return d&&d.s==='added'?'<span class="st added">Added</span>':d&&d.s==='skipped'?'<span class="st skipped">Skipped</span>':'<span class="st open">Not yet reviewed</span>'; };
   const tasks=(g.tasks||[]).map((x,i)=>{ const p=wmRecWho(x.person)||wmRecWho(x.person_said);
-    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${x.quote?`<span class="q">“${esc(x.quote)}”</span>`:''}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
-  const todos=(g.todos||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}</td><td>${esc(WM_RT_L[x.list]||'Trying')}</td><td>${st('d'+i)}</td></tr>`).join('');
-  const notes=(g.notes||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}</td><td>${x.kind==='opportunity'?'Opportunity':'Obstacle'}</td><td>${st('n'+i)}</td></tr>`).join('');
+    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${x.quote?`<span class="q">“${esc(x.quote)}”</span>`:''}${byP(x)}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
+  const todos=(g.todos||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${byP(x)}</td><td>${esc(WM_RT_L[x.list]||'Trying')}</td><td>${st('d'+i)}</td></tr>`).join('');
+  const notes=(g.notes||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${byP(x)}</td><td>${x.kind==='opportunity'?'Opportunity':'Obstacle'}</td><td>${st('n'+i)}</td></tr>`).join('');
   // the transcript, all of it, with the sessions as headings
   const all=wmRecSessions(r), lines=wmRecLines(t||'',all), timed=lines.some(o=>o.secs!=null), dur=Number(r.duration_seconds)||Math.max(0,...lines.map(o=>o.at));
   let prev=null;
   const tx=lines.map(o=>{ if(!o.l.trim()) return '';
     let head=''; if(timed&&all.length&&o.si!==prev){ prev=o.si; const x=all[o.si]; head=`<div class="ses">${esc(x.l)}<span>${wmRecClk(Math.max(0,x.from))} – ${wmRecClk(Math.min(dur,x.to))}</span></div>`; }
     const x=o.rest.match(WM_REC_LBL), body=x?`<b>${esc(sp[x[2].trim()]||x[2].trim())}:</b>${esc(x[3])}`:esc(o.rest);
-    return head+`<div class="ln"><span class="tm">${o.secs!=null?wmRecClk(o.secs):''}</span><span>${body}</span></div>`; }).join('');
+    const sk=wmRecSugAt().byLine.get(wmRecLid(o.secs,o.i))||[];
+    return head+`<div class="ln${sk.length?' sg':''}"><span class="tm">${o.secs!=null?wmRecClk(o.secs):''}</span><span>${body}${sk.map(k=>` <em class="tg">${esc(wmRecSugLabel(k))}</em>`).join('')}</span></div>`; }).join('');
   const sec=(h,n,inner)=>`<h2>${h}<small>${n}</small></h2>${inner}`;
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'+esc('Meeting recording - '+(m?m.kind+' '+wmFmtS(m.meeting_date):''))+'</title><style>'+WM_REC_PRINT_CSS+'</style></head><body>'
     +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
@@ -932,14 +948,18 @@ window.wmRecOpen=async function(id){
   let r;
   try{ const {data,error}=await sb.rpc('ops_rec_get',{p_id:id}); if(error) throw error; r=Array.isArray(data)?data[0]:data; if(!r) throw new Error('not found'); }
   catch(e){ toast('Could not open the transcript: '+(e.message||e),'err'); return; }
-  const g=r.suggestions||{}, same=!r.transcript_en||r.transcript_en===r.transcript;
-  WM.recView={r,t:r.transcript||'',en:r.transcript_en||'',edit:null,busy:null,txk:'t',spk:false};
+  const g=r.suggestions||{}, same=!r.transcript_en||r.transcript_en===r.transcript, busy=wmRecAnBusy(r);
+  WM.recView={r,t:r.transcript||'',en:r.transcript_en||'',gpt:r.transcript_gpt||'',edit:null,busy:null,txk:'t',spk:false};
+  // the transcripts to switch between: as spoken, the English copy, and what ChatGPT heard (3 Dec)
+  const tabs=[['t','As spoken'],...(same?[]:[['en','English']]),...(r.transcript_gpt?[['gpt','ChatGPT heard']]:[])];
+  const tabsHtml=tabs.length>1?` <span class="wm-rt-tg">${tabs.map(([k,l],i)=>`<button type="button" class="${i?'':'on'}" onclick="wmRecTx(this,'${k}')"${k==='gpt'?' title="The same meeting heard separately by ChatGPT - no speakers; used with Gemini\'s transcript so nothing is missed"':''}>${l}</button>`).join('')}</span>`:'';
+  const anNote=!busy&&r.an_note?`<div class="wm-rt-annote"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(r.an_note)}</div>`:'';
   openModal(`<div class="modal-head"><h3>Meeting recording${r.duration_seconds?' · '+wmRecMins(r.duration_seconds):''}${g.languages?' · '+esc(g.languages):''}</h3><button type="button" class="wm-quiet wm-rt-prb" onclick="wmRecPrint()" title="Print the summary, suggestions and transcript (or save them as a PDF)"><i class="fa-solid fa-print"></i> Print</button><span class="x" onclick="wmRecClose()">&times;</span></div>
     <div class="modal-body wm-rt">
       <div class="wm-rt-note"><i class="fa-solid fa-circle-info"></i> Written by AI from the sound - check names and dates.${wmRecCanAct()?' Add puts it in this meeting just as typing it on the action line would; Edit lets you change it first. The + at the end of any transcript line makes that line a task, an obstacle or an opportunity.':''}</div>
-      ${r.summary?`<div class="wm-rt-sec"><h4>Summary</h4><div class="wm-rt-sum">${esc(r.summary).replace(/\n/g,'<br>')}</div></div>`:''}
+      ${anNote}${r.summary&&!busy?`<div class="wm-rt-sec"><h4>Summary</h4><div class="wm-rt-sum">${esc(r.summary).replace(/\n/g,'<br>')}</div></div>`:''}
       <div id="wmRtSug">${wmRecSugHtml()}</div>
-      <div class="wm-rt-sec"><h4>Transcript${wmRecCanAct()&&wmRecLabels().size?` <button type="button" class="wm-quiet wm-rt-spkb" onclick="wmRecSpk(true)"><i class="fa-solid fa-user-pen"></i> Name the speakers</button>`:''}${same?(r.en_state==='pending'||r.en_state==='working'?' <span class="wm-rt-enw" title="A long recording gets its English copy in a run of its own, a few minutes after the transcript">English copy in a few minutes</span>':''):` <span class="wm-rt-tg"><button type="button" class="on" onclick="wmRecTx(this,'t')">As spoken</button><button type="button" onclick="wmRecTx(this,'en')">English</button></span>`}</h4><div id="wmRtSpk"></div><div id="wmRtTx">${wmRecTxHtml(r.transcript)}</div></div>
+      <div class="wm-rt-sec"><h4>Transcript${wmRecCanAct()&&wmRecLabels().size?` <button type="button" class="wm-quiet wm-rt-spkb" onclick="wmRecSpk(true)"><i class="fa-solid fa-user-pen"></i> Name the speakers</button>`:''}${tabsHtml}${same&&(r.en_state==='pending'||r.en_state==='working')?' <span class="wm-rt-enw" title="A long recording gets its English copy in a run of its own, a few minutes after the transcript">English copy in a few minutes</span>':''}</h4><div id="wmRtSpk"></div><div id="wmRtTx">${wmRecTxHtml(r.transcript)}</div></div>
     </div>`);
   const md=document.querySelector('.modal'); if(md) md.classList.add('wm-rt-modal');
 };
@@ -996,9 +1016,45 @@ function wmRecLines(t,ses){
     return {i,l,rest,secs,at:last,si}; });
 }
 window.wmRecSv=function(x){ const v=WM.recView; v.sv=x; v.line=null; v.dup=null; wmRecPaintTx(); };
+/* 3 Dec: the lines the suggestions came from are highlighted in the transcript, each with a small tag (Task 3,
+   To try, Obstacle...) that leads back to the suggestion; a suggestion's time leads to its line. Where: the
+   line time the analysis gives ("at", from 3 Dec), else the line holding the suggestion's quote (as spoken),
+   found by its words. Lines are matched by their time, so the same line is marked in As spoken and English;
+   a transcript without times is matched line by line. Decisions have no place of their own and are not marked. */
+const wmRecNorm=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+function wmRecAtSecs(a){ const x=String(a||'').trim().match(/^\[?(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\]?$/); return x?Number(x[1]||0)*3600+Number(x[2])*60+Number(x[3]):null; }
+const wmRecLid=(secs,i)=>secs!=null?'s'+secs:'i'+i;
+function wmRecSugAt(){
+  const v=WM.recView; if(v.sugAt) return v.sugAt;
+  const g=v.r.suggestions||{}, byKey={}, byLine=new Map();
+  const rows=t=>String(t||'').split('\n').map((l,i)=>{ const o=wmRecTs(l), x=o.rest.match(WM_REC_LBL); return {i,secs:o.secs,n:wmRecNorm(x?x[3]:o.rest)}; }).filter(o=>o.n);
+  const pool=[...rows(v.t),...(v.en&&v.en!==v.t?rows(v.en):[])], timed=pool.some(o=>o.secs!=null);
+  const find=q=>{ q=wmRecNorm(q); if(q.length<4) return null;
+    let hit=pool.find(o=>o.n.includes(q)); if(hit) return hit;
+    const w=[...new Set(q.split(' ').filter(x=>x.length>2))]; if(w.length<2) return null;
+    let best=null, bs=0; pool.forEach(o=>{ const s=w.filter(x=>o.n.includes(x)).length/w.length; if(s>bs){ bs=s; best=o; } });
+    return bs>=0.6?best:null; };
+  const put=(k,x)=>{ let secs=timed?wmRecAtSecs(x.at):null, i=null;
+    if(secs!=null){ const near=pool.filter(o=>o.secs!=null).reduce((a,o)=>!a||Math.abs(o.secs-secs)<Math.abs(a.secs-secs)?o:a,null); if(near) secs=near.secs; }   // to a line's own time
+    else { const o=x.quote?find(x.quote):null; if(!o) return; secs=o.secs; i=o.i; }
+    const lid=wmRecLid(secs,i); byKey[k]={secs,i,lid}; byLine.set(lid,[...(byLine.get(lid)||[]),k]); };
+  (g.tasks||[]).forEach((x,j)=>put('t'+j,x)); (g.todos||[]).forEach((x,j)=>put('d'+j,x)); (g.notes||[]).forEach((x,j)=>put('n'+j,x));
+  return v.sugAt={byKey,byLine};
+}
+function wmRecSugLabel(k){ const x=wmRecItem(k)||{}; return k[0]==='t'?'Task '+(Number(k.slice(1))+1):k[0]==='d'?(x.list==='future'?'For later':'To try'):(x.kind==='opportunity'?'Opportunity':'Obstacle'); }
+window.wmRecGoLine=function(k){
+  const v=WM.recView, a=wmRecSugAt().byKey[k]; if(!v||!a) return;
+  if(v.sv!=null&&v.sv!=='full'){ v.sv='full'; wmRecPaintTx(); }
+  const el=document.querySelector(`#wmRtTx .ln[data-lid="${a.lid}"]`); if(!el) return;
+  el.scrollIntoView({behavior:'smooth',block:'center'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+};
+window.wmRecGoSug=function(k){
+  const el=document.querySelector(`#wmRtSug .wm-rt-it[data-k="${k}"]`); if(!el) return;
+  el.scrollIntoView({behavior:'smooth',block:'center'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+};
 function wmRecTxHtml(t){
   if(!t) return '<div class="wm-mute">No speech was heard.</div>';
-  const v=WM.recView, g=v.r.suggestions||{}, sp=g.speakers||{}, rv=g.review||{}, can=wmRecCanAct(), p='lt';
+  const v=WM.recView, g=v.r.suggestions||{}, sp=g.speakers||{}, rv=g.review||{}, gpt=v.txk==='gpt', can=wmRecCanAct()&&!gpt, p='lt';
   const all=wmRecSessions(v.r), lines=wmRecLines(t,all), timed=lines.some(o=>o.secs!=null);
   // only the sessions something was said in
   const ses=timed?[...new Set(lines.filter(o=>o.l.trim()).map(o=>o.si))].filter(x=>x!=null):[];
@@ -1011,6 +1067,8 @@ function wmRecTxHtml(t){
     top=`<div class="wm-rt-sv"><span class="wm-rt-tg"><button type="button" class="${sv==='full'?'on':''}" onclick="wmRecSv('full')">Full meeting</button><button type="button" class="${sv!=='full'?'on':''}" onclick="wmRecSv(${ses[0]})">Session-wise</button></span><span class="wm-mute">${ses.length} session${ses.length===1?'':'s'} · ${all[0]&&all[0].real?'marked while recording, as the agenda moved on':'estimated from the agenda timer - recorded before sessions were marked'}</span></div>`;
     if(sv!=='full') top+=`<div class="wm-rt-chips">${ses.map(si=>`<button type="button" class="${si===sv?'on':''}" onclick="wmRecSv(${si})"><b>${esc(all[si].l)}</b><small>${span(si)} · ${(n=>n+" line"+(n===1?"":"s"))(lines.filter(o=>o.si===si&&o.l.trim()).length)}</small></button>`).join('')}</div>`;
   } else if(timed&&v.r.source==='recorded') top='<div class="wm-rt-sv"><span class="wm-mute">No sessions - the agenda timer was not running while this was recorded.</span></div>';
+  if(gpt) top+='<div class="wm-mute wm-rt-hl">The same meeting heard separately by ChatGPT - no speakers, and it may write Hindi or Bengali differently. Both transcripts are read for the suggestions.</div>';
+  else { const n=wmRecSugAt().byLine.size; if(n) top+=`<div class="wm-mute wm-rt-hl"><span></span>${n} highlighted line${n===1?'':'s'} - where a suggestion came from. Click its tag to see the suggestion.</div>`; }
   // 2 Dec: the sound - the session picked (its start to its end), or the whole meeting
   top+=wmRecPlHtml(ses.length&&sv!=='full'?{from:Math.max(0,all[sv].from),to:Math.min(dur,all[sv].to),l:all[sv].l}:{from:0,to:dur,l:''});
   let prev=null;
@@ -1023,16 +1081,18 @@ function wmRecTxHtml(t){
     const x=rest.match(WM_REC_LBL);
     let h; if(!x) h=esc(rest); else { const k=x[2].trim(), nm=sp[k]; h=`<b class="${nm?'nm':'sp'}"${nm?` title="Labelled ${esc(k)} by the transcriber"`:''}>${esc(nm||k)}:</b>${esc(x[3])}`; }
     if(o.secs!=null) h=`<span class="tm">${wmRecClk(o.secs)}</span>`+h;
-    const d=rv[p+i], open=v.line===i, busy=v.busy===p+i;
+    const d=gpt?null:rv[p+i], open=!gpt&&v.line===i, busy=!gpt&&v.busy===p+i;   // ChatGPT's hearing: read only
     const tag=d&&d.s==='added'?`<span class="wm-rl-tag ${esc(d.kind||'task')}"><i class="fa-solid fa-check"></i> ${WM_RL_K[d.kind]||'Added'}</span>`
       :d?`<span class="wm-rl-tag there" title="It was already in the meeting, so nothing new was added"><i class="fa-solid fa-clone"></i> Already there</span>`
       :busy?'<i class="fa-solid fa-spinner fa-spin wm-rl-sp"></i>'
       :can?`<button type="button" class="wm-rl-add${open?' on':''}" title="Make this a task, obstacle or opportunity" onclick="wmRecLine(${i})"><i class="fa-solid fa-plus"></i></button>`:'';
-    return head+`<div class="ln${open?' open':''}${d?' done':''}"><span class="t">${h}</span>${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:rest).trim()):'');
+    const sk=gpt?[]:wmRecSugAt().byLine.get(wmRecLid(o.secs,i))||[];
+    const sg=sk.map(k=>{ const x=wmRecItem(k)||{}; return `<button type="button" class="wm-rl-sug ${k[0]==='t'?'s-t':k[0]==='d'?'s-d':x.kind==='opportunity'?'s-op':'s-ob'}" onclick="wmRecGoSug('${k}')" title="${esc('Suggested from this line: '+(x.title||x.text||''))}">${esc(wmRecSugLabel(k))}</button>`; }).join('');
+    return head+`<div class="ln${open?' open':''}${d?' done':''}${sk.length?' sug':''}" data-lid="${wmRecLid(o.secs,i)}"><span class="t">${h}</span>${sg}${tag}</div>`+(v.dup&&v.dup.k===p+i?wmRecDupHtml():open&&!d?wmRecLineForm(i,(x?x[3]:rest).trim()):'');
   }).join('');
   return top+'<div class="wm-rt-tx'+(can?' can':'')+'">'+(body||'<div class="wm-mute">Nothing was said in this session.</div>')+'</div>';
 }
-function wmRecPaintTx(){ const v=WM.recView, h=$('wmRtTx'); if(h) h.innerHTML=wmRecTxHtml(v.txk==='en'?v.en:v.t); }
+function wmRecPaintTx(){ const v=WM.recView, h=$('wmRtTx'); if(h) h.innerHTML=wmRecTxHtml(v.txk==='en'?v.en:v.txk==='gpt'?v.gpt:v.t); }
 /* 2 Dec: hear the recording, session by session. Picking a session plays only its part of the recording - from
    the moment its agenda step began to the moment the next one did - and stops at its end; Full meeting plays it
    all. The sound is the recording's parts joined in order (each part after the first carries on from the one
@@ -3501,6 +3561,15 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rt-it .tx{flex:1;min-width:0}'
   +'.wm-rt-tx .ln{display:flex;align-items:flex-start;gap:8px;border-radius:6px;padding:1px 4px;margin:0 -4px}.wm-rt-tx .ln .t{flex:1;min-width:0}'
   +'.wm-rt-tx.can .ln:hover,.wm-rt-tx .ln.open{background:#F0EEFF}'
+  +'.wm-rt-tx .ln.sug{background:#FFF6D6;box-shadow:inset 3px 0 0 #E0A100}.wm-rt-tx.can .ln.sug:hover{background:#FFEFC0}'
+  +'.wm-rl-sug{flex:none;border:0;border-radius:5px;padding:1px 6px;margin-top:2px;font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;background:#EDEBFF;color:#4A3FC0}'
+  +'.wm-rl-sug.s-d{background:#FFF0DB;color:#9A5B07}.wm-rl-sug.s-ob{background:#FDE7E8;color:#A32028}.wm-rl-sug.s-op{background:#E2F5EA;color:#1C6B3F}'
+  +'.wm-rt-busy{display:flex;gap:10px;align-items:flex-start;margin:6px 0 10px;padding:10px 12px;border:1px solid #DAD5FF;background:#F6F4FF;border-radius:8px;color:#3F3699;font-size:13px}.wm-rt-busy i{margin-top:3px}.wm-rt-busy small{display:block;color:#5C6275;font-size:12px;margin-top:2px}'
+  +'.wm-rt-annote{margin:0 0 10px;padding:7px 10px;border-radius:8px;background:#FFF7E6;color:#7A5200;font-size:12px}'
+  +'.wm-rt-by{display:inline-block;font-size:10px;font-weight:600;border-radius:4px;padding:0 5px;margin-right:2px;background:#EEF0F5;color:#5C6275}.wm-rt-by.both{background:#E2F5EA;color:#1C6B3F}.wm-rt-by.gemini{background:#E8F0FE;color:#1A56B8}.wm-rt-by.chatgpt{background:#E6F6F2;color:#0E6B57}'
+  +'.wm-rt-hl{display:flex;align-items:center;gap:7px;font-size:12px;margin:0 0 8px}.wm-rt-hl span{width:14px;height:10px;border-radius:2px;background:#FFF6D6;box-shadow:inset 3px 0 0 #E0A100}'
+  +'.wm-rt-at{border:0;background:none;padding:0;font:inherit;color:#8A6500;cursor:pointer;font-variant-numeric:tabular-nums}.wm-rt-at:hover{text-decoration:underline}'
+  +'@keyframes wmFlash{0%,40%{background:#FFE08A}100%{background:transparent}}.wm-rt-it.flash,.wm-rt-tx .ln.flash{animation:wmFlash 1.6s ease-out}'
   +'.wm-rl-add{flex:none;border:1px solid #DDD8FF;background:#fff;color:#5B4BE8;width:22px;height:22px;border-radius:6px;cursor:pointer;font-size:11px;margin-top:2px;opacity:.35}'
   +'.wm-rt-tx .ln:hover .wm-rl-add,.wm-rl-add.on,.wm-rl-add:focus{opacity:1}.wm-rl-add.on{background:#5B4BE8;color:#fff}'
   +'.wm-rl-sp{flex:none;color:#5B4BE8;margin-top:5px}'

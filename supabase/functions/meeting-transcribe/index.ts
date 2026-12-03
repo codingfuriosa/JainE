@@ -19,6 +19,8 @@
 //   - pg_cron every two minutes, with x-job-secret = acc.job_secrets 'meeting_transcribe';
 //   - any signed-in user (the page pokes it right after a recording is saved, so it starts at once).
 // Either way it only works the queue; nobody can point it at a recording or change what it stores.
+// (3 Dec 2026: with the job secret only, { reanalyse: id } returns ChatGPT's analysis of a kept transcript,
+// saving nothing; and every suggestion now carries "at", the time of the line it came from, and a quote.)
 // The work runs in the background (EdgeRuntime.waitUntil) and the call answers at once. A run that is
 // cut off leaves the row 'transcribing'; ops_rec_claim takes it again after 15 minutes, three tries in all.
 //
@@ -170,9 +172,12 @@ const AN_FIELDS = `  "summary": "ONE string (not a list): 5 to 10 short lines in
              "due": "the deadline as a date YYYY-MM-DD worked out from the meeting date (e.g. 'by Friday' = the coming Friday), or ''",
              "due_said": "the deadline as said ('by Friday', 'next week'), or ''",
              "list": "target (to be done by the next meeting), trying (something the team will try) or future (later)",
-             "quote": "the few words where it was given, as spoken, under 20 words"}],
-  "todos": [{"text": "an idea to try or work for later that no one was given, short English", "list": "trying or future"}],
-  "notes": [{"text": "an obstacle in the way, or an opportunity, short English", "kind": "obstacle or opportunity"}]`;
+             "quote": "the few words where it was given, as spoken, under 20 words",
+             "at": "the time in square brackets at the start of the transcript line where it was given, without the brackets ('12:40')"}],
+  "todos": [{"text": "an idea to try or work for later that no one was given, short English", "list": "trying or future",
+             "quote": "the few words where it came up, as spoken, under 20 words", "at": "the time of that transcript line ('12:40')"}],
+  "notes": [{"text": "an obstacle in the way, or an opportunity, short English", "kind": "obstacle or opportunity",
+             "quote": "the few words where it came up, as spoken, under 20 words", "at": "the time of that transcript line ('12:40')"}]`;
 const AN_RULES = `Only list what was really said. A task needs something to be done; a person only when one was named or clearly answered
 "I will do it" - a "Speaker N" label is not a name. When a day or time is said ("on Monday", "by Friday", "next week"),
 work out its date from the meeting date above and put it in "due"; when none is said, leave "due" empty - never invent one. If the transcript is empty, return empty strings and empty lists.`;
@@ -206,6 +211,10 @@ ${AN_RULES}`;
 }
 
 function clean(s: unknown, n = 400): string { return String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n); }
+// 3 Dec: where a suggestion was said - a transcript line's time, "12:40" or "1:02:13"; "" when not given.
+function atOf(s: unknown): string { const x = String(s ?? "").trim().replace(/^\[|\]$/g, ""); return /^(\d{1,2}:)?\d{1,3}:\d{2}$/.test(x) ? x : ""; }
+// 3 Dec: which AI found a suggestion when both analysed the meeting - "both", "gemini" or "chatgpt".
+function byOf(s: unknown): string | undefined { const x = String(s ?? ""); return ["both", "gemini", "chatgpt"].includes(x) ? x : undefined; }
 function shape(o: any) {
   return {
     languages: clean(o?.languages, 120),
@@ -217,12 +226,12 @@ function shape(o: any) {
     tasks: (Array.isArray(o?.tasks) ? o.tasks : []).map((t: any) => ({
       title: clean(t?.title, 300), person: clean(t?.person, 120), person_said: clean(t?.person_said, 120),
       due: /^\d{4}-\d{2}-\d{2}$/.test(String(t?.due || "")) ? String(t.due) : "", due_said: clean(t?.due_said, 80),
-      list: ["target", "trying", "future"].includes(String(t?.list)) ? String(t.list) : "target", quote: clean(t?.quote, 200),
-    })).filter((t: any) => t.title).slice(0, 80),
-    todos: (Array.isArray(o?.todos) ? o.todos : []).map((t: any) => ({ text: clean(t?.text, 300), list: t?.list === "future" ? "future" : "trying" }))
-      .filter((t: any) => t.text).slice(0, 40),
-    notes: (Array.isArray(o?.notes) ? o.notes : []).map((t: any) => ({ text: clean(t?.text, 300), kind: t?.kind === "opportunity" ? "opportunity" : "obstacle" }))
-      .filter((t: any) => t.text).slice(0, 40),
+      list: ["target", "trying", "future"].includes(String(t?.list)) ? String(t.list) : "target", quote: clean(t?.quote, 200), at: atOf(t?.at), by: byOf(t?.by),
+    })).filter((t: any) => t.title).slice(0, 120),
+    todos: (Array.isArray(o?.todos) ? o.todos : []).map((t: any) => ({ text: clean(t?.text, 300), list: t?.list === "future" ? "future" : "trying",
+      quote: clean(t?.quote, 200), at: atOf(t?.at), by: byOf(t?.by) })).filter((t: any) => t.text).slice(0, 80),
+    notes: (Array.isArray(o?.notes) ? o.notes : []).map((t: any) => ({ text: clean(t?.text, 300), kind: t?.kind === "opportunity" ? "opportunity" : "obstacle",
+      quote: clean(t?.quote, 200), at: atOf(t?.at), by: byOf(t?.by) })).filter((t: any) => t.text).slice(0, 80),
   };
 }
 
@@ -250,16 +259,16 @@ async function englishCopy(rec: any, transcript: string) {
   return (await geminiText(`${head}\n\nTRANSCRIPT:\n${transcript}\n\n${ask}`)).transcript_en;
 }
 
-// The summary, decisions, tasks, to-dos and obstacles / opportunities - by ChatGPT from the transcript text.
-async function chatgptAnalysis(rec: any, transcript: string) {
+// ChatGPT, one JSON reply.
+async function chatgptJson(system: string, user: string, ms = 180000) {
   if (!OKEY) throw new Error("CHATGPT_API_KEY is not set");
   const reasoning = /^(o\d|gpt-5)/i.test(GPT);
   const r = await fetch(`${OURL}/chat/completions`, {
-    method: "POST", signal: AbortSignal.timeout(180000),
+    method: "POST", signal: AbortSignal.timeout(ms),
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${OKEY}` },
     body: JSON.stringify({
       model: GPT,
-      messages: [{ role: "system", content: analysisPrompt(rec) }, { role: "user", content: `TRANSCRIPT:\n${transcript}` }],
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
       response_format: { type: "json_object" },
       ...(reasoning ? { max_completion_tokens: 32000 } : { temperature: 0, max_tokens: 16000 }),
     }),
@@ -269,7 +278,11 @@ async function chatgptAnalysis(rec: any, transcript: string) {
   const ch = body?.choices?.[0];
   const out = String(ch?.message?.content || "").trim();
   if (!out || ch?.finish_reason === "length") throw new Error(`ChatGPT gave no full reply (${ch?.finish_reason || "nothing"})`);
-  return shape(JSON.parse(out));
+  return JSON.parse(out);
+}
+// The summary, decisions, tasks, to-dos and obstacles / opportunities - by ChatGPT from the transcript text.
+async function chatgptAnalysis(rec: any, transcript: string) {
+  return shape(await chatgptJson(analysisPrompt(rec), `TRANSCRIPT:\n${transcript}`));
 }
 
 // ChatGPT first; Gemini (text only) when ChatGPT cannot, so a meeting is never left without suggestions.
@@ -398,6 +411,240 @@ async function pokeSelf() {
   } catch (_) { /* the cron round takes it */ }
 }
 
+/* 3 Dec 2026: both AIs (the owner: "nothing shall be missed or dropped"). After Gemini's transcript is saved
+   (and ChatGPT's first suggestions, kept only as a fall-back), the recording is queued (ops_rec_an_queue) for:
+     hearing   - ChatGPT hears the same sound itself (OpenAI speech-to-text, gpt-4o-transcribe). whisper-1 was tried
+                 first and gave junk on these mixed Bengali/Hindi/English meetings (one number "heard" for half an
+                 hour), and speech models drift on long sound - so the sound is cut into pieces of about 3 minutes
+                 (a WebM at its clusters, each piece given the file's header; an MP3 anywhere), heard 4 at a time,
+                 each piece's text starting with its time in the meeting. A piece whose text only repeats itself is
+                 left out (noted). A recording kept in sessions is heard file by file, as Gemini's is.
+     analysing - Gemini and ChatGPT each write the analysis from BOTH transcripts, at the same time; ChatGPT then
+                 puts the two together (the same piece of work once, with every detail of both), and every item
+                 either found is checked to be in the result - any that is not is added back as it was. Each
+                 suggestion says who found it (both / gemini / chatgpt). */
+const HEAR_MODEL = Deno.env.get("MEETING_HEAR_MODEL") || "gpt-4o-transcribe";
+const HEAR_MAX = 24 * 1024 * 1024;
+const HEAR_PIECE = 180;   // seconds of sound per piece
+
+// WebM (what the page records): the header is everything before the first Cluster; each Cluster starts with
+// its ID 1F 43 B6 75, a size, then its Timecode (E7, milliseconds at the default timescale).
+function readVint(b: Uint8Array, o: number): { len: number; val: number } | null {
+  const f = b[o]; if (f === undefined || f === 0) return null;
+  let len = 1; while (len <= 8 && !(f & (0x80 >> (len - 1)))) len++;
+  if (len > 8 || o + len > b.length) return null;
+  let v = f & (0xff >> len); for (let i = 1; i < len; i++) v = v * 256 + b[o + i];
+  return { len, val: v };
+}
+function webmClusters(b: Uint8Array): { at: number; ms: number }[] {
+  const out: { at: number; ms: number }[] = [];
+  for (let i = 0; i + 8 < b.length; i++) {
+    if (b[i] !== 0x1f || b[i + 1] !== 0x43 || b[i + 2] !== 0xb6 || b[i + 3] !== 0x75) continue;
+    const sz = readVint(b, i + 4); if (!sz) continue;
+    const t = i + 4 + sz.len; if (b[t] !== 0xe7) continue;          // a real Cluster has its Timecode first
+    const tl = readVint(b, t + 1); if (!tl || tl.val < 1 || tl.val > 8) continue;
+    let ms = 0; for (let k = 0; k < tl.val; k++) ms = ms * 256 + b[t + 1 + tl.len + k];
+    out.push({ at: i, ms });
+  }
+  return out;
+}
+const isWebm = (b: Uint8Array) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3;
+
+// The sound in pieces of about HEAR_PIECE seconds: { bytes, from (seconds into this file) }.
+function pieces(bytes: Uint8Array, ext: string, len: number, head: Uint8Array | null): { bytes: Uint8Array; from: number }[] {
+  if (ext === "webm" || isWebm(bytes)) {
+    const cl = webmClusters(bytes);
+    const hd = isWebm(bytes) && cl.length ? bytes.subarray(0, cl[0].at) : head;
+    if (!cl.length || !hd) return [{ bytes, from: 0 }];
+    const t0 = cl[0].ms, out: { bytes: Uint8Array; from: number }[] = [];
+    let s = 0;
+    for (let i = 1; i <= cl.length; i++) {
+      if (i < cl.length && (cl[i].ms - cl[s].ms) / 1000 < HEAR_PIECE) continue;
+      const end = i < cl.length ? cl[i].at : bytes.length, body = bytes.subarray(cl[s].at, end);
+      const p = new Uint8Array(hd.byteLength + body.byteLength); p.set(hd, 0); p.set(body, hd.byteLength);
+      out.push({ bytes: p, from: Math.max(0, (cl[s].ms - t0) / 1000) }); s = i;
+    }
+    return out;
+  }
+  if (ext === "mp3" && len > HEAR_PIECE * 1.5) {      // MP3 frames find their own start: cut anywhere
+    const n = Math.ceil(len / HEAR_PIECE), step = Math.ceil(bytes.length / n);
+    return Array.from({ length: n }, (_, i) => ({ bytes: bytes.subarray(i * step, Math.min(bytes.length, (i + 1) * step)), from: i * (len / n) }));
+  }
+  return [{ bytes, from: 0 }];
+}
+// Text that is mostly the same few words over and over (what a speech model writes when it is lost).
+function junk(t: string): boolean {
+  const w = t.toLowerCase().split(/[\s,.!?।]+/).filter(Boolean);
+  if (w.length < 12) return false;
+  const grams = new Map<string, number>();
+  for (let i = 0; i + 3 <= w.length; i++) { const g = w.slice(i, i + 3).join(" "); grams.set(g, (grams.get(g) || 0) + 1); }
+  const top = Math.max(...grams.values());
+  return new Set(w).size / w.length < 0.15 || top / Math.max(1, w.length - 2) > 0.3;
+}
+async function gptHearPiece(rec: any, bytes: Uint8Array, ext: string): Promise<string> {
+  if (bytes.byteLength > HEAR_MAX) throw new Error("a piece is too big for ChatGPT to hear (over 24 MB)");
+  const prompt = `A ${rec.kind || "team"} meeting of the Jain Group, a real estate developer in Kolkata, spoken in English, Hindi and Bengali. Words used: JainE, FarVision, CRM, RERA, Dream Gurukul, Dream Pailan, Dream Ananta. People: ${(rec.attendees || []).join(", ")}`.slice(0, 800);
+  let last = "";
+  for (let a = 0; a < 2; a++) {
+    const fd = new FormData();
+    fd.append("file", new Blob([bytes], { type: mimeFor(rec, ext) }), `meeting-${rec.id}.${ext}`);
+    fd.append("model", HEAR_MODEL);
+    fd.append("response_format", "json");
+    fd.append("prompt", prompt);
+    const r = await fetch(`${OURL}/audio/transcriptions`, { method: "POST", signal: AbortSignal.timeout(150000),
+      headers: { Authorization: `Bearer ${OKEY}` }, body: fd });
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) return clean(body?.text, 20000);
+    last = `ChatGPT hearing ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`;
+    if (r.status < 500 && r.status !== 429) break;
+    await new Promise((x) => setTimeout(x, 3000));
+  }
+  throw new Error(last);
+}
+async function gptHear(rec: any): Promise<{ text: string; note: string | null }> {
+  if (!OKEY) return { text: "", note: "ChatGPT could not hear it: no key" };
+  const segs = rec.source === "recorded" ? sessions(rec) : null;
+  const files = segs ? segs.map((x: any) => ({ p0: x.p0, p1: x.p1, from: x.s, len: x.e - x.s }))
+                     : [{ p0: 1, p1: 0, from: 0, len: Number(rec.duration_seconds) || 0 }];
+  let head: Uint8Array | null = null;   // part 1's WebM header, for a session file that has none of its own
+  const jobs: { bytes: Uint8Array; at: number; ext: string }[] = [], bad: string[] = [];
+  for (const [i, f] of files.entries()) {
+    try {
+      const { bytes, ext } = await joinParts(rec, f.p0, f.p1);
+      if (ext === "webm" && !isWebm(bytes) && !head) {
+        const one = (await joinParts(rec, 1, 1)).bytes, c = webmClusters(one);
+        if (isWebm(one) && c.length) head = one.slice(0, c[0].at);
+      }
+      for (const p of pieces(bytes, ext, f.len, head)) jobs.push({ bytes: p.bytes, at: f.from + p.from, ext });
+    } catch (e) { bad.push((files.length > 1 ? `session ${i + 1}: ` : "") + String((e as any)?.message || e)); }
+  }
+  const got: string[] = new Array(jobs.length).fill(""), errs: string[] = [];
+  let lost = 0, rep = 0, next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => {
+    while (next < jobs.length) {
+      const k = next++, j = jobs[k];
+      try { const t = await gptHearPiece(rec, j.bytes, j.ext);
+        if (t && junk(t)) rep++; else if (t) got[k] = `[${clock(j.at)}] ${t}`; }
+      catch (e) { lost++; if (errs.length < 2) errs.push(String((e as any)?.message || e).slice(0, 150)); }
+    }
+  }));
+  const text = got.filter(Boolean).join("\n");
+  if (lost) bad.push(`${lost} of ${jobs.length} pieces could not be heard (${errs.join("; ")})`);
+  if (rep) bad.push(`${rep} of ${jobs.length} pieces were left out: ChatGPT only repeated itself there`);
+  console.log(`[meeting-transcribe] recording ${rec.id}: ChatGPT heard ${jobs.length} piece(s), ${lost} failed, ${rep} junk`);
+  if (!text && bad.length) throw new Error(bad.join("; "));
+  return { text, note: bad.length ? "ChatGPT did not hear all of it - " + bad.join("; ") : null };
+}
+
+const BOTH_RULES = `Be thorough - the team does not want to miss any work. List EVERY piece of work that was asked for, agreed or
+promised (even small ones, even said in passing), every idea to try or keep for later, every obstacle and every
+opportunity, and every decision. Keep the specifics that were said: names, numbers, amounts, places, projects, dates.
+Two transcripts of the same meeting are given: TRANSCRIPT 1 (Gemini, with speakers) and TRANSCRIPT 2 (heard separately
+by ChatGPT, no speakers, may be in another script or translated). Use both - something missing or unclear in one may
+be in the other. "at" and "quote" are always from TRANSCRIPT 1 (the nearest line when it was only in TRANSCRIPT 2).`;
+function bothText(rec: any) {
+  const t2 = String(rec.transcript_gpt || "").trim();
+  return `TRANSCRIPT 1 (Gemini):\n${rec.transcript}` + (t2 ? `\n\nTRANSCRIPT 2 (ChatGPT's own hearing):\n${t2}` : "\n\n(TRANSCRIPT 2 is not available.)");
+}
+
+// Two analyses -> one. Every item of each gets an id (g-t1, c-d3 ...); the merged items say which ids they hold.
+async function mergeBoth(rec: any, g: any, c: any) {
+  const lab = (p: string, a: any) => ({
+    decisions: (a.decisions || []).map((x: string, i: number) => ({ id: `${p}-x${i + 1}`, text: x })),
+    tasks: (a.tasks || []).map((x: any, i: number) => ({ id: `${p}-t${i + 1}`, ...x })),
+    todos: (a.todos || []).map((x: any, i: number) => ({ id: `${p}-d${i + 1}`, ...x })),
+    notes: (a.notes || []).map((x: any, i: number) => ({ id: `${p}-n${i + 1}`, ...x })),
+  });
+  const G = lab("g", g), C = lab("c", c);
+  const all = new Map<string, any>(); [G, C].forEach((s) => Object.entries(s).forEach(([k, list]) => (list as any[]).forEach((x) => all.set(x.id, { k, x }))));
+  const sys = `${context(rec, false)}
+
+Two AIs analysed the same meeting. Put their two lists together into ONE. Rules:
+- NEVER drop an item. Every id from both lists must appear in "from" of exactly one item of your reply.
+- Join two items only when they are clearly the same piece of work / idea / obstacle / decision. When in doubt, keep both.
+- A joined item keeps every specific detail of both (names, numbers, amounts, places, dates, who, by when); pick the
+  clearer title and add what the other had. Keep a person and a due date when either had one.
+- An item may move to the right list (e.g. a to-do that someone was clearly given becomes a task).
+- The summary: 6 to 12 short lines, each starting with '- ', covering everything important from both summaries.
+Reply with ONE JSON object, nothing else:
+{
+  "summary": "one string, lines separated by new lines",
+  "decisions": [{"text": "...", "from": ["ids"]}],
+  "tasks": [{"title": "", "person": "", "person_said": "", "due": "YYYY-MM-DD or ''", "due_said": "", "list": "target|trying|future", "quote": "", "at": "", "from": ["ids"]}],
+  "todos": [{"text": "", "list": "trying|future", "quote": "", "at": "", "from": ["ids"]}],
+  "notes": [{"text": "", "kind": "obstacle|opportunity", "quote": "", "at": "", "from": ["ids"]}]
+}`;
+  const user = `SUMMARY A (Gemini):\n${g.summary}\n\nSUMMARY B (ChatGPT):\n${c.summary}\n\nLIST A (Gemini):\n${JSON.stringify(G)}\n\nLIST B (ChatGPT):\n${JSON.stringify(C)}`;
+  const m = await chatgptJson(sys, user, 240000);
+  const used = new Set<string>();
+  const byFrom = (f: any) => { const ids = (Array.isArray(f) ? f : []).map(String).filter((id: string) => all.has(id) && !used.has(id));
+    ids.forEach((id: string) => used.add(id)); const gg = ids.some((id: string) => id[0] === "g"), cc = ids.some((id: string) => id[0] === "c");
+    return { n: ids.length, by: gg && cc ? "both" : gg ? "gemini" : cc ? "chatgpt" : undefined }; };
+  const out: any = { summary: m?.summary, decisions: [], tasks: [], todos: [], notes: [] };
+  for (const k of ["decisions", "tasks", "todos", "notes"]) {
+    for (const x of (Array.isArray(m?.[k]) ? m[k] : [])) { const b = byFrom(x?.from); out[k].push(k === "decisions" ? x?.text : { ...x, by: b.by }); }
+  }
+  // anything the merge left out goes back in as it was
+  let back = 0;
+  for (const [id, { k, x }] of all) {
+    if (used.has(id)) continue; back++;
+    const { id: _i, ...item } = x; out[k].push(k === "decisions" ? x.text : { ...item, by: id[0] === "g" ? "gemini" : "chatgpt" });
+  }
+  if (back) console.log(`[meeting-transcribe] recording ${rec.id}: ${back} item(s) the merge left out were added back`);
+  return shape(out);
+}
+// Nothing joined: both lists one after the other (when the merge itself failed).
+function unionBoth(g: any, c: any) {
+  const tag = (a: any[], by: string) => (a || []).map((x) => ({ ...x, by }));
+  return shape({ summary: c.summary || g.summary, decisions: [...new Set([...(c.decisions || []), ...(g.decisions || [])])],
+    tasks: [...tag(c.tasks, "chatgpt"), ...tag(g.tasks, "gemini")], todos: [...tag(c.todos, "chatgpt"), ...tag(g.todos, "gemini")],
+    notes: [...tag(c.notes, "chatgpt"), ...tag(g.notes, "gemini")] });
+}
+async function analyseBoth(rec: any) {
+  const sys = `${analysisPrompt(rec)}\n${BOTH_RULES}`, user = bothText(rec);
+  const [cr, gr] = await Promise.allSettled([chatgptJson(sys, user, 240000).then(shape), GKEY ? geminiText(`${sys}\n\n${user}`) : Promise.reject(new Error("no Gemini key"))]);
+  const c = cr.status === "fulfilled" ? cr.value : null, g = gr.status === "fulfilled" ? gr.value : null;
+  const notes: string[] = [];
+  if (!c) notes.push("ChatGPT's analysis failed: " + String((cr as any).reason?.message || (cr as any).reason).slice(0, 150));
+  if (!g) notes.push("Gemini's analysis failed: " + String((gr as any).reason?.message || (gr as any).reason).slice(0, 150));
+  if (!c && !g) throw new Error(notes.join("; "));
+  if (!c || !g) { const one = (c || g)!, by = c ? "chatgpt" : "gemini";
+    return { a: shape({ ...one, tasks: one.tasks.map((x: any) => ({ ...x, by })), todos: one.todos.map((x: any) => ({ ...x, by })), notes: one.notes.map((x: any) => ({ ...x, by })) }), notes }; }
+  try { return { a: await mergeBoth(rec, g, c), notes }; }
+  catch (e) { notes.push("joining the two failed, both lists are kept: " + String((e as any)?.message || e).slice(0, 150)); return { a: unionBoth(g, c), notes }; }
+}
+
+async function workAnalysis(): Promise<any> {
+  const rec = await rpc("ops_rec_claim_an", {});
+  if (!rec || !rec.id) return null;
+  const job = async () => {
+    if (rec.step === "hearing") {
+      let text = "", note: string | null = null;
+      try { ({ text, note } = await gptHear(rec)); }
+      catch (e) { note = "ChatGPT could not hear it - " + String((e as any)?.message || e).slice(0, 300); }
+      try { await rpc("ops_rec_set_hear2", { p_id: rec.id, p_text: text || null, p_note: note }); } catch (e2) { console.error(String(e2)); }
+      console.log(`[meeting-transcribe] recording ${rec.id}: ChatGPT heard it (${text.length} chars)${note ? " - " + note : ""}`);
+    } else {
+      try {
+        const { a, notes } = await analyseBoth(rec);
+        const { summary, transcript: _t, transcript_en: _e, languages: _l, ...sugg } = a as any;
+        await rpc("ops_rec_set_an", { p_id: rec.id, p_summary: summary, p_suggestions: sugg,
+          p_model: `${MODEL} + ${GPT} (both heard, both analysed)`, p_note: notes.length ? notes.join("; ") : null, p_error: null });
+        console.log(`[meeting-transcribe] recording ${rec.id}: both-AI analysis: ${sugg.tasks.length} tasks, ${sugg.todos.length} to-dos, ${sugg.notes.length} notes`);
+      } catch (e) {
+        const msg = String((e as any)?.message || e);
+        console.error(`[meeting-transcribe] recording ${rec.id} analysis (try ${rec.attempt}): ${msg}`);
+        try { await rpc("ops_rec_set_an", { p_id: rec.id, p_summary: null, p_suggestions: null, p_model: null, p_note: null, p_error: msg }); } catch (e2) { console.error(String(e2)); }
+      }
+    }
+    await pokeSelf();   // the next step, or the next recording, at once
+  };
+  const wu = (globalThis as any).EdgeRuntime?.waitUntil;
+  if (wu) { (globalThis as any).EdgeRuntime.waitUntil(job()); return { analysis: rec.id, step: rec.step, background: true }; }
+  await job();
+  return { analysis: rec.id, step: rec.step };
+}
+
 // A run with no recording to transcribe writes the English copy of one that is waiting for it.
 async function workEnglish() {
   const rec = await rpc("ops_rec_claim_en", {});
@@ -417,7 +664,7 @@ async function workEnglish() {
 
 async function work() {
   const rec = await rpc("ops_rec_claim", {});
-  if (!rec || !rec.id) return await workEnglish();
+  if (!rec || !rec.id) return (await workAnalysis()) || await workEnglish();
   const job = async () => {
     try {
       const segs = rec.source === "recorded" ? sessions(rec) : null;
@@ -428,6 +675,8 @@ async function work() {
         p_suggestions: sugg, p_model: by, p_error: null });
       // the English copy, when it is still missing, comes in a later run
       await rpc("ops_rec_en_queue", { p_id: rec.id, p_need: !!(transcript && !transcript_en && !englishOnly(s.languages)) });
+      // 3 Dec: then ChatGPT hears it too and both AIs write the analysis together (workAnalysis)
+      if (transcript) { await rpc("ops_rec_an_queue", { p_id: rec.id, p_hear: true }); await pokeSelf(); }
       console.log(`[meeting-transcribe] recording ${rec.id}: ready, ${sugg.tasks.length} tasks`);
     } catch (e) {
       const msg = String((e as any)?.message || e);
@@ -452,6 +701,7 @@ Deno.serve(async (req: Request) => {
     const rows = await r.json().catch(() => []);
     ok = Array.isArray(rows) && rows[0]?.value === secret;
   }
+  const bySecret = ok;
   if (!ok) {
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (token && token !== ANON) {
@@ -460,6 +710,17 @@ Deno.serve(async (req: Request) => {
     }
   }
   if (!ok) return j({ error: "unauthorized" }, 401);
+  // 3 Dec: ChatGPT's analysis of a recording already written, returned and NOT saved - to compare it with
+  // the one kept (job secret only).
+  const body = await req.json().catch(() => ({}));
+  if (body?.reanalyse) {
+    if (!bySecret) return j({ error: "job secret needed" }, 401);
+    try {
+      const rec = await rpc("ops_rec_context", { p_id: Number(body.reanalyse) });
+      if (!rec?.id || !String(rec.transcript || "").trim()) return j({ error: "no transcript for that recording" }, 404);
+      return j({ ok: true, id: rec.id, model: GPT, a: await chatgptAnalysis(rec, String(rec.transcript)) });
+    } catch (e) { return j({ error: String((e as any)?.message || e) }, 500); }
+  }
   try { return j({ ok: true, ...(await work()) }); }
   catch (e) { return j({ error: String((e as any)?.message || e) }, 500); }
 });
