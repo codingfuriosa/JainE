@@ -614,6 +614,47 @@ async function analyseBoth(rec: any) {
   catch (e) { notes.push("joining the two failed, both lists are kept: " + String((e as any)?.message || e).slice(0, 150)); return { a: unionBoth(g, c), notes }; }
 }
 
+/* 3 Dec 2026: is a suggestion work the meeting already has? ChatGPT compares every suggestion with the meeting's
+   tasks, lines, to-dos, obstacles and opportunities (and the open ones of earlier meetings of the same kind,
+   ops_rec_existing) and says which are the SAME piece of work, and why. Each such suggestion keeps
+   same: {what: 'item'|'note', id, text, label, from, this_meeting, why}; the page shows it before Add. */
+async function matchExisting(rec: any, sugg: any): Promise<number> {
+  const ex = await rpc("ops_rec_existing", { p_id: rec.id });
+  const items = (ex?.items || []).map((x: any) => ({ id: "i" + x.id, text: x.text, owner: x.owner || "", due: x.due || "",
+    status: x.status || "", from: x.from, this_meeting: !!x.this_meeting }));
+  const notes = (ex?.notes || []).map((x: any) => ({ id: "n" + x.id, kind: x.section, text: x.text, from: x.from, this_meeting: !!x.this_meeting }));
+  if (!items.length && !notes.length) return 0;
+  const S: Record<string, any> = {};
+  const NEW = [
+    ...sugg.tasks.map((x: any, i: number) => { S["t" + i] = x; return { id: "t" + i, kind: "task", text: x.title, person: x.person || x.person_said, due: x.due || x.due_said }; }),
+    ...sugg.todos.map((x: any, i: number) => { S["d" + i] = x; return { id: "d" + i, kind: "to-do (" + x.list + ")", text: x.text }; }),
+    ...sugg.notes.map((x: any, i: number) => { S["n" + i] = x; return { id: "n" + i, kind: x.kind, text: x.text }; }),
+  ];
+  if (!NEW.length) return 0;
+  const E: Record<string, any> = {}; items.forEach((x: any) => E[x.id] = { ...x, what: "item" }); notes.forEach((x: any) => E[x.id] = { ...x, what: "note" });
+  const sys = `${context(rec, false)}
+
+NEW is what an AI suggested from this meeting's recording. EXISTING is what the meeting already has (tasks and lines, to-dos,
+obstacles and opportunities), including still-open ones from earlier meetings of the same kind. For each NEW suggestion decide
+whether it is the SAME piece of work as one EXISTING entry: doing one would finish the other - the same action on the same thing -
+even when worded differently or in another language. Not the same: a related but different action, a different project, property,
+campaign, document, person or period, or only a step of a bigger piece of work. When unsure, it is NOT the same.
+Reply with ONE JSON object, nothing else: {"matches": [{"s": "NEW id", "e": "EXISTING id", "why": "one short English sentence"}]}
+- list only the suggestions that ARE the same as something existing; each NEW id at most once.`;
+  const m = await chatgptJson(sys, JSON.stringify({ NEW, EXISTING: { tasks_and_lines: items, notes } }), 180000);
+  let n = 0;
+  for (const x of (Array.isArray(m?.matches) ? m.matches : [])) {
+    const s = S[String(x?.s)], e = E[String(x?.e)];
+    if (!s || !e || s.same) continue;
+    const label = e.what === "item" ? (e.owner ? "Task for " + e.owner : "Unassigned line") + (e.status ? " · " + e.status : "")
+      : ({ target: "Target", trying: "Trying", future: "Future", obstacle: "Obstacle", opportunity: "Opportunity" } as any)[e.kind] || "Note";
+    s.same = { what: e.what, id: Number(String(e.id).slice(1)), text: clean(e.text, 300), label, from: e.from || null,
+      this_meeting: !!e.this_meeting, why: clean(x?.why, 300) };
+    n++;
+  }
+  return n;
+}
+
 async function workAnalysis(): Promise<any> {
   const rec = await rpc("ops_rec_claim_an", {});
   if (!rec || !rec.id) return null;
@@ -628,6 +669,8 @@ async function workAnalysis(): Promise<any> {
       try {
         const { a, notes } = await analyseBoth(rec);
         const { summary, transcript: _t, transcript_en: _e, languages: _l, ...sugg } = a as any;
+        try { const n = await matchExisting(rec, sugg); if (n) console.log(`[meeting-transcribe] recording ${rec.id}: ${n} suggestion(s) are work the meeting already has`); }
+        catch (e) { notes.push("could not compare with the meeting's tasks: " + String((e as any)?.message || e).slice(0, 150)); }
         await rpc("ops_rec_set_an", { p_id: rec.id, p_summary: summary, p_suggestions: sugg,
           p_model: `${MODEL} + ${GPT} (both heard, both analysed)`, p_note: notes.length ? notes.join("; ") : null, p_error: null });
         console.log(`[meeting-transcribe] recording ${rec.id}: both-AI analysis: ${sugg.tasks.length} tasks, ${sugg.todos.length} to-dos, ${sugg.notes.length} notes`);
