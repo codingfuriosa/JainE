@@ -593,7 +593,7 @@ function wmRecsHtml(m){
       const d=wmRecMins(r.duration_seconds);
       const by=(r.source==='uploaded'?'Uploaded':'Recorded')+' by '+wmName(r.created_by);
       return r.status==='ready'?`<button type="button" class="wm-recrow ready" onclick="wmRecOpen(${r.id})" title="${esc(by)} - open the transcript"><i class="fa-solid fa-file-lines"></i>${what}${d?' · '+d:''} · ${esc(st(r))}<b>Open</b></button>`
-        :`<span class="wm-recrow ${r.status}" title="${esc(by)}">${r.status==='transcribing'?'<i class="fa-solid fa-spinner fa-spin"></i>':`<i class="fa-solid ${r.source==='uploaded'?'fa-file-audio':'fa-microphone'}"></i>`}${what}${d?' · '+d:''} · ${esc(st(r))}</span>`; }).join('')+`</div>`;
+        :`<span class="wm-recrow ${r.status}" title="${esc(by)}">${r.status==='transcribing'?'<i class="fa-solid fa-spinner fa-spin"></i>':`<i class="fa-solid ${r.source==='uploaded'?'fa-file-audio':'fa-microphone'}"></i>`}${what}${d?' · '+d:''} · ${esc(st(r))}</span>`; }).join('')+wmRecDlHtml(m,rows)+`</div>`;
   }
   return h;
 }
@@ -611,6 +611,80 @@ async function wmLoadRecs(id,force){
   if((WM_RECS[id].rows||[]).some(r=>r.status==='saved'||r.status==='transcribing'))
     WM.recPoll=setTimeout(()=>{ if(WM.cur===id&&$('wmRecs')) wmLoadRecs(id,true); },30000);
 }
+/* 3 Dec: the meeting's sound to keep - one MP3 (plays on any phone or computer, and goes on WhatsApp). A
+   meeting recorded more than once (stopped and started again, or a file uploaded too) is put together in one
+   file, in the order the recordings began, with two seconds of quiet between them; a recording kept in
+   sessions is joined back without a gap. It is made on this device: each sound file is fetched from S3,
+   turned to plain sound at 16 kHz (enough for speech), one channel, and written as a 32 kbps MP3 (about
+   14 MB an hour). A recording still going on is left out until it is stopped. */
+const WM_REC_SR=16000, WM_REC_KBPS=32;
+function wmRecDlRows(rows){ return rows.filter(r=>Number(r.parts)>0&&(r.status!=='recording'||Date.now()-new Date(r.started_at).getTime()>6*3600e3))
+  .sort((a,b)=>String(a.started_at)<String(b.started_at)?-1:1); }
+function wmRecDlHtml(m,rows){
+  const D=WM.recDl&&WM.recDl.meeting===m.id?WM.recDl:null, ok=wmRecDlRows(rows);
+  if(D) return `<span class="wm-recrow wm-recdl busy"><i class="fa-solid fa-spinner fa-spin"></i>${esc(D.txt)}</span>`;
+  if(!ok.length) return '';
+  const n=ok.length;
+  return `<button type="button" class="wm-recrow wm-recdl" onclick="wmRecDownload(${m.id})" title="${n>1?'All '+n+' recordings of this meeting, one after the other, in one MP3 file':'The recording as an MP3 file'}"><i class="fa-solid fa-download"></i>${n>1?'Download all '+n+' as one file':'Download'}<b>MP3</b></button>`;
+}
+// One sound file (a run of parts) from S3 as a Blob; onPart() after each part arrives.
+async function wmRecFileBlob(r,f,onPart){
+  if(!r.s3_prefix) throw new Error('the sound of this recording was not saved');
+  const ext=wmRecExt(String(r.mime||''),r.file_name), n=f.p1-f.p0+1;
+  const keys=Array.from({length:n},(_,i)=>wmRecKey({prefix:r.s3_prefix,ext},f.p0+i));
+  const urls=await wmS3Urls(keys), blobs=new Array(n); let next=0;
+  const one=async()=>{ while(next<n){ const i=next++, u=urls[keys[i]]; if(!u) throw new Error('you may not open this recording');
+    const res=await fetch(u); if(!res.ok) throw new Error('part '+(f.p0+i)+' is missing ('+res.status+')');
+    blobs[i]=await res.blob(); onPart&&onPart(); } };
+  await Promise.all([one(),one(),one(),one()]);
+  return new Blob(blobs,{type:String(r.mime||'audio/webm').split(';')[0]});
+}
+async function wmLoadLame(){
+  if(window.lamejs) return;
+  await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js'; s.onload=res; s.onerror=()=>rej(new Error('the MP3 maker could not be loaded - check the connection')); document.head.appendChild(s); });
+  if(!window.lamejs) throw new Error('the MP3 maker could not be loaded');
+}
+// A sound file -> one channel of 16 kHz samples (the browser decodes it and changes the rate).
+async function wmRecDecode(blob){
+  const buf=await blob.arrayBuffer(), C=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  const ab=await new Promise((res,rej)=>{ const p=new C(1,1,WM_REC_SR).decodeAudioData(buf,res,e=>rej(e||new Error('this sound file could not be read'))); if(p&&p.catch) p.catch(rej); });
+  const n=ab.numberOfChannels, out=new Float32Array(ab.length);
+  for(let c=0;c<n;c++){ const d=ab.getChannelData(c); for(let i=0;i<d.length;i++) out[i]+=d[i]/n; }
+  return out;
+}
+window.wmRecDownload=async function(mid){
+  const m=wmMeeting(mid); if(!m||WM.recDl) return;
+  const rows=wmRecDlRows((WM_RECS[mid]||{}).rows||[]); if(!rows.length) return;
+  const D=WM.recDl={meeting:mid,txt:'Getting ready…'}, say=t=>{ D.txt=t; if(WM.cur===mid) wmPaintRecUi(); };
+  say(D.txt);
+  try{
+    await wmLoadLame();
+    // where every recording's sound is (one file, or one per session)
+    const recs=[];
+    for(const x of rows){ const {data,error}=await sb.rpc('ops_rec_get',{p_id:x.id}); if(error) throw error; const r=Array.isArray(data)?data[0]:data; if(r&&Number(r.parts)>0) recs.push(r); }
+    const jobs=recs.flatMap((r,ri)=>wmRecFiles({r}).map((f,fi)=>({r,f,gap:ri>0&&fi===0})));
+    const total=jobs.reduce((a,j)=>a+(j.f.p1-j.f.p0+1),0)||1, long=recs.reduce((a,r)=>a+(Number(r.duration_seconds)||0),0); let got=0, secs=0;
+    const enc=new lamejs.Mp3Encoder(1,WM_REC_SR,WM_REC_KBPS), mp3=[], BL=1152*40;
+    const put=async pcm=>{ const s=new Int16Array(BL);
+      for(let o=0;o<pcm.length;o+=BL){ const e=Math.min(pcm.length,o+BL), k=e-o, ss=k===BL?s:new Int16Array(k);
+        for(let i=0;i<k;i++){ const v=Math.max(-1,Math.min(1,pcm[o+i])); ss[i]=v<0?v*32768:v*32767; }
+        const b=enc.encodeBuffer(ss); if(b.length) mp3.push(new Uint8Array(b));
+        if((o/BL)%25===24){ if(long) say(`Making the MP3… ${Math.min(99,Math.round((secs+e/WM_REC_SR)*100/long))}%`); await new Promise(r=>setTimeout(r,0)); } } };
+    for(const j of jobs){
+      const blob=await wmRecFileBlob(j.r,j.f,()=>{ got++; say(`Getting the sound… ${Math.round(got*100/total)}%`); });
+      say(long?`Making the MP3… ${Math.min(99,Math.round(secs*100/long))}%`:'Making the MP3…');
+      if(j.gap){ const q=new Float32Array(WM_REC_SR*2); await put(q); secs+=2; }
+      const pcm=await wmRecDecode(blob); secs+=pcm.length/WM_REC_SR; await put(pcm);
+    }
+    const end=enc.flush(); if(end.length) mp3.push(new Uint8Array(end));
+    const file=new Blob(mp3,{type:'audio/mpeg'});
+    const nm=(String(m.kind||'Meeting')+' meeting '+wmFmtS(m.meeting_date)+' '+String(m.meeting_date||'').slice(0,4)+' - recording').replace(/[\\/:*?"<>|]+/g,'-')+'.mp3';
+    const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=nm; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    toast(`Downloaded ${nm} - ${wmRecMins(secs)||'under 1 min'}, ${file.size<1048576?Math.max(1,Math.round(file.size/1024))+' KB':(file.size/1048576).toFixed(1)+' MB'}`,'ok');
+  }catch(e){ toast('Could not make the download: '+(e.message||e),'err'); }
+  finally{ WM.recDl=null; if(WM.cur===mid) wmPaintRecUi(); }
+};
 // Start the transcriber now rather than at its next two-minute round (it only works its queue).
 async function wmRecPoke(){
   try{ const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) return;
@@ -3407,6 +3481,7 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-recpill{position:fixed;right:16px;bottom:16px;z-index:60;display:inline-flex;align-items:center;gap:8px;background:#1C1F2E;color:#fff;border:0;border-radius:22px;padding:9px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.2)}'
   +'@media(max-width:600px){.wm-recs{margin:0 14px 12px}.wm-recb,.wm-recon{margin-right:6px}}'
   +'button.wm-recrow{font:inherit;font-size:12px;cursor:pointer;background:#EAF7F0;border-color:#CBEBD9;color:#1C5E3C}button.wm-recrow:hover{background:#DDF2E6}'
+  +'.wm-recrow.wm-recdl{background:#F1EFFF;border-color:#DAD5FF;color:#4A3FC0}button.wm-recrow.wm-recdl:hover{background:#E6E2FF}.wm-recrow.wm-recdl b{font-size:10.5px;opacity:.75}'
   +'button.wm-recrow b{margin-left:4px;color:#1E8A55}'
   +'.wm-recrow.transcribing{background:#F4F2FF;border-color:#DDD8FF;color:#4A3FC0}.wm-recrow.transcribing i{color:#5B4BE8}'
   +'.wm-rt-modal{max-width:760px;width:calc(100% - 32px)}'
