@@ -99,19 +99,50 @@ window.cppPortalSave=async function(pub){ const v=id=>($(id)||{}).value||'';
   rows.forEach(r=>{ const c=CPP.content.find(x=>x.key===r.key); if(c) Object.assign(c,r); }); closeModal(); toast(pub?'Published to every portal':'Draft saved','ok'); };
 
 /* ---------------------------------------------------------------- 2. Project Data (structured, Draft -> Published, history) */
+/* 2 Dec 2026 (Ayush: "Project data should be easy to add" + brochures, plans, walkthroughs): key facts, the lists (one per line),
+   and MEDIA & LINKS - brochure, master plan, floor plans, walkthrough video, gallery, price list, website - each a link
+   (web address, YouTube, or a file kept with the portal) or a file uploaded here. Kept in the project's draft as `links`. */
+const CPP_LT=[['brochure','Brochure'],['master_plan','Master plan'],['floor_plan','Floor plan'],['walkthrough_video','Walkthrough video'],['video','Video'],['gallery','Gallery photo'],['price_list','Price list'],['website','Website'],['other','Other']];
+const CPP_FACTS=[['rera','RERA number'],['possession','Possession'],['price_range','Price range'],['land_area','Land area'],['towers_floors','Towers / floors'],['website','Website']];
 const CPP_FIELDS=[['description','Description','text'],['location','Location','line'],['highlights','Highlights','list'],['unit_types','Unit types','list'],['amenities','Amenities','list'],['specifications','Specifications','list'],['connectivity','Connectivity','list'],['other','Other information','text']];
 function cppProjects(){
   const P=CPP.projects; if(!CPP_PROJ&&P.length) CPP_PROJ=P[0].id; const p=P.find(x=>x.id===CPP_PROJ);
   const changed=p&&JSON.stringify(p.draft||{})!==JSON.stringify(p.published||{});
-  return '<div class="cpp-split"><div class="cpp-list">'+P.map(x=>'<div class="cpp-li'+(x.id===CPP_PROJ?' on':'')+'" onclick="CPP_PROJ='+x.id+';cppRedraw()"><b>'+cpmEsc(x.project)+'</b><span>'+(x.status==='Published'?(JSON.stringify(x.draft)!==JSON.stringify(x.published)?'Published · changes not published':'Published'):'Draft')+'</span></div>').join('')
+  return '<div class="cpp-split"><div class="cpp-list">'+P.map(x=>'<div class="cpp-li'+(x.id===CPP_PROJ?' on':'')+'" onclick="CPP_PROJ='+x.id+';CPP_LINKS=null;cppRedraw()"><b>'+cpmEsc(x.project)+'</b><span>'+(x.status==='Published'?(JSON.stringify(x.draft)!==JSON.stringify(x.published)?'Published · changes not published':'Published'):'Draft')+'</span></div>').join('')
     +'<button class="cpm-btn" style="width:100%;justify-content:center;margin-top:8px" onclick="cppNewProject()"><i class="fa-solid fa-plus"></i> Add project</button></div>'
     +'<div class="cpp-ed">'+(p?'<div class="cpp-edh"><div><h3>'+cpmEsc(p.project)+'</h3><span class="cpm-na">'+(p.published_at?'Published '+cpmD(p.published_at)+' by '+cpmEsc(p.published_by||''):'Not published')+(changed?' · draft has unpublished changes':'')+'</span></div>'
       +'<div class="cpm-hb"><button class="cpm-btn" onclick="cppProjPreview()"><i class="fa-regular fa-eye"></i> Preview</button><button class="cpm-btn" onclick="cppProjHistory()"><i class="fa-solid fa-clock-rotate-left"></i> History</button><button class="cpm-btn" onclick="cppProjSave(false)">Save draft</button><button class="cpm-btn cpp-pub" onclick="cppProjSave(true)"><i class="fa-solid fa-upload"></i> Publish</button></div></div>'
+      +'<h4 class="cpp-h4">Key facts</h4><div class="cpp-g3">'+CPP_FACTS.map(k=>'<label class="cpm-sl">'+k[1]+'<input id="cppK_'+k[0]+'" value="'+cpmEsc(((p.draft||{}).facts||{})[k[0]]||'')+'"></label>').join('')+'</div>'
+      +'<h4 class="cpp-h4">Media &amp; links <span class="cpm-na" style="text-transform:none;letter-spacing:0;font-weight:400">brochures, plans, walkthroughs - paste a link or upload a file</span></h4><div id="cppLinks">'+cppLinksHtml(p)+'</div>'
+      +'<h4 class="cpp-h4">About the project</h4>'
       +CPP_FIELDS.map(f=>{ const val=(p.draft||{})[f[0]]; return '<label class="cpm-sl">'+f[1]+(f[2]==='list'?' <span class="cpm-na">(one per line)</span>':'')
         +(f[2]==='line'?'<input id="cppF_'+f[0]+'" value="'+cpmEsc(val||'')+'">':'<textarea id="cppF_'+f[0]+'" rows="'+(f[2]==='text'?4:5)+'">'+cpmEsc(f[2]==='list'?(val||[]).join('\n'):(val||''))+'</textarea>')+'</label>'; }).join('')
       :'<div class="cpm-none">No project.</div>')+'</div></div>';
 }
-function cppProjRead(){ const o={}; CPP_FIELDS.forEach(f=>{ const v=(($('cppF_'+f[0])||{}).value||'').trim(); o[f[0]]=f[2]==='list'?v.split('\n').map(x=>x.trim()).filter(Boolean):v; }); return o; }
+function cppProjRead(){ const o={}; CPP_FIELDS.forEach(f=>{ const v=(($('cppF_'+f[0])||{}).value||'').trim(); o[f[0]]=f[2]==='list'?v.split('\n').map(x=>x.trim()).filter(Boolean):v; });
+  const fx={}; CPP_FACTS.forEach(k=>{ const v=(($('cppK_'+k[0])||{}).value||'').trim(); if(v) fx[k[0]]=v; }); o.facts=fx;
+  o.links=cppLinksRead(); return o; }
+let CPP_LINKS=null;   // the links being edited (rows of {type,title,url|media})
+function cppLinksHtml(p){ if(!CPP_LINKS||CPP_LINKS._p!==p.id){ CPP_LINKS=((p.draft||{}).links||[]).map(x=>Object.assign({},x)); CPP_LINKS._p=p.id; }
+  const L=CPP_LINKS, opt=c=>CPP_LT.map(t=>'<option value="'+t[0]+'"'+(t[0]===c?' selected':'')+'>'+t[1]+'</option>').join('');
+  return '<table class="cpm-t cpp-lt"><thead><tr><th style="width:150px">Type</th><th>Title</th><th>Link or file</th><th style="width:86px"></th></tr></thead><tbody>'
+    +(L.length?L.map((x,i)=>'<tr><td><select onchange="CPP_LINKS['+i+'].type=this.value">'+opt(x.type)+'</select></td><td><input value="'+cpmEsc(x.title||'')+'" oninput="CPP_LINKS['+i+'].title=this.value" placeholder="e.g. Dream Ananta brochure"></td>'
+      +'<td>'+(x.media?'<a class="cpm-lk" onclick="cppOpenMedia(\''+x.media+'\')"><i class="fa-solid fa-paperclip"></i> Uploaded file</a>':'<input value="'+cpmEsc(x.url||'')+'" oninput="CPP_LINKS['+i+'].url=this.value" placeholder="https://… (web page, YouTube, PDF or image)">')+'</td>'
+      +'<td class="cpp-act">'+(x.url&&!x.media?'<button class="cpm-btn" title="Open" onclick="window.open(cppLinkUrl(CPP_LINKS['+i+'].url),\'_blank\',\'noopener\')"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>':'')+'<button class="cpm-btn" title="Remove" onclick="CPP_LINKS.splice('+i+',1);cppLinksRedraw()"><i class="fa-regular fa-trash-can"></i></button></td></tr>').join('')
+      :'<tr><td colspan="4" class="cpm-none">No brochures, plans or videos yet.</td></tr>')+'</tbody></table>'
+    +'<div class="cpm-hb" style="margin:8px 0 4px"><button class="cpm-btn" onclick="CPP_LINKS.push({type:\'brochure\',title:\'\',url:\'\'});cppLinksRedraw()"><i class="fa-solid fa-link"></i> Add link</button><button class="cpm-btn" onclick="cppLinkUpload()"><i class="fa-solid fa-upload"></i> Upload file</button></div>'; }
+function cppLinksRedraw(){ const p=CPP.projects.find(x=>x.id===CPP_PROJ), el=$('cppLinks'); if(p&&el) el.innerHTML=cppLinksHtml(p); }
+function cppLinksRead(){ return (CPP_LINKS||[]).map(x=>({type:x.type||'other',title:String(x.title||'').trim(),url:x.media?undefined:String(x.url||'').trim()||undefined,media:x.media||undefined}))
+  .filter(x=>x.url||x.media).map(x=>{ if(!x.title) x.title=(CPP_LT.find(t=>t[0]===x.type)||['',''])[1]; return x; }); }
+function cppLinkUrl(u){ return /^https?:/i.test(u)?u:location.origin+'/'+String(u).replace(/^\/+/,''); }
+window.cppOpenMedia=function(id){ const m=CPP.media.find(x=>x.id===id); if(m) s3OpenSigned(m.path); else toast('File not found','warn'); };
+// a file uploaded straight into the project's Media & links (kept in cp_media, shown in the portal once the project is published)
+window.cppLinkUpload=async function(){ const p=CPP.projects.find(x=>x.id===CPP_PROJ); if(!p) return;
+  const f=await cppPick('image/*,application/pdf,video/mp4'); if(!f) return; const path=await cppPut(f,'projects'); if(!path) return;
+  const isImg=/^image\//.test(f.type), type=/plan/i.test(f.name)?(/master/i.test(f.name)?'master_plan':'floor_plan'):/brochure/i.test(f.name)?'brochure':/price/i.test(f.name)?'price_list':isImg?'gallery':/video/.test(f.type)?'walkthrough_video':'brochure';
+  const title=f.name.replace(/\.\w+$/,'').replace(/[_-]+/g,' ').trim();
+  const {data,error}=await sb.schema('cpm').from('cp_media').insert({kind:isImg?'gallery':'document',project:p.project,title:title,path:path,mime:f.type,size_bytes:f.size,published:true,created_by:state.email}).select('*').single();
+  if(error){ toast(error.message,'err'); return; } CPP.media.unshift(data); CPP_LINKS.push({type:type,title:title,media:data.id}); cppLinksRedraw(); toast('Uploaded - check its type, then Save draft or Publish','ok'); };
 window.cppProjSave=async function(pub){ const p=CPP.projects.find(x=>x.id===CPP_PROJ); if(!p) return; const c=cppProjRead(), now=new Date().toISOString(), S=sb.schema('cpm');
   const upd=Object.assign({draft:c,updated_at:now,updated_by:state.email},pub?{published:c,status:'Published',published_at:now,published_by:state.email}:{});
   const {error}=await S.from('cp_projects').update(upd).eq('id',p.id); if(error){ toast(error.message,'err'); return; }
@@ -208,5 +239,6 @@ const CPP_CSS='<style>'
 +'.cpp-subt{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;margin:14px 0 4px}.cpp-subt button{border:0;background:none;padding:7px 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;color:var(--slate);cursor:pointer}.cpp-subt button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}'
 +'.cpp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.cpp-tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px}'
 +'.cpp-th{height:110px;border-radius:9px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:30px;color:#94a3b8;cursor:pointer;margin-bottom:4px}.cpp-tile b{font-size:13px}.cpp-tb{display:flex;align-items:center;gap:6px;margin-top:4px}.cpp-tb .cpp-chk{margin:0 auto 0 0;font-size:12px}.cpp-tb .cpm-btn{height:28px;width:30px;padding:0;justify-content:center}'
-+'@media(max-width:820px){.cpp-split{grid-template-columns:1fr}.cpp-list{position:static}.cpp-g2{grid-template-columns:1fr}}'
++'.cpp-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}.cpp-lt td{vertical-align:middle}.cpp-lt input,.cpp-lt select{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit;font-size:13px;background:#fff}'
++'@media(max-width:820px){.cpp-g3{grid-template-columns:1fr}.cpp-split{grid-template-columns:1fr}.cpp-list{position:static}.cpp-g2{grid-template-columns:1fr}}'
 +'</style>';

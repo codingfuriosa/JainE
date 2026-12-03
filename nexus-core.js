@@ -48089,6 +48089,19 @@ function cpmDays(a,b){ return Math.round((Date.parse(b)-Date.parse(a))/864e5); }
 function cpmEsc(s){ return esc(s==null?'':String(s)); }
 async function cpmPages(mk){ const out=[]; for(let f=0;;f+=1000){ const r=await mk().range(f,f+999); if(r.error) throw r.error; out.push.apply(out,r.data||[]); if(!r.data||r.data.length<1000) break; } return out; }
 let CPM_CL=[];   // the executive claims, read before the rows are worked out (a Full 100% claim changes Exec 50% / Full)
+let CPM_STEPS={};   // Doc ID -> where that bill is in Invoice Processing (cpm.bill_steps)
+// 2 Dec 2026 (Ayush): the LIVE Invoice Processing step of a CP / Executive bill - its number and name
+function cpmStep(doc){   // as approved in the Claude Design prototype: NA / number + name + bar + "Step X of Y" / green tick Completed
+  if(!doc) return '';
+  const s=CPM_STEPS[doc];
+  if(!s) return '';   // a Doc ID with no "New Bill Recording" case (old Excel numbers): NA, never the Doc ID (Ayush 2 Dec)
+  const done=/done|complete|closed/i.test(s.status||''), of=+s.of||0, no=+s.no||0, pc=of?Math.min(100,Math.round(no/of*100)):0;
+  const tip=' title="Invoice Processing · Doc '+cpmEsc(doc)+(s.at?' · updated '+cpmD(s.at):'')+'"';
+  if(done) return '<span class="cpm-ip ok"'+tip+'><i><span class="fa-solid fa-check"></span></i><b>Completed</b></span>';
+  return '<span class="cpm-ip"'+tip+'><i>'+no+'</i><span><b>'+cpmEsc(s.title||'Step '+no)+'</b>'
+    +(of?'<span class="cpm-ip-r"><u><s style="width:'+pc+'%"></s></u><small>Step '+no+' of '+of+'</small></span>':'')+'</span></span>';
+}
+const CPM_NA='<span class="cpm-ip-na">NA</span>';
 async function cpmLoad(){
   const S=sb.schema('cpm');
   const got=await Promise.all([
@@ -48102,8 +48115,12 @@ async function cpmLoad(){
     S.from('rb_runs').select('ran_at,ok').order('ran_at',{ascending:false}).limit(1).then(r=>r.data||[]),
     S.from('exec_claims').select('*,items:exec_claim_items(*)').order('submitted_at',{ascending:false}).limit(500).then(r=>r.error?[]:(r.data||[])),
     S.from('slab_config').select('project,min_count,max_count,pct,effective_from,effective_to,needs_confirm').then(r=>r.error?[]:(r.data||[])),
-    S.from('exec_links').select('booking_id,token,saved_at').then(r=>r.error?[]:(r.data||[]))]);   // 1 Dec 2026: each booking's own Executive form link
-  const [bk,pt,sn,ms,po,em,st,rb,cl,sl,lnk]=got;
+    S.from('exec_links').select('booking_id,token,saved_at').then(r=>r.error?[]:(r.data||[])),   // 1 Dec 2026: each booking's own Executive form link
+    S.rpc('bill_steps').then(r=>r.error?{}:(r.data||{}),()=>({})),   // 2 Dec 2026: each bill's live Invoice Processing step, by Doc ID
+    // 2 Dec 2026: the Updates tab - value changes from the change log, and what this person has marked seen (no table yet -> no tab)
+    cpmPages(()=>S.from('audit').select('id,tbl,row_id,action,before,after,by,at').in('tbl',['bookings','milestones','payouts']).in('action',['update','insert']).gte('at',CPM_UPD_FROM).order('at')).catch(()=>[]),
+    S.from('updates_seen').select('booking_id,seen_at').then(r=>r.error?null:(r.data||[]),()=>null)]);
+  const [bk,pt,sn,ms,po,em,st,rb,cl,sl,lnk,stp,au,seen]=got; CPM_STEPS=stp||{};
   const LNK={}; (lnk||[]).forEach(x=>LNK[x.booking_id]=x); CPM_CL=cl||[];
   const P={}; pt.forEach(p=>P[p.id]=p);
   const snap={}; sn.forEach(s=>{ (snap[s.booking_id]=snap[s.booking_id]||{})[s.kind]=s; });
@@ -48111,7 +48128,9 @@ async function cpmLoad(){
   const PO={}; po.forEach(p=>{ (PO[p.booking_id]=PO[p.booking_id]||{})[p.kind]=p; });
   const set={}; st.forEach(s=>set[s.key]=s.value);
   const target=+set.pay_target_days||7;
-  CPM={P:P,partners:pt,emails:em,set:set,target:target,snap:snap,M:M,PO:PO,rb:rb[0]||null,claims:cl,slabs:sl,links:LNK,raw:bk,rows:bk.map(b=>cpmRow(b,P,snap,M,PO,target))};
+  CPM={P:P,partners:pt,emails:em,set:set,target:target,snap:snap,M:M,PO:PO,rb:rb[0]||null,claims:cl,slabs:sl,links:LNK,raw:bk,rows:bk.map(b=>cpmRow(b,P,snap,M,PO,target)),
+    audit:au||[],seen:seen};
+  cpmUpdBuild();
 }
 // one booking with everything worked out (status of each payment, amounts pending)
 function cpmRow(b,P,snap,M,PO,target){
@@ -48138,7 +48157,11 @@ function cpmRecalc(){ CPM.P={}; CPM.partners.forEach(p=>CPM.P[p.id]=p); CPM.rows
 
 // CP Monitoring (Master Prompt v2, 27 Nov 2026): a landing page with two cards - Booking Monitoring (this file) and
 // Page Monitoring (64-cp-pages.js). Routes: cp_monitor | cp_monitor/b/<tab> | cp_monitor/p/<tab>
-function cpmTabs(base,tabs,ti){ return '<div class="tabs">'+tabs.map((t,i)=>'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'cp_monitor/'+base+'/'+i+'\')">'+esc(t)+'</div>').join('')+'</div>'; }
+function cpmTabs(base,tabs,ti){
+  // Booking Monitoring: the Updates tab (index 6) goes first with a red count while anything is unseen, and is hidden otherwise
+  const nUp=base==='b'&&CPM?cpmUpdCount():0;
+  const up=nUp?'<div class="tab '+(ti===6?'active':'')+'" onclick="navTo(\'cp_monitor/b/6\')">Updates <span class="cpm-badge">'+nUp+'</span></div>':'';
+  return '<div class="tabs" id="cpmTabsBar">'+up+tabs.map((t,i)=>'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'cp_monitor/'+base+'/'+i+'\')">'+esc(t)+'</div>').join('')+'</div>'; }
 function cpmHead(title,back){ return CPM_CSS+'<div class="page-head cpm-head"><div>'+(back?'<button class="cpm-back" onclick="navTo(\'cp_monitor\')"><i class="fa-solid fa-arrow-left"></i> Back to CP Monitoring</button>':'')
   +'<h1><i class="fa-solid fa-handshake-angle" style="color:#0f766e"></i> '+esc(title)+'</h1></div>'
   +'</div>'; }   // 1 Dec 2026 (Ayush): the general "Executive form link" button removed - each booking has its own link (copy icon in its row)
@@ -48148,20 +48171,61 @@ VIEWS.cp_monitor=async function(v,seg){
   if(seg[0]==='p'){ setCrumb(['Sales','CP Monitoring','Page Monitoring']); return cppView(v,seg); }
   if(seg[0]!=='b'){ setCrumb(['Sales','CP Monitoring']); return cpmLanding(v); }
   setCrumb(['Sales','CP Monitoring','Booking Monitoring']);
-  const ti=Math.min(5,Math.max(0,parseInt(seg[1])||0));
-  const head=cpmHead('Booking Monitoring',true)+cpmTabs('b',CPM_TABS,ti);
+  // 2 Dec 2026 (Ayush): tab 6 = Updates, shown FIRST and opened by default while it has anything unseen; hidden when all seen
+  let ti=Math.min(6,Math.max(0,parseInt(seg[1])||0));
+  let head=cpmHead('Booking Monitoring',true)+cpmTabs('b',CPM_TABS,ti);
   try{
     if(!CPM){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await cpmLoad(); if(PAGE!=='cp_monitor') return; }
+    const nUp=cpmUpdCount();
+    if(seg[1]==null&&nUp) ti=6;
+    if(ti===6&&!nUp) ti=0;
+    head=cpmHead('Booking Monitoring',true)+cpmTabs('b',CPM_TABS,ti);
     cpmPopClose();
-    v.innerHTML=head+'<div id="cpmBody" data-ti="'+ti+'">'+[cpmLog,cpmPending,cpmExcess,cpmMonthly,cpmPartners,cpmClaims][ti]()+'</div>';
+    // 2 Dec 2026 (Ayush): a booking opens as its own page (cp_monitor/b/<tab>/<booking id>), not a popup
+    if(seg[2]){ const r=CPM.rows.find(x=>x.id===seg[2]);
+      if(r){ setCrumb(['Sales','CP Monitoring','Booking Monitoring',r.client_name]); cpmPanelClose(); v.innerHTML=CPM_CSS+cpmBookingPage(r,ti); cpmBookingPageFill(r); window.scrollTo(0,0); return; } }
+    v.innerHTML=head+'<div id="cpmBody" data-ti="'+ti+'">'+CPM_VIEWS[ti]()+'</div>';
   }catch(e){
     const msg=String((e&&e.message)||e);
     v.innerHTML=head+'<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(msg)+'</div>';
   }
 };
 window.cpmReload=async function(){ CPM=null; renderPage(); };
+const CPM_VIEWS=[cpmLog,cpmPending,cpmExcess,cpmMonthly,cpmPartners,cpmClaims,cpmUpdates];
+/* 2 Dec 2026 (Ayush): "Connect Google for Avishek Das one time - once connected I want it hidden". Replaces the App Password
+   for the CP team mailbox. Shown ONLY to Avishek (sm.sales4@) and only until his Google is connected with both Gmail
+   permissions (send + read-only); the server (google-oauth-start mode=cp&check=1) is asked, never a token. */
+const CPM_MAILBOX='sm.sales4@thejaingroup.com';
+let CPM_G=null;
+async function cpmGStrip(v){
+  try{
+    const qs=new URLSearchParams(location.search), g=qs.get('google');
+    if(g){ toast(g==='ok'?'Google connected - CP emails will go from your mailbox':'Google was not connected: '+(qs.get('msg')||'try again'),g==='ok'?'ok':'err');
+      history.replaceState(null,'',location.pathname+location.hash); if(g==='ok') CPM_G=null; }
+    if(String((state&&state.email)||'').toLowerCase()!==CPM_MAILBOX) return;
+    if(CPM_G===null){ const {data:{session}}=await sb.auth.getSession();
+      const r=await fetch(SUPABASE_URL+'/functions/v1/google-oauth-start?mode=cp&check=1',{headers:{'Authorization':'Bearer '+((session&&session.access_token)||''),'apikey':SUPABASE_KEY}});
+      CPM_G=r.ok?await r.json():{owner:false}; }
+    if(!CPM_G.owner||CPM_G.connected||$('cpmGStrip')||PAGE!=='cp_monitor') return;
+    const d=document.createElement('div'); d.id='cpmGStrip';
+    d.style.cssText='display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:12px 16px;margin:0 0 14px;font-size:13.5px';
+    d.innerHTML='<i class="fa-brands fa-google" style="color:#0f766e;font-size:18px"></i><div style="flex:1;min-width:220px"><b>Connect your Google mailbox once</b><div style="color:#475569;font-size:12.5px">So JainE can send the CP and Executive claim emails from '+CPM_MAILBOX+' and read the CPs\' invoice replies (read-only). No password needed. This box goes away once connected.</div></div>'
+      +'<button class="btn btn-primary" onclick="cpmGConnect(this)"><i class="fa-brands fa-google"></i> Connect Google</button>';
+    v.prepend(d);
+  }catch(e){ /* the strip is optional */ }
+}
+window.cpmGConnect=async function(btn){
+  if(btn) btn.disabled=true;
+  try{ const {data:{session}}=await sb.auth.getSession();
+    const r=await fetch(SUPABASE_URL+'/functions/v1/google-oauth-start?mode=cp&return='+encodeURIComponent(location.origin),{headers:{'Authorization':'Bearer '+((session&&session.access_token)||''),'apikey':SUPABASE_KEY}});
+    const o=await r.json().catch(()=>({}));
+    if(!r.ok||!o.url){ toast(o.error||'Could not start Google sign-in','err'); if(btn) btn.disabled=false; return; }
+    location.href=o.url;
+  }catch(e){ toast(String((e&&e.message)||e),'err'); if(btn) btn.disabled=false; }
+};
+{ const _cpmView=VIEWS.cp_monitor; VIEWS.cp_monitor=async function(v,seg){ const r=await _cpmView(v,seg); cpmGStrip(v); return r; }; }
 function cpmRedrawTab(ti){ const b=$('cpmBody'); if(!b) return; const w=b.querySelector('.cpm-tw'), sx=w?w.scrollLeft:0, sy=w?w.scrollTop:0;
-  b.innerHTML=[cpmLog,cpmPending,cpmExcess,cpmMonthly,cpmPartners,cpmClaims][ti]();
+  b.innerHTML=CPM_VIEWS[ti]();
   const w2=b.querySelector('.cpm-tw'); if(w2){ w2.scrollLeft=sx; w2.scrollTop=sy; } }
 window.cpmRedrawTab=cpmRedrawTab;
 window.cpmRedraw=function(){ const b=$('cpmBody'); if(!b) return; const a=document.activeElement, keep=a&&a.closest&&a.closest('.cpm-search')?1:0;
@@ -48305,8 +48369,13 @@ window.cpmAll=function(open){ CPM_OPEN=open?CPM_GROUPS.map(g=>g.k):[]; try{ loca
 function cpmPayCols(kind,lab){ // the 3 payouts share their columns
   const key=kind==='brokerage'?'bPay':kind==='exec50'?'e50':'eFull';
   const cols0=[
-    [lab[0],r=>cpmIn('date',(r.po[kind]||{}).bill_date,"cpmSetP(this,'"+r.id+"','"+kind+"','bill_date')")],
+    // 2 Dec 2026: CP Bill Raised = the day the CP emailed the invoice (cp-bill-mail reads Avishek's mailbox); typing = fallback
+    [lab[0],r=>kind==='brokerage'?(/^CP email /.test((r.po.brokerage||{}).updated_by||'')
+        ?'<span title="From the CP\'s invoice email ('+cpmEsc(r.po.brokerage.updated_by.slice(9))+')"><i class="fa-regular fa-envelope cpm-i"></i> '+cpmD(r.po.brokerage.bill_date)+'</span>'
+        :cpmIn('date',(r.po[kind]||{}).bill_date,"cpmSetP(this,'"+r.id+"','"+kind+"','bill_date')"))
+      :((r.po[kind]||{}).bill_date?cpmD(r.po[kind].bill_date):'<span class="cpm-na" title="Filled when the executive submits the claim form">-</span>')],   // 2 Dec 2026: exec Invoice Date = form submission only
     [lab[1],r=>(r.po[kind]||{}).doc_id?'<b>'+cpmEsc((r.po[kind]||{}).doc_id)+'</b>':'<span class="cpm-na" title="Filled from Bill Recording">-</span>'],   // 1 Dec 2026: not typed - from JainE Bill Recording
+    ['Invoice Processing',r=>cpmStep((r.po[kind]||{}).doc_id)||CPM_NA],   // 2 Dec 2026: live step
     [lab[2],r=>cpmIn('date',(r.po[kind]||{}).paid_date,"cpmSetP(this,'"+r.id+"','"+kind+"','paid_date')")],
     [lab[3],r=>r[key].days==null?'':'<b>'+r[key].days+'</b>','n'],
     ['Status',r=>cpmSt(r[key].st)]];
@@ -48325,7 +48394,7 @@ const CPM_GROUPS=[
       ['Booking Date',r=>'<b>'+cpmD(r.booking_date)+'</b>'],
       ['Channel Partner',r=>cpmCombo('cp',r.id,r.cp)],
       ['Project',r=>cpmEsc(r.project)],
-      ['Client Name',r=>'<div class="cpm-cl cpm-lnk" onclick="cpmDrawer(\''+r.id+'\')">'+cpmEsc(r.client_name)+(!r.fv_booking_no&&r.source!=='excel'?'<span class="cpm-tag" title="From the CRM and the Booking Form flow - Farvision rechecks it and corrects any value">Farvision to confirm</span>':'')+(r.active&&r.review?' <i class="fa-solid fa-circle-info cpm-i" title="'+cpmEsc(r.review)+'"></i>':'')+'</div>'],
+      ['Client Name',r=>'<div class="cpm-cl cpm-lnk" title="Open the Booking Form and Cost Sheet" onclick="cpmForm(event,\''+r.id+'\')"><i class="fa-regular fa-file-pdf cpm-i"></i> '+cpmEsc(r.client_name)+(!r.fv_booking_no&&r.source!=='excel'?'<span class="cpm-tag" title="From the CRM and the Booking Form flow - Farvision rechecks it and corrects any value">Farvision to confirm</span>':'')+(r.active&&r.review?' <i class="fa-solid fa-circle-info cpm-i" title="'+cpmEsc(r.review)+'"></i>':'')+'</div>'],
       ['Flat',r=>cpmEsc(r.flat)]],
     more:[
       ['Month',r=>r.month?CPM_MON[+r.month.slice(5)-1]+' '+r.month.slice(0,4):''],
@@ -48345,37 +48414,201 @@ const CPM_GROUPS=[
     more:[['Brokerage %',r=>cpmPct(r.pct),'n'],['Brokerage ₹',r=>cpmInr(r.brok),'n'],['Full Exec Incentive',r=>cpmInr(r.incFull),'n']]},
   {k:'ms',t:'Client milestones',main:[['Brokerage Payable',r=>'<span class="cpm-dots" title="10% · 20% · Agreement"><i class="'+(r.m.p10?'on':'')+'"></i><i class="'+(r.m.p20?'on':'')+'"></i><i class="'+(r.m.agreement?'on':'')+'"></i></span> '+cpmSt(r.payable?'Yes':'No')]],
     more:[['10% Paid',r=>cpmMs(r.m.p10,r.m.p10_date)],['20% Paid',r=>cpmMs(r.m.p20,r.m.p20_date)],['Agreement',r=>cpmMs(r.m.agreement,r.m.agreement_date)],['Brokerage Payable',r=>cpmSt(r.payable?'Yes':'No')]]},
-  {k:'cp',t:'CP invoice & payout',main:[['CP Payout',r=>cpmSt(r.bPay.st)+((r.po.brokerage||{}).paid_date?' <span class="cpm-na">'+cpmD(r.po.brokerage.paid_date)+'</span>':'')]],
+  // 2 Dec 2026: the main column of each payout also shows its bill's live Invoice Processing step
+  {k:'cp',t:'CP invoice & payout',main:[['CP Payout',r=>'<div class="cpm-pm">'+cpmSt(r.bPay.st)+((r.po.brokerage||{}).paid_date?' <span class="cpm-na">'+cpmD(r.po.brokerage.paid_date)+'</span>':'')+cpmStep((r.po.brokerage||{}).doc_id)+'</div>']],
     more:cpmPayCols('brokerage',['Bill Raised','CP Invoice Doc ID','Payout Date','Days to Pay'])},
-  {k:'e5',t:'Executive 50%',main:[['Exec 50%',r=>r.fullClaim?'<span class="cpm-na" style="opacity:.5" title="Claimed as Full 100%">Full claim</span>':cpmSt(r.e50.st)]],more:cpmPayCols('exec50',['Invoice Date','Doc ID','Cheque Date','Days'])},
-  {k:'ef',t:'Executive full',main:[['Exec Full',r=>cpmSt(r.eFull.st)+(r.fullClaim?' <span class="cpm-na">100%</span>':'')]],more:cpmPayCols('execfull',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'e5',t:'Executive 50%',main:[['Exec 50%',r=>r.fullClaim?'<span class="cpm-na" style="opacity:.5" title="Claimed as Full 100%">Full claim</span>':'<div class="cpm-pm">'+cpmSt(r.e50.st)+cpmStep((r.po.exec50||{}).doc_id)+'</div>']],more:cpmPayCols('exec50',['Invoice Date','Doc ID','Cheque Date','Days'])},
+  {k:'ef',t:'Executive full',main:[['Exec Full',r=>'<div class="cpm-pm">'+cpmSt(r.eFull.st)+(r.fullClaim?' <span class="cpm-na">100%</span>':'')+cpmStep((r.po.execfull||{}).doc_id)+'</div>']],more:cpmPayCols('execfull',['Invoice Date','Doc ID','Cheque Date','Days'])},
   {k:'cx',t:'Cancellation',main:[['Unit Status',r=>cpmSt(r.unit_status)]],
-    more:[['Unit Status',r=>cpmSt(r.unit_status)],['Cancellation Date',r=>r.active&&!r.cancellation_date?'<span class="cpm-na">-</span>':cpmIn('date',r.cancellation_date,"cpmSetB(this,'"+r.id+"','cancellation_date')")]]}];
+    more:[['Unit Status',r=>cpmSt(r.unit_status)],['Cancellation Date',r=>r.cancellation_date?cpmD(r.cancellation_date):'<span class="cpm-na" title="'+(r.active?'':'Farvision has not given the cancellation date yet')+'">-</span>']]}];   // 2 Dec 2026: Farvision only, never typed
+// 2 Dec 2026 (Ayush): a booking is COMPLETED when the CP brokerage is paid and the executive incentive is paid in full
+// (both halves, or the Full 100% claim); a booking with no executive incentive needs only the brokerage. Shown green.
+function cpmDone(r){
+  if(!r.active) return false;
+  const pd=k=>!!(r.po[k]&&r.po[k].paid_date);
+  if(!pd('brokerage')) return false;
+  if(!r.incFull) return true;
+  return r.fullClaim?pd('execfull'):(pd('exec50')&&pd('execfull'));
+}
+// the groups with their columns as they are open/closed now (open = a Set of group keys)
+function cpmGroupsFor(open){ return CPM_GROUPS.map(g=>({g:g,open:open.has(g.k)})).map(x=>Object.assign(x,{cols:x.g.k==='bk'?(x.open?x.g.main.slice(0,2).concat(x.g.main.slice(2),x.g.more):x.g.main):(x.open?x.g.more:x.g.main)})); }
+// one table for the Booking Log and the Updates tab. chg = {bookingId: {"group|column": change}} highlights the changed cells
+function cpmTableHtml(G,rows,chg,toggle){
+  const cell=(x,c,ci,r)=>{ const k=x.g.k+'|'+c[0], ch=chg&&chg[r.id]&&chg[r.id][k];
+    return '<td class="'+(ci===0?'gs ':'')+(c[2]==='n'?'n':'')+(c[3]==='w'?' w':'')+(ch?' cpm-chg':'')+'"'+(ch?' title="'+cpmEsc(cpmChgTip(ch))+'"':'')+'>'+c[1](r)+'</td>'; };
+  return '<div class="cpm-tw"><table class="cpm-t"><thead><tr class="g">'+G.map(x=>'<th colspan="'+x.cols.length+'" class="gh'+(x.open?' open':'')+'"'+(toggle&&x.g.more.length?' onclick="cpmToggle(\''+x.g.k+'\')"':' style="cursor:default"')+'>'
+      +(x.g.more.length?'<i class="fa-solid fa-chevron-'+(x.open?'down':'right')+'"></i> ':'')+x.g.t+(x.open||!x.g.more.length?'':' <span>+'+(x.g.more.length)+'</span>')+'</th>').join('')+'</tr>'
+    +'<tr>'+G.map(x=>x.cols.map((c,ci)=>'<th class="'+(ci===0?'gs ':'')+(c[2]==='n'?'n':'')+(c[3]==='w'?' w':'')+'">'+c[0]+'</th>').join('')).join('')+'</tr></thead><tbody>'
+    +(rows.length?rows.map(r=>'<tr class="clk'+(r.active?'':' cx')+(cpmDone(r)?' done':'')+(chg&&chg[r.id]&&chg[r.id]['_new|']?' cpm-newrow':'')+'" onclick="cpmRowClick(event,\''+r.id+'\')">'+G.map(x=>x.cols.map((c,ci)=>cell(x,c,ci,r)).join('')).join('')+'</tr>').join('')
+      :'<tr><td colspan="60" class="cpm-none">No booking matches these filters.</td></tr>')+'</tbody></table></div>';
+}
 function cpmLog(){
-  const R=CPM.rows, f=CPM_F, rows=cpmFiltered();
+  const f=CPM_F, rows=cpmFiltered();
+  const per=50, pages=Math.max(1,Math.ceil(rows.length/per)); if(CPM_PG>=pages) CPM_PG=pages-1; const shown=rows.slice(CPM_PG*per,CPM_PG*per+per);
+  const nDone=rows.filter(cpmDone).length;
+  // 2 Dec 2026 (Ayush): the page switcher sits at the top, beside Excel
+  const pager='<div class="cpm-pager"><span>'+rows.length+' booking'+(rows.length===1?'':'s')+'</span>'+(pages>1?'<button class="cpm-btn" '+(CPM_PG?'':'disabled')+' onclick="CPM_PG--;cpmRedrawTab(0)">‹</button><span>Page '+(CPM_PG+1)+' of '+pages+'</span><button class="cpm-btn" '+(CPM_PG<pages-1?'':'disabled')+' onclick="CPM_PG++;cpmRedrawTab(0)">›</button>':'')+'</div>';
   let h='<div class="cpm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input value="'+cpmEsc(f.q)+'" placeholder="Search client, CP, executive, flat" oninput="CPM_F.q=this.value;cpmRedraw()"></div>'
     +cpmFilterBtn('log')
+    +(nDone?'<span class="cpm-donekey" title="CP brokerage paid and the executive incentive paid in full"><i></i> Completed '+nDone+'</span>':'')
     +'<span class="cpm-sp"></span><button class="cpm-btn" onclick="cpmAll('+(CPM_OPEN.length<CPM_GROUPS.length?'true':'false')+')"><i class="fa-solid fa-'+(CPM_OPEN.length<CPM_GROUPS.length?'up-right-and-down-left-from-center':'down-left-and-up-right-to-center')+'"></i> '+(CPM_OPEN.length<CPM_GROUPS.length?'Open all columns':'Close all columns')+'</button>'
-    +'<button class="cpm-btn" onclick="cpmExport()"><i class="fa-solid fa-file-excel"></i> Excel</button></div>';
-  const per=50, pages=Math.max(1,Math.ceil(rows.length/per)); if(CPM_PG>=pages) CPM_PG=pages-1; const shown=rows.slice(CPM_PG*per,CPM_PG*per+per);
-  const G=CPM_GROUPS.map(g=>({g:g,open:CPM_OPEN.indexOf(g.k)!==-1})).map(x=>Object.assign(x,{cols:x.g.k==='bk'?(x.open?x.g.main.slice(0,2).concat(x.g.main.slice(2),x.g.more):x.g.main):(x.open?x.g.more:x.g.main)}));
-  h+='<div class="cpm-tw"><table class="cpm-t"><thead><tr class="g">'+G.map((x,gi)=>'<th colspan="'+x.cols.length+'" class="gh'+(x.open?' open':'')+'" onclick="cpmToggle(\''+x.g.k+'\')"><i class="fa-solid fa-chevron-'+(x.open?'down':'right')+'"></i> '+x.g.t+(x.open?'':' <span>+'+(x.g.more.length)+'</span>')+'</th>').join('')+'</tr>'
-    +'<tr>'+G.map((x,gi)=>x.cols.map((c,ci)=>'<th class="'+(ci===0?'gs ':'')+(c[2]==='n'?'n':'')+(c[3]==='w'?' w':'')+'">'+c[0]+'</th>').join('')).join('')+'</tr></thead><tbody>'
-    +(shown.length?shown.map(r=>'<tr class="'+(r.active?'':'cx')+'">'+G.map(x=>x.cols.map((c,ci)=>'<td class="'+(ci===0?'gs ':'')+(c[2]==='n'?'n':'')+(c[3]==='w'?' w':'')+'">'+c[1](r)+'</td>').join('')).join('')+'</tr>').join('')
-      :'<tr><td colspan="60" class="cpm-none">No booking matches these filters.</td></tr>')+'</tbody></table></div>'
-    +'<div class="cpm-pager"><span>'+rows.length+' booking'+(rows.length===1?'':'s')+'</span>'+(pages>1?'<button class="cpm-btn" '+(CPM_PG?'':'disabled')+' onclick="CPM_PG--;cpmRedrawTab(0)">‹</button><span>Page '+(CPM_PG+1)+' of '+pages+'</span><button class="cpm-btn" '+(CPM_PG<pages-1?'':'disabled')+' onclick="CPM_PG++;cpmRedrawTab(0)">›</button>':'')+'</div>';
-  return h;
+    +'<button class="cpm-btn" onclick="cpmExport()"><i class="fa-solid fa-file-excel"></i> Excel</button>'+pager+'</div>';
+  return h+cpmTableHtml(cpmGroupsFor(new Set(CPM_OPEN)),shown,null,true);
 }
+
+/* ---------------------------------------------------------------- 0. Updates (2 Dec 2026, Ayush)
+   Any value change on a booking row that the CP Team may need to look at: the booking's own values, the client's 10% / 20% /
+   agreement, and the bills (raised, Doc ID, paid). Farvision's own checking is left out: the values it fills when it confirms a
+   CRM / Booking Form booking (and its area / rate / discount reading). Changes made by hand by anyone are not shown (2 Dec 2026).
+   The changed cells are highlighted (several per row if several changed). The eye marks one booking seen, Seen all marks all;
+   seen = gone (cpm.updates_seen, per person). The tab shows a red count, opens first while anything is unseen, and hides when
+   all is seen. */
+const CPM_UPD_FROM='2026-12-01T18:30:00Z';   // changes from 2 Dec 2026 (IST) on
+const CPM_ALL='00000000-0000-0000-0000-000000000000';
+const CPM_PAYG={brokerage:['cp',{bill_date:'Bill Raised',doc_id:'CP Invoice Doc ID',paid_date:'Payout Date'}],
+  exec50:['e5',{bill_date:'Invoice Date',doc_id:'Doc ID',paid_date:'Cheque Date'}],execfull:['ef',{bill_date:'Invoice Date',doc_id:'Doc ID',paid_date:'Cheque Date'}]};
+const CPM_WATCH={
+  bookings:{booking_date:['bk','Booking Date','d'],partner_id:['bk','Channel Partner','cp'],project:['bk','Project'],client_name:['bk','Client Name'],flat:['bk','Flat'],
+    cp_executive:['bk','CP Executive'],cp_email:['bk','CP Email'],unit_type:['bk','Unit Type'],consideration:['bk','Consideration','inr'],total_cost:['bk','Total Cost','inr'],
+    car_parking:['bk','Car Parking','yn'],unit_status:['cx','Unit Status'],cancellation_date:['cx','Cancellation Date','d']},
+  milestones:{p10:['ms','10% Paid','yn'],p10_date:['ms','10% Paid','d'],p20:['ms','20% Paid','yn'],p20_date:['ms','20% Paid','d'],agreement:['ms','Agreement','yn'],agreement_date:['ms','Agreement','d'],brokerage_payable:['ms','Brokerage Payable','yn']}};
+let CPM_UPD={};   // bookingId -> {"group|column": {was, now, at, by, fmt}}
+function cpmUpdFmt(fmt,v){ if(v==null||v==='') return 'blank';
+  if(fmt==='d') return cpmD(v); if(fmt==='yn') return v===true||v==='true'?'Yes':'No'; if(fmt==='inr') return cpmInrT(Number(v));
+  if(fmt==='cp') return ((CPM.P||{})[v]||{}).name||'another CP'; return String(v); }
+function cpmChgTip(c){ return 'Changed '+cpmD(c.at)+' '+new Date(c.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})+(c.by?' by '+c.by:'')+' - was: '+cpmUpdFmt(c.fmt,c.was)+', now: '+cpmUpdFmt(c.fmt,c.now); }
+function cpmUpdBuild(){
+  CPM_UPD={};
+  if(!CPM) return;   // 2 Dec 2026: the tab shows even before the seen table exists (Seen then waits for it)
+  const me=String((state&&state.email)||'').toLowerCase(), S={}; let all=0;
+  (CPM.seen||[]).forEach(s=>{ const t=Date.parse(s.seen_at); if(s.booking_id===CPM_ALL) all=t; else S[s.booking_id]=t; });
+  const live=new Set(CPM.raw.map(b=>b.id));
+  (CPM.audit||[]).forEach(a=>{
+    if(a.by) return;   // 2 Dec 2026 (Ayush): a change a PERSON made by hand never shows - only what JainE changed by itself (Farvision, CRM, Booking Form, Bill Recording)
+    const B=a.before||{}, A=a.after||{}; let bid, map, g=null;
+    // 2 Dec 2026 (Ayush): a NEW row (booking added - from the CRM, the Booking Form flow or Farvision) shows too, as "New booking"
+    if(a.tbl==='bookings'&&a.action==='insert'){ const nb=a.row_id||A.id; if(!nb||!live.has(nb)) return;
+      if(Date.parse(a.at)<=Math.max(all,S[nb]||0)) return;
+      (CPM_UPD[nb]=CPM_UPD[nb]||{})['_new|']={isNew:true,at:a.at,by:a.by||'JainE (CRM / Booking Form / Farvision)'}; return; }
+    if(a.tbl==='bookings'){ if(a.action!=='update') return;
+      if((!B.fv_booking_no&&B.source!=='excel')||B.fv_booking_no!==A.fv_booking_no) return;   // Farvision confirming the booking
+      bid=a.row_id; map=CPM_WATCH.bookings; }
+    else if(a.tbl==='milestones'){ if(a.action!=='update') return; bid=A.booking_id||a.row_id; map=CPM_WATCH.milestones; }
+    else { const pg=CPM_PAYG[A.kind]; if(!pg) return; bid=A.booking_id; g=pg[0]; map={}; Object.keys(pg[1]).forEach(k=>map[k]=[g,pg[1][k],k==='doc_id'?'':'d']); }
+    if(!bid||!live.has(bid)) return;
+    const t=Date.parse(a.at); if(t<=Math.max(all,S[bid]||0)) return;
+    Object.keys(map).forEach(k=>{ const w=B[k]==null?null:B[k], n=A[k]==null?null:A[k]; if(JSON.stringify(w)===JSON.stringify(n)) return;
+      const m=map[k], key=m[0]+'|'+m[1], o=(CPM_UPD[bid]=CPM_UPD[bid]||{}), prev=o[key];
+      o[key]={was:prev?prev.was:w,now:n,at:a.at,by:a.by||(a.tbl==='payouts'&&k==='doc_id'?'Bill Recording':'JainE / Farvision'),fmt:m[2]||''}; });
+  });
+  Object.keys(CPM_UPD).forEach(bid=>{ const o=CPM_UPD[bid]; Object.keys(o).forEach(k=>{ if(!o[k].isNew&&cpmUpdFmt(o[k].fmt,o[k].was)===cpmUpdFmt(o[k].fmt,o[k].now)) delete o[k]; }); if(!Object.keys(o).length) delete CPM_UPD[bid]; });
+}
+const cpmIsNew=id=>!!(CPM_UPD[id]&&CPM_UPD[id]['_new|']);
+function cpmUpdCount(){ return Object.keys(CPM_UPD).length; }
+function cpmUpdates(){
+  const ids=Object.keys(CPM_UPD); if(!ids.length) return '<div class="cpm-none">Everything has been seen.</div>';
+  const last=id=>Math.max.apply(null,Object.values(CPM_UPD[id]).map(c=>Date.parse(c.at)));
+  const rows=CPM.rows.filter(r=>CPM_UPD[r.id]).sort((a,b)=>last(b.id)-last(a.id));
+  const open=new Set(); ids.forEach(id=>Object.keys(CPM_UPD[id]).forEach(k=>{ const g=k.split('|')[0], col=k.split('|')[1], G=CPM_GROUPS.find(x=>x.k===g);
+    if(G&&!G.main.some(c=>c[0]===col)) open.add(g); }));
+  const tm=t=>new Date(t).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
+  const lead={g:{k:'up',t:'Update',main:[],more:[]},open:false,cols:[
+    ['',r=>'<button class="cpm-eye" title="Seen - remove from Updates" onclick="cpmSeen(event,\''+r.id+'\')"><i class="fas fa-eye"></i></button>'],
+    ['Changed',r=>{ const o=CPM_UPD[r.id], c=Object.keys(o).filter(k=>!o[k].isNew).length, t=last(r.id);
+      if(o['_new|']){ const n=o['_new|']; return '<span class="cpm-newtag" title="Added '+cpmEsc(cpmD(n.at)+' '+tm(n.at)+' by '+n.by)+'">New booking</span> <b>'+cpmD(new Date(Date.parse(n.at)).toISOString())+'</b> <span class="cpm-na">'+tm(n.at)+(c?' · '+c+' value'+(c===1?'':'s')+' changed since':'')+'</span>'; }
+      return '<b>'+cpmD(new Date(t).toISOString())+'</b> <span class="cpm-na">'+tm(t)+' · '+c+' value'+(c===1?'':'s')+'</span>'; }]]};
+  return '<div class="cpm-bar"><span class="cpm-uphint"><span class="cpm-chgkey"></span> Changed values are highlighted - point at one to see what it was. <span class="cpm-newkey"></span> New bookings are shown in blue. <i class="fas fa-eye"></i> marks a booking seen.</span><span class="cpm-sp"></span>'
+    +'<button class="cpm-btn cpm-btn-p" onclick="cpmSeenAll()"><i class="fas fa-check-double"></i> Seen all ('+rows.length+')</button></div>'
+    +cpmTableHtml([lead].concat(cpmGroupsFor(open)),rows,CPM_UPD,false);
+}
+async function cpmSeenSave(list){
+  if(CPM.seen==null){ toast('Seen starts working after 20:25 IST tonight (its table is added then)','err'); return false; }
+  const me=String((state&&state.email)||'').toLowerCase(), now=new Date().toISOString();
+  const {error}=await sb.schema('cpm').from('updates_seen').upsert(list.map(id=>({email:me,booking_id:id,seen_at:now})),{onConflict:'email,booking_id'});
+  if(error){ toast(error.message,'err'); return false; }
+  list.forEach(id=>{ const s=CPM.seen.find(x=>x.booking_id===id); if(s) s.seen_at=now; else CPM.seen.push({booking_id:id,seen_at:now}); });
+  cpmUpdBuild(); return true;
+}
+function cpmAfterSeen(){ const bar=$('cpmTabsBar');
+  if(!cpmUpdCount()){ toast('All updates seen','ok'); navTo('cp_monitor/b/0'); return; }
+  if(bar) bar.outerHTML=cpmTabs('b',CPM_TABS,6); cpmRedrawTab(6); }
+window.cpmSeen=async function(e,id){ if(e) e.stopPropagation(); if(await cpmSeenSave([id])) cpmAfterSeen(); };
+window.cpmSeenAll=async function(){ if(await cpmSeenSave([CPM_ALL])) cpmAfterSeen(); };
+
+/* ---------------------------------------------------------------- Excel (2 Dec 2026, Ayush: "perfectly formatted")
+   Title + what it holds, coloured section bands over the columns, bold headers, real dates and ₹ amounts (Indian grouping),
+   coloured statuses, completed rows green, cancelled rows grey, totals at the bottom, filters, frozen header, set widths. */
+function cpmIpText(doc){ if(!doc) return 'NA'; const s=CPM_STEPS[doc]; if(!s) return 'NA'; if(/done|complete|closed/i.test(s.status||'')) return 'Completed';
+  return 'Step '+(+s.no||0)+(+s.of?' of '+s.of:'')+' · '+(s.title||''); }
 window.cpmExport=async function(){
-  if(typeof XLSX==='undefined') await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
-  const rows=cpmFiltered().map(r=>{ const b=r.po.brokerage||{}, e5=r.po.exec50||{}, ef=r.po.execfull||{};
-    return {'Booking Date':r.booking_date,'Month':r.month,'Quarter':r.quarter,'Channel Partner':r.cp,'CP Executive':r.cp_executive,'CP Email':r.cp_email,'Project':r.project,'Client Name':r.client_name,'Unit Type':r.unit_type,'Flat Details':r.flat,
-      'Consideration Value':r.consideration,'Total Cost':r.total_cost,'Car Parking':r.car_parking==null?'':r.car_parking?'Yes':'No','Qtr Bookings':r.qtr,'Brokerage %':r.pct,'Brokerage':r.brok,'Full Executive Incentive':r.incFull,
-      '10% Payment':r.m.p10?'Done':'Pending','20% Payment':r.m.p20?'Done':'Pending','Agreement Signed':r.m.agreement?'Done':'Pending','Brokerage Payable':r.payable?'Yes':'No',
-      'Bill Raised Date':b.bill_date,'CP Invoice Doc ID':b.doc_id,'Payout Date':b.paid_date,'Days to Pay':r.bPay.days,'Payment Status':r.bPay.st,'Brokerage Email Sent':b.email_sent_on,
-      'Exec 50% Invoice Date':e5.bill_date,'Exec 50% Doc ID':e5.doc_id,'Exec 50% Cheque Date':e5.paid_date,'Exec 50% Days':r.e50.days,'Exec 50% Status':r.e50.st,
-      'Exec Full Invoice Date':ef.bill_date,'Exec Full Doc ID':ef.doc_id,'Exec Full Cheque Date':ef.paid_date,'Exec Full Days':r.eFull.days,'Exec Full Status':r.eFull.st,'Unit Status':r.unit_status,'Cancellation Date':r.cancellation_date,'Needs a look':r.review||''}; });
-  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Booking Log'); XLSX.writeFile(wb,'CP Booking Log '+cpmToday()+'.xlsx');
+  try{
+    if(typeof XLSX==='undefined'||!XLSX.__style){
+      await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); });
+      XLSX.__style=1; }
+  }catch(e){ toast('Could not load the Excel maker - check the internet connection','err'); return; }
+  const rows=cpmFiltered();
+  const D='d', INR='inr', PCT='pct', NUM='num', ST='st', MS='ms', B='bold';
+  const pv=(r,k,f)=>(r.po[k]||{})[f];
+  const SECS=[
+    {t:'BOOKING',c:'0F766E',l:'CCFBF1',cols:[['Booking Date',r=>r.booking_date,D,13],['Month',r=>r.month?CPM_MON[+r.month.slice(5)-1]+' '+r.month.slice(0,4):'',0,10],['Quarter',r=>r.quarter,0,11],
+      ['Channel Partner',r=>r.cp,B,26],['CP Executive',r=>r.cp_executive,0,20],['CP Email',r=>r.cp_email,0,28],['Project',r=>r.project,0,17],['Client Name',r=>r.client_name,B,30],
+      ['Unit Type',r=>r.unit_type,0,10],['Flat',r=>r.flat,0,11],['Sq Ft',r=>r.sba,NUM,9],['Rate / Sq Ft',r=>r.rate,INR,12],['Consideration',r=>r.consideration,INR,15],
+      ['Total Cost',r=>r.total_cost,INR,15],['Car Parking',r=>r.car_parking==null?'':r.car_parking?'Yes':'No',0,11],['Qtr Bookings',r=>r.qtr,NUM,11]]},
+    {t:'BROKERAGE & INCENTIVE',c:'4338CA',l:'E0E7FF',cols:[['Brokerage %',r=>r.pct,PCT,12],['Brokerage',r=>r.brok,INR+B,14],['Full Exec Incentive',r=>r.incFull,INR,15]]},
+    {t:'CLIENT MILESTONES',c:'B45309',l:'FEF3C7',cols:[['10% Payment',r=>r.m.p10?'Done':'Pending',MS,12],['20% Payment',r=>r.m.p20?'Done':'Pending',MS,12],['Agreement Signed',r=>r.m.agreement?'Done':'Pending',MS,14],['Brokerage Payable',r=>r.payable?'Yes':'No',MS,14]]},
+    {t:'CP INVOICE & PAYOUT',c:'0369A1',l:'E0F2FE',cols:[['Bill Raised',r=>pv(r,'brokerage','bill_date'),D,13],['CP Invoice Doc ID',r=>pv(r,'brokerage','doc_id'),0,14],['Invoice Processing',r=>cpmIpText(pv(r,'brokerage','doc_id')),0,30],
+      ['Payout Date',r=>pv(r,'brokerage','paid_date'),D,13],['Days to Pay',r=>r.bPay.days,NUM,10],['Status',r=>r.bPay.st,ST,12],['Invoice Email Sent',r=>pv(r,'brokerage','email_sent_on'),D,14]]},
+    {t:'EXECUTIVE 50%',c:'7C3AED',l:'EDE9FE',cols:[['Invoice Date',r=>r.fullClaim?'':pv(r,'exec50','bill_date'),D,13],['Doc ID',r=>r.fullClaim?'':pv(r,'exec50','doc_id'),0,11],['Invoice Processing',r=>r.fullClaim?'Full claim':cpmIpText(pv(r,'exec50','doc_id')),0,30],
+      ['Cheque Date',r=>r.fullClaim?'':pv(r,'exec50','paid_date'),D,13],['Days',r=>r.fullClaim?'':r.e50.days,NUM,8],['Status',r=>r.fullClaim?'':r.e50.st,ST,12]]},
+    {t:'EXECUTIVE FULL',c:'9333EA',l:'F3E8FF',cols:[['Invoice Date',r=>pv(r,'execfull','bill_date'),D,13],['Doc ID',r=>pv(r,'execfull','doc_id'),0,11],['Invoice Processing',r=>cpmIpText(pv(r,'execfull','doc_id')),0,30],
+      ['Cheque Date',r=>pv(r,'execfull','paid_date'),D,13],['Days',r=>r.eFull.days,NUM,8],['Status',r=>r.eFull.st,ST,12]]},
+    {t:'CANCELLATION',c:'BE123C',l:'FFE4E6',cols:[['Unit Status',r=>r.unit_status,ST,12],['Cancellation Date',r=>r.cancellation_date,D,15],['Needs a look',r=>r.review||'',0,40]]}];
+  const cols=[]; SECS.forEach(s=>s.cols.forEach(c=>cols.push(Object.assign({s:s},{h:c[0],f:c[1],k:c[2]||'',w:c[3]}))));
+  const N=cols.length, ws={}, A=(r,c)=>XLSX.utils.encode_cell({r:r,c:c});
+  const thin={style:'thin',color:{rgb:'E2E8F0'}}, box={top:thin,bottom:thin,left:thin,right:thin};
+  const font=(o)=>Object.assign({name:'Calibri',sz:10.5,color:{rgb:'1E293B'}},o||{});
+  const INRF='[>=10000000]"₹"##\\,##\\,##\\,##0;[>=100000]"₹"##\\,##\\,##0;"₹"#,##0';
+  const serial=s=>{ const p=String(s).slice(0,10).split('-'); return (Date.UTC(+p[0],+p[1]-1,+p[2])-Date.UTC(1899,11,30))/864e5; };
+  const ST_C={'On time':['DCFCE7','166534'],'Paid':['DCFCE7','166534'],'Done':['DCFCE7','166534'],'Yes':['DCFCE7','166534'],'Active':['DCFCE7','166534'],
+    'Pending':['FEF3C7','92400E'],'Late':['FEE2E2','B91C1C'],'Overdue':['FEE2E2','B91C1C'],'Cancelled':['FEE2E2','B91C1C'],'Not raised':['F1F5F9','64748B'],'No':['F1F5F9','64748B']};
+  // title rows
+  const now=new Date(), fil=[CPM_F.fy&&('FY '+CPM_F.fy),CPM_F.project,CPM_F.cp&&((CPM.P[CPM_F.cp]||{}).name),CPM_F.quarter,CPM_F.status,CPM_F.q&&('search "'+CPM_F.q+'"')].filter(Boolean).join(' · ');
+  ws[A(0,0)]={v:'CP Booking Monitoring - Booking Log',t:'s',s:{font:font({sz:16,bold:true,color:{rgb:'0F766E'}})}};
+  ws[A(1,0)]={v:'The Jain Group · made '+now.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})+' IST · '+rows.length+' bookings'+(fil?' · filters: '+fil:' · all bookings')
+    +' · green rows = completed (CP brokerage and executive incentive paid)',t:'s',s:{font:font({italic:true,color:{rgb:'64748B'}})}};
+  // section band (row 3) and headers (row 4)
+  const merges=[{s:{r:0,c:0},e:{r:0,c:Math.min(N-1,11)}},{s:{r:1,c:0},e:{r:1,c:Math.min(N-1,20)}}]; let c0=0;
+  SECS.forEach(s=>{ const n=s.cols.length; for(let i=0;i<n;i++) ws[A(3,c0+i)]={v:i===0?s.t:'',t:'s',s:{font:font({bold:true,sz:10,color:{rgb:'FFFFFF'}}),fill:{fgColor:{rgb:s.c}},alignment:{horizontal:'center',vertical:'center'},border:{left:i===0?{style:'medium',color:{rgb:'FFFFFF'}}:thin}}};
+    if(n>1) merges.push({s:{r:3,c:c0},e:{r:3,c:c0+n-1}}); c0+=n; });
+  cols.forEach((c,i)=>ws[A(4,i)]={v:c.h,t:'s',s:{font:font({bold:true,sz:10,color:{rgb:'0F172A'}}),fill:{fgColor:{rgb:c.s.l}},alignment:{horizontal:/inr|num|pct/.test(c.k)?'right':'left',vertical:'center',wrapText:true},border:{top:thin,bottom:{style:'medium',color:{rgb:c.s.c}},left:thin,right:thin}}});
+  // data
+  let R=5; const tot={};
+  rows.forEach((r,ri)=>{ const done=cpmDone(r), cx=!r.active, band=done?'F0FDF4':(ri%2?'F8FAFC':'FFFFFF');
+    cols.forEach((c,i)=>{ let v=c.f(r); const st={font:font({bold:/bold/.test(c.k),italic:cx,color:{rgb:cx?'94A3B8':'1E293B'}}),fill:{fgColor:{rgb:band}},border:box,alignment:{vertical:'center',horizontal:/inr|num|pct/.test(c.k)?'right':(c.k===ST||c.k===MS?'center':'left')}};
+      let cell;
+      if(v==null||v===''){ cell={v:'',t:'s',s:st}; }
+      else if(c.k===D){ cell={v:serial(v),t:'n',z:'dd mmm yyyy',s:Object.assign(st,{alignment:{horizontal:'center',vertical:'center'}})}; }
+      else if(/inr/.test(c.k)){ cell={v:Math.round(Number(v)),t:'n',z:INRF,s:st}; tot[i]=(tot[i]||0)+(r.active?Math.round(Number(v)):0); }
+      else if(c.k===PCT){ cell={v:Number(v),t:'n',z:'0.00%',s:st}; }
+      else if(c.k===NUM){ cell={v:Number(v),t:'n',z:'#,##0',s:st}; }
+      else if(c.k===ST||c.k===MS){ const k=ST_C[v]||['F1F5F9','475569']; cell={v:String(v),t:'s',s:Object.assign(st,{fill:{fgColor:{rgb:cx?band:k[0]}},font:font({bold:true,sz:10,color:{rgb:cx?'94A3B8':k[1]}})})}; }
+      else cell={v:String(v),t:'s',s:st};
+      if(i===0&&done) cell.s.border=Object.assign({},box,{left:{style:'thick',color:{rgb:'16A34A'}}});
+      ws[A(R,i)]=cell; });
+    R++; });
+  // totals (active bookings only)
+  cols.forEach((c,i)=>ws[A(R,i)]={v:i===0?'Total (active bookings)':(tot[i]!=null?tot[i]:''),t:i===0||tot[i]==null?'s':'n',z:tot[i]!=null?INRF:undefined,
+    s:{font:font({bold:true,color:{rgb:'0F172A'}}),fill:{fgColor:{rgb:'E2E8F0'}},border:{top:{style:'medium',color:{rgb:'0F766E'}},bottom:thin,left:thin,right:thin},alignment:{horizontal:i===0?'left':'right',vertical:'center'}}});
+  if(N>1) merges.push({s:{r:R,c:0},e:{r:R,c:3}});
+  ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:R,c:N-1}});
+  ws['!merges']=merges;
+  ws['!cols']=cols.map(c=>({wch:c.w}));
+  ws['!rows']=[{hpt:26},{hpt:18},{hpt:6},{hpt:22},{hpt:32}];
+  ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:4,c:0},e:{r:Math.max(5,R-1),c:N-1}})};
+  ws['!views']=[{state:'frozen',xSplit:0,ySplit:5,topLeftCell:'A6'}];
+  ws['!freeze']={xSplit:0,ySplit:5};
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Booking Log');
+  XLSX.writeFile(wb,'CP Booking Log '+cpmToday()+'.xlsx');
 };
 
 /* ---------------------------------------------------------------- 2. CP Pending (click a CP: the Bills Not Raised table filters to it) */
@@ -48492,26 +48725,85 @@ window.cpmFvLink=async function(id,fv,btn){ if(btn) btn.disabled=true;
   const {error}=await sb.schema('cpm').rpc('link_fv',{p_id:id,p_fv:fv});
   if(error){ if(btn) btn.disabled=false; toast(/link_fv|schema cache|does not exist/i.test(error.message)?'Linking by hand is set up tonight after 20:10 IST':error.message,'err'); return; }
   toast('Linked to Farvision '+fv,'ok'); cpmPanelClose(); cpmReload(); };
-window.cpmDrawer=async function(id){
-  const r=CPM.rows.find(x=>x.id===id); if(!r) return;
-  const f=(k,v)=>'<div class="cpm-kv"><span>'+k+'</span><b>'+(v==null||v===''?'<span class="cpm-na">-</span>':v)+'</b></div>';
-  const pay=(lab,k,st)=>{ const p=r.po[k]||{}; return '<div class="cpm-dsec"><h4>'+lab+'</h4>'+f('Invoice / bill date',cpmD(p.bill_date))+f('Doc ID (JainE)',cpmEsc(p.doc_id))+f('Paid on',cpmD(p.paid_date))+f('Days',st.days)+f('Status',cpmSt(st.st))+'</div>'; };
-  cpmPanel('<div class="cpm-ph2"><div><h3>'+cpmEsc(r.client_name)+'</h3><div class="cpm-na">'+cpmEsc(r.project+' · '+(r.flat||'')+' · '+cpmD(r.booking_date))+'</div></div>'+cpmSt(r.unit_status)+'</div>'
-    +'<div class="cpm-dgrid">'
-    +'<div class="cpm-dsec"><h4>Booking</h4>'+f('Channel Partner',cpmEsc(r.cp))+f('CP Executive',cpmEsc(r.cp_executive))+f('CP Email',cpmEsc(r.cp_email))+f('Farvision booking',r.fv_booking_no?cpmEsc(r.fv_booking_no):'<span class="cpm-na">Not linked yet</span> <a class="cpm-lk" onclick="cpmFvPick(\''+r.id+'\')">Link to Farvision</a>')+f('Unit type',cpmEsc(r.unit_type))
-      +f('Sq ft',r.sba!=null?Number(r.sba).toLocaleString('en-IN'):null)+f('Rate / sq ft',r.rate!=null?'₹'+Number(r.rate).toLocaleString('en-IN'):null)+f('Consideration',cpmInr(r.consideration))+f('Total cost',r.total_cost!=null?cpmInr(r.total_cost):null)+f('Car parking',r.car_parking==null?null:r.car_parking?'Yes':'No')+(r.note?f('Note',cpmEsc(r.note)):'')+'</div>'
-    +'<div class="cpm-dsec"><h4>Brokerage & incentive (locked)</h4>'+f('Brokerage %',cpmPct(r.pct))+f('Brokerage ₹',cpmInr(r.brok))+f('Booking # in quarter',r.qtr)+f('Quarter total now',cpmQtrCount(r))+f('Slab sheet',cpmEsc(r.br&&r.br.config_version))+f('Worked out',r.br?cpmD(r.br.created_at)+' · '+cpmEsc(r.br.source||''):null)+f('Full executive incentive',cpmInr(r.incFull))+'</div>'
-    +'<div class="cpm-dsec"><h4>Milestones</h4>'+f('10% payment',cpmMs(r.m.p10,r.m.p10_date))+f('20% payment',cpmMs(r.m.p20,r.m.p20_date))+f('Agreement signed',cpmMs(r.m.agreement,r.m.agreement_date))+f('Brokerage payable',cpmSt(r.payable?'Yes':'No'))+'<div id="cpmMh" class="cpm-na" style="margin-top:6px">Loading history…</div></div>'
-    +pay('CP brokerage','brokerage',r.bPay)+pay('Executive 50%','exec50',r.e50)+pay('Executive full','execfull',r.eFull)
-    +'<div class="cpm-dsec"><h4>Cancellation</h4>'+f('Unit status',cpmSt(r.unit_status))+f('Cancellation date',cpmD(r.cancellation_date))+'</div>'
-    +'<div class="cpm-dsec"><h4>Emails</h4>'+(CPM.emails.filter(e=>e.booking_id===r.id).map(e=>'<div class="cpm-kv"><span>'+cpmEsc(e.kind==='cancellation'?'Cancellation':'Invoice request')+'</span><b>'+cpmEsc(e.status)+(e.sent_at?' · '+cpmD(e.sent_at):'')+'</b></div>').join('')||'<span class="cpm-na">None</span>')+'</div>'
-    +'</div><div class="cpm-dsec" style="margin-top:12px"><h4>Change history</h4><div id="cpmAh" class="cpm-na">Loading…</div></div>');
-  const S=sb.schema('cpm');
-  const [mh,ah]=await Promise.all([S.from('milestone_history').select('*').eq('booking_id',id).order('at',{ascending:false}).limit(50).then(x=>x.data||[]),
-    S.from('audit').select('at,by,action,before,after').eq('tbl','bookings').eq('row_id',id).order('at',{ascending:false}).limit(50).then(x=>x.data||[])]);
-  const m=$('cpmMh'); if(m) m.innerHTML=mh.length?mh.map(x=>cpmD(x.at)+' · '+cpmEsc(x.field)+': '+(x.new_value==='true'?'Done':'Pending')).join('<br>'):'No changes recorded yet';
-  const a=$('cpmAh'); if(a) a.innerHTML=ah.length?ah.map(x=>{ const ch=[]; if(x.before&&x.after) Object.keys(x.after).forEach(k=>{ if(['updated_at','created_at'].indexOf(k)===-1&&JSON.stringify(x.before[k])!==JSON.stringify(x.after[k])) ch.push(k.replace(/_/g,' ')+': '+cpmEsc(String(x.before[k]==null?'-':x.before[k]))+' → '+cpmEsc(String(x.after[k]==null?'-':x.after[k]))); });
-      return '<div class="cpm-ah"><b>'+cpmD(x.at)+'</b> '+cpmEsc(x.by||'JainE')+' · '+cpmEsc(x.action)+(ch.length?'<br>'+ch.join('<br>'):'')+'</div>'; }).join(''):'No changes recorded';
+/* ---------------------------------------------------------------- 2 Dec 2026 (Ayush): one booking = its own page
+   Opened by clicking its row anywhere in Booking Monitoring (route cp_monitor/b/<tab>/<booking id>). Clicking the
+   client's NAME instead opens their Booking Form + Cost Sheet (the file uploaded in the "Receiving Booking Form" flow). */
+window.cpmDrawer=function(id){ const b=$('cpmBody'), ti=b?(b.getAttribute('data-ti')||0):(location.hash.split('/')[2]||0); cpmPanelClose(); navTo('cp_monitor/b/'+ti+'/'+id); };
+window.cpmRowClick=function(e,id){ if(e&&e.target&&e.target.closest('input,select,textarea,button,a,label,.cpm-ed,.cpm-cb,.cpm-lk,.cpm-lnk')) return; cpmDrawer(id); };
+// the client's Booking Form + Cost Sheet: one file opens straight away, several are listed to choose from
+// 2 Dec 2026 (Ayush): ONLY the Booking Form and the Cost Sheet - never the KYC / ID cards or the payment proofs.
+// The upload is one PDF holding everything; the AI reader of the Booking Form flow noted each part and its pages in order
+// (result.read.documents_seen), so those pages are cut out here with pdf-lib. A file the reader could not split is not opened.
+// cut on the server (edge function cp-booking-form): the browser cannot read the S3 file itself
+window.cpmForm=async function(e,id){ if(e) e.stopPropagation();
+  const tab=typeof openPendingTab==='function'?openPendingTab():null, shut=()=>{ if(tab) try{ tab.close(); }catch(_e){} };
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    const res=await fetch(SUPABASE_URL+'/functions/v1/cp-booking-form',{method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+((session&&session.access_token)||''),'apikey':SUPABASE_KEY},body:JSON.stringify({id:id})});
+    if(!res.ok){ const o=await res.json().catch(()=>({})); shut();
+      toast(o.error==='none'?'No Booking Form for this customer in the Booking Form flow yet - it opens here once the form is submitted there'
+        :o.error==='unsplit'?'This booking file could not be split into Booking Form / Cost Sheet pages by the AI reader, so it is not opened (it also holds KYC and payment proofs)'
+        :'Could not open the Booking Form: '+(o.error||res.status),'warn'); return; }
+    const url=URL.createObjectURL(await res.blob());
+    if(tab&&!tab.closed){ tab.location.href=url; } else window.open(url,'_blank');
+  }catch(err){ shut(); toast('Could not open the Booking Form: '+(err.message||err),'err'); }
+};
+// 2 Dec 2026 (Ayush: "too noisy, so many containers"): ONE calm sheet - a header, one summary line, the progress line,
+// one payouts table, two plain columns of details, the form check only where it differs, history folded away.
+function cpmBookingPage(r,ti){
+  const kv=(k,v)=>'<div class="bp-kv"><span>'+k+'</span><b>'+(v==null||v===''?'<i class="cpm-na">-</i>':v)+'</b></div>';
+  const link=(CPM.links||{})[r.id];
+  const stp=(on,lab,d)=>'<div class="bp-s'+(on?' on':'')+'"><i></i><span>'+lab+'</span><small>'+(on?(d?cpmD(d):'Done'):'Pending')+'</small></div>';
+  const prow=(lab,k,st,dl)=>{ const p=r.po[k]||{};
+    return '<tr><td><b>'+lab+'</b></td><td>'+cpmSt(st.st)+'</td><td>'+(cpmStep(p.doc_id)||CPM_NA)+'</td>'
+      +'<td>'+(cpmD(p.bill_date)||'<span class="cpm-na">-</span>')+'<div class="bp-sm">'+dl+'</div></td><td>'+(p.doc_id?cpmEsc(p.doc_id):'<span class="cpm-na">-</span>')+'</td>'
+      +'<td>'+(cpmD(p.paid_date)||'<span class="cpm-na">-</span>')+'</td><td class="n">'+(st.days==null?'<span class="cpm-na">-</span>':st.days)+'</td></tr>'; };
+  return '<div class="bp">'
+    +'<a class="bp-back" onclick="navTo(\'cp_monitor/b/'+ti+'\')"><i class="fa-solid fa-arrow-left"></i> Booking Monitoring</a>'
+    +'<div class="bp-head"><div><h1>'+cpmEsc(r.client_name)+'</h1>'
+      +'<div class="bp-sub">'+cpmEsc(r.project)+' · '+cpmEsc(r.flat||'-')+(r.unit_type?' · '+cpmEsc(r.unit_type):'')+' · booked '+cpmD(r.booking_date)+' · '+cpmEsc(r.cp||'No channel partner')+' '+cpmSt(r.unit_status)+'</div></div>'
+      +'<div class="bp-act"><button class="cpm-btn" onclick="cpmForm(event,\''+r.id+'\')"><i class="fa-regular fa-file-pdf"></i> Booking Form & Cost Sheet</button>'
+      +(link?'<button class="cpm-btn ghost" title="Copy the Executive Incentive Claim link" onclick="cpmExecLink(\''+r.id+'\')"><i class="fa-regular fa-copy"></i></button>':'')+'</div></div>'
+    +(r.active&&r.review?'<div class="bp-note"><i class="fa-solid fa-circle-info"></i> '+cpmEsc(r.review)+'</div>':'')
+    +'<div class="bp-sum">'
+      +'<div><span>Consideration</span><b>'+cpmInrT(r.consideration)+'</b></div>'
+      +'<div><span>Brokerage</span><b>'+cpmInrT(r.brok)+'</b>'+(r.pct!=null?'<small>'+(Math.round(r.pct*10000)/100)+'% · #'+(r.qtr||'-')+' in quarter</small>':'')+'</div>'
+      +'<div><span>Executive incentive</span><b>'+cpmInrT(r.incFull)+'</b>'+(r.cp_executive?'<small>'+cpmEsc(r.cp_executive)+'</small>':'')+'</div>'
+      +'<div><span>Brokerage payable</span><b class="'+(r.payable?'y':'')+'">'+(r.payable?'Yes':'Not yet')+'</b></div></div>'
+    +'<div class="bp-prog">'+stp(r.m.p10,'10% paid',r.m.p10_date)+stp(r.m.p20,'20% paid',r.m.p20_date)+stp(r.m.agreement,'Agreement',r.m.agreement_date)
+      +stp(!!(r.po.brokerage||{}).bill_date,'CP bill raised',(r.po.brokerage||{}).bill_date)+stp(!!(r.po.brokerage||{}).paid_date,'CP paid',(r.po.brokerage||{}).paid_date)+'</div>'
+    +'<h3 class="bp-h">Payouts</h3>'
+    +'<table class="bp-t"><thead><tr><th></th><th>Status</th><th>Invoice Processing</th><th>Bill / invoice date</th><th>Doc ID</th><th>Paid</th><th class="n">Days</th></tr></thead><tbody>'
+      +prow('CP brokerage','brokerage',r.bPay,'entered in Invoice Processing')
+      +(r.fullClaim?'<tr><td><b>Executive 50%</b></td><td colspan="6" class="cpm-na">Claimed as Full 100% - see below</td></tr>':prow('Executive 50%','exec50',r.e50,'claim form'))
+      +prow('Executive full'+(r.fullClaim?' (100%)':''),'execfull',r.eFull,'claim form')+'</tbody></table>'
+    +'<h3 class="bp-h">Details</h3><div class="bp-cols"><div>'
+      +kv('Flat',cpmEsc(r.flat))+kv('Unit type',cpmEsc(r.unit_type))+kv('Area',r.sba!=null?Number(r.sba).toLocaleString('en-IN')+' sq ft':null)
+      +kv('Rate',r.rate!=null?'₹'+Number(r.rate).toLocaleString('en-IN')+' / sq ft':null)+kv('Discount',+r.discount>0?cpmInr(r.discount):'None')
+      +kv('Total cost',r.total_cost!=null?cpmInr(r.total_cost):null)+kv('Car parking',r.car_parking==null?null:r.car_parking?'Yes':'No')
+      +kv('Cancellation',r.cancellation_date?cpmD(r.cancellation_date):null)+'</div><div>'
+      +kv('Channel partner',cpmEsc(r.cp))+kv('CP executive',cpmEsc(r.cp_executive))+kv('CP email',cpmEsc(r.cp_email))
+      +kv('Farvision',r.fv_booking_no?cpmEsc(r.fv_booking_no):'<span class="cpm-na">Not linked</span> <a class="cpm-lk" onclick="cpmFvPick(\''+r.id+'\')">Link</a>')
+      +kv('Quarter',cpmEsc((r.quarter||'').replace('FY',''))+' · '+cpmQtrCount(r)+' bookings now')+kv('Slab sheet',cpmEsc(r.br&&r.br.config_version))
+      +kv('Emails to CP',CPM.emails.filter(e=>e.booking_id===r.id).map(e=>cpmEsc((e.kind==='cancellation'?'Cancellation':e.kind==='team_reminder'?'CP Team reminder':'Invoice request')+' · '+e.status)).join('<br>')||'None')+'</div></div>'
+    +'<div id="cpmBpForm" class="bp-form cpm-na">Checking against the Booking Form…</div>'
+    +(r.note?'<div class="bp-foot">'+cpmEsc(r.note)+'</div>':'')
+    +'</div>';
+}
+// the Booking Form against the Booking Log: one line when they agree, the differences when they do not
+async function cpmBookingPageFill(r){ const id=r.id;
+  sb.schema('cpm').rpc('booking_form',{p_id:id}).then(({data,error})=>{ const el=$('cpmBpForm'); if(!el) return;
+    if(error){ el.textContent=error.message; return; }
+    if(!data||!data.found){ el.innerHTML='<i class="fa-regular fa-file"></i> No Booking Form found for this customer in the Booking Form flow'; return; }
+    const fc=data.consideration!=null?+data.consideration:null, diff=fc!=null&&r.consideration!=null?Math.round(+r.consideration-fc):null;
+    const parkF=data.parking&&!/^nil$/i.test(data.parking), d=[];
+    if(diff) d.push('Consideration: form '+cpmInrT(fc)+' → now '+cpmInrT(r.consideration)+' <b class="'+(diff>0?'up':'down')+'">'+(diff>0?'+':'−')+cpmInrT(Math.abs(diff))+'</b>');
+    if(r.car_parking!=null&&parkF!==!!r.car_parking) d.push('Car parking: form '+(parkF?cpmEsc(data.parking):'none')+' → now '+(r.car_parking?'Yes':'No'));
+    if(data.area&&r.sba!=null&&Math.abs(+String(data.area).replace(/[^0-9.]/g,'')-+r.sba)>1) d.push('Area: form '+cpmEsc(data.area)+' → now '+Number(r.sba).toLocaleString('en-IN'));
+    el.className='bp-form'; el.innerHTML='<i class="fa-regular fa-file-lines"></i> Booking Form #'+cpmEsc(data.case_no)+' · '+cpmD(data.submitted)
+      +(d.length?' — differs:<ul>'+d.map(x=>'<li>'+x+'</li>').join('')+'</ul>':' — <span class="ok">matches the Booking Log</span>');
+  });
 };
 
 /* ---------------------------------------------------------------- settings: the 7-day monitoring threshold and the contract's term */
@@ -48583,6 +48875,7 @@ const CPM_CSS='<style>'
 +'.cpm-t tr.clk{cursor:pointer}.cpm-t tr.sel td{background:#ecfdf5!important}.cpm-lnk{cursor:pointer}.cpm-lnk:hover{color:#0f766e;text-decoration:underline}'
 +'.cpm-badge{background:#0f766e;color:#fff;border-radius:999px;font-size:11px;padding:0 7px;margin-left:2px}'
 +'.cpm-pager{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:10px;font-size:12.5px;color:var(--slate)}.cpm-pager .cpm-btn{height:30px;padding:0 10px}.cpm-pager .cpm-btn:disabled{opacity:.4;cursor:default}'
++'/* 2 Dec 2026 (Ayush): pager beside Excel, Updates tab, completed rows, sticky section + column headers */.cpm-bar .cpm-pager{margin-top:0;margin-left:4px}.cpm-badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;margin-left:6px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:1;vertical-align:1px}.cpm-tw{max-height:calc(100vh - 230px);overflow:auto}.cpm-t thead th{position:sticky;top:0;z-index:3}.cpm-t thead tr.g th{height:40px;box-sizing:border-box}.cpm-t thead tr.g~tr th{top:40px;box-shadow:0 1px 0 var(--line)}.cpm-t tr.done td{background:#f0fdf4}.cpm-t tr.done td:first-child{box-shadow:inset 3px 0 0 #16a34a}.cpm-t tbody tr.done:hover td{background:#e7f9ee}.cpm-donekey{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:999px;padding:4px 11px}.cpm-donekey i{width:9px;height:9px;border-radius:2px;background:#16a34a}.cpm-t td.cpm-chg{background:#fef9c3 !important;box-shadow:inset 0 0 0 2px #facc15;font-weight:600}.cpm-chgkey{display:inline-block;width:14px;height:12px;border-radius:3px;background:#fef9c3;box-shadow:inset 0 0 0 2px #facc15;vertical-align:-1px;margin-right:4px}.cpm-t tr.cpm-newrow td{background:#eff6ff}.cpm-t tr.cpm-newrow td:first-child{box-shadow:inset 3px 0 0 #2563eb}.cpm-newtag{display:inline-block;background:#dbeafe;color:#1d4ed8;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px}.cpm-newkey{display:inline-block;width:14px;height:12px;border-radius:3px;background:#eff6ff;box-shadow:inset 3px 0 0 #2563eb;vertical-align:-1px;margin:0 4px 0 8px}.cpm-uphint{font-size:12.5px;color:var(--slate)}.cpm-uphint .fa-eye{color:#0f766e;margin:0 2px}.cpm-eye{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#0f766e;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}.cpm-eye:hover{background:#f0fdfa;border-color:#5eead4}.cpm-btn-p{background:#0f766e;border-color:#0f766e;color:#fff}.cpm-btn-p:hover{background:#115e59;color:#fff}'
 +'.cpm-sec-h{display:flex;align-items:baseline;gap:12px;margin:22px 0 10px;flex-wrap:wrap}.cpm-sec-h h3{margin:0;font-size:15px}.cpm-sec-h a{font-size:12.5px;color:#0f766e;cursor:pointer;margin-left:8px;font-weight:600}'
 +'.cpm-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:14px}.cpm-chart{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px}.cpm-chart h4{margin:0 0 12px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--slate)}'
 +'.cpm-cols{display:flex;align-items:flex-end;gap:6px;height:170px;overflow-x:auto}.cpm-cols .c{flex:1;min-width:34px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}.cpm-cols .b{width:70%;border-radius:5px 5px 0 0}.cpm-cols .v{font-size:10.5px;color:var(--slate);white-space:nowrap}.cpm-cols .l{font-size:10.5px;color:var(--slate);white-space:nowrap}'
@@ -48591,6 +48884,35 @@ const CPM_CSS='<style>'
 +'@keyframes cpmIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}.cpm-px{position:absolute;right:18px;top:16px;width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:#fff;cursor:pointer}'
 +'.cpm-ph2{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:0 44px 14px 0}.cpm-ph2 h3{margin:0;font-size:19px}'
 +'.cpm-dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.cpm-dsec{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}.cpm-dsec h4{margin:0 0 8px;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:#0f766e}'
+// 2 Dec 2026: live Invoice Processing step badge + the booking's own page
++'.cpm-pm{display:flex;flex-direction:column;align-items:flex-start;gap:4px}'
++'.cpm-ip{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}.cpm-ip>i{flex:none;width:26px;height:26px;border-radius:50%;background:#0f766e;color:#fff;font-style:normal;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}'
++'.cpm-ip>span{display:flex;flex-direction:column;gap:4px;min-width:150px}.cpm-ip b{font-size:13px;font-weight:600;color:#0f172a}'
++'.cpm-ip-r{display:flex;align-items:center;gap:8px}.cpm-ip-r u{display:block;width:96px;height:4px;border-radius:9px;background:#e2e8f0;overflow:hidden;text-decoration:none}.cpm-ip-r s{display:block;height:4px;background:#0f766e;text-decoration:none}'
++'.cpm-ip-r small{font-size:11px;color:#64748b;font-weight:600}.cpm-ip.ok>i{background:#16a34a;font-size:11px}.cpm-ip.ok b{font-weight:700;color:#15803d}'
++'.cpm-ip-na{font-size:12px;font-weight:700;color:#94a3b8;letter-spacing:.04em}'
++'.bp{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px 26px 18px;color:#0f172a}'
++'.bp-back{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#64748b;cursor:pointer;margin-bottom:12px}.bp-back:hover{color:#0f766e}'
++'.bp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.bp-head h1{margin:0;font-size:22px;font-weight:700}'
++'.bp-sub{color:#64748b;font-size:13px;margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.bp-act{display:flex;gap:8px}.cpm-btn.ghost{padding:0 10px}'
++'.bp-note{margin-top:14px;color:#92400e;background:#fffbeb;border-radius:8px;padding:8px 12px;font-size:12.5px}'
++'.bp-sum{display:grid;grid-template-columns:repeat(4,1fr);margin:20px 0 6px;border-top:1px solid #eef2f7;border-bottom:1px solid #eef2f7}'
++'.bp-sum>div{padding:14px 16px 14px 0}.bp-sum>div+div{padding-left:16px;border-left:1px solid #eef2f7}.bp-sum span{display:block;font-size:11.5px;color:#64748b;font-weight:600}'
++'.bp-sum b{display:block;font-size:19px;margin-top:3px}.bp-sum b.y{color:#15803d}.bp-sum small{display:block;font-size:11.5px;color:#94a3b8;margin-top:2px}'
++'.bp-prog{display:flex;margin:16px 0 4px}.bp-s{flex:1;position:relative;text-align:center;font-size:12px;color:#94a3b8}'
++'.bp-s i{display:block;width:12px;height:12px;border-radius:50%;background:#e2e8f0;margin:0 auto 6px;position:relative;z-index:1}.bp-s.on i{background:#16a34a}'
++'.bp-s:not(:last-child)::after{content:"";position:absolute;top:5px;left:50%;width:100%;height:2px;background:#e2e8f0}.bp-s.on:not(:last-child)::after{background:#86efac}'
++'.bp-s span{display:block;font-weight:600;color:#475569}.bp-s.on span{color:#0f172a}.bp-s small{font-size:11px}'
++'.bp-h{font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin:24px 0 8px}'
++'.bp-t{width:100%;border-collapse:collapse;font-size:13px}.bp-t th{text-align:left;font-size:11px;color:#94a3b8;font-weight:600;padding:6px 10px 6px 0;border-bottom:1px solid #eef2f7}'
++'.bp-t td{padding:10px 10px 10px 0;border-bottom:1px solid #f1f5f9;vertical-align:middle}.bp-t .n{text-align:right}.bp-sm{font-size:11px;color:#94a3b8}'
++'.bp-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}.bp-kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px}'
++'.bp-kv span{color:#64748b}.bp-kv b{font-weight:600;text-align:right}'
++'.bp-form{margin-top:18px;font-size:13px;color:#334155}.bp-form ul{margin:6px 0 0 18px;padding:0}.bp-form li{margin:3px 0}.bp-form .ok{color:#15803d;font-weight:600}.bp-form b.up{color:#b45309}.bp-form b.down{color:#b91c1c}'
++'.bp-foot{margin-top:12px;font-size:12px;color:#94a3b8}.bp-hist{margin-top:18px;border-top:1px solid #eef2f7;padding-top:12px}.bp-hist summary{cursor:pointer;font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em}'
++'.bp-ht td{font-size:12px;padding:6px 12px 6px 0}.bp-ms{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:#475569}.bp-ms b{color:#0f172a;font-weight:600}'
++'.bp-hist h4{font-size:12px;color:#475569;margin:12px 0 6px}.bp-hist .cpm-ah{font-size:12px;margin-bottom:8px}'
++'@media(max-width:760px){.bp{padding:16px}.bp-sum{grid-template-columns:1fr 1fr}.bp-sum>div:nth-child(3){border-left:0;padding-left:0}.bp-cols{grid-template-columns:1fr}.bp-t{display:block;overflow-x:auto}}'
 +'.cpm-kv{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:13px;border-bottom:1px dashed #eef2f7}.cpm-kv:last-child{border-bottom:0}.cpm-kv span{color:var(--slate)}.cpm-kv b{font-weight:600;text-align:right}'
 +'.cpm-ah{font-size:12.5px;padding:6px 0;border-bottom:1px solid #f1f5f9;color:var(--ink2);line-height:1.5}.cpm-ah b{color:var(--ink)}'
 +'.cpm-sl{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:10px}.cpm-sl input{display:block;width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;margin-top:4px;font:inherit;box-sizing:border-box}'
@@ -48768,19 +49090,50 @@ window.cppPortalSave=async function(pub){ const v=id=>($(id)||{}).value||'';
   rows.forEach(r=>{ const c=CPP.content.find(x=>x.key===r.key); if(c) Object.assign(c,r); }); closeModal(); toast(pub?'Published to every portal':'Draft saved','ok'); };
 
 /* ---------------------------------------------------------------- 2. Project Data (structured, Draft -> Published, history) */
+/* 2 Dec 2026 (Ayush: "Project data should be easy to add" + brochures, plans, walkthroughs): key facts, the lists (one per line),
+   and MEDIA & LINKS - brochure, master plan, floor plans, walkthrough video, gallery, price list, website - each a link
+   (web address, YouTube, or a file kept with the portal) or a file uploaded here. Kept in the project's draft as `links`. */
+const CPP_LT=[['brochure','Brochure'],['master_plan','Master plan'],['floor_plan','Floor plan'],['walkthrough_video','Walkthrough video'],['video','Video'],['gallery','Gallery photo'],['price_list','Price list'],['website','Website'],['other','Other']];
+const CPP_FACTS=[['rera','RERA number'],['possession','Possession'],['price_range','Price range'],['land_area','Land area'],['towers_floors','Towers / floors'],['website','Website']];
 const CPP_FIELDS=[['description','Description','text'],['location','Location','line'],['highlights','Highlights','list'],['unit_types','Unit types','list'],['amenities','Amenities','list'],['specifications','Specifications','list'],['connectivity','Connectivity','list'],['other','Other information','text']];
 function cppProjects(){
   const P=CPP.projects; if(!CPP_PROJ&&P.length) CPP_PROJ=P[0].id; const p=P.find(x=>x.id===CPP_PROJ);
   const changed=p&&JSON.stringify(p.draft||{})!==JSON.stringify(p.published||{});
-  return '<div class="cpp-split"><div class="cpp-list">'+P.map(x=>'<div class="cpp-li'+(x.id===CPP_PROJ?' on':'')+'" onclick="CPP_PROJ='+x.id+';cppRedraw()"><b>'+cpmEsc(x.project)+'</b><span>'+(x.status==='Published'?(JSON.stringify(x.draft)!==JSON.stringify(x.published)?'Published · changes not published':'Published'):'Draft')+'</span></div>').join('')
+  return '<div class="cpp-split"><div class="cpp-list">'+P.map(x=>'<div class="cpp-li'+(x.id===CPP_PROJ?' on':'')+'" onclick="CPP_PROJ='+x.id+';CPP_LINKS=null;cppRedraw()"><b>'+cpmEsc(x.project)+'</b><span>'+(x.status==='Published'?(JSON.stringify(x.draft)!==JSON.stringify(x.published)?'Published · changes not published':'Published'):'Draft')+'</span></div>').join('')
     +'<button class="cpm-btn" style="width:100%;justify-content:center;margin-top:8px" onclick="cppNewProject()"><i class="fa-solid fa-plus"></i> Add project</button></div>'
     +'<div class="cpp-ed">'+(p?'<div class="cpp-edh"><div><h3>'+cpmEsc(p.project)+'</h3><span class="cpm-na">'+(p.published_at?'Published '+cpmD(p.published_at)+' by '+cpmEsc(p.published_by||''):'Not published')+(changed?' · draft has unpublished changes':'')+'</span></div>'
       +'<div class="cpm-hb"><button class="cpm-btn" onclick="cppProjPreview()"><i class="fa-regular fa-eye"></i> Preview</button><button class="cpm-btn" onclick="cppProjHistory()"><i class="fa-solid fa-clock-rotate-left"></i> History</button><button class="cpm-btn" onclick="cppProjSave(false)">Save draft</button><button class="cpm-btn cpp-pub" onclick="cppProjSave(true)"><i class="fa-solid fa-upload"></i> Publish</button></div></div>'
+      +'<h4 class="cpp-h4">Key facts</h4><div class="cpp-g3">'+CPP_FACTS.map(k=>'<label class="cpm-sl">'+k[1]+'<input id="cppK_'+k[0]+'" value="'+cpmEsc(((p.draft||{}).facts||{})[k[0]]||'')+'"></label>').join('')+'</div>'
+      +'<h4 class="cpp-h4">Media &amp; links <span class="cpm-na" style="text-transform:none;letter-spacing:0;font-weight:400">brochures, plans, walkthroughs - paste a link or upload a file</span></h4><div id="cppLinks">'+cppLinksHtml(p)+'</div>'
+      +'<h4 class="cpp-h4">About the project</h4>'
       +CPP_FIELDS.map(f=>{ const val=(p.draft||{})[f[0]]; return '<label class="cpm-sl">'+f[1]+(f[2]==='list'?' <span class="cpm-na">(one per line)</span>':'')
         +(f[2]==='line'?'<input id="cppF_'+f[0]+'" value="'+cpmEsc(val||'')+'">':'<textarea id="cppF_'+f[0]+'" rows="'+(f[2]==='text'?4:5)+'">'+cpmEsc(f[2]==='list'?(val||[]).join('\n'):(val||''))+'</textarea>')+'</label>'; }).join('')
       :'<div class="cpm-none">No project.</div>')+'</div></div>';
 }
-function cppProjRead(){ const o={}; CPP_FIELDS.forEach(f=>{ const v=(($('cppF_'+f[0])||{}).value||'').trim(); o[f[0]]=f[2]==='list'?v.split('\n').map(x=>x.trim()).filter(Boolean):v; }); return o; }
+function cppProjRead(){ const o={}; CPP_FIELDS.forEach(f=>{ const v=(($('cppF_'+f[0])||{}).value||'').trim(); o[f[0]]=f[2]==='list'?v.split('\n').map(x=>x.trim()).filter(Boolean):v; });
+  const fx={}; CPP_FACTS.forEach(k=>{ const v=(($('cppK_'+k[0])||{}).value||'').trim(); if(v) fx[k[0]]=v; }); o.facts=fx;
+  o.links=cppLinksRead(); return o; }
+let CPP_LINKS=null;   // the links being edited (rows of {type,title,url|media})
+function cppLinksHtml(p){ if(!CPP_LINKS||CPP_LINKS._p!==p.id){ CPP_LINKS=((p.draft||{}).links||[]).map(x=>Object.assign({},x)); CPP_LINKS._p=p.id; }
+  const L=CPP_LINKS, opt=c=>CPP_LT.map(t=>'<option value="'+t[0]+'"'+(t[0]===c?' selected':'')+'>'+t[1]+'</option>').join('');
+  return '<table class="cpm-t cpp-lt"><thead><tr><th style="width:150px">Type</th><th>Title</th><th>Link or file</th><th style="width:86px"></th></tr></thead><tbody>'
+    +(L.length?L.map((x,i)=>'<tr><td><select onchange="CPP_LINKS['+i+'].type=this.value">'+opt(x.type)+'</select></td><td><input value="'+cpmEsc(x.title||'')+'" oninput="CPP_LINKS['+i+'].title=this.value" placeholder="e.g. Dream Ananta brochure"></td>'
+      +'<td>'+(x.media?'<a class="cpm-lk" onclick="cppOpenMedia(\''+x.media+'\')"><i class="fa-solid fa-paperclip"></i> Uploaded file</a>':'<input value="'+cpmEsc(x.url||'')+'" oninput="CPP_LINKS['+i+'].url=this.value" placeholder="https://… (web page, YouTube, PDF or image)">')+'</td>'
+      +'<td class="cpp-act">'+(x.url&&!x.media?'<button class="cpm-btn" title="Open" onclick="window.open(cppLinkUrl(CPP_LINKS['+i+'].url),\'_blank\',\'noopener\')"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>':'')+'<button class="cpm-btn" title="Remove" onclick="CPP_LINKS.splice('+i+',1);cppLinksRedraw()"><i class="fa-regular fa-trash-can"></i></button></td></tr>').join('')
+      :'<tr><td colspan="4" class="cpm-none">No brochures, plans or videos yet.</td></tr>')+'</tbody></table>'
+    +'<div class="cpm-hb" style="margin:8px 0 4px"><button class="cpm-btn" onclick="CPP_LINKS.push({type:\'brochure\',title:\'\',url:\'\'});cppLinksRedraw()"><i class="fa-solid fa-link"></i> Add link</button><button class="cpm-btn" onclick="cppLinkUpload()"><i class="fa-solid fa-upload"></i> Upload file</button></div>'; }
+function cppLinksRedraw(){ const p=CPP.projects.find(x=>x.id===CPP_PROJ), el=$('cppLinks'); if(p&&el) el.innerHTML=cppLinksHtml(p); }
+function cppLinksRead(){ return (CPP_LINKS||[]).map(x=>({type:x.type||'other',title:String(x.title||'').trim(),url:x.media?undefined:String(x.url||'').trim()||undefined,media:x.media||undefined}))
+  .filter(x=>x.url||x.media).map(x=>{ if(!x.title) x.title=(CPP_LT.find(t=>t[0]===x.type)||['',''])[1]; return x; }); }
+function cppLinkUrl(u){ return /^https?:/i.test(u)?u:location.origin+'/'+String(u).replace(/^\/+/,''); }
+window.cppOpenMedia=function(id){ const m=CPP.media.find(x=>x.id===id); if(m) s3OpenSigned(m.path); else toast('File not found','warn'); };
+// a file uploaded straight into the project's Media & links (kept in cp_media, shown in the portal once the project is published)
+window.cppLinkUpload=async function(){ const p=CPP.projects.find(x=>x.id===CPP_PROJ); if(!p) return;
+  const f=await cppPick('image/*,application/pdf,video/mp4'); if(!f) return; const path=await cppPut(f,'projects'); if(!path) return;
+  const isImg=/^image\//.test(f.type), type=/plan/i.test(f.name)?(/master/i.test(f.name)?'master_plan':'floor_plan'):/brochure/i.test(f.name)?'brochure':/price/i.test(f.name)?'price_list':isImg?'gallery':/video/.test(f.type)?'walkthrough_video':'brochure';
+  const title=f.name.replace(/\.\w+$/,'').replace(/[_-]+/g,' ').trim();
+  const {data,error}=await sb.schema('cpm').from('cp_media').insert({kind:isImg?'gallery':'document',project:p.project,title:title,path:path,mime:f.type,size_bytes:f.size,published:true,created_by:state.email}).select('*').single();
+  if(error){ toast(error.message,'err'); return; } CPP.media.unshift(data); CPP_LINKS.push({type:type,title:title,media:data.id}); cppLinksRedraw(); toast('Uploaded - check its type, then Save draft or Publish','ok'); };
 window.cppProjSave=async function(pub){ const p=CPP.projects.find(x=>x.id===CPP_PROJ); if(!p) return; const c=cppProjRead(), now=new Date().toISOString(), S=sb.schema('cpm');
   const upd=Object.assign({draft:c,updated_at:now,updated_by:state.email},pub?{published:c,status:'Published',published_at:now,published_by:state.email}:{});
   const {error}=await S.from('cp_projects').update(upd).eq('id',p.id); if(error){ toast(error.message,'err'); return; }
@@ -48877,7 +49230,8 @@ const CPP_CSS='<style>'
 +'.cpp-subt{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;margin:14px 0 4px}.cpp-subt button{border:0;background:none;padding:7px 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:600;color:var(--slate);cursor:pointer}.cpp-subt button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}'
 +'.cpp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.cpp-tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px}'
 +'.cpp-th{height:110px;border-radius:9px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:30px;color:#94a3b8;cursor:pointer;margin-bottom:4px}.cpp-tile b{font-size:13px}.cpp-tb{display:flex;align-items:center;gap:6px;margin-top:4px}.cpp-tb .cpp-chk{margin:0 auto 0 0;font-size:12px}.cpp-tb .cpm-btn{height:28px;width:30px;padding:0;justify-content:center}'
-+'@media(max-width:820px){.cpp-split{grid-template-columns:1fr}.cpp-list{position:static}.cpp-g2{grid-template-columns:1fr}}'
++'.cpp-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}.cpp-lt td{vertical-align:middle}.cpp-lt input,.cpp-lt select{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit;font-size:13px;background:#fff}'
++'@media(max-width:820px){.cpp-g3{grid-template-columns:1fr}.cpp-split{grid-template-columns:1fr}.cpp-list{position:static}.cpp-g2{grid-template-columns:1fr}}'
 +'</style>';
 /* =============================================================================================
    MONITORING - CAMPAIGN ANALYTICS (30 Nov 2026, Ayush: "Remove everything stick to one module. Campaign Analytics

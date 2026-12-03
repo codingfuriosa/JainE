@@ -22,13 +22,13 @@ end $$;
 
 -- form_fill: also the booking date (Farvision outranks - form_fill only runs while a row has no Farvision booking) and the case number
 do $$ declare f text := pg_get_functiondef('cpm.form_fill(uuid)'::regprocedure); begin
-  f := replace(f, 'pid bigint; nm text; co text;', 'pid bigint; nm text; co text; fd date;');
+  f := replace(f, 'pid bigint; nm text; co text;', 'pid bigint; nm text; co text; fd date; tq record;');
   f := replace(f, '  f := a.result->''fields'';', '  f := a.result->''fields'';' || chr(10) || '  fd := cpm.form_date(a.result, (a.created_at at time zone ''Asia/Kolkata'')::date);');
   f := replace(f, '     partner_id = coalesce(partner_id, pid),', '     partner_id = coalesce(partner_id, pid), booking_date = coalesce(fd, booking_date), form_case = a.case_no,');
   f := replace(f, '   where id = p_id;' || chr(10) || '  select * into bk from cpm.bookings where id = p_id;',
-                  '   where id = p_id;' || chr(10) || '  update cpm.bookings b set fy = t.fy, quarter = t.quarter, month = t.month from cpm.fy_quarter(b.booking_date) t where b.id = p_id;'
+                  '   where id = p_id;' || chr(10) || '  select * into tq from cpm.fy_quarter((select x.booking_date from cpm.bookings x where x.id = p_id));' || chr(10) || '  update cpm.bookings set fy = tq.fy, quarter = tq.quarter, month = tq.month where id = p_id;'
                   || chr(10) || '  select * into bk from cpm.bookings where id = p_id;');
-  if position('form_case = a.case_no' in f) = 0 or position('cpm.form_date(' in f) = 0 or position('cpm.fy_quarter(b.booking_date)' in f) = 0 then raise exception 'form_fill text not as expected'; end if;
+  if position('form_case = a.case_no' in f) = 0 or position('cpm.form_date(' in f) = 0 or position('select * into tq from cpm.fy_quarter' in f) = 0 then raise exception 'form_fill text not as expected'; end if;
   execute f;
 end $$;
 

@@ -67,10 +67,45 @@ async function marketing(req: Request, u: URL) {
   return json({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString() });
 }
 
+// CP MAILBOX MODE (?mode=cp, 2 Dec 2026, Ayush: "Connect Google for Avishek Das one time, once connected hidden").
+// Replaces the App Password for the CP team mailbox (sm.sales4@ - Avishek Das). Fetched with the person's JAIN-E session;
+// only the mailbox owner himself may start it. Asks for gmail.send (executive claim + CP emails) and gmail.readonly
+// (cp-bill-mail reads the CPs' invoice mails - read-only, nothing is changed in the mailbox). The token is kept in
+// acc.google_tokens under his address (include_granted_scopes keeps any Calendar grant he had).
+//   ?mode=cp&check=1 -> {owner, connected}: the CP page shows the Connect strip only to him and only until connected.
+const CP_MAILBOX = 'sm.sales4@thejaingroup.com';
+const CP_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.readonly'];
+async function cpMail(req: Request, u: URL) {
+  const CLIENT_ID = Deno.env.get('GOOGLE_CLIENT_ID'), CLIENT_SECRET = Deno.env.get('GOOGLE_CLIENT_SECRET');
+  if (!CLIENT_ID || !CLIENT_SECRET) return json({ error: 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set' }, 500);
+  const SB = Deno.env.get('SUPABASE_URL')!, ANON = Deno.env.get('SUPABASE_ANON_KEY')!, SRV = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const auth = req.headers.get('Authorization') || '';
+  if (!/^Bearer\s+\S+/.test(auth)) return json({ error: 'Sign in to JAIN-E first' }, 401);
+  const who = await fetch(SB + '/auth/v1/user', { headers: { apikey: ANON, Authorization: auth } });
+  if (!who.ok) return json({ error: 'Your JAIN-E session has expired - sign in again' }, 401);
+  const email = String((await who.json()).email || '').toLowerCase();
+  if (email !== CP_MAILBOX) return json({ owner: false, connected: null });
+  const t = await fetch(SB + '/rest/v1/google_tokens?select=scope,refresh_token&email=eq.' + encodeURIComponent(CP_MAILBOX),
+    { headers: { apikey: SRV, Authorization: 'Bearer ' + SRV, 'Accept-Profile': 'acc' } }).then((r) => r.json()).catch(() => []);
+  const sc = String(t?.[0]?.scope || '');
+  const connected = !!t?.[0]?.refresh_token && sc.includes('gmail.send') && sc.includes('gmail.readonly');
+  if (u.searchParams.get('check')) return json({ owner: true, connected });
+  const ret = RETURN_OK.includes(u.searchParams.get('return') || '') ? u.searchParams.get('return')! : PORTAL;
+  const payload = b64u(new TextEncoder().encode(JSON.stringify({ m: 'cp', e: email, r: ret, t: Date.now() })));
+  const state = 'cp.' + payload + '.' + await sign(payload, CLIENT_SECRET);
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: 'code',
+    access_type: 'offline', prompt: 'select_account consent', include_granted_scopes: 'true',
+    scope: CP_SCOPES.join(' '), state, login_hint: CP_MAILBOX,
+  });
+  return json({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString() });
+}
+
 Deno.serve((req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const u = new URL(req.url);
   if (u.searchParams.get('mode') === 'marketing') return marketing(req, u);
+  if (u.searchParams.get('mode') === 'cp') return cpMail(req, u);
   const email = (u.searchParams.get('email')||'').trim().toLowerCase();
   if (!email) return new Response('Missing email', { status: 400 });
   const CLIENT_ID = Deno.env.get('GOOGLE_CLIENT_ID');

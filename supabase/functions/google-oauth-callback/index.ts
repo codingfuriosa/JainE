@@ -65,12 +65,56 @@ async function marketing(rawState: string, code: string | null, err: string | nu
   }
 }
 
+// A state beginning 'cp.' (2 Dec 2026) is the CP team mailbox (Avishek Das, sm.sales4@) - see google-oauth-start mode=cp.
+// Signed like 'dm.'; the Google account must be that mailbox; saved to acc.google_tokens; back to the CP Monitoring page.
+async function cpMail(rawState: string, code: string | null, err: string | null) {
+  const SECRET = Deno.env.get('GOOGLE_CLIENT_SECRET') || '', CLIENT_ID = Deno.env.get('GOOGLE_CLIENT_ID') || '';
+  const [, payload, sig] = rawState.split('.');
+  let st: any = null;
+  if (payload && sig && SECRET && sig === await sign(payload, SECRET)) { try { st = JSON.parse(unb64u(payload)); } catch (_) { /* bad */ } }
+  const back = (ok: boolean, msg?: string) => {
+    const base = (st && st.r) || PORTAL.replace(/\/$/, '');
+    return Response.redirect(base + '/cp_monitor.html?google=' + (ok ? 'ok' : 'err') + (msg ? '&msg=' + encodeURIComponent(msg) : ''), 302);
+  };
+  if (!st || st.m !== 'cp') return back(false, 'this sign-in link was not issued by JAIN-E - start again from CP Monitoring');
+  if (Date.now() - Number(st.t) > 30 * 60 * 1000) return back(false, 'the sign-in link expired - start again');
+  if (err) return back(false, err);
+  if (!code) return back(false, 'missing code');
+  try {
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ code, client_id: CLIENT_ID, client_secret: SECRET, redirect_uri: REDIRECT_URI, grant_type: 'authorization_code' }).toString(),
+    });
+    const tok = await tokenRes.json();
+    if (!tokenRes.ok || !tok.access_token) return back(false, tok.error_description || tok.error || 'token exchange failed');
+    const ui = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + tok.access_token } })).json();
+    const gEmail = String(ui.email || '').trim().toLowerCase();
+    if (gEmail !== String(st.e)) return back(false, 'signed in with a different Google account (' + gEmail + ') - choose ' + st.e);
+    const sc = String(tok.scope || '');
+    if (!sc.includes('gmail.send') || !sc.includes('gmail.readonly')) return back(false, 'both Gmail permissions are needed - tick both boxes on the Google page');
+    const SB = Deno.env.get('SUPABASE_URL'), SRV = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    const row: any = { email: gEmail, access_token: tok.access_token, scope: sc, updated_at: new Date().toISOString(),
+      expiry: new Date(Date.now() + Number(tok.expires_in || 3600) * 1000).toISOString() };
+    if (tok.refresh_token) row.refresh_token = tok.refresh_token;
+    const up = await fetch(SB + '/rest/v1/google_tokens?on_conflict=email', {
+      method: 'POST',
+      headers: { apikey: SRV!, Authorization: 'Bearer ' + SRV, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates', 'Content-Profile': 'acc' },
+      body: JSON.stringify(row),
+    });
+    if (!up.ok) return back(false, 'db save failed: ' + (await up.text()).slice(0, 200));
+    return back(true);
+  } catch (e) {
+    return back(false, String(e));
+  }
+}
+
 Deno.serve(async (req) => {
   const u = new URL(req.url);
   const code = u.searchParams.get('code');
   const rawState = (u.searchParams.get('state') || '').trim();
   const err = u.searchParams.get('error');
   if (rawState.startsWith('dm.')) return marketing(rawState, code, err);
+  if (rawState.startsWith('cp.')) return cpMail(rawState, code, err);
   const state = rawState.toLowerCase();
   if (err) return finish(false, err);
   if (!code || !state) return finish(false, 'missing code or state');

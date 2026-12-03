@@ -230,14 +230,33 @@ async function invoiceAndMail(claimId: string, c: NonNullable<ReturnType<typeof 
     } catch (e) { await patch(`exec_claim_items?claim_id=eq.${claimId}`, { mail: { at, ok: false, to: TO, test: true, error: String((e as Error).message || e).slice(0, 200) } }); }
     return;
   }
-  const U = Deno.env.get("EXEC_MAIL_USER"), P = Deno.env.get("EXEC_MAIL_APP_PASSWORD");
-  if (!U || !P) { await patch(`exec_claim_items?claim_id=eq.${claimId}`, { mail: { at, ok: false, to: MAIL_TO, error: "Avishek Das's mailbox is not connected yet (EXEC_MAIL_USER / EXEC_MAIL_APP_PASSWORD)" } }); return; }
+  // 2 Dec 2026: Avishek's mailbox is reached through his one-time JainE "Connect Google" (acc.google_tokens, gmail.send) -
+  // no App Password needed. The App Password (EXEC_MAIL_USER / EXEC_MAIL_APP_PASSWORD) still works if it is ever set.
+  const U = Deno.env.get("EXEC_MAIL_USER") || CP_MAILBOX, P = Deno.env.get("EXEC_MAIL_APP_PASSWORD");
+  const gTok = P ? null : await googleToken(CP_MAILBOX, "gmail.send");
+  if (!P && !gTok) { await patch(`exec_claim_items?claim_id=eq.${claimId}`, { mail: { at, ok: false, to: MAIL_TO, error: "Avishek Das's mailbox is not connected yet (he connects Google once from CP Monitoring)" } }); return; }
   const { subject, html, text } = mailParts(claim, items);
   try {
-    await smtpSendRaw(U, P, MAIL_TO, rawMime({ from: `Avishek Das - The Jain Group <${U}>`, to: MAIL_TO, subject, text, html,
-      attachments: [{ filename: `Invoice ${claim.ref} - ${claim.exec_name}.pdf`.replace(/[\\/:*?"<>|]/g, "-"), content: encodeBase64(pdf), contentType: "application/pdf" }] }));
+    const raw = rawMime({ from: `Avishek Das - The Jain Group <${U}>`, to: MAIL_TO, subject, text, html,
+      attachments: [{ filename: `Invoice ${claim.ref} - ${claim.exec_name}.pdf`.replace(/[\\/:*?"<>|]/g, "-"), content: encodeBase64(pdf), contentType: "application/pdf" }] });
+    if (P) await smtpSendRaw(U, P, MAIL_TO, raw); else await gmailSendRaw(gTok!, raw);
     await patch(`exec_claim_items?claim_id=eq.${claimId}`, { mail: { at, ok: true, to: MAIL_TO } });
   } catch (e) { await patch(`exec_claim_items?claim_id=eq.${claimId}`, { mail: { at, ok: false, to: MAIL_TO, error: String((e as Error).message || e).slice(0, 200) } }); }
+}
+
+// ---- the CP team mailbox through its JainE "Connect Google" (acc.google_tokens) - 2 Dec 2026
+const CP_MAILBOX = "sm.sales4@thejaingroup.com";   // Avishek Das
+async function googleToken(email: string, need: string): Promise<string | null> {
+  const r = await fetch(`${SB}/rest/v1/google_tokens?select=refresh_token,scope&email=eq.${encodeURIComponent(email)}`, { headers: { ...H, "Accept-Profile": "acc" } }).then((x) => x.json()).catch(() => []);
+  if (!r?.[0]?.refresh_token || !String(r[0].scope || "").includes(need)) return null;
+  const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: Deno.env.get("GOOGLE_CLIENT_ID")!, client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET")!, refresh_token: r[0].refresh_token, grant_type: "refresh_token" }).toString() }).then((x) => x.json()).catch(() => ({}));
+  return t?.access_token || null;
+}
+async function gmailSendRaw(token: string, raw: Uint8Array) {
+  const r = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "message/rfc822" }, body: raw });
+  if (!r.ok) throw new Error("Gmail " + r.status + " " + (await r.text()).slice(0, 160));
 }
 
 // ---- plain MIME over Gmail SMTP (the same light sender the booking form uses for big attachments)
