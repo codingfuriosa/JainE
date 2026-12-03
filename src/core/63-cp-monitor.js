@@ -45,7 +45,8 @@ const CPM_NA='<span class="cpm-ip-na">NA</span>';
 async function cpmLoad(){
   const S=sb.schema('cpm');
   const got=await Promise.all([
-    cpmPages(()=>S.from('bookings').select('*').order('booking_date',{ascending:false}).order('created_at',{ascending:false})),
+    // 3 Dec 2026: rows run old to new (Ayush)
+    cpmPages(()=>S.from('bookings').select('*').order('booking_date',{ascending:true}).order('created_at',{ascending:true})),
     cpmPages(()=>S.from('partners').select('*').order('name')),
     cpmPages(()=>S.from('calc_snapshots').select('booking_id,kind,pct,slab,qtr_count,base_value,amount,config_version,source,created_at').eq('is_current',true)),
     cpmPages(()=>S.from('milestones').select('*')),
@@ -201,7 +202,7 @@ function cpmFilterSecs(which){
           {k:'cp',t:'Channel partner',o:CPM.partners.map(p=>[String(p.id),p.name]),obj:f,all:'All channel partners',search:1},
           {k:'quarter',t:'Quarter',o:[...new Set(R.map(r=>r.quarter))].sort().reverse().map(x=>[x,x.replace('FY','FY ')]),obj:f,all:'All quarters'},
           {k:'status',t:'Unit status',o:[['Active','Active'],['Cancelled','Cancelled']],obj:f,all:'Active & cancelled'},
-          {k:'pay',t:'Stage',o:[['payable','Brokerage payable'],['notraised','Bill not raised'],['late','Late / overdue payout']],obj:f,all:'Any stage'}];
+          {k:'pay',t:'Stage',o:[['p10','10% Paid'],['p20','20% Paid'],['agreement','Agreement Signed'],['payable','Brokerage payable'],['notraised','Bill not raised'],['late','Late / overdue payout']],obj:f,all:'Any stage'}];
 }
 function cpmFilterBtn(which){ const n=cpmFilterSecs(which).filter(s=>s.obj[s.k]).length;
   return '<button class="cpm-btn cpm-fbtn'+(n?' on':'')+'" onclick="cpmFilterOpen(this,\''+which+'\')"><i class="fa-solid fa-sliders"></i> Filters'+(n?' <b>'+n+'</b>':'')+' <i class="fa-solid fa-chevron-down cv"></i></button>'; }
@@ -302,7 +303,7 @@ async function cpmSetCp(id,pid){
 function cpmFiltered(){ const f=CPM_F, q=f.q.toLowerCase();
   return CPM.rows.filter(r=>(!f.fy||r.fy===f.fy)&&(!f.project||r.project===f.project)&&(!f.cp||String(r.partner_id)===f.cp)&&(!f.quarter||r.quarter===f.quarter)
     &&(!f.status||r.unit_status===f.status)
-    &&(!f.pay||(f.pay==='payable'?r.payable:f.pay==='notraised'?r.active&&r.bPay.st==='Not raised':f.pay==='late'?(r.bPay.st==='Late'||r.bPay.st==='Overdue'):f.pay==='review'?!!r.review:true))
+    &&(!f.pay||(f.pay==='p10'||f.pay==='p20'||f.pay==='agreement'?!!(r.m||{})[f.pay]:f.pay==='payable'?r.payable:f.pay==='notraised'?r.active&&r.bPay.st==='Not raised':f.pay==='late'?(r.bPay.st==='Late'||r.bPay.st==='Overdue'):f.pay==='review'?!!r.review:true))
     &&(!q||[r.client_name,r.cp,r.cp_executive,r.flat,r.project,r.fv_booking_no].join(' ').toLowerCase().indexOf(q)!==-1)); }
 window.cpmToggle=function(g){ const i=CPM_OPEN.indexOf(g); if(i===-1) CPM_OPEN.push(g); else CPM_OPEN.splice(i,1); try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
 window.cpmAll=function(open){ CPM_OPEN=open?CPM_GROUPS.map(g=>g.k):[]; try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
