@@ -16207,23 +16207,23 @@ function sfExecReportHtml(d){
   const stat=emails.map(function(e){ return {e:e, its:people[e], s:sfExecStats(people[e],d.by)}; });
   const overview=stat.map(function(x){
     const nf=x.its.filter(function(i){ return i.kind==='New Feature'; }).length;
-    return '<tr><td>'+esc(nameOf(x.e))+'</td><td class="r">'+x.its.length+'</td><td class="r">'+nf+'</td><td class="r">'+(x.its.length-nf)+'</td><td class="r">'+x.s.rs.length+'</td><td class="r">'+avgTxt(x.s.rs)+'</td></tr>';
+    return '<tr><td>'+esc(nameOf(x.e))+'</td><td class="r">'+x.its.length+'</td><td class="r">'+nf+'</td><td class="r">'+(x.its.length-nf)+'</td><td class="r">'+(x.its.length-x.s.rated)+'</td><td class="r">'+x.s.rs.length+'</td><td class="r">'+avgTxt(x.s.rs)+'</td></tr>';
   }).join('');
   const sections=stat.map(function(x){
     const blocks=sfByModule(x.its).map(function(m){
-      const withR=m.items.filter(function(i){ return (d.by[i.id]||[]).length; }), without=m.items.filter(function(i){ return !(d.by[i.id]||[]).length; });
+      // Every feature of the module is printed - the ones nobody has rated yet too, marked "Not rated yet" (4 Dec 2026)
       return '<h3 class="sec">'+esc(m.name)+'</h3>'
-        +withR.map(function(i){
-          const rs=d.by[i.id];
+        +m.items.map(function(i){
+          const rs=d.by[i.id]||[];
           return '<div class="resp"><div class="rh"><b>'+esc(i.title)+'</b><span class="who">'+esc(i.kind)+(i.is_active?'':' · Archived')+'</span>'
-            +'<span class="when"><b>'+sfAvg(rs).toFixed(1)+'</b> / 10 · '+plural(rs.length,'rating')+'</span></div>'
+            +'<span class="when">'+(rs.length?'<b>'+sfAvg(rs).toFixed(1)+'</b> / 10 · '+plural(rs.length,'rating'):'<b>Not rated yet</b>')+'</span></div>'
             +(String(i.description||'').trim()?'<div class="sfd">'+esc(String(i.description).trim())+'</div>':'')
-            +'<table class="rt">'+rs.map(function(r){
+            +(rs.length?'<table class="rt">'+rs.map(function(r){
               const dept=sfRaterDept(r.rater_email);
               return '<tr><td class="p">'+esc(nameOf(r.rater_email))+(dept?'<small>'+esc(dept)+'</small>':'')+'</td><td class="s">'+r.rating+' / 10</td>'
                 +'<td class="m">'+(esc(String(r.remarks||'').trim())||'<span class="nil">—</span>')+'</td><td class="d">'+esc(fhNiceWhen(r.updated_at||r.submitted_at))+'</td></tr>';
-            }).join('')+'</table></div>'; }).join('')
-        +(without.length?'<p class="none"><b>No ratings yet:</b> '+without.map(function(i){ return esc(i.title); }).join(' · ')+'</p>':'');
+            }).join('')+'</table>':'<p class="none" style="margin:6px 10px 8px">No ratings have come in for this feature yet.</p>')
+            +'</div>'; }).join('');
     }).join('');
     return '<section class="form"><h2>'+esc(nameOf(x.e))+'</h2><div class="meta">'+plural(x.its.length,'feedback')+' · '+plural(x.s.rs.length,'rating')+' · average '+avgTxt(x.s.rs)+'</div>'+blocks+'</section>';
   }).join('');
@@ -16232,7 +16232,7 @@ function sfExecReportHtml(d){
     +'<header class="top"><div class="brand">THE JAIN GROUP</div><h1>System Feedbacks — by executed by</h1>'
     +'<div class="meta">Prepared by '+esc(nameOf(fhMe()))+' · '+esc(fhNiceWhen(new Date()))+' · '+plural(emails.length,'person').replace('persons','people')+' · '+plural(d.items.length,'feedback')+' · '+plural(allRs.length,'rating')+' · average '+avgTxt(allRs)+'</div></header>'
     +'<h3 class="sec">Overview</h3>'
-    +'<table class="toc"><thead><tr><th>Executed by</th><th class="r">Feedbacks</th><th class="r">New Features</th><th class="r">Bugs Fixed</th><th class="r">Ratings</th><th class="r">Average</th></tr></thead><tbody>'+overview+'</tbody></table>'
+    +'<table class="toc"><thead><tr><th>Executed by</th><th class="r">Feedbacks</th><th class="r">New Features</th><th class="r">Bugs Fixed</th><th class="r">Not rated yet</th><th class="r">Ratings</th><th class="r">Average</th></tr></thead><tbody>'+overview+'</tbody></table>'
     +sections+'</body></html>';
 }
 window.sfPrintByExec=function(){
