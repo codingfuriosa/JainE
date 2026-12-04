@@ -195,8 +195,15 @@ const SF_CSS=`<style id="sfCss">
 function sfKindTag(k){ const m=SF_KIND_META[k]||SF_KIND_META['New Feature']; return '<span class="sf-kind '+m.cls+'"><i class="fa-solid '+m.icon+'"></i>'+esc(k)+'</span>'; }
 function sfModName(id){ const m=SF_MODS.find(function(x){ return x.id===id; }); return m?m.name:'No module'; }
 function sfModTag(id){ return '<span class="sf-modtag"><i class="fa-solid fa-cube"></i>'+esc(sfModName(id))+'</span>'; }
-function sfPerson(email,key){ const n=nameOf(email); return '<span class="sf-person">'+avatar(n)+esc(n)+(key!=null?'<button type="button" class="rm" title="Remove" onclick="sfPplRemove(\''+key+'\',\''+esc(email)+'\')"><i class="fa-solid fa-xmark"></i></button>':'')+'</span>'; }
-function sfPeople(list){ return '<span class="sf-circles">'+(list||[]).map(function(e){ return avatar(nameOf(e)); }).join('')+'</span>'; }
+/* "Executed by" shows Sriyans Ruia wherever the Administrator login was named (4 Dec 2026, Ayush's team): those
+   feedbacks were executed by him, and the Administrator account is only the login they were typed under.
+   Display and grouping only - the stored e-mail is left as it is. */
+const SF_EXEC_ALIAS={'ayushruia1@gmail.com':'ai@thejaingroup.com'};
+function sfCanon(e){ e=String(e||'').toLowerCase(); return SF_EXEC_ALIAS[e]||e; }
+function sfExec(list){ const seen={}; return (list||[]).map(sfCanon).filter(function(e){ if(!e||seen[e]) return false; seen[e]=1; return true; }); }
+function sfExecNames(list){ return sfExec(list).map(nameOf); }
+function sfPerson(email,key){ const n=nameOf(sfCanon(email)); return '<span class="sf-person">'+avatar(n)+esc(n)+(key!=null?'<button type="button" class="rm" title="Remove" onclick="sfPplRemove(\''+key+'\',\''+esc(email)+'\')"><i class="fa-solid fa-xmark"></i></button>':'')+'</span>'; }
+function sfPeople(list){ return '<span class="sf-circles">'+sfExec(list).map(function(e){ return avatar(nameOf(e)); }).join('')+'</span>'; }
 function sfStars(n){ let h='<span class="sf-stars" title="'+n+' / 10">'; for(let i=1;i<=10;i++) h+='<i class="fa-solid fa-star'+(i<=n?'':' off')+'"></i>'; return h+'</span>'; }
 function sfDate(t){ try{ return new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}); }catch(e){ return ''; } }
 // The list shows only the first line of the description; the whole text is on the item itself.
@@ -208,7 +215,7 @@ function sfHi(text){ const t=esc(text); if(!SF_Q) return t; const q=esc(SF_Q).re
 function sfMatches(i){
   if(!SF_Q) return true;
   const q=SF_Q.toLowerCase();
-  return [i.title,i.description,sfModName(i.module_id),i.kind].concat((i.executed_by||[]).map(nameOf)).some(function(s){ return String(s||'').toLowerCase().indexOf(q)!==-1; });
+  return [i.title,i.description,sfModName(i.module_id),i.kind].concat(sfExecNames(i.executed_by)).some(function(s){ return String(s||'').toLowerCase().indexOf(q)!==-1; });
 }
 // Items grouped by module, the module with the newest item first, items newest first inside it.
 function sfByModule(items){
@@ -320,7 +327,7 @@ function sfReportSheets(d){
   const rat=[['Module','Type','Feedback','Rated by','Department','Rating (out of 10)','Remarks','Date']];
   d.mods.forEach(function(m){ m.entries.forEach(function(e){
     const i=e.item;
-    fbs.push([m.name,i.kind,i.title,String(i.description||'').trim(),(i.executed_by||[]).map(nameOf).join(', '),i.is_active?'Active':'Archived',nameOf(i.created_by),fhStamp(i.created_at).slice(0,10),e.ratings.length,sfAvg2(e.ratings)]);
+    fbs.push([m.name,i.kind,i.title,String(i.description||'').trim(),sfExecNames(i.executed_by).join(', '),i.is_active?'Active':'Archived',nameOf(i.created_by),fhStamp(i.created_at).slice(0,10),e.ratings.length,sfAvg2(e.ratings)]);
     e.ratings.forEach(function(r){ rat.push([m.name,i.kind,i.title,nameOf(r.rater_email),sfRaterDept(r.rater_email),r.rating,String(r.remarks||'').trim(),fhStamp(r.updated_at||r.submitted_at)]); });
   }); });
   return {sheets:[{name:'By module',rows:byMod},{name:'Feedbacks',rows:fbs},{name:'All ratings',rows:rat}], csv:rat, base:'System-Feedbacks-report'};
@@ -373,7 +380,7 @@ function sfReportHtml(d){
     const withR=m.entries.filter(function(e){ return e.ratings.length; }), without=m.entries.filter(function(e){ return !e.ratings.length; });
     const blocks=withR.map(function(e){
       const i=e.item;
-      return '<div class="resp"><div class="rh"><b>'+esc(i.title)+'</b><span class="who">'+esc(i.kind)+(i.executed_by&&i.executed_by.length?' · by '+esc(i.executed_by.map(nameOf).join(', ')):'')+(i.is_active?'':' · Archived')+'</span>'
+      return '<div class="resp"><div class="rh"><b>'+esc(i.title)+'</b><span class="who">'+esc(i.kind)+(i.executed_by&&i.executed_by.length?' · by '+esc(sfExecNames(i.executed_by).join(', ')):'')+(i.is_active?'':' · Archived')+'</span>'
         +'<span class="when"><b>'+sfAvg(e.ratings).toFixed(1)+'</b> / 10 · '+plural(e.ratings.length,'rating')+'</span></div>'
         +(String(i.description||'').trim()?'<div class="sfd">'+esc(String(i.description).trim())+'</div>':'')
         +'<table class="rt">'+e.ratings.map(function(r){
@@ -406,6 +413,110 @@ window.sfExportReport=function(){
   if(!fhIsSystems()) return;
   return fhExportFile('sfRepXlsBtn',async function(){ return sfReportSheets(await sfReportData()); });
 };
+
+/* ---- Systems: By Executed By (4 Dec 2026) ----
+   A tab only the Systems department sees. It lists everyone who executed a feedback; a person opens
+   their own page - the feedbacks they executed, module by module, with every rating and remark each got.
+   An item executed by two people appears on both pages. Route feedback_hub/by/<e-mail>. */
+async function sfExecLoad(){
+  await getPeople(); await sfLoadMods();
+  const items=await sfLoadItems();
+  const rows=items.length?await fhFetchAll(function(){ return sb.schema('feedback').from('system_responses').select('id,item_id,rater_email,rating,remarks,submitted_at,updated_at').order('submitted_at',{ascending:false}).order('id',{ascending:false}); }):[];
+  const by={}; rows.forEach(function(r){ (by[r.item_id]=by[r.item_id]||[]).push(r); });
+  return {items:items,by:by};
+}
+function sfExecStats(items,by){
+  const rs=[].concat.apply([],items.map(function(i){ return by[i.id]||[]; }));
+  return {n:items.length, rated:items.filter(function(i){ return (by[i.id]||[]).length; }).length, rs:rs, avg:sfAvg(rs)};
+}
+async function sfByExec(){
+  const b=$('fhBody'); if(!b) return;
+  loader(b);
+  let d;
+  try{ d=await sfExecLoad(); }
+  catch(e){ b.innerHTML=sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
+  const people={}; d.items.forEach(function(i){ sfExec(i.executed_by).forEach(function(e){ (people[e]=people[e]||[]).push(i); }); });
+  const emails=Object.keys(people).sort(function(a,c){ return people[c].length-people[a].length||nameOf(a).localeCompare(nameOf(c)); });
+  if(!emails.length){ b.innerHTML=sfEmpty('fa-user-gear','Nobody has executed a feedback yet','Name who executed each one when you post a System Feedback.'); return; }
+  b.innerHTML='<div class="sf-bar"><div><h2>By Executed By</h2><p>Each person who executed a feedback, with the feedbacks they executed and the ratings those got. Only the Systems department sees this.</p></div>'
+    +'<div class="fh-row-actions"><button class="btn" id="sfExecPrintBtn" onclick="sfPrintByExec()" title="Every person\'s feedbacks with their ratings and remarks, person by person, for printing or saving as PDF"><i class="fa-solid fa-print"></i> <span>Print report</span></button></div></div>'
+    +emails.map(function(e){
+      const its=people[e], s=sfExecStats(its,d.by);
+      return '<div class="sf-mcard"><div class="sf-mcard-hd"><span class="ic"><i class="fa-solid fa-user-gear"></i></span><div class="nm"><b>'+esc(nameOf(e))+'</b></div>'+sfKindCounts(its)
+        +'<span class="sf-mcard-rt">'+(s.rs.length?sfStars(Math.round(s.avg))+'<b>'+s.avg.toFixed(1)+'</b> / 10 · '+s.rs.length+' rating'+(s.rs.length===1?'':'s'):'No ratings yet')+'</span>'
+        +'<button class="btn" style="margin-left:0" onclick="navTo(\'feedback_hub/by/'+esc(e)+'\')">Open feedbacks <i class="fa-solid fa-arrow-right"></i></button></div></div>';
+    }).join('');
+}
+/* Print report: the same people as the tab, one section (new page) each - their feedbacks module by module,
+   every rating and remark - behind a one-page overview. Run by the same runner as the other reports. */
+function sfExecReportHtml(d){
+  const plural=function(n,w){ return n+' '+w+(n===1?'':'s'); };
+  const people={}; d.items.forEach(function(i){ sfExec(i.executed_by).forEach(function(e){ (people[e]=people[e]||[]).push(i); }); });
+  const emails=Object.keys(people).sort(function(a,c){ return people[c].length-people[a].length||nameOf(a).localeCompare(nameOf(c)); });
+  const avgTxt=function(rs){ return rs.length?sfAvg(rs).toFixed(1)+' / 10':'—'; };
+  const allRs=[].concat.apply([],d.items.map(function(i){ return d.by[i.id]||[]; }));
+  const stat=emails.map(function(e){ return {e:e, its:people[e], s:sfExecStats(people[e],d.by)}; });
+  const overview=stat.map(function(x){
+    const nf=x.its.filter(function(i){ return i.kind==='New Feature'; }).length;
+    return '<tr><td>'+esc(nameOf(x.e))+'</td><td class="r">'+x.its.length+'</td><td class="r">'+nf+'</td><td class="r">'+(x.its.length-nf)+'</td><td class="r">'+x.s.rs.length+'</td><td class="r">'+avgTxt(x.s.rs)+'</td></tr>';
+  }).join('');
+  const sections=stat.map(function(x){
+    const blocks=sfByModule(x.its).map(function(m){
+      const withR=m.items.filter(function(i){ return (d.by[i.id]||[]).length; }), without=m.items.filter(function(i){ return !(d.by[i.id]||[]).length; });
+      return '<h3 class="sec">'+esc(m.name)+'</h3>'
+        +withR.map(function(i){
+          const rs=d.by[i.id];
+          return '<div class="resp"><div class="rh"><b>'+esc(i.title)+'</b><span class="who">'+esc(i.kind)+(i.is_active?'':' · Archived')+'</span>'
+            +'<span class="when"><b>'+sfAvg(rs).toFixed(1)+'</b> / 10 · '+plural(rs.length,'rating')+'</span></div>'
+            +(String(i.description||'').trim()?'<div class="sfd">'+esc(String(i.description).trim())+'</div>':'')
+            +'<table class="rt">'+rs.map(function(r){
+              const dept=sfRaterDept(r.rater_email);
+              return '<tr><td class="p">'+esc(nameOf(r.rater_email))+(dept?'<small>'+esc(dept)+'</small>':'')+'</td><td class="s">'+r.rating+' / 10</td>'
+                +'<td class="m">'+(esc(String(r.remarks||'').trim())||'<span class="nil">—</span>')+'</td><td class="d">'+esc(fhNiceWhen(r.updated_at||r.submitted_at))+'</td></tr>';
+            }).join('')+'</table></div>'; }).join('')
+        +(without.length?'<p class="none"><b>No ratings yet:</b> '+without.map(function(i){ return esc(i.title); }).join(' · ')+'</p>':'');
+    }).join('');
+    return '<section class="form"><h2>'+esc(nameOf(x.e))+'</h2><div class="meta">'+plural(x.its.length,'feedback')+' · '+plural(x.s.rs.length,'rating')+' · average '+avgTxt(x.s.rs)+'</div>'+blocks+'</section>';
+  }).join('');
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System Feedbacks - by executed by</title><style>'+sfPrintCss()+'</style></head><body>'
+    +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
+    +'<header class="top"><div class="brand">THE JAIN GROUP</div><h1>System Feedbacks — by executed by</h1>'
+    +'<div class="meta">Prepared by '+esc(nameOf(fhMe()))+' · '+esc(fhNiceWhen(new Date()))+' · '+plural(emails.length,'person').replace('persons','people')+' · '+plural(d.items.length,'feedback')+' · '+plural(allRs.length,'rating')+' · average '+avgTxt(allRs)+'</div></header>'
+    +'<h3 class="sec">Overview</h3>'
+    +'<table class="toc"><thead><tr><th>Executed by</th><th class="r">Feedbacks</th><th class="r">New Features</th><th class="r">Bugs Fixed</th><th class="r">Ratings</th><th class="r">Average</th></tr></thead><tbody>'+overview+'</tbody></table>'
+    +sections+'</body></html>';
+}
+window.sfPrintByExec=function(){
+  if(!fhIsSystems()) return;
+  return fhPrintTab('sfExecPrintBtn',async function(){
+    const d=await sfExecLoad();
+    if(!d.items.length) throw new Error('There are no System Feedbacks yet.');
+    return sfExecReportHtml(d);
+  });
+};
+async function sfExecPage(v,who){
+  v.innerHTML=FH_CSS+SF_CSS+'<div class="loader"><div class="spin"></div></div>';
+  const email=sfCanon(decodeURIComponent(String(who||'')));
+  let d;
+  try{ d=await sfExecLoad(); }
+  catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
+  setCrumb(['Feedback','Feedback Hub','By Executed By']);
+  const its=d.items.filter(function(i){ return sfExec(i.executed_by).indexOf(email)!==-1; });
+  const s=sfExecStats(its,d.by);
+  const head='<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+fhTabIndex('byexec')+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
+    +'<div style="flex:1;min-width:0"><div class="sf-top" style="margin:0 0 4px">'+sfKindCounts(its)+'</div><h1 style="font-size:19px;margin:0">'+esc(nameOf(email))+'</h1></div>'
+    +'<div class="sf-mcard-rt" style="margin:0">'+(s.rs.length?sfStars(Math.round(s.avg))+'<b>'+s.avg.toFixed(1)+'</b> / 10 · '+s.rs.length+' rating'+(s.rs.length===1?'':'s'):'No ratings yet')+'</div></div>';
+  if(!its.length){ v.innerHTML=FH_CSS+SF_CSS+head+'<div style="margin-top:14px">'+sfEmpty('fa-comment-dots','No feedbacks executed by this person')+'</div>'; return; }
+  const sum='<div class="sf-sum"><div><b>'+its.length+'</b><span>Feedbacks</span></div><div><b>'+s.rs.length+'</b><span>Ratings</span></div><div><b>'+(s.rs.length?s.avg.toFixed(1)+' <small style="font-size:12px;color:var(--slate);font-weight:500">/ 10</small>':'—')+'</b><span>Average rating</span></div></div>';
+  const mods=sfByModule(its).map(function(m){
+    return '<div class="sf-mcard"><div class="sf-mcard-hd">'+sfModTitle(m)+sfKindCounts(m.items)+'</div><div class="sf-mrows" style="border-top:none">'+m.items.map(function(i){
+      const rs=d.by[i.id]||[];
+      return sfSysRow(i,d.by)
+        +(rs.length?'<div style="padding:0 16px 10px 16px"><table class="sf-tbl"><tbody>'+rs.map(function(r){
+          return '<tr><td style="white-space:nowrap">'+esc(nameOf(r.rater_email))+'</td><td style="white-space:nowrap">'+sfStars(r.rating)+' <b style="margin-left:4px">'+r.rating+'</b></td><td><div style="white-space:pre-wrap">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</div></td><td class="hide-m" style="white-space:nowrap;color:var(--slate)">'+esc(sfDate(r.updated_at||r.submitted_at))+'</td></tr>'; }).join('')+'</tbody></table></div>':''); }).join('')+'</div></div>';
+  }).join('');
+  v.innerHTML=FH_CSS+SF_CSS+head+sum+'<div style="margin-top:14px">'+mods+'</div>';
+}
 
 /* ---- Systems: one module - its feedbacks, open first, then archived ---- */
 async function sfModPage(v,modId){
@@ -767,7 +878,7 @@ function sfRateRender(){
     /* (6 Nov 2026, Ayush) What it is on the left - kind and who executed it on one quiet line, the name,
        the full description; the stars and a remark on the right. Nothing hidden, nothing repeated. */
     return '<div class="sf-ln'+(st.rating?' done':'')+'" id="sfB-'+id+'"><div class="sf-ln-row">'
-      +'<div class="what"><div class="meta"><span class="'+(i.kind==='Bug Fixed'?'bug':'new')+'">'+esc(i.kind)+'</span> · '+esc((i.executed_by||[]).map(nameOf).join(', '))+'</div>'
+      +'<div class="what"><div class="meta"><span class="'+(i.kind==='Bug Fixed'?'bug':'new')+'">'+esc(i.kind)+'</span> · '+esc(sfExecNames(i.executed_by).join(', '))+'</div>'
         +'<div class="ttl">'+esc(i.title)+'</div><div class="dsc">'+esc(i.description)+'</div></div>'
       +'<div class="give"><div class="stars"><div class="sf-rate" onmouseleave="sfRatePaint('+id+',(SF_RATE.r['+id+']||{}).rating||0)">'
           +[1,2,3,4,5,6,7,8,9,10].map(function(k){ return '<button type="button" title="'+k+' / 10 · '+SF_RATE_WORDS[k]+'" onmouseenter="sfRatePaint('+id+','+k+')" onclick="sfRateSet('+id+','+k+')"><i class="fa-solid fa-star"></i></button>'; }).join('')

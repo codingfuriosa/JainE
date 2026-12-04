@@ -197,6 +197,7 @@ VIEWS.feedback_hub=async function(v,seg){
   if(seg[0]==='records'&&seg[1]) return fhCanQrForms()?fhRecordsPage(v,Number(seg[1])):fhDenied(v);
   if(seg[0]==='response'&&seg[1]) return fhCanQrForms()?fhResponseDetailPage(v,seg[1]):fhDenied(v);
   if(seg[0]==='sys'&&seg[1]&&fhIsSystems()) return /^m\d+$/.test(seg[1])?sfModPage(v,Number(seg[1].slice(1))):sfItemPage(v,Number(seg[1]));
+  if(seg[0]==='by'&&seg[1]&&fhIsSystems()) return sfExecPage(v,seg[1]);   // one executor's feedbacks
   if(seg[0]==='give'&&seg[1]&&fhIsRater()) return sfRatePage(v,seg[1]);   // m<module> or <item>
   setCrumb(['Feedback','Feedback Hub']);
   // Each person gets only the tabs that are theirs (see canFeedbackHub in 06-nav.js).
@@ -204,8 +205,7 @@ VIEWS.feedback_hub=async function(v,seg){
      a filler's is "Forms" and carries Open, Records and the QR code. Rather than a second tab that
      would be the same list with three buttons missing. */
   // All Responses goes last so nobody's existing tab numbers (feedback_hub/2 and so on) move.
-  const all=[['design',fhCanQrForms()?'Design':'Forms',fhCanSeeForms],['records','Records',fhCanQrForms],['system','System Feedbacks',fhIsSystems],['give','Give Feedback',fhIsRater],['all','All Responses',fhCanTakeAll]];
-  const mine=all.filter(function(t){ return t[2](); });
+  const mine=fhTabList();
   if(!mine.length){ v.innerHTML='<div class="card"><div class="empty">You do not have access to Feedback Hub.</div></div>'; return; }
   const ti=mTab(seg,mine.length);
   v.innerHTML=FH_CSS+SF_CSS+mHead('fa-qrcode','#7c3aed','Feedback Hub')+(mine.length>1?mTabs('feedback_hub',mine.map(function(t){ return t[1]; }),ti):'')+'<div id="fhBody" style="margin-top:16px"><div class="loader"><div class="spin"></div></div></div>';
@@ -214,8 +214,16 @@ VIEWS.feedback_hub=async function(v,seg){
   if(key==='records'){await fhRecords();return;}
   if(key==='system'){await sfManage();return;}
   if(key==='all'){await fhAllTab();return;}
+  if(key==='byexec'){await sfByExec();return;}
   await sfGive();
 };
+/* This person's tabs, in order. By Executed By (4 Dec 2026) goes last, again so that nobody's existing
+   tab numbers move. Its place is read from here (fhTabIndex) rather than counted by hand. */
+function fhTabList(){
+  const all=[['design',fhCanQrForms()?'Design':'Forms',fhCanSeeForms],['records','Records',fhCanQrForms],['system','System Feedbacks',fhIsSystems],['give','Give Feedback',fhIsRater],['all','All Responses',fhCanTakeAll],['byexec','By Executed By',fhIsSystems]];
+  return all.filter(function(t){ return t[2](); });
+}
+function fhTabIndex(key){ const i=fhTabList().findIndex(function(t){ return t[0]===key; }); return i<0?0:i; }
 /* Shown instead of the builder when somebody who may only fill forms in types its address. The
    database would refuse the save regardless; this means they are told so rather than finding out
    when Save does nothing. */
