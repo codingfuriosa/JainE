@@ -184,6 +184,7 @@ const AN_FIELDS = `  "summary": "ONE string (not a list): 5 to 10 short lines in
              "due_said": "the deadline as said ('by Friday', 'next week'), or ''",
              "list": "target (to be done by the next meeting), trying (something the team will try) or future (later)",
              "quote": "the few words where it was given, as spoken, under 20 words",
+             "quote_en": "the same words in English (the page shows a task's quote in English)",
              "at": "the time in square brackets at the start of the transcript line where it was given, without the brackets ('12:40')"}],
   "todos": [{"text": "an idea to try or work for later that no one was given, short English", "list": "trying or future",
              "quote": "the few words where it came up, as spoken, under 20 words", "at": "the time of that transcript line ('12:40')"}],
@@ -253,7 +254,7 @@ function shape(o: any) {
     tasks: (Array.isArray(o?.tasks) ? o.tasks : []).map((t: any) => ({
       title: clean(t?.title, 300), person: clean(t?.person, 120), person_said: clean(t?.person_said, 120),
       due: /^\d{4}-\d{2}-\d{2}$/.test(String(t?.due || "")) ? String(t.due) : "", due_said: clean(t?.due_said, 80),
-      list: ["target", "trying", "future"].includes(String(t?.list)) ? String(t.list) : "target", quote: clean(t?.quote, 200), at: atOf(t?.at), by: byOf(t?.by),
+      list: ["target", "trying", "future"].includes(String(t?.list)) ? String(t.list) : "target", quote: clean(t?.quote, 200), quote_en: clean(t?.quote_en, 300), at: atOf(t?.at), by: byOf(t?.by),
     })).filter((t: any) => t.title).slice(0, 120),
     todos: (Array.isArray(o?.todos) ? o.todos : []).map((t: any) => ({ text: clean(t?.text, 300), list: t?.list === "future" ? "future" : "trying",
       quote: clean(t?.quote, 200), at: atOf(t?.at), by: byOf(t?.by) })).filter((t: any) => t.text).slice(0, 80),
@@ -640,7 +641,7 @@ Reply with ONE JSON object, nothing else:
 {
   "summary": "one string, lines separated by new lines",
   "decisions": [{"text": "...", "from": ["ids"]}],
-  "tasks": [{"title": "", "person": "", "person_said": "", "due": "YYYY-MM-DD or ''", "due_said": "", "list": "target|trying|future", "quote": "", "at": "", "from": ["ids"]}],
+  "tasks": [{"title": "", "person": "", "person_said": "", "due": "YYYY-MM-DD or ''", "due_said": "", "list": "target|trying|future", "quote": "", "quote_en": "", "at": "", "from": ["ids"]}],
   "todos": [{"text": "", "list": "trying|future", "quote": "", "at": "", "from": ["ids"]}],
   "notes": [{"text": "", "kind": "obstacle|opportunity", "quote": "", "at": "", "from": ["ids"]}]
 }`;

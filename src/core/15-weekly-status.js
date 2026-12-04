@@ -916,7 +916,7 @@ function wmRecRowHtml(k){
     // still to review: the starter picks the person here (the AI's match to start with)
     const pickNow=!rv&&can&&!busy;
     const who=rv?(p?esc(p.name):x.person_said?esc(x.person_said):''):pickNow?(x.person_said&&!p?'<em>said: '+esc(x.person_said)+'</em>':''):p?esc(p.name):x.person_said?esc(x.person_said):'<em>no one named</em>';
-    main=`<b>${esc(x.title)}</b>`; sub=[who,due,x.quote?'“'+esc(x.quote)+'”':''].filter(Boolean).join(' · ');
+    main=`<b>${esc(x.title)}</b>`; const q=x.quote_en||x.quote; sub=[who,due,q?'“'+esc(q)+'”':''].filter(Boolean).join(' · ');
     if(pickNow) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`;
   } else { main=esc(x.text); if(x.quote) sub='“'+esc(x.quote)+'”'; }
   // 3 Dec: where it was said - a click shows that line, highlighted, in the transcript
@@ -979,7 +979,7 @@ function wmRecPrintHtml(){
   const st=k=>{ const d=rv[k]; return d&&d.s==='added'?'<span class="st added">Added</span>':d&&d.s==='skipped'?'<span class="st skipped">Skipped</span>':'<span class="st open">Not yet reviewed</span>'; };
   const sameP=x=>x.same?`<span class="q">Same work as: ${esc(x.same.text)}${x.same.why?' - '+esc(x.same.why):''}</span>`:'';
   const tasks=(g.tasks||[]).map((x,i)=>{ const p=wmRecWho(x.person)||wmRecWho(x.person_said);
-    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${x.quote?`<span class="q">“${esc(x.quote)}”</span>`:''}${sameP(x)}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
+    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${(x.quote_en||x.quote)?`<span class="q">“${esc(x.quote_en||x.quote)}”</span>`:''}${sameP(x)}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
   const todos=(g.todos||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${sameP(x)}</td><td>${esc(WM_RT_L[x.list]||'Trying')}</td><td>${st('d'+i)}</td></tr>`).join('');
   const notes=(g.notes||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${sameP(x)}</td><td>${x.kind==='opportunity'?'Opportunity':'Obstacle'}</td><td>${st('n'+i)}</td></tr>`).join('');
   // the transcript, all of it, with the sessions as headings
