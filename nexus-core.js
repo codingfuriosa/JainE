@@ -11582,16 +11582,23 @@ window.wmRecStop=async function(){
   if(R.saved) wmRecPoke();
 };
 
-/* 4 Dec: the live transcript. While this device records, a second recorder on the same microphone makes a
-   short clip of its own every 20 seconds (a whole little sound file, so it can be heard on its own); a clip
-   in which nobody spoke (the sound level never rose above the room's hum - Gemini makes up words for hiss)
-   is not sent. The rest go to the edge function meeting-live: Gemini writes the lines as spoken and in
-   English, saved on the server (ops_rec_live_add). Everyone with the meeting open reads them every 5 seconds
-   (ops_rec_live) in the Live transcript panel under the header, until the full transcript of that recording
-   (speakers, sessions, suggestions) is ready after Stop - then the panel goes and the recording opens as before. */
+/* 4 Dec: the live transcript, in English as it is said. While this device records, the microphone is streamed
+   (16 kHz, 100 ms at a time) straight to Gemini Live's translate model, which sends back the English about a
+   second after the words, and the words as spoken. The page may not hold the Gemini key: it asks the edge
+   function meeting-live-token for a short-lived pass for each connection (only the person recording that
+   meeting gets one). A line is closed at a pause and saved (ops_rec_live_line); everyone with the meeting open
+   reads the saved lines every 2 seconds (ops_rec_live), and the recording device also shows the line still
+   being spoken. Gemini ends a connection after some minutes, so a fresh one is opened every 9 minutes (or when
+   it says it is going away) and the sound moves over to it. If streaming cannot work here (no 16 kHz audio,
+   no pass, the connection keeps dropping), it falls back to the earlier way: a short clip every 20 seconds
+   to meeting-live, written by Gemini, a clip with nobody speaking left out (Gemini makes up words for hiss).
+   The panel shows until the full transcript of that recording (speakers, sessions, suggestions) is ready. */
 const WM_LIVE_MS=20000;
+const WM_LS_WS='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=';
+const WM_LS_MODEL='models/gemini-3.5-live-translate-preview';
+const WM_LS_SYS='People in this office meeting of the Jain Group, a real-estate company in Kolkata, speak Hindi, Bengali and English, often mixed. Translate everything they say into English as they speak.';
 function wmLiveStart(R){
-  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:''};
+  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:'',mode:'stream',pend:[],ln:null,fails:0};
   try{ const C=window.AudioContext||window.webkitAudioContext; L.ac=new C();
     const an=L.ac.createAnalyser(); an.fftSize=2048; L.ac.createMediaStreamSource(R.stream).connect(an);
     const b=new Float32Array(an.fftSize);
@@ -11599,9 +11606,104 @@ function wmLiveStart(R){
       const v=Math.sqrt(s/b.length); L.frames.push(v); L.hist.push(v); if(L.hist.length>3000) L.hist.shift(); },100);
     if(L.ac.state==='suspended') L.ac.resume().catch(()=>{});
   }catch(e){ L.ac=null; }
-  wmLiveClip(R);
-  L.cutT=setInterval(()=>wmLiveCut(R),WM_LIVE_MS);
+  wmLsStart(R).catch(e=>wmLsFallback(R,e));
 }
+// ---- streaming ----
+async function wmLsStart(R){
+  const L=R.live, C=window.AudioContext||window.webkitAudioContext;
+  const ac=L.sac=new C({sampleRate:16000});
+  if(ac.state==='suspended') await ac.resume().catch(()=>{});
+  if(!ac.audioWorklet) throw new Error('this browser cannot stream sound');
+  const code="class P extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(1600);this.n=0}"
+    +"process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));this.b[this.n++]=v<0?v*32768:v*32767;"
+    +"if(this.n===1600){this.port.postMessage(this.b.buffer.slice(0));this.n=0}}}return true}}registerProcessor('wm-pcm16',P)";
+  const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+  await ac.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+  const node=new AudioWorkletNode(ac,'wm-pcm16'), mute=ac.createGain(); mute.gain.value=0;
+  ac.createMediaStreamSource(R.stream).connect(node); node.connect(mute); mute.connect(ac.destination);
+  node.port.onmessage=e=>wmLsAudio(R,e.data);
+  await wmLsConnect(R,true);
+  L.lineT=setInterval(()=>wmLsCheck(R),300);
+  L.renewT=setInterval(()=>wmLsConnect(R),9*60e3);
+}
+async function wmLsToken(R){
+  const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) throw new Error('signed out');
+  const r=await fetch(SUPABASE_URL+'/functions/v1/meeting-live-token',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,apikey:SUPABASE_KEY},body:JSON.stringify({id:R.id})});
+  const o=await r.json().catch(()=>({})); if(!r.ok||!o.token) throw new Error(o.error||('error '+r.status));
+  return o.token;
+}
+// A new connection; once Gemini is ready the sound moves to it and the old one is closed. first: throw if it fails.
+function wmLsConnect(R,first){
+  const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return Promise.resolve();
+  return new Promise(async(res,rej)=>{
+    const fail=e=>{ if(first) rej(e); else { wmLsLost(R,e); res(); } };
+    let tok; try{ tok=await wmLsToken(R); }catch(e){ return fail(e); }
+    let ws; try{ ws=new WebSocket(WM_LS_WS+encodeURIComponent(tok)); }catch(e){ return fail(e); }
+    let up=false; const to=setTimeout(()=>{ if(!up){ try{ ws.close(); }catch(_){} } },10000);
+    ws.onopen=()=>ws.send(JSON.stringify({setup:{model:WM_LS_MODEL,generationConfig:{responseModalities:['AUDIO']},
+      systemInstruction:{parts:[{text:WM_LS_SYS}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+    ws.onmessage=async e=>{
+      let o; try{ o=JSON.parse(typeof e.data==='string'?e.data:await e.data.text()); }catch(_){ return; }
+      if(o.setupComplete){ up=true; clearTimeout(to); const old=L.ws; L.ws=ws; L.fails=0; L.err='';
+        if(old&&old!==ws) setTimeout(()=>{ try{ old.close(); }catch(_){} },2000);
+        wmLivePaint(); return res(); }
+      if(o.goAway&&ws===L.ws) wmLsConnect(R);
+      const sc=o.serverContent; if(!sc) return;
+      if(sc.inputTranscription&&sc.inputTranscription.text) wmLsPiece(R,'o',sc.inputTranscription.text);
+      if(sc.outputTranscription&&sc.outputTranscription.text) wmLsPiece(R,'e',sc.outputTranscription.text);
+    };
+    ws.onerror=()=>{};
+    ws.onclose=()=>{ clearTimeout(to);
+      if(!up) return fail(new Error('Gemini did not answer'));
+      if(L.ws===ws&&!L.stopping){ L.ws=null; wmLsLost(R,new Error('the connection to Gemini closed')); } };
+  });
+}
+function wmLsLost(R,e){
+  const L=R.live; if(!L||L.stopping||L.mode!=='stream') return;
+  L.fails=(L.fails||0)+1; L.err=String(e&&e.message||e); wmLivePaint();
+  if(L.fails>=4) return wmLsFallback(R,e);
+  setTimeout(()=>{ if(!L.ws) wmLsConnect(R); },Math.min(8000,1000*L.fails));
+}
+function wmLsAudio(R,buf){
+  const L=R.live, ws=L&&L.ws; if(!ws||ws.readyState!==1) return;
+  const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]);
+  try{ ws.send(JSON.stringify({realtimeInput:{audio:{data:btoa(s),mimeType:'audio/pcm;rate=16000'}}})); }catch(e){}
+}
+// Words arrive a few at a time; a line is what is said up to a pause.
+function wmLsPiece(R,k,t){
+  const L=R.live, now=Date.now(); if(!L) return;
+  if(!L.ln) L.ln={s:Math.max(0,(now-R.t0)/1000-1.5),o:'',e:'',t:now};
+  L.ln[k]+=t; L.ln.t=now; wmLivePaint();
+}
+function wmLsCheck(R){
+  const L=R.live, c=L&&L.ln; if(!c) return; const idle=Date.now()-c.t;
+  if((c.e&&idle>1500)||(/[.?!।]\s*$/.test(c.e)&&idle>700)||c.e.length>260||idle>4000) wmLsEndLine(R);
+}
+function wmLsEndLine(R){
+  const L=R.live, c=L&&L.ln; if(!c) return; L.ln=null;
+  const x={s:Math.round(c.s*10)/10,txt:c.o.replace(/\s+/g,' ').trim(),en:c.e.replace(/\s+/g,' ').trim()}; if(!x.txt&&!x.en) return;
+  L.pend.push(x); wmLivePaint();
+  L.sends.push((async()=>{
+    for(let i=0;i<3;i++){ try{ const {error}=await sb.rpc('ops_rec_live_line',{p_id:R.id,p_s:x.s,p_txt:x.txt,p_en:x.en}); if(error) throw error; x.saved=true; break; }
+      catch(e){ if(i===2){ L.err='a line was not saved ('+(e.message||e)+')'; x.lost=true; } else await new Promise(r=>setTimeout(r,1000)); } }
+    wmLiveTick();
+  })());
+}
+async function wmLsStop(R){
+  const L=R.live; L.stopping=true; clearInterval(L.lineT); clearInterval(L.renewT);
+  await new Promise(r=>setTimeout(r,1500));   // the last words said before Stop
+  wmLsEndLine(R);
+  try{ if(L.ws) L.ws.close(); }catch(e){} L.ws=null;
+  try{ if(L.sac) L.sac.close(); }catch(e){}
+}
+function wmLsFallback(R,e){
+  const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return;
+  L.mode='clips'; L.note='The English stream is not working here ('+String(e&&e.message||e)+') - lines come about every 20 seconds instead.';
+  clearInterval(L.lineT); clearInterval(L.renewT); wmLsEndLine(R);
+  try{ if(L.ws) L.ws.close(); }catch(_){} L.ws=null; try{ if(L.sac) L.sac.close(); }catch(_){}
+  wmLiveClip(R); L.cutT=setInterval(()=>wmLiveCut(R),WM_LIVE_MS); wmLivePaint();
+}
+// ---- the fallback: a clip every 20 seconds ----
 function wmLiveClip(R){
   const L=R.live; let rec;
   try{ rec=R.opts?new MediaRecorder(R.stream,R.opts):new MediaRecorder(R.stream); }catch(e){ try{ rec=new MediaRecorder(R.stream); }catch(_){ L.cur=null; return; } }
@@ -11635,57 +11737,78 @@ async function wmLiveSend(R,n,s0,blob){
     L.err=''; wmLiveTick();
   }catch(e){ L.err=String(e.message||e); wmLivePaint(); }
 }
-// At Stop: the clip being made is sent too, before the recording is closed (lines are taken only while it is open).
+// At Stop: the last line / clip is sent too, before the recording is closed (lines are taken only while it is open).
 async function wmLiveStop(R){
   const L=R.live; if(!L) return;
-  clearInterval(L.cutT); wmLiveCut(R,true); clearInterval(L.lvT);
+  if(L.mode==='stream') await wmLsStop(R); else { clearInterval(L.cutT); wmLiveCut(R,true); }
+  clearInterval(L.lvT);
   await Promise.race([Promise.all(L.sends),new Promise(r=>setTimeout(r,15000))]);
   try{ if(L.ac) L.ac.close(); }catch(e){}
 }
-// Reading: every 5 seconds while a meeting of today is open (a recording may start on another device).
+// Reading: every 2 seconds while a meeting of today is open (a recording may start on another device).
 async function wmLiveTick(){
   const m=wmMeeting(WM.cur); if(!m||!$('wmLive')||WM.view!=='board') return;
   if(!WM.live||WM.live.meeting!==m.id) WM.live={meeting:m.id,after:0,lines:[],sig:''};
-  const L=WM.live; if(L.busy) return; L.busy=true;
+  const L=WM.live; if(L.busy){ L.again=true; return; } L.busy=true;
   try{ const {data,error}=await sb.rpc('ops_rec_live',{p_meeting:m.id,p_after:L.after}); if(error) throw error;
     if(WM.live!==L) return;
-    (data||[]).forEach(x=>{ L.lines.push(x); L.after=Math.max(L.after,Number(x.id)); });
+    (data||[]).forEach(x=>{ x.s=Number(x.s)||0; L.lines.push(x); L.after=Math.max(L.after,Number(x.id)); });
+    if((data||[]).length) L.lines.sort((a,b)=>(a.recording_id-b.recording_id)||(a.s-b.s)||(a.id-b.id));
     // a recording not heard of yet (started on another device), or one stopped and not ready yet: read the list again
     const recs=(WM_RECS[m.id]||{}).rows||[], seen=new Set(recs.map(r=>r.id));
     if((data||[]).some(x=>!seen.has(x.recording_id))) wmLoadRecs(m.id,true);
     else if(L.lines.length&&!WM_REC.on&&Date.now()-(L.recAt||0)>30000){ L.recAt=Date.now(); wmLoadRecs(m.id,true); }
   }catch(e){} finally{ L.busy=false; }
   wmLivePaint();
+  if(L.again){ L.again=false; wmLiveTick(); }
 }
 function wmLiveKick(m){
   clearInterval(WM.liveT); WM.live=null;
   wmLiveTick();
-  if(String(m.meeting_date)===wmToday()||WM_REC.on) WM.liveT=setInterval(()=>{ if(!$('wmLive')||WM.view!=='board'){ clearInterval(WM.liveT); return; } wmLiveTick(); },5000);
+  if(String(m.meeting_date)===wmToday()||WM_REC.on) WM.liveT=setInterval(()=>{ if(!$('wmLive')||WM.view!=='board'){ clearInterval(WM.liveT); return; } wmLiveTick(); },2000);
 }
 window.wmLiveLang=function(k){ WM.liveLang=k; if(WM.live) WM.live.sig=''; wmLivePaint(); };
 window.wmLiveFold=function(){ WM.liveFold=!WM.liveFold; if(WM.live) WM.live.sig=''; wmLivePaint(); };
 function wmLivePaint(){
   const box=$('wmLive'), m=wmMeeting(WM.cur); if(!box||!m) return;
-  const R=WM_REC.on&&WM_REC.on.meeting===m.id?WM_REC.on:null, L=WM.live&&WM.live.meeting===m.id?WM.live:null;
+  const R=WM_REC.on&&WM_REC.on.meeting===m.id?WM_REC.on:null, L=WM.live&&WM.live.meeting===m.id?WM.live:null, S=R&&R.live;
   const recs=(WM_RECS[m.id]||{}).rows||[], ready=new Set(recs.filter(r=>r.status==='ready').map(r=>r.id));
   const lines=(L?L.lines:[]).filter(x=>!ready.has(x.recording_id));
+  // this device's lines not back from the server yet, and the line still being said
+  const pend=S?S.pend.filter(p=>!p.lost&&!lines.some(x=>x.recording_id===R.id&&Math.abs(x.s-p.s)<0.05&&(x.en||'')===p.en)):[];
+  if(S) S.pend=pend;
+  const now=S&&S.ln&&(S.ln.e||S.ln.o)?S.ln:null;
   const live=!!R||lines.some(x=>{ const r=recs.find(y=>y.id===x.recording_id); return r?r.status==='recording':x.rec_status==='recording'; });
-  const err=R&&R.live&&R.live.err;
-  const sig=[!!R,live,lines.length,WM.liveLang,WM.liveFold,err].join('|');
-  if(L&&L.sig===sig&&box.innerHTML) return; if(L) L.sig=sig;
+  const en=WM.liveLang!=='t', fold=!!WM.liveFold;
+  const streamed=R?(S&&S.mode==='stream'):lines.some(x=>x.speaker==='stream');
+  const err=S&&(S.note||S.err);
+  const txt=x=>esc(en?(x.en||x.txt||''):(x.txt||x.en||''));
+  const nowTxt=now?esc(en?(now.e||'…'):(now.o||'…')):'';
+  const sig=[!!R,live,lines.length,pend.length,WM.liveLang,fold,err,streamed].join('|');
+  // only the line being said changed: change just that row
+  if(L&&L.sig===sig&&box.innerHTML){
+    const nr=box.querySelector('.wm-ltx-now');
+    if(now&&nr){ nr.querySelector('.wm-ltx-x').innerHTML=nowTxt; }
+    else if(!!now!==!!nr) L.sig='';
+    if(L.sig){ const b=box.querySelector('.wm-ltx-b'); if(b&&b.scrollHeight-b.scrollTop-b.clientHeight<60) b.scrollTop=b.scrollHeight; return; }
+  }
+  if(L) L.sig=sig;
   if(!R&&!lines.length){ box.innerHTML=''; return; }
-  const en=WM.liveLang==='en', fold=!!WM.liveFold;
-  const old=box.querySelector('.wm-ltx-b'), atEnd=!old||old.scrollHeight-old.scrollTop-old.clientHeight<40;
+  const old=box.querySelector('.wm-ltx-b'), atEnd=!old||old.scrollHeight-old.scrollTop-old.clientHeight<60;
   let rid=null; const body=lines.map(x=>{ let d='';
       if(rid!==null&&x.recording_id!==rid) d=`<div class="wm-ltx-d">Recorded again${x.rec_started?' at '+esc(wmClock(x.rec_started)):''}</div>`;
       rid=x.recording_id;
-      return d+`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(x.s)}</span><span class="wm-ltx-x">${esc(en&&x.en?x.en:x.txt)}</span></div>`; }).join('');
+      return d+`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(x.s)}</span><span class="wm-ltx-x">${txt(x)}</span></div>`; }).join('')
+    +pend.map(p=>`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(p.s)}</span><span class="wm-ltx-x">${txt(p)}</span></div>`).join('')
+    +(now?`<div class="wm-ltx-l wm-ltx-now"><span class="wm-ltx-t">${wmRecFmt(now.s)}</span><span class="wm-ltx-x">${nowTxt}</span></div>`:'');
+  const sub=!live?'recording stopped - the full transcript, with who said what, is being written'
+    :streamed?(R?'in English about a second after it is said':'new lines a few seconds after they are said'):'new lines about every 20 seconds';
   box.innerHTML=`<div class="wm-ltx ${live?'on':''}"><div class="wm-ltx-hd"><i class="dot"></i><b>Live transcript</b>
-      <small>${live?'new lines about every 20 seconds':'recording stopped - the full transcript, with who said what, is being written'}</small>
-      <span class="sw"><button type="button" class="${en?'':'on'}" onclick="wmLiveLang('t')">As spoken</button><button type="button" class="${en?'on':''}" onclick="wmLiveLang('en')">English</button></span>
+      <small>${sub}</small>
+      <span class="sw"><button type="button" class="${en?'on':''}" onclick="wmLiveLang('en')">English</button><button type="button" class="${en?'':'on'}" onclick="wmLiveLang('t')">As spoken</button></span>
       <button type="button" class="fd" onclick="wmLiveFold()" title="${fold?'Show':'Fold'} the live transcript" aria-expanded="${!fold}"><i class="fa-solid fa-chevron-${fold?'down':'up'}"></i></button></div>
-    ${fold?'':`<div class="wm-ltx-b">${body||'<div class="wm-ltx-e">Listening… the first lines show about half a minute after someone speaks.</div>'}</div>
-    <div class="wm-ltx-f">Written by AI as the meeting goes - rough, without names.${err?` <span class="er">Last clip not written: ${esc(err)}</span>`:''}</div>`}</div>`;
+    ${fold?'':`<div class="wm-ltx-b">${body||`<div class="wm-ltx-e">${streamed||R?'Listening… the English shows as soon as someone speaks.':'Listening…'}</div>`}</div>
+    <div class="wm-ltx-f">Translated by AI as the meeting goes - rough, without names. The full transcript comes after Stop.${err?` <span class="er">${esc(err)}</span>`:''}</div>`}</div>`;
   const nb=box.querySelector('.wm-ltx-b'); if(nb&&atEnd) nb.scrollTop=nb.scrollHeight;
 }
 
@@ -14579,6 +14702,7 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-ltx-b{max-height:240px;overflow-y:auto;padding:6px 12px}'
   +'.wm-ltx-l{display:flex;gap:10px;padding:3px 0;font-size:13px;line-height:1.45;color:#1F2433}.wm-ltx-t{color:#9AA0B4;font-size:11px;min-width:38px;padding-top:2px;font-variant-numeric:tabular-nums;flex:none}.wm-ltx-x{flex:1;min-width:0;display:block;font-size:13px;line-height:1.45}'
   +'.wm-ltx-d{font-size:11px;color:#9AA0B4;text-align:center;margin:6px 0;border-top:1px dashed #E3E5EC;padding-top:4px}'
+  +'.wm-ltx-now .wm-ltx-x{color:#8A90A6}.wm-ltx-now .wm-ltx-t{color:#C4C8D6}'
   +'.wm-ltx-e{color:#9AA0B4;font-size:12.5px;padding:8px 0}'
   +'.wm-ltx-f{font-size:11px;color:#9AA0B4;padding:6px 12px;border-top:1px solid #F0F1F5}.wm-ltx-f .er{color:#C2410C}'
   +'.wm-recbar{display:flex;gap:10px;align-items:flex-start;background:#FFF5F6;border:1px solid #F6D3D9;border-radius:10px;padding:9px 12px;font-size:12.5px;color:#4A4F63;line-height:1.45}'
