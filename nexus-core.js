@@ -1254,6 +1254,7 @@ function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state
 /* 'crm_ql' = CRM & Sales limited to its Qualified Leads tab (30 Nov 2026, Ayush: "give CRM & Sales Module with only Qualified Leads tab
    to Suchandra Das"). Someone who also holds 'crm' sees every tab; with 'crm_perf' as well, those two tabs. acc.crm_qualified_report
    is readable by every signed-in person, so the database needs nothing more. */
+/* 4 Dec 2026: crm_ql also opens the Site Visit Leads tab (Ayush: give both tabs to Shuchandra Das, Gokul Saha, Tanushree Chatterjee). */
 function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
 function cdJgOnly(){ if(state.super)return CD_ADMIN_NO_COMPETITORS; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('competitors_jg')!==-1&&m.indexOf('competitors')===-1; }
 /* 'custportal_photos' = Customer Portal Admin limited to its Photos & Videos tab. The database
@@ -10591,7 +10592,7 @@ async function secUserDetail(v,email){
               '<label class="chk-tile" title="May publish or reject construction photos and videos before customers see them (Photos &amp; Videos &gt; Review)"><input type="checkbox" class="secMod" value="custportal_photo_approver" '+(mods.includes('custportal_photo_approver')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-stamp tile-ic"></i>Customer Portal: approve photos</label>',
               '<label class="chk-tile" title="May approve like an approver, but is only told when photos have waited more than 2 days"><input type="checkbox" class="secMod" value="custportal_photo_backup" '+(mods.includes('custportal_photo_backup')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-shield tile-ic"></i>Customer Portal: backup photo approver</label>']:[])
             .concat(m.id==='crm'?['<label class="chk-tile" title="Opens CRM &amp; Sales with only the Performance Report tab, and may type its Spent amounts"><input type="checkbox" class="secMod" value="crm_perf" '+(mods.includes('crm_perf')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-chart-column tile-ic"></i>CRM &amp; Sales: Performance Report only</label>',
-              '<label class="chk-tile" title="Opens CRM &amp; Sales with only the Qualified Leads tab"><input type="checkbox" class="secMod" value="crm_ql" '+(mods.includes('crm_ql')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-check tile-ic"></i>CRM &amp; Sales: Qualified Leads only</label>']:[])
+              '<label class="chk-tile" title="Opens CRM &amp; Sales with only the Qualified Leads and Site Visit Leads tabs"><input type="checkbox" class="secMod" value="crm_ql" '+(mods.includes('crm_ql')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-check tile-ic"></i>CRM &amp; Sales: Qualified + Site Visit Leads only</label>']:[])
               .concat(m.id==='wa_templates'?['<label class="chk-tile" title="Opens WhatsApp Templates with only the Templates tab"><input type="checkbox" class="secMod" value="wa_tpl" '+(mods.includes('wa_tpl')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-brands fa-whatsapp tile-ic"></i>WhatsApp Templates: Templates tab only</label>']:[])
             .concat(m.id==='competitors'?['<label class="chk-tile" title="Opens Competitor Data with only the Jain Group Fb Ads and Jain Group Google Ads tabs"><input type="checkbox" class="secMod" value="competitors_jg" '+(mods.includes('competitors_jg')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-building-flag tile-ic"></i>Competitor Data: Jain Group tabs only</label>']:[]))];}).join('')}</div>
       </div>
@@ -18107,16 +18108,23 @@ VIEWS.crm=function(v,seg){
   setCrumb(['Sales','CRM & Sales']);
   // 23 Nov 2026: a third tab, Performance Report - see 23c-crm-performance.js
   // limited accounts (30 Nov 2026): crm_perf = Performance Report, crm_ql = Qualified Leads; holding both shows those two tabs
-  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), lim=pOnly||qOnly, both=pOnly&&qOnly;
-  const want=seg&&seg[0], pf=pOnly&&(!qOnly||want!=='qualified')||(!lim&&want==='performance'), ql=!pf&&(qOnly||want==='qualified');
-  const po=lim&&!both;   // a single tab: no tab strip, no Open button
+  // 4 Dec 2026: Site Visit Leads (23d-crm-sitevisit.js) beside Qualified Leads; 'crm_ql' now opens both of them
+  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), lim=pOnly||qOnly;
+  const want=seg&&seg[0];
+  const tabs=[];   // [route, label, icon]
+  if(!lim) tabs.push(['','Daily Updates','fa-regular fa-chart-bar']);
+  if(!lim||qOnly) tabs.push(['qualified','Qualified Leads','fa-solid fa-user-check'],['sitevisit','Site Visit Leads','fa-solid fa-house-flag']);
+  if(!lim||pOnly) tabs.push(['performance','Performance Report','fa-solid fa-ranking-star']);
+  const cur=(tabs.filter(function(t){ return t[0]===(want||''); })[0]||tabs[0])[0];
+  const po=tabs.length<2;   // a single tab: no tab strip
   v.innerHTML=mHead('fa-handshake','#7c3aed','CRM & Sales')
     +(lim?'':'<div style="margin:-8px 0 12px"><button class="btn btn-primary" onclick="window.open(\'https://www.realtybucket.com/\',\'_blank\')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button></div>')
-    +'<div class="tabs crm-tabs'+(both?' crm-two':'')+'" style="margin-top:14px'+(po?';display:none':'')+'">'+(lim?'':'<div class="tab'+(ql||pf?'':' active')+'" onclick="navTo(\'crm\')"><i class="fa-regular fa-chart-bar"></i> Daily Updates</div>')+'<div class="tab'+(ql?' active':'')+'" onclick="navTo(\'crm/qualified\')"><i class="fa-solid fa-user-check"></i> Qualified Leads</div><div class="tab'+(pf?' active':'')+'" onclick="navTo(\'crm/performance\')"><i class="fa-solid fa-ranking-star"></i> Performance Report</div></div>'
-    +(pf?CQ_CSS+CP_CSS+'<div style="margin-top:16px"><div id="cpWrap"><div class="loader"><div class="spin"></div></div></div></div>'
-      :ql?CQ_CSS+'<div style="margin-top:16px"><div id="cqWrap"><div class="loader"><div class="spin"></div></div></div></div>'
+    +'<div class="tabs crm-tabs" style="margin-top:14px'+(po?';display:none':'')+'">'+tabs.map(function(t){ return '<div class="tab'+(t[0]===cur?' active':'')+'" onclick="navTo(\'crm'+(t[0]?'/'+t[0]:'')+'\')"><i class="'+t[2]+'"></i> '+t[1]+'</div>'; }).join('')+'</div>'
+    +(cur==='performance'?CQ_CSS+CP_CSS+'<div style="margin-top:16px"><div id="cpWrap"><div class="loader"><div class="spin"></div></div></div></div>'
+      :cur==='qualified'?CQ_CSS+'<div style="margin-top:16px"><div id="cqWrap"><div class="loader"><div class="spin"></div></div></div></div>'
+      :cur==='sitevisit'?CQ_CSS+'<div style="margin-top:16px"><div id="csvWrap"><div class="loader"><div class="spin"></div></div></div></div>'
         :'<div style="margin-top:16px"><div id="crmDuWrap"><div class="loader"><div class="spin"></div></div></div></div>');
-  if(pf) cpLoad(); else if(ql) cqLoad(); else crmDuLoad();
+  if(cur==='performance') cpLoad(); else if(cur==='qualified') cqLoad(); else if(cur==='sitevisit') csvLoad(); else crmDuLoad();
 };
 /* ============================ CRM & SALES — DAILY UPDATES TAB ============================
    Read-only viewer over acc.crm_daily_updates: the Qualified / Site Visits / Agent Visits rollup
@@ -18469,6 +18477,52 @@ const CP_CSS='<style>.cp-bar{display:flex;gap:10px;align-items:center;flex-wrap:
   +'.cp-add{height:26px;padding:0 9px;border:1px dashed #94a3b8;border-radius:6px;background:#fff;color:#334155;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.cp-add:hover{border-color:var(--brand);color:var(--brand)}'
   +'.cp-rng{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--slate)}.cp-rng input{height:34px;margin-left:4px;padding:0 8px;border:1px solid var(--line);border-radius:8px;font:inherit}'
   +'.cp-note{font-size:12px;color:var(--slate);margin-top:10px;line-height:1.55}</style>';
+/* ============================ CRM & SALES — SITE VISIT LEADS REPORT (4 Dec 2026) ============================
+   Ayush: "Make a new Tab like Qualified Leads named Site Visit Leads where I want this Year's Site Visit data like Qualified
+   Leads Daily, Weekly and Monthly". Same projects, columns, labels and source rule as Qualified Leads (23b): the CRM's Site
+   Visits from Online + Other Project Campaign, per project, from 1 Jan 2026. Read straight from camp.crm_source_daily (the
+   CRM's source report, re-read every night), so no table of its own. Daily = every day up to the last day read; Weekly =
+   finished Mon-Sun weeks; Monthly = every month, this one up to the last day read. */
+let CSV={kind:'daily',days:null};
+const CSV_FROM='2026-01-01';
+async function csvLoad(){
+  const wrap=$('csvWrap'); if(!wrap) return;
+  if(!CSV.days){ loader(wrap);
+    const ids=CQ_COLS.map(function(c){ return c[0]; }), out=[];
+    for(let f=0;;f+=1000){
+      const q=await sb.schema('camp').from('crm_source_daily').select('day,bu_id,tot_sv').eq('level',0).in('source',['Online','Other Project Campaign'])
+        .in('bu_id',ids).gte('day',CSV_FROM).order('day').order('bu_id').order('source').range(f,f+999);
+      if(q.error){ wrap.innerHTML='<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(q.error.message)+'</div>'; return; }
+      out.push.apply(out,q.data||[]); if(!q.data||q.data.length<1000) break; }
+    const days={}; out.forEach(function(r){ const d=days[r.day]||(days[r.day]={}); d[r.bu_id]=(d[r.bu_id]||0)+(r.tot_sv||0); });
+    CSV.days=days; }
+  csvPaint();
+}
+function csvIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function csvAdd(s,n){ const p=s.split('-'), d=new Date(+p[0],+p[1]-1,+p[2]+n); return csvIso(d); }
+function csvPeriods(kind,last){
+  const out=[];
+  if(kind==='daily'){ for(let s=CSV_FROM;s<=last;s=csvAdd(s,1)) out.push([s,s]); }
+  else if(kind==='weekly'){ const p=CSV_FROM.split('-'), d0=new Date(+p[0],+p[1]-1,+p[2]); let s=csvAdd(CSV_FROM,-((d0.getDay()+6)%7));   // Monday on or before 1 Jan
+    for(;csvAdd(s,6)<=last;s=csvAdd(s,7)) out.push([s,csvAdd(s,6)]); }
+  else { for(let s=CSV_FROM;s<=last;){ const p=s.split('-'), n=csvIso(new Date(+p[0],+p[1],1)), e=csvAdd(n,-1); out.push([s,e<last?e:last]); s=n; } }
+  return out;
+}
+function csvPaint(){
+  const wrap=$('csvWrap'); if(!wrap||!CSV.days) return;
+  const all=Object.keys(CSV.days).sort(), last=all[all.length-1];
+  const k=CQ_KINDS.filter(function(x){ return x[0]===CSV.kind; })[0];
+  const th='<th style="text-align:left">'+k[2]+'</th>'+CQ_COLS.map(function(c){ return '<th>'+esc(c[1])+'</th>'; }).join('')+'<th>Total</th>';
+  const body=!last?'':csvPeriods(CSV.kind,last).reverse().map(function(p){ const v={}; let t=0;
+    for(let d=p[0];d<=p[1];d=csvAdd(d,1)){ const x=CSV.days[d]; if(x) for(const b in x) v[b]=(v[b]||0)+x[b]; }
+    const cells=CQ_COLS.map(function(c){ const n=v[c[0]]||0; t+=n; return '<td'+(n?'':' style="color:#cbd5e1"')+'>'+n+'</td>'; }).join('');
+    return '<tr><td style="text-align:left;font-weight:600">'+esc(cqLabel(CSV.kind,p[0],p[1]))+'</td>'+cells+'<td><b>'+t+'</b></td></tr>'; }).join('');
+  wrap.innerHTML='<div class="cq-tabs">'+CQ_KINDS.map(function(x){ return '<button type="button" class="'+(x[0]===CSV.kind?'on':'')+'" onclick="csvKind(\''+x[0]+'\')">'+x[1]+'</button>'; }).join('')+'</div>'
+    +'<div class="card" style="padding:0;overflow:auto;max-height:70vh"><table class="cq-t"><thead><tr>'+th+'</tr></thead><tbody>'
+    +(body||'<tr><td colspan="13" style="text-align:center;color:var(--slate);padding:24px">Nothing yet</td></tr>')+'</tbody></table></div>'
+    +'<div style="font-size:12px;color:var(--slate);margin-top:10px;line-height:1.5">Site visits from Online + Other Project Campaign, as the CRM counts them, from 1 January 2026. The CRM is read again every night, so recent figures can still change.'+(last?' Up to '+esc(cqDay(last,true))+'.':'')+'</div>';
+}
+window.csvKind=function(k){ CSV.kind=k; csvPaint(); };
 /* ============================ POST SALES — ADHOC bulk replace ============================
    Converted output files upload to S3 (postsales/adhoc/...) and the conversion record (file
    name, replacement count, uploader, timestamp) is stored in postsales.adhoc_docs — a shared,

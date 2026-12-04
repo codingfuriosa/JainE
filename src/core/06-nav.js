@@ -153,6 +153,7 @@ function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state
 /* 'crm_ql' = CRM & Sales limited to its Qualified Leads tab (30 Nov 2026, Ayush: "give CRM & Sales Module with only Qualified Leads tab
    to Suchandra Das"). Someone who also holds 'crm' sees every tab; with 'crm_perf' as well, those two tabs. acc.crm_qualified_report
    is readable by every signed-in person, so the database needs nothing more. */
+/* 4 Dec 2026: crm_ql also opens the Site Visit Leads tab (Ayush: give both tabs to Shuchandra Das, Gokul Saha, Tanushree Chatterjee). */
 function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
 function cdJgOnly(){ if(state.super)return CD_ADMIN_NO_COMPETITORS; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('competitors_jg')!==-1&&m.indexOf('competitors')===-1; }
 /* 'custportal_photos' = Customer Portal Admin limited to its Photos & Videos tab. The database

@@ -1132,14 +1132,21 @@ VIEWS.crm=function(v,seg){
   setCrumb(['Sales','CRM & Sales']);
   // 23 Nov 2026: a third tab, Performance Report - see 23c-crm-performance.js
   // limited accounts (30 Nov 2026): crm_perf = Performance Report, crm_ql = Qualified Leads; holding both shows those two tabs
-  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), lim=pOnly||qOnly, both=pOnly&&qOnly;
-  const want=seg&&seg[0], pf=pOnly&&(!qOnly||want!=='qualified')||(!lim&&want==='performance'), ql=!pf&&(qOnly||want==='qualified');
-  const po=lim&&!both;   // a single tab: no tab strip, no Open button
+  // 4 Dec 2026: Site Visit Leads (23d-crm-sitevisit.js) beside Qualified Leads; 'crm_ql' now opens both of them
+  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), lim=pOnly||qOnly;
+  const want=seg&&seg[0];
+  const tabs=[];   // [route, label, icon]
+  if(!lim) tabs.push(['','Daily Updates','fa-regular fa-chart-bar']);
+  if(!lim||qOnly) tabs.push(['qualified','Qualified Leads','fa-solid fa-user-check'],['sitevisit','Site Visit Leads','fa-solid fa-house-flag']);
+  if(!lim||pOnly) tabs.push(['performance','Performance Report','fa-solid fa-ranking-star']);
+  const cur=(tabs.filter(function(t){ return t[0]===(want||''); })[0]||tabs[0])[0];
+  const po=tabs.length<2;   // a single tab: no tab strip
   v.innerHTML=mHead('fa-handshake','#7c3aed','CRM & Sales')
     +(lim?'':'<div style="margin:-8px 0 12px"><button class="btn btn-primary" onclick="window.open(\'https://www.realtybucket.com/\',\'_blank\')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open</button></div>')
-    +'<div class="tabs crm-tabs'+(both?' crm-two':'')+'" style="margin-top:14px'+(po?';display:none':'')+'">'+(lim?'':'<div class="tab'+(ql||pf?'':' active')+'" onclick="navTo(\'crm\')"><i class="fa-regular fa-chart-bar"></i> Daily Updates</div>')+'<div class="tab'+(ql?' active':'')+'" onclick="navTo(\'crm/qualified\')"><i class="fa-solid fa-user-check"></i> Qualified Leads</div><div class="tab'+(pf?' active':'')+'" onclick="navTo(\'crm/performance\')"><i class="fa-solid fa-ranking-star"></i> Performance Report</div></div>'
-    +(pf?CQ_CSS+CP_CSS+'<div style="margin-top:16px"><div id="cpWrap"><div class="loader"><div class="spin"></div></div></div></div>'
-      :ql?CQ_CSS+'<div style="margin-top:16px"><div id="cqWrap"><div class="loader"><div class="spin"></div></div></div></div>'
+    +'<div class="tabs crm-tabs" style="margin-top:14px'+(po?';display:none':'')+'">'+tabs.map(function(t){ return '<div class="tab'+(t[0]===cur?' active':'')+'" onclick="navTo(\'crm'+(t[0]?'/'+t[0]:'')+'\')"><i class="'+t[2]+'"></i> '+t[1]+'</div>'; }).join('')+'</div>'
+    +(cur==='performance'?CQ_CSS+CP_CSS+'<div style="margin-top:16px"><div id="cpWrap"><div class="loader"><div class="spin"></div></div></div></div>'
+      :cur==='qualified'?CQ_CSS+'<div style="margin-top:16px"><div id="cqWrap"><div class="loader"><div class="spin"></div></div></div></div>'
+      :cur==='sitevisit'?CQ_CSS+'<div style="margin-top:16px"><div id="csvWrap"><div class="loader"><div class="spin"></div></div></div></div>'
         :'<div style="margin-top:16px"><div id="crmDuWrap"><div class="loader"><div class="spin"></div></div></div></div>');
-  if(pf) cpLoad(); else if(ql) cqLoad(); else crmDuLoad();
+  if(cur==='performance') cpLoad(); else if(cur==='qualified') cqLoad(); else if(cur==='sitevisit') csvLoad(); else crmDuLoad();
 };
