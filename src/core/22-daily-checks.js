@@ -1139,6 +1139,8 @@ VIEWS.crm=function(v,seg){
   if(!lim) tabs.push(['','Daily Updates','fa-regular fa-chart-bar']);
   if(!lim||qOnly) tabs.push(['qualified','Qualified Leads','fa-solid fa-user-check'],['sitevisit','Site Visit Leads','fa-solid fa-house-flag']);
   if(!lim||pOnly) tabs.push(['performance','Performance Report','fa-solid fa-ranking-star']);
+  // 4 Dec 2026: Monthly Report - Booked Leads by month, CRM / FarVision sub-tabs (23e-crm-monthly.js); full CRM access only
+  if(!lim) tabs.push(['monthly','Monthly Report','fa-solid fa-calendar-check']);
   const cur=(tabs.filter(function(t){ return t[0]===(want||''); })[0]||tabs[0])[0];
   const po=tabs.length<2;   // a single tab: no tab strip
   v.innerHTML=mHead('fa-handshake','#7c3aed','CRM & Sales')
@@ -1147,6 +1149,7 @@ VIEWS.crm=function(v,seg){
     +(cur==='performance'?CQ_CSS+CP_CSS+'<div style="margin-top:16px"><div id="cpWrap"><div class="loader"><div class="spin"></div></div></div></div>'
       :cur==='qualified'?CQ_CSS+'<div style="margin-top:16px"><div id="cqWrap"><div class="loader"><div class="spin"></div></div></div></div>'
       :cur==='sitevisit'?CQ_CSS+'<div style="margin-top:16px"><div id="csvWrap"><div class="loader"><div class="spin"></div></div></div></div>'
+      :cur==='monthly'?CQ_CSS+CMR_CSS+'<div style="margin-top:16px"><div id="cmrWrap"><div class="loader"><div class="spin"></div></div></div></div>'
         :'<div style="margin-top:16px"><div id="crmDuWrap"><div class="loader"><div class="spin"></div></div></div></div>');
-  if(cur==='performance') cpLoad(); else if(cur==='qualified') cqLoad(); else if(cur==='sitevisit') csvLoad(); else crmDuLoad();
+  if(cur==='performance') cpLoad(); else if(cur==='qualified') cqLoad(); else if(cur==='sitevisit') csvLoad(); else if(cur==='monthly') cmrLoad(); else crmDuLoad();
 };

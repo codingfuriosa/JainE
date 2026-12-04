@@ -1,0 +1,161 @@
+/* ============================ CRM & SALES — MONTHLY REPORT (4 Dec 2026) ============================
+   Ayush: "make a new Tab in CRM & Sales named Monthly Report. There will be 2 Sub Tabs named CRM & FarVision ... in this
+   format (a Monthly Bookings screen: month switcher, total this month vs last month, by project and by site executive -
+   tap to filter - then a searchable list and Download Excel) ... the colour code like Qualified and Site Visit Leads ...
+   Monthly which Bookings have come, total, and even Projects can be chosen, and rename it to Booked Leads".
+   Asked which list the CRM sub-tab holds, he chose BOTH: every Booking Form Flow entry as a row, with the CRM's own
+   Booked count per project beside it.
+
+   Everything comes from one read-only database function, acc.crm_monthly_report(from, to) (migration
+   20261204200500), so a viewer needs no access to the booking audits or FarVision tables:
+     form - Booking Form entries, dated by the booking date printed on the form (the AI read), else the CRM's
+            booked-on date, else the day the entry was raised. Client / project / flat come from the form;
+            phone and Lead ID from the matched CRM lead; site executive is the CRM's Sales Executive on that lead
+            when the CRM has one - otherwise NA. Form check = the booking check's verdict.
+     crm  - the CRM's Booked count per project for the month (all sources), from the nightly CRM report.
+     fv   - FarVision bookings by their booking date: client, project, tower-unit, booking number. FarVision
+            holds no site executive, so that panel is not shown there. */
+let CMR={sub:'crm',month:null,proj:'all',exec:'all',q:'',cache:{}};
+const CMR_MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function cmrMonthNow(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function cmrShift(m,n){ const p=m.split('-'), d=new Date(+p[0],+p[1]-1+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function cmrRange(m){ const p=m.split('-'), last=new Date(+p[0],+p[1],0).getDate(); return [m+'-01',m+'-'+String(last).padStart(2,'0')]; }
+function cmrMonLabel(m,short){ const p=m.split('-'); return (short?CMR_MON[+p[1]-1].slice(0,3):CMR_MON[+p[1]-1])+(short?'':' '+p[0]); }
+function cmrDay(d){ if(!d) return 'NA'; const p=String(d).slice(0,10).split('-'); return (+p[2])+' '+CMR_MON[+p[1]-1].slice(0,3); }
+// "DREAM ANANTA" and "Ananta" are the same project: compare on the name without "Dream" and without punctuation
+function cmrKey(s){ return String(s||'').toLowerCase().replace(/\(.*?\)/g,'').replace(/\bdream\b/g,'').replace(/[^a-z]/g,''); }
+function cmrTitle(s){ return String(s||'').toLowerCase().replace(/\(.*?\)/g,'').trim().replace(/\b[a-z]/g,function(c){ return c.toUpperCase(); }); }
+const CMR_NA='<span style="color:#94a3b8;font-weight:600;font-size:11.5px">NA</span>';
+
+async function cmrGet(m){
+  if(CMR.cache[m]) return CMR.cache[m];
+  const r=cmrRange(m);
+  const q=await sb.schema('acc').rpc('crm_monthly_report',{p_from:r[0],p_to:r[1]});
+  if(q.error) throw q.error;
+  return (CMR.cache[m]=q.data||{form:[],crm:[],fv:[]});
+}
+async function cmrLoad(){
+  const wrap=$('cmrWrap'); if(!wrap) return;
+  if(!CMR.month) CMR.month=cmrMonthNow();
+  if(!CMR.cache[CMR.month]) loader(wrap);
+  try{ await Promise.all([cmrGet(CMR.month),cmrGet(cmrShift(CMR.month,-1))]); }
+  catch(e){ wrap.innerHTML=/crm_monthly_report|does not exist|schema cache|function/i.test(e.message||'')
+      ?'<div class="card card-pad" style="color:var(--slate)"><i class="fa-solid fa-moon"></i> The Monthly Report is being set up tonight - it shows here from 8:05 pm today.</div>'
+      :'<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(e.message||String(e))+'</div>'; return; }
+  cmrPaint();
+}
+// the rows of the open sub-tab, in one shape: {date, client, sub, phone, project, flat, exec, lead, check, extra}
+function cmrRows(d){
+  if(CMR.sub==='fv') return (d.fv||[]).map(function(r){ return {date:r.date, client:cmrTitle(r.client), sub:r.co?cmrTitle(r.co):'', phone:r.phone,
+    project:cmrTitle(r.project), flat:[r.tower?String(r.tower).replace(/^block\s*/i,''):'',r.unit].filter(Boolean).join('-'), booking_no:r.booking_no}; });
+  return (d.form||[]).map(function(r){ return {date:r.date, client:r.client?cmrTitle(r.client):'', phone:r.phone, project:r.project||'',
+    flat:[r.block,r.flat].filter(Boolean).join('-'), exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read}; });
+}
+function cmrPaint(){
+  const wrap=$('cmrWrap'); const d=CMR.cache[CMR.month]; if(!wrap||!d) return;
+  const prev=CMR.cache[cmrShift(CMR.month,-1)]||{};
+  const fv=CMR.sub==='fv';
+  const all=cmrRows(d), allPrev=cmrRows(prev);
+  // projects of this month, with the CRM's own Booked count matched by name on the CRM tab
+  const projs={}; all.forEach(function(r){ const k=cmrKey(r.project)||'na'; (projs[k]=projs[k]||{name:r.project||'NA',n:0,crm:0}).n++; });
+  if(!fv) (d.crm||[]).forEach(function(c){ const k=cmrKey(c.project)||'na'; (projs[k]=projs[k]||{name:c.project,n:0,crm:0}).crm+=c.bk; });
+  const crmTotal=(d.crm||[]).reduce(function(a,c){ return a+c.bk; },0);
+  if(CMR.proj!=='all'&&!projs[CMR.proj]) CMR.proj='all';
+  const inProj=all.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; });
+  const execs={}; if(!fv) inProj.forEach(function(r){ const k=r.exec||'NA'; execs[k]=(execs[k]||0)+1; });
+  if(CMR.exec!=='all'&&!execs[CMR.exec]) CMR.exec='all';
+  const q=CMR.q.trim().toLowerCase();
+  const rows=inProj.filter(function(r){
+    if(!fv&&CMR.exec!=='all'&&(r.exec||'NA')!==CMR.exec) return false;
+    if(!q) return true;
+    return [r.client,r.sub,r.phone,r.project,r.flat,r.exec,r.lead,r.booking_no].join(' ').toLowerCase().indexOf(q)>=0; });
+  const n=inProj.length, np=allPrev.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; }).length, diff=n-np;
+  const pk=Object.keys(projs).sort(function(a,b){ return (projs[b].n-projs[a].n)||(projs[b].crm-projs[a].crm)||projs[a].name.localeCompare(projs[b].name); });
+  const chip=function(k,num,label,crm){ return '<button type="button" class="cmr-chip'+(CMR.proj===k?' on':'')+'" onclick="cmrProj(\''+k+'\')"><b>'+num+'</b><span>'+esc(label)+'</span>'
+    +(crm!=null?'<em>CRM '+crm+'</em>':'')+'</button>'; };
+  const ek=Object.keys(execs).sort(function(a,b){ return execs[b]-execs[a]||(a==='NA')-(b==='NA')||a.localeCompare(b); }), emax=Math.max.apply(null,ek.map(function(k){ return execs[k]; }).concat([1]));
+  const badge=function(r){ if(!r.read) return '<span class="cmr-b wait">Not read yet</span>';
+    if(r.check==='Good') return '<span class="cmr-b ok">All OK</span>'; if(r.check) return '<span class="cmr-b chk">Needs check</span>'; return CMR_NA; };
+  const head=fv?['Date','Client','Project','Flat','Booking No.']:['Date','Client','Project','Flat','Site executive','Lead ID','Form check'];
+  const body=rows.map(function(r){
+    const client='<b>'+(r.client?esc(r.client):'NA')+'</b>'+(r.sub?'<div class="cmr-s">'+esc(r.sub)+'</div>':'')+(r.phone?'<div class="cmr-s">'+esc(r.phone)+'</div>':'');
+    return '<tr><td class="cmr-d">'+esc(cmrDay(r.date))+'</td><td>'+client+'</td><td>'+(r.project?esc(r.project):CMR_NA)+'</td><td>'+(r.flat?esc(r.flat):CMR_NA)+'</td>'
+      +(fv?'<td class="cmr-mono">'+(r.booking_no?esc(r.booking_no):CMR_NA)+'</td>'
+          :'<td>'+(r.exec?esc(r.exec):CMR_NA)+'</td><td class="cmr-mono">'+(r.lead?esc(r.lead):CMR_NA)+'</td><td>'+badge(r)+'</td>')+'</tr>'; }).join('');
+  wrap.innerHTML='<div class="cmr-top"><div class="cq-tabs" style="margin:0">'
+      +[['crm','CRM'],['fv','FarVision']].map(function(x){ return '<button type="button" class="'+(x[0]===CMR.sub?'on':'')+'" onclick="cmrSub(\''+x[0]+'\')">'+x[1]+'</button>'; }).join('')+'</div>'
+    +'<div class="cmr-nav"><button type="button" onclick="cmrMonth(-1)" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button><b>'+esc(cmrMonLabel(CMR.month))+'</b>'
+      +'<button type="button" onclick="cmrMonth(1)"'+(CMR.month>=cmrMonthNow()?' disabled':'')+' aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button></div>'
+    +'<button type="button" class="btn btn-primary" onclick="cmrExcel()"><i class="fa-solid fa-file-excel"></i> Download Excel</button></div>'
+    +'<div class="card cmr-sum'+(fv?' fv':'')+'">'
+      +'<div class="cmr-tot"><div class="cmr-l">Booked Leads</div><div class="cmr-big">'+n+'</div>'
+        +'<div class="cmr-vs '+(diff>0?'up':diff<0?'dn':'')+'">'+(diff>0?'+':'')+diff+' vs '+esc(cmrMonLabel(cmrShift(CMR.month,-1),true))+'</div>'
+        +(fv?'<div class="cmr-src">As booked in FarVision</div>':'<div class="cmr-src">Booking Form entries · CRM count '+(CMR.proj==='all'?crmTotal:(projs[CMR.proj]||{}).crm||0)+'</div>')+'</div>'
+      +'<div class="cmr-proj"><div class="cmr-l">By project (tap to filter)</div><div class="cmr-chips">'
+        +chip('all',all.length,'All projects',fv?null:crmTotal)
+        +pk.map(function(k){ return chip(k,projs[k].n,projs[k].name,fv?null:projs[k].crm); }).join('')+'</div></div>'
+      +(fv?'':'<div class="cmr-ex"><div class="cmr-l">By site executive (tap to filter)</div>'
+        +(ek.length?ek.map(function(k){ return '<div class="cmr-er'+(CMR.exec===k?' on':'')+'" onclick="cmrExec(\''+esc(k).replace(/'/g,"\\'")+'\')"><span title="'+esc(k)+'">'+esc(k)+'</span>'
+          +'<i style="width:'+Math.round(execs[k]/emax*100)+'%"></i><b>'+execs[k]+'</b></div>'; }).join(''):'<div class="cmr-s">Nothing this month</div>')+'</div>')
+    +'</div>'
+    +'<div class="card" style="padding:0;margin-top:14px"><div class="cmr-bar"><input id="cmrQ" class="input" placeholder="Search client, flat, phone'+(fv?', booking no.':', lead ID')+'" value="'+esc(CMR.q)+'" oninput="cmrSearch(this.value)">'
+      +'<span class="cmr-s">'+rows.length+' of '+n+'</span></div>'
+      +'<div style="overflow:auto"><table class="cmr-t"><thead><tr>'+head.map(function(h){ return '<th>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
+      +(body||'<tr><td colspan="'+head.length+'" style="text-align:center;color:var(--slate);padding:24px">No Booked Leads'+(q?' match the search':' this month')+'</td></tr>')+'</tbody></table></div></div>'
+    +'<div style="font-size:12px;color:var(--slate);margin-top:10px;line-height:1.5">'
+      +(fv?'Every booking FarVision holds, by its booking date (FarVision is read every night). FarVision does not record the site executive.'
+          :'Every Booking Form entry, by the booking date on the form. Phone and Lead ID come from the matching CRM lead; site executive is the CRM\'s Sales Executive on that lead where the CRM records one - otherwise NA. "CRM" on each project is the CRM\'s own Booked count for the month, all sources.')+'</div>';
+}
+window.cmrSub=function(s){ CMR.sub=s; CMR.proj='all'; CMR.exec='all'; CMR.q=''; cmrPaint(); };
+window.cmrMonth=function(n){ const m=cmrShift(CMR.month,n); if(m>cmrMonthNow()) return; CMR.month=m; CMR.exec='all'; cmrLoad(); };
+window.cmrProj=function(k){ CMR.proj=k; CMR.exec='all'; cmrPaint(); };
+window.cmrExec=function(k){ CMR.exec=CMR.exec===k?'all':k; cmrPaint(); };
+window.cmrSearch=function(v){ CMR.q=v; clearTimeout(window._cmrT); window._cmrT=setTimeout(function(){ cmrPaint(); const el=$('cmrQ'); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },250); };
+// The rows on screen (project, executive and search filters applied) as a real .xlsx; CSV if ExcelJS cannot be fetched.
+window.cmrExcel=async function(){
+  const d=CMR.cache[CMR.month]; if(!d) return;
+  const fv=CMR.sub==='fv';
+  const rows=cmrRows(d).filter(function(r){ return (CMR.proj==='all'||cmrKey(r.project)===CMR.proj)&&(fv||CMR.exec==='all'||(r.exec||'NA')===CMR.exec)
+    &&(!CMR.q.trim()||[r.client,r.sub,r.phone,r.project,r.flat,r.exec,r.lead,r.booking_no].join(' ').toLowerCase().indexOf(CMR.q.trim().toLowerCase())>=0); });
+  const head=fv?['Date','Client','Co-applicant','Phone','Project','Flat','Booking No.']:['Date','Client','Phone','Project','Flat','Site executive','Lead ID','Form check'];
+  const data=rows.map(function(r){ return fv?[r.date,r.client,r.sub,r.phone||'',r.project,r.flat,r.booking_no||'']
+    :[r.date,r.client||'NA',r.phone||'',r.project||'NA',r.flat||'NA',r.exec||'NA',r.lead||'NA',!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
+  const name='Booked Leads - '+(fv?'FarVision':'CRM')+' - '+cmrMonLabel(CMR.month);
+  if(await usbLoadXlsx()){
+    const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Booked Leads');
+    ws.addRow(head).font={bold:true}; data.forEach(function(r){ ws.addRow(r); });
+    ws.columns.forEach(function(c,i){ c.width=Math.min(40,Math.max(10,head[i].length+2,...data.map(function(r){ return String(r[i]||'').length+2; }))); });
+    const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})); a.download=name+'.xlsx'; a.click();
+  } else {
+    const csv=[head].concat(data).map(function(r){ return r.map(function(v){ return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=name+'.csv'; a.click();
+    toast('Excel could not be loaded - downloaded as CSV','warn');
+  }
+};
+// Light card colours as on Qualified Leads / Site Visit Leads (white cards, slate text, the grey segmented switch)
+const CMR_CSS='<style>'
+  +'.cmr-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}'
+  +'.cmr-nav{display:inline-flex;align-items:center;gap:6px;margin-left:auto;background:var(--bg-card,#fff);border:1px solid var(--line);border-radius:10px;padding:4px}'
+  +'.cmr-nav b{min-width:140px;text-align:center;font-size:13.5px;color:var(--ink)}'
+  +'.cmr-nav button{border:0;background:transparent;width:30px;height:30px;border-radius:7px;cursor:pointer;color:var(--slate)}.cmr-nav button:hover{background:#f1f5f9}.cmr-nav button:disabled{opacity:.35;cursor:default}'
+  +'.cmr-sum{display:grid;grid-template-columns:200px minmax(0,1fr) 300px;padding:0}.cmr-sum.fv{grid-template-columns:200px minmax(0,1fr)}'
+  +'.cmr-sum>div{padding:16px 18px;min-width:0}.cmr-sum>div+div{border-left:1px solid var(--line)}'
+  +'.cmr-l{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--slate);font-weight:700;margin-bottom:10px}'
+  +'.cmr-big{font-size:46px;font-weight:800;line-height:1;color:var(--brand)}'
+  +'.cmr-vs{font-size:12px;font-weight:700;color:var(--slate);margin-top:8px}.cmr-vs.up{color:#15803d}.cmr-vs.dn{color:#b91c1c}'
+  +'.cmr-src{font-size:11.5px;color:var(--slate);margin-top:6px;line-height:1.4}'
+  +'.cmr-chips{display:flex;flex-wrap:wrap;gap:8px}'
+  +'.cmr-chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:92px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-card,#fff);cursor:pointer;font:inherit;text-align:left}'
+  +'.cmr-chip b{font-size:18px;color:var(--ink)}.cmr-chip span{font-size:11.5px;color:var(--slate);white-space:nowrap}.cmr-chip em{font-style:normal;font-size:10.5px;font-weight:700;color:#7c3aed}'
+  +'.cmr-chip:hover{border-color:#c7d2fe}.cmr-chip.on{border-color:var(--brand);background:#eef2ff}.cmr-chip.on span{color:var(--brand)}'
+  +'.cmr-er{display:grid;grid-template-columns:118px minmax(0,1fr) 22px;align-items:center;gap:8px;font-size:12.5px;padding:3px 4px;border-radius:6px;cursor:pointer}'
+  +'.cmr-er span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}.cmr-er i{display:block;height:7px;border-radius:4px;background:var(--brand);opacity:.75}'
+  +'.cmr-er b{text-align:right;font-variant-numeric:tabular-nums}.cmr-er:hover{background:#f8fafc}.cmr-er.on{background:#eef2ff}.cmr-er.on i{opacity:1}'
+  +'.cmr-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.cmr-bar input{max-width:320px}'
+  +'.cmr-t{width:100%;border-collapse:collapse;font-size:13px}.cmr-t th{position:sticky;top:0;background:#f8fafc;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--slate);padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}'
+  +'.cmr-t td{padding:10px 12px;border-bottom:1px solid #eef1f4;vertical-align:middle}.cmr-t tr:hover td{background:#f8fafc}'
+  +'.cmr-d{white-space:nowrap;font-weight:600}.cmr-s{font-size:11.5px;color:var(--slate)}.cmr-mono{font-variant-numeric:tabular-nums}'
+  +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}'
+  +'@media(max-width:1000px){.cmr-sum,.cmr-sum.fv{grid-template-columns:minmax(0,1fr)}.cmr-sum>div+div{border-left:0;border-top:1px solid var(--line)}}'
+  +'</style>';
