@@ -30834,7 +30834,8 @@ window.cpaUploadInspectionUpdate=async function(){
 };
 
 /* ---------- Tab 6: Documents (+ company-wide process videos) ---------- */
-const CPA_PROJECT_DOC_TYPES={brochure:'Brochure',legal:'Legal documentation'};
+// Brochure dropped 4 Dec 2026 (never used): project documents are the legal set only.
+const CPA_PROJECT_DOC_TYPES={legal:'Legal documentation'};
 const CPA_CUSTOMER_DOC_TYPES={cost_sheet:'Cost Sheet',celebration_photo:'Celebration photo',celebration_video:'Celebration video',draft_agreement:'Draft Agreement for Sale',possession_letter:'Possession Letter',parking_allotment:'Parking Allotment Letter'};
 const CPA_VIDEO_CATEGORIES={registry:'Registry Process',agreement:'Agreement Process',nomination:'Nomination Process'};
 async function cpaRenderDocuments(host){
@@ -30842,9 +30843,9 @@ async function cpaRenderDocuments(host){
   const projOpts=projects.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   const unitOpts=units.map(u=>`<option value="${u.id}">${esc(u.unit_code)} · ${esc((u.projects&&u.projects.name)||'')}</option>`).join('');
   host.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start">
-    <div class="card card-pad frm"><div class="sec-title">Project documents (brochure / legal)</div>
+    <div class="card card-pad frm"><div class="sec-title">Project legal documents</div>
     <label>Project</label><select id="cpaPdProject" onchange="cpaPdPick()">${projOpts}</select>
-    <label>Document type</label><select id="cpaPdType" onchange="cpaPdDraw()">${Object.keys(CPA_PROJECT_DOC_TYPES).map(k=>`<option value="${k}"${k==='legal'?' selected':''}>${CPA_PROJECT_DOC_TYPES[k]}</option>`).join('')}</select>
+    <input type="hidden" id="cpaPdType" value="legal">
     <label>Files or folders</label>
     <div class="dropzone" id="cpaPdDrop" onclick="document.getElementById('cpaPdFile').click()"
       ondragover="event.preventDefault();this.style.borderColor='var(--brand)'" ondragleave="this.style.borderColor=''" ondrop="cpaPdDrop(event)">
@@ -31098,12 +31099,13 @@ function cpaPdDrawList(){
     +`<div style="font-size:12.5px;color:var(--slate);margin:-2px 0 6px">${total} document${total===1?'':'s'} in ${withDocs.length} project${withDocs.length===1?'':'s'} · click a project, then a folder, to open it</div>`
     +(!withDocs.length?'<div class="empty">No project documents yet.</div>':withDocs.map(p=>{
       const docs=by[p.id], key='p'+p.id;
-      const counts=Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{ const n=docs.filter(d=>d.doc_type===t).length; return n?CPA_PROJECT_DOC_TYPES[t]+' '+n:''; }).filter(Boolean).join(' · ');
+      const nf=new Set(docs.map(d=>(d.folder||'').split('/')[0]).filter(Boolean)).size;
+      const counts=nf?nf+' folder'+(nf===1?'':'s'):'';
       return `<details class="cpa-pdp" data-k="${key}" ontoggle="cpaPdToggle(this)" ${CPA_PD.open.has(key)?'open':''} style="border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)">
         <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;flex-wrap:wrap">
           <i class="fa-solid fa-chevron-right cpa-pdp-chev" style="font-size:11px;color:var(--slate)"></i><i class="fa-solid fa-building" style="color:var(--brand)"></i>
           <span style="font-weight:700;font-size:14.5px;color:var(--ink)">${esc(p.name)}</span>
-          <span style="margin-left:auto;font-size:12.5px;color:var(--slate)">${docs.length} document${docs.length===1?'':'s'} · ${esc(counts)}</span></summary>
+          <span style="margin-left:auto;font-size:12.5px;color:var(--slate)">${docs.length} document${docs.length===1?'':'s'}${counts?' · '+counts:''}</span></summary>
         <div style="padding:2px 14px 12px;border-top:1px solid var(--line)">${cpaPdProjectHtml(p,docs)}</div></details>`;
     }).join(''))
     +(none.length?'<div style="font-size:12.5px;color:var(--slate);margin-top:10px"><b>No documents yet:</b> '+none.map(p=>esc(p.name)).join(', ')+'</div>':'');
@@ -31124,7 +31126,8 @@ function cpaPdProjectHtml(p,pdocs){
       `<button class="btn btn-sm" onclick="s3OpenSigned('${d.storage_path.replace(/'/g,"\'")}')"><i class="fa-solid fa-eye"></i> View</button> <button class="btn btn-sm btn-danger" onclick="cpaPdDelete(${d.id})">Remove</button>`]))
       +'<div style="margin-bottom:4px"></div>';
     const fkey=n=>'p'+p.id+'|'+t+'|'+n.path;
-    return '<div style="font-size:13px;font-weight:700;color:var(--ink);margin:12px 0 6px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>'
+    const oneType=Object.keys(CPA_PROJECT_DOC_TYPES).length===1;
+    return (oneType?'<div style="height:10px"></div>':'<div style="font-size:13px;font-weight:700;color:var(--ink);margin:12px 0 6px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>')
       +`<datalist id="${dl}">${cpaPdTreePaths(root).map(x=>'<option value="'+esc(x.split('/').join(' / '))+'">').join('')}</datalist>`
       +(!docs.length?'<div style="font-size:13px;color:var(--slate);padding:2px 0 4px">None yet.</div>':cpaPdTreeHtml(root,{
         table,
@@ -33717,31 +33720,129 @@ window.custPgOpen=function(start){
   document.body.style.overflow='hidden';
   draw(); document.body.appendChild(box);
 };
+/* DOCUMENTS THE CUSTOMER CAN FIND (4 Dec 2026). The project's legal set is uploaded as our own Drive
+   tree - a wrapper folder, folders in folders, filing names like "4 - NOC" or "SCAN DOCS" - and
+   customers had to open folder after folder to find one deed. Now they get:
+     * a search box: type "deed", "noc", "plan" and matching papers show at once, each with its section;
+     * one level of sections as cards (Title Deeds · 6, NOC · 5 ...): every folder that holds papers
+       is a card of its own, named after itself, so a card opens one plain list - never a folder
+       inside a folder;
+     * tidy names, customer side only: wrapper folders above never show, number prefixes go
+       ("4 - NOC" -> "NOC"), underscores become spaces, and folders that differ only in spelling or
+       case are one section; loose files are "Other documents";
+     * each paper with its type, size and date, View (opens in the browser) and Download, and a New tag
+       for the last 30 days.
+   Staff keep the real folder tree in Customer Portal Admin > Documents; Rename folder there is how a
+   section gets a friendlier name. */
+const CUST_DOCS={docs:[],mine:[],secs:[],open:-1};
+function custDocClean(s){ return String(s||'').replace(/_/g,' ').replace(/^\s*\d+\s*[-.)]\s*/,'').replace(/\s+/g,' ').trim(); }
+function custDocKey(s){ return custDocClean(s).toLowerCase().replace(/[^a-z0-9]/g,''); }
+function custDocIcon(name){
+  const n=String(name).toLowerCase();
+  return /deed|title|porcha|khatian|mutation|ror\b/.test(n)?'fa-file-signature'
+    :/noc|approv|permit|licen|certif|conversion/.test(n)?'fa-stamp'
+    :/plan|sanction|struct|drawing|layout/.test(n)?'fa-compass-drafting'
+    :/rera/.test(n)?'fa-scale-balanced'
+    :/itr|balance|financ|tax|account/.test(n)?'fa-indian-rupee-sign'
+    :/other/.test(n)?'fa-file-lines':'fa-folder-open';
+}
+// Every folder that holds papers is one section, named after that folder itself (the last part of its
+// path): "FINAL RERA SCAN COPY/15 - Title Deeds" is "Title Deeds", "Doltala_docs/PORCHA" is "PORCHA".
+// So the wrapper folders above never show, and nothing sits inside anything else.
+function custDocSections(pDocs){
+  const by={}, order=[];
+  (pDocs||[]).forEach(d=>{
+    const segs=String(d.folder||'').split('/').map(s=>s.trim()).filter(Boolean), leaf=segs[segs.length-1];
+    const name=leaf?custDocClean(leaf):'Other documents', key=leaf?custDocKey(leaf):'~other';
+    if(!by[key]){ by[key]={name:name||'Other documents',docs:[]}; order.push(key); }
+    by[key].docs.push({d,sub:''});
+  });
+  return order.map(k=>by[k]).sort((a,b)=>a.name==='Other documents'?1:b.name==='Other documents'?-1:cpaPdSort(a.name,b.name))
+    .map(s=>{ s.docs.sort((x,y)=>cpaPdSort(x.sub,y.sub)||cpaPdSort(cpaPdName(x.d),cpaPdName(y.d))); return s; });
+}
+function custDocIsNew(d){ return d.created_at&&(Date.now()-new Date(d.created_at).getTime())<30*864e5; }
+// bucket: 'docs' (project list, rebuilt on every redraw) or 'mine' (My documents, drawn once)
+function custDocRow(d,where,bucket){
+  bucket=bucket||'docs';
+  const i=CUST_DOCS[bucket].push(d)-1, ext=(d.file_name||'').split('.').pop();
+  return `<div class="cdoc-row">${fileIcon(ext)}
+    <div class="cdoc-main"><div class="cdoc-name">${esc(cpaPdName(d))}${custDocIsNew(d)?' <span class="cdoc-new">New</span>':''}</div>
+      <div class="cdoc-meta">${where?'<span class="cdoc-where">'+esc(where)+'</span>':''}${esc(String(ext||'').toUpperCase())} · ${fmtBytes(d.file_size)} · ${fmtDate(d.created_at)}</div></div>
+    <div class="cdoc-btns"><button class="btn btn-sm" onclick="custDocGet('${bucket}',${i},false)"><i class="fa-solid fa-eye"></i><span> View</span></button>
+      <button class="btn btn-sm btn-primary" onclick="custDocGet('${bucket}',${i},true)"><i class="fa-solid fa-download"></i><span> Download</span></button></div></div>`;
+}
+window.custDocGet=function(bucket,i,dl){ const d=(CUST_DOCS[bucket]||[])[i]; if(d) s3OpenSigned(d.storage_path,dl?(d.file_name||'download'):undefined); };
+function custDocGrid(){
+  return '<div class="cdoc-grid">'+CUST_DOCS.secs.map((s,i)=>{
+    const fresh=s.docs.some(x=>custDocIsNew(x.d));
+    return `<button type="button" class="cdoc-card" onclick="custDocOpen(${i})"><i class="fa-solid ${custDocIcon(s.name)} cdoc-ic"></i>
+      <span class="cdoc-cname">${esc(s.name)}</span><span class="cdoc-ccount">${s.docs.length} document${s.docs.length===1?'':'s'}${fresh?' · <b style="color:#15803d">New</b>':''}</span>
+      <i class="fa-solid fa-chevron-right cdoc-go"></i></button>`;
+  }).join('')+'</div>';
+}
+function custDocSection(i){
+  const s=CUST_DOCS.secs[i]; if(!s) return '';
+  let out=(CUST_DOCS.secs.length>1?'<button type="button" class="cdoc-back" onclick="custDocBack()"><i class="fa-solid fa-arrow-left"></i> All sections</button>':'')
+    +`<div class="cdoc-sechead"><i class="fa-solid ${custDocIcon(s.name)}"></i> ${esc(s.name)} <span>· ${s.docs.length}</span></div><div class="cdoc-list">`;
+  let last=null;
+  s.docs.forEach(x=>{ if(x.sub!==last){ if(x.sub) out+='<div class="cdoc-sub">'+esc(x.sub)+'</div>'; last=x.sub; } out+=custDocRow(x.d,''); });
+  return out+'</div>';
+}
+function custDocBody(){
+  const q=(($('cdocQ')||{}).value||'').trim().toLowerCase();
+  CUST_DOCS.docs=[];
+  if(q){
+    const words=q.split(/\s+/);
+    const hits=[]; CUST_DOCS.secs.forEach(s=>s.docs.forEach(x=>{
+      const hay=(cpaPdName(x.d)+' '+s.name+' '+x.sub+' '+(x.d.file_name||'')).toLowerCase();
+      if(words.every(w=>hay.includes(w))) hits.push({x,where:s.name+(x.sub?' › '+x.sub:'')});
+    }));
+    return hits.length?'<div class="cdoc-hint">'+hits.length+' document'+(hits.length===1?'':'s')+' found</div><div class="cdoc-list">'+hits.map(h=>custDocRow(h.x.d,h.where)).join('')+'</div>'
+      :'<div class="card card-pad empty">Nothing matches "'+esc(q)+'". Try a shorter word, like "deed" or "noc".</div>';
+  }
+  return CUST_DOCS.open>=0?custDocSection(CUST_DOCS.open):custDocGrid();
+}
+function custDocRedraw(){ const b=$('cdocBody'); if(b) b.innerHTML=custDocBody(); }
+window.custDocSearch=function(){ custDocRedraw(); };
+window.custDocOpen=function(i){ CUST_DOCS.open=i; custDocRedraw(); const t=$('cdocTop'); if(t&&t.scrollIntoView) t.scrollIntoView({block:'start',behavior:'smooth'}); };
+window.custDocBack=function(){ CUST_DOCS.open=-1; custDocRedraw(); };
 async function custTabDocuments(unit){
   const [{data:pDocs},{data:cDocs}]=await Promise.all([
     sb.schema('cust').from('project_documents').select('*').eq('project_id',unit.project_id).is('deleted_at',null),
     sb.schema('cust').from('customer_documents').select('*').eq('unit_id',unit.id).is('deleted_at',null)
   ]);
-  const docRow=d=>[fileIcon(d.file_type||'')+' '+esc(cpaPdName(d)),fmtDate(d.created_at),
-    `<button class="btn btn-sm btn-primary" onclick="s3OpenSigned('${d.storage_path.replace(/'/g,"\\'")}','${(d.file_name||'download').replace(/'/g,"\\'")}')"><i class="fa-solid fa-download"></i> Download</button>`];
-  const cRows=(cDocs||[]).map(docRow);
-  // A project can carry dozens of legal papers in folders of its own (whatever tree the team
-  // uploaded), so they are grouped by type and shown as that folder tree - loose files first,
-  // each folder inside its parent, every level closed until tapped (a lone top folder starts open).
-  const pGroups=Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{
-    const docs=(pDocs||[]).filter(d=>d.doc_type===t);
-    if(!docs.length) return '';
-    const root=cpaPdTree(docs,cpaPdName);
-    return '<div style="font-size:13px;font-weight:700;color:var(--slate);margin:0 0 8px">'+esc(CPA_PROJECT_DOC_TYPES[t])+'</div>'
-      +cpaPdTreeHtml(root,{
-        table:ds=>cpaTable(['Document','Shared on','Download'],ds.map(docRow))+'<div style="margin-bottom:4px"></div>',
-        open:(n,depth)=>depth===0&&root.kids.length===1&&!root.docs.length
-      })+'<div style="margin-bottom:14px"></div>';
-  }).join('');
-  return '<div class="sec-title" style="margin:0 0 10px">Project documents</div>'+
-    (pGroups||'<div class="card card-pad empty">No project documents shared yet.</div>')+
-    '<div class="sec-title" style="margin:20px 0 10px">My documents</div>'+
-    (cRows.length?cpaTable(['Document','Shared on','Download'],cRows):'<div class="card card-pad empty">No personal documents shared yet.</div>');
+  CUST_DOCS.secs=custDocSections(pDocs||[]);
+  CUST_DOCS.open=CUST_DOCS.secs.length===1?0:-1;   // one section only: open it straight away
+  const total=(pDocs||[]).length;
+  const css=`<style>
+    .cdoc-search{position:relative;margin:0 0 12px}.cdoc-search i{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--slate)}
+    .cdoc-search input{width:100%;box-sizing:border-box;padding:11px 12px 11px 38px;border:1px solid var(--line);border-radius:12px;font-size:14px;background:var(--card);color:var(--ink);margin:0}
+    .cdoc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+    .cdoc-card{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer;color:var(--ink);font:inherit}
+    .cdoc-card:hover{border-color:var(--brand);box-shadow:0 2px 10px rgba(15,23,42,.06)}
+    .cdoc-ic{grid-row:1/3;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(37,99,235,.08);color:var(--brand);font-size:17px}
+    .cdoc-cname{font-weight:700;font-size:14px;overflow-wrap:anywhere}.cdoc-ccount{grid-column:2;font-size:12.5px;color:var(--slate)}.cdoc-go{grid-row:1/3;grid-column:3;color:var(--slate);font-size:12px}
+    .cdoc-back{border:0;background:none;color:var(--brand);font-weight:600;font-size:13px;cursor:pointer;padding:2px 0 10px;font-family:inherit}
+    .cdoc-sechead{font-weight:700;font-size:15px;color:var(--ink);margin:0 0 10px}.cdoc-sechead i{color:var(--brand);margin-right:4px}.cdoc-sechead span{color:var(--slate);font-weight:500}
+    .cdoc-list{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+    .cdoc-sub{padding:8px 14px;font-size:12px;font-weight:700;color:var(--slate);background:var(--line-2,#f1f5f9);text-transform:uppercase;letter-spacing:.03em}
+    .cdoc-row{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line)}.cdoc-list>.cdoc-row:first-child{border-top:0}
+    .cdoc-main{flex:1;min-width:0}.cdoc-name{font-weight:600;font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+    .cdoc-meta{font-size:12px;color:var(--slate);margin-top:2px}.cdoc-where{display:inline-block;background:var(--line-2,#f1f5f9);border-radius:6px;padding:1px 7px;margin-right:6px;color:var(--ink)}
+    .cdoc-new{font-size:10.5px;font-weight:700;color:#15803d;background:#dcfce7;border-radius:6px;padding:1px 6px;vertical-align:middle}
+    .cdoc-btns{display:flex;gap:6px;flex-shrink:0}.cdoc-hint{font-size:12.5px;color:var(--slate);margin:0 0 8px}
+    @media(max-width:560px){.cdoc-btns span{display:none}.cdoc-row{padding:10px 12px}}
+  </style>`;
+  const proj='<div class="sec-title" id="cdocTop" style="margin:0 0 10px">Project documents'+(total?' <span style="color:var(--slate);font-weight:500;font-size:13px">· '+total+'</span>':'')+'</div>'
+    +(!total?'<div class="card card-pad empty">No project documents shared yet.</div>'
+      :'<div class="cdoc-search"><i class="fa-solid fa-magnifying-glass"></i><input id="cdocQ" type="search" placeholder="Search documents - e.g. deed, NOC, plan" oninput="custDocSearch()" autocomplete="off"></div>'
+       +'<div id="cdocBody">'+custDocBody()+'</div>');
+  // My documents: the same rows, in a list of their own that search never redraws
+  CUST_DOCS.mine=[];
+  const mine=(cDocs||[]).map(d=>custDocRow(d,'','mine')).join('');
+  return css+proj
+    +'<div class="sec-title" style="margin:22px 0 10px">My documents</div>'
+    +(mine?'<div class="cdoc-list">'+mine+'</div>':'<div class="card card-pad empty">No personal documents shared yet.</div>');
 }
 async function custTabInspection(unit){
   const [{data:checklist},{data:updates}]=await Promise.all([
