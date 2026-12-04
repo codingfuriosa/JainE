@@ -3198,7 +3198,8 @@ window.cpaUploadInspectionUpdate=async function(){
 };
 
 /* ---------- Tab 6: Documents (+ company-wide process videos) ---------- */
-const CPA_PROJECT_DOC_TYPES={brochure:'Brochure',legal:'Legal documentation'};
+// Brochure dropped 4 Dec 2026 (never used): project documents are the legal set only.
+const CPA_PROJECT_DOC_TYPES={legal:'Legal documentation'};
 const CPA_CUSTOMER_DOC_TYPES={cost_sheet:'Cost Sheet',celebration_photo:'Celebration photo',celebration_video:'Celebration video',draft_agreement:'Draft Agreement for Sale',possession_letter:'Possession Letter',parking_allotment:'Parking Allotment Letter'};
 const CPA_VIDEO_CATEGORIES={registry:'Registry Process',agreement:'Agreement Process',nomination:'Nomination Process'};
 async function cpaRenderDocuments(host){
@@ -3206,9 +3207,9 @@ async function cpaRenderDocuments(host){
   const projOpts=projects.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   const unitOpts=units.map(u=>`<option value="${u.id}">${esc(u.unit_code)} · ${esc((u.projects&&u.projects.name)||'')}</option>`).join('');
   host.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start">
-    <div class="card card-pad frm"><div class="sec-title">Project documents (brochure / legal)</div>
+    <div class="card card-pad frm"><div class="sec-title">Project legal documents</div>
     <label>Project</label><select id="cpaPdProject" onchange="cpaPdPick()">${projOpts}</select>
-    <label>Document type</label><select id="cpaPdType" onchange="cpaPdDraw()">${Object.keys(CPA_PROJECT_DOC_TYPES).map(k=>`<option value="${k}"${k==='legal'?' selected':''}>${CPA_PROJECT_DOC_TYPES[k]}</option>`).join('')}</select>
+    <input type="hidden" id="cpaPdType" value="legal">
     <label>Files or folders</label>
     <div class="dropzone" id="cpaPdDrop" onclick="document.getElementById('cpaPdFile').click()"
       ondragover="event.preventDefault();this.style.borderColor='var(--brand)'" ondragleave="this.style.borderColor=''" ondrop="cpaPdDrop(event)">
@@ -3462,12 +3463,13 @@ function cpaPdDrawList(){
     +`<div style="font-size:12.5px;color:var(--slate);margin:-2px 0 6px">${total} document${total===1?'':'s'} in ${withDocs.length} project${withDocs.length===1?'':'s'} · click a project, then a folder, to open it</div>`
     +(!withDocs.length?'<div class="empty">No project documents yet.</div>':withDocs.map(p=>{
       const docs=by[p.id], key='p'+p.id;
-      const counts=Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{ const n=docs.filter(d=>d.doc_type===t).length; return n?CPA_PROJECT_DOC_TYPES[t]+' '+n:''; }).filter(Boolean).join(' · ');
+      const nf=new Set(docs.map(d=>(d.folder||'').split('/')[0]).filter(Boolean)).size;
+      const counts=nf?nf+' folder'+(nf===1?'':'s'):'';
       return `<details class="cpa-pdp" data-k="${key}" ontoggle="cpaPdToggle(this)" ${CPA_PD.open.has(key)?'open':''} style="border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)">
         <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;flex-wrap:wrap">
           <i class="fa-solid fa-chevron-right cpa-pdp-chev" style="font-size:11px;color:var(--slate)"></i><i class="fa-solid fa-building" style="color:var(--brand)"></i>
           <span style="font-weight:700;font-size:14.5px;color:var(--ink)">${esc(p.name)}</span>
-          <span style="margin-left:auto;font-size:12.5px;color:var(--slate)">${docs.length} document${docs.length===1?'':'s'} · ${esc(counts)}</span></summary>
+          <span style="margin-left:auto;font-size:12.5px;color:var(--slate)">${docs.length} document${docs.length===1?'':'s'}${counts?' · '+counts:''}</span></summary>
         <div style="padding:2px 14px 12px;border-top:1px solid var(--line)">${cpaPdProjectHtml(p,docs)}</div></details>`;
     }).join(''))
     +(none.length?'<div style="font-size:12.5px;color:var(--slate);margin-top:10px"><b>No documents yet:</b> '+none.map(p=>esc(p.name)).join(', ')+'</div>':'');
@@ -3488,7 +3490,8 @@ function cpaPdProjectHtml(p,pdocs){
       `<button class="btn btn-sm" onclick="s3OpenSigned('${d.storage_path.replace(/'/g,"\'")}')"><i class="fa-solid fa-eye"></i> View</button> <button class="btn btn-sm btn-danger" onclick="cpaPdDelete(${d.id})">Remove</button>`]))
       +'<div style="margin-bottom:4px"></div>';
     const fkey=n=>'p'+p.id+'|'+t+'|'+n.path;
-    return '<div style="font-size:13px;font-weight:700;color:var(--ink);margin:12px 0 6px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>'
+    const oneType=Object.keys(CPA_PROJECT_DOC_TYPES).length===1;
+    return (oneType?'<div style="height:10px"></div>':'<div style="font-size:13px;font-weight:700;color:var(--ink);margin:12px 0 6px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>')
       +`<datalist id="${dl}">${cpaPdTreePaths(root).map(x=>'<option value="'+esc(x.split('/').join(' / '))+'">').join('')}</datalist>`
       +(!docs.length?'<div style="font-size:13px;color:var(--slate);padding:2px 0 4px">None yet.</div>':cpaPdTreeHtml(root,{
         table,
