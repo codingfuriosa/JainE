@@ -892,7 +892,7 @@ async function boot(){
   if(!canEditWeeklyStatus()){
     wsPeekParticipant();
     if(state.wsParticipant===undefined){
-      if(PAGE==='weekly_status') await wsCheckParticipant();
+      if(PAGE==='weekly_status'||PAGE==='feedback_hub') await wsCheckParticipant();
       else wsCheckParticipant().then(function(ok){ if(ok) wsRefreshNav(); });
     }
   }
@@ -1322,7 +1322,9 @@ function fhIsSystems(){ return fhMe()===FEEDBACK_HUB_ADMIN||fhMyDepts().indexOf(
 // Systems people (the Administrator included) post and read System Feedbacks; they never rate them -
 // not even system.admin@, who is also listed under Sales and Pre Sales.
 // 25 Nov 2026: Post Sales rate too - only the feedbacks addressed to Post Sales (the database decides: feedback.item_for_me)
-function fhIsRater(){ if(fhIsSystems()) return false; return SYSTEM_FEEDBACK_EXTRA.indexOf(fhMe())!==-1||fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'||d==='Post Sales'; }); }
+// 4 Dec 2026: Accounts rate the feedbacks addressed to Accounts, and anyone on a JainE-Meetings meeting (state.wsParticipant,
+// or someone who can run meetings) rates the JainE-Meetings one - the database again decides which feedbacks each person gets.
+function fhIsRater(){ if(fhIsSystems()) return false; return SYSTEM_FEEDBACK_EXTRA.indexOf(fhMe())!==-1||fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'||d==='Post Sales'||d==='Accounts'; })||state.wsParticipant===true||canEditWeeklyStatus(); }
 /* ACCOUNTS FILL THE FORMS IN; THEY DO NOT BUILD THEM (18 Nov 2026).
    The whole Accounts department, by department rather than by name - there are eight of them and
    the list would go stale the first time somebody joined. They get the forms and the answers given:
@@ -16278,7 +16280,7 @@ async function sfModPage(v,modId){
   const by={}; resp.forEach(function(r){ (by[r.item_id]=by[r.item_id]||[]).push(r); });
   const avg=sfAvg(resp), q=SF_Q; SF_Q='';
   const sect=function(label,list){ return list.length?'<div class="sf-mcard"><div class="sf-hits-lbl" style="padding:11px 16px 2px">'+label+' · '+list.length+'</div><div class="sf-mrows" style="border-top:none">'+list.map(function(i){ return sfSysRow(i,by); }).join('')+'</div></div>':''; };
-  v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+(fhCanQrForms()?2:0)+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
+  v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+fhTabIndex('system')+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
     +'<div style="flex:1;min-width:0"><div class="sf-top" style="margin:0 0 4px">'+sfKindCounts(items)+'</div><h1 style="font-size:19px;margin:0">'+esc(sfModName(modId))+'</h1></div>'
     +'<div class="sf-mcard-rt" style="margin:0">'+(resp.length?sfStars(Math.round(avg))+'<b>'+avg.toFixed(1)+'</b> / 10 · '+resp.length+' rating'+(resp.length===1?'':'s'):'No ratings yet')+'</div></div>'
     +'<div style="margin-top:14px">'+(items.length?sect('Feedbacks',items):sfEmpty('fa-comment-dots','No feedbacks in this module'))+'</div>';
@@ -16480,7 +16482,7 @@ async function sfItemPage(v,id){
   }catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
   const cms=await sfLoadComments(rows.map(function(r){ return r.id; }));
   setCrumb(['Feedback','Feedback Hub','System Feedbacks']);
-  const sysTab=fhCanQrForms()?2:0; // System Feedbacks' place among this person's tabs
+  const sysTab=fhTabIndex('system'); // System Feedbacks' place among this person's tabs
   SF_FORM=null; window.__sfItem=item;
   const avg=sfAvg(rows), remarks=rows.filter(function(r){ return (r.remarks||'').trim(); }).length;
   v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+sysTab+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
@@ -16567,7 +16569,8 @@ window.sfGiveList=sfGiveList;
 window.sfGiveQ=function(v){ sfSetQ(v,sfGiveList); };
 const SF_RATE_WORDS=['','Very poor','Poor','Below average','Fair','Average','Decent','Good','Very good','Excellent','Outstanding'];
 // Give Feedback's place among this person's tabs (Design, Records, System Feedbacks come first when they have them).
-function sfGiveTab(){ return (fhCanQrForms()?2:0)+(fhIsSystems()?1:0); }
+// (4 Dec 2026: read from the tab list - Accounts see Forms before it, so counting by hand put them on the wrong tab)
+function sfGiveTab(){ return fhTabIndex('give'); }
 window.sfOpenRate=function(id){ navTo('feedback_hub/give/'+id); };
 
 /* ---- giving feedback: route give/m<module> lists EVERY feedback of the module still waiting for this
