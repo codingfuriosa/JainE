@@ -1831,7 +1831,10 @@
     const es=wfOwnerEmails(raw); if(!es.length) return '';
     return es.map(function(e){ return wfNm(e); }).join(' / ');
   }
-  function wfNm(email){ const p=(WF_PEOPLE||[]).find(function(x){return eq(x.email,email);}); return (p&&p.name)||email||''; }
+  /* 4 Dec 2026: a booking that came in through the Digital Booking Form is raised by this made-up identity, not by a Sales Executive (see
+     acc.wf_create_digital_booking_case). It has no mailbox and no login, so its name is written here instead of being looked up. */
+  const WF_DIGITAL_FORM='digitalbookingform@thejaingroup.com';
+  function wfNm(email){ if(String(email||'').toLowerCase()===WF_DIGITAL_FORM) return 'Digital Booking Form'; const p=(WF_PEOPLE||[]).find(function(x){return eq(x.email,email);}); return (p&&p.name)||email||''; }
   /* Everyone an instance can be looked up by: whoever raised it, plus every person any of its steps
      is held by or waiting on. Searching "owner" and getting only the person who filled the form in
      is not what anyone means by it - a reimbursement sitting at Accounts is Accounts's, whoever
@@ -11088,7 +11091,10 @@
          reject_to_seq where a flow sets one, as Invoice Processing does. The confirmation names
          whoever that turns out to be before anything happens. Not styled as a destructive action,
          since nothing is destroyed - it is a return. */
-      const rejectBtn='<button class="ac-btn" title="Mark this '+esc2(wfNounOf(flow).lc)+' Sent Back and hold it yourself until it is corrected" onclick="'+call('wfRejectStart',fcs.id,fcs.case_id)+'"><i class="fa-solid fa-rotate-left"></i> Send back</button>';
+      /* 4 Dec 2026 (Ayush): a Digital Booking Form booking has no Send back on its FIRST step - the one who raised it is not a person, so there is nobody to
+         send it back to (acc.wf_reject refuses it too). */
+      const noBack=!!(caseRow && String(caseRow.created_by||'').toLowerCase()===WF_DIGITAL_FORM && fcs.seq===1);
+      const rejectBtn=noBack?'':'<button class="ac-btn" title="Mark this '+esc2(wfNounOf(flow).lc)+' Sent Back and hold it yourself until it is corrected" onclick="'+call('wfRejectStart',fcs.id,fcs.case_id)+'"><i class="fa-solid fa-rotate-left"></i> Send back</button>';
       if(!x.received){
         A='<button class="ac-btn primary" onclick="'+call('wfReceive',fcs.id)+'"><i class="fa-solid fa-inbox"></i> Receive</button>'+rejectBtn;
       } else {

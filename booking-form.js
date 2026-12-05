@@ -22,7 +22,7 @@
 'use strict';
 const FN='https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/booking-form-public';
 const PROJECT=(new URLSearchParams(location.search).get('p')||'ananta').toLowerCase();
-let CONF=({ananta:{name:'Dream Ananta',company:'Dream Gateway Hotels Ltd.',address:'44/2A Hazra Road, Kolkata – 700 019',blocks:['Block D','Block E'],floors:8,
+let CONF=({ananta:{name:'Dream Ananta Gurukul',company:'Dream Gateway Hotels Ltd.',address:'44/2A Hazra Road, Kolkata – 700 019',blocks:['Block D','Block E'],floors:8,
   bhk:['2 BHK','3 BHK','4 BHK'],bhkDefault:'3 BHK',showRate:false,logo:'assets/brand/dream-ananta-logo.png'}})[PROJECT];   // generated links replace this with their own project (setProject)
 /* A GENERATED LINK (booking-form.html?t=<token>, made by Sales with "Generate Form", 7 Nov 2026): the same page for everybody.
    The server holds what Sales filled in (LOCK = those answers: shown, never editable) and the customer's draft, which is saved
@@ -93,15 +93,22 @@ const ICON={
   pen:'<svg class="i" viewBox="0 0 24 24"><path d="M16.5 3.5l4 4L8 20H4v-4z"/><path d="M14 6l4 4"/></svg>',
   check:'<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   lock:'<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'};
+/* KYC TRANSCRIPTION (4 Dec 2026, Ayush): the PAN, Aadhaar and passport NUMBER sit under their card on the KYC page. While a freshly uploaded card is being read
+   (KYC_BUSY holds the numbers' paths) the number box is locked and says so; when the read is over - number filled in, or not read - it opens for the customer. A card
+   that could not be read shows no error and no Retry button: the box is simply open to type in. The card itself is always uploaded first and kept. */
+const KYC_BUSY=new Set();   // paths of number fields whose card is being read
+const KYC_AUTO=new Set();   // paths whose number was filled from the card (a new card may replace it; a number the customer typed is never replaced)
+const KYC_FN='https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/kyc-read';
 function wrapF(path,label,o,inner){
-  return '<div class="f'+(o.full?' full':'')+(o.wide?' wide':'')+(LOCK.has(path)?' locked':'')+(o.req?' need':'')+(ERR[path]?' bad':'')+'" id="'+fid(path)+'"><label>'+esc(label)+(LOCK.has(path)?ICON.lock:'')
+  return '<div class="f'+(o.full?' full':'')+(o.wide?' wide':'')+(LOCK.has(path)?' locked':'')+(KYC_BUSY.has(path)?' locked reading':'')+(o.needcard?' locked needcard':'')+(o.req?' need':'')+(ERR[path]?' bad':'')+'" id="'+fid(path)+'"'+(o.needcard?' data-needcard="'+esc(o.needcard)+'"':'')+'><label>'+esc(label)+(LOCK.has(path)?ICON.lock:'')
     +(o.req?' <span class="req">*</span>':(o.optional?' <span class="opt">(optional)</span>':''))+(o.note?' <span class="opt">'+esc(o.note)+'</span>':'')+'</label>'
     +inner+'<div class="err">'+esc(ERR[path]||'')+'</div></div>';
 }
 function field(path,label,o){
   o=o||{}; const v=get(path);
-  const ro=LOCK.has(path)?' readonly tabindex="-1"':'';
-  const ph=' placeholder="'+esc(LOCK.has(path)&&!v?'Set by our team':(o.ph||' '))+'"'+ro;
+  const busy=KYC_BUSY.has(path), nc=!!o.needcard&&!busy;
+  const ro=LOCK.has(path)||busy||nc?' readonly tabindex="-1"':'';
+  const ph=' placeholder="'+esc(busy?'Reading your card…':nc?'Upload the '+o.needcard+' first':LOCK.has(path)&&!v?'Set by our team':(o.ph||' '))+'"'+ro;
   const ctl=o.type==='area'?'<textarea data-k="'+path+'"'+ph+'>'+esc(v)+'</textarea>'
     :'<input type="'+(o.type||'text')+'" data-k="'+path+'" value="'+esc(v)+'"'+ph+(o.cls?' class="'+o.cls+'"':'')
       +(o.mode?' inputmode="'+o.mode+'"':'')+(o.max?' maxlength="'+o.max+'"':'')+' autocomplete="'+(o.auto||'off')+'"'+(o.req&&o.type==='date'?' required':'')+'>';
@@ -176,10 +183,8 @@ function stepApplicants(){
         +(i===0?field(p+'dob','Date of birth',{type:'date',req:1,full:1}):'')
         +'</div><div class="grp g2">Identity &amp; occupation</div><div class="stack s2">'
         +pick(p+'nationality','Nationality / Country','country',F)
-        /* 19 Nov 2026 (Ayush): the Aadhaar number comes first and is compulsory for an Indian national; a foreign national gives no Aadhaar (their
-           passport, and its number, are asked for on the KYC documents page instead). There are no bank details any more. */
-        +(foreign?'':field(p+'aadhaar','Aadhaar number',{mode:'numeric',max:14,ph:'1234 5678 9012',req:1,full:1}))
-        +field(p+'pan','PAN number',{cls:'up',max:10,ph:'ABCDE1234F',req:1,full:1})   /* 19 Nov 2026: PAN is compulsory for everybody */
+        /* 4 Dec 2026 (Ayush): the PAN, Aadhaar and passport numbers are no longer asked here - they sit under their card on the KYC documents page, where
+           the number is read from the uploaded card (a foreign national gives no Aadhaar). There are no bank details any more. */
         +chips(p+'occupation','Occupation',['Salaried','Business'],{sm:1})
         +'</div>'
         +(i===0?(function(){
@@ -363,57 +368,69 @@ function stepDocs(){
     const foreign=a.nationality!=='India', p='applicants.'+i+'.';
     const who=[a.title,a.full_name].filter(Boolean).join(' ')||('Applicant '+(i+1));
     const box=function(kind,label,req,first,hint){ return wrapF('doc.'+i+'.'+kind,label,{full:1,wide:kind==='photo'&&!foreign,req:req,optional:!req},docUpl(i,kind,first,hint)); };   // the photograph runs the full width for an Indian national; for a foreign national it sits beside the PAN card, half and half (19 Nov 2026)
+    // 4 Dec 2026 (Ayush): a number box stays shut until its card is uploaded (clicking it says to upload the card first); then it is read, and
+    // stays editable; it opens for typing only if the card could not be read after the 3rd try. needcard = the card's name while no card and no number.
+    const nc=function(kind,name){ return !((FILES[i]&&FILES[i][kind])||[]).length&&!String(get(p+kind)||'').trim()?name:''; };
     return '<div class="sec doc-app"><div class="dah"><span class="dan">'+(i+1)+'</span><div><b>'+esc(who)+'</b><small>'+(i?'Joint applicant '+(i+1):'First / sole applicant')+' · '+esc(a.nationality||'India')+'</small></div></div><div class="sb">'
       +'<div class="grid">'
       +(foreign
         ?box('passport','Passport',true,'Take a photo or attach a PDF','The photo page, with the number readable')
-          +field(p+'passport','Passport number',{cls:'up',req:1,full:1,ph:'As on the passport'})
+          +field(p+'passport','Passport number',{cls:'up',req:1,full:1,ph:'As on the passport',needcard:nc('passport','passport')})
           +box('pan','PAN card',true,'Take a photo or attach a PDF','Make sure the number is readable')
+          +field(p+'pan','PAN number',{cls:'up',max:10,ph:'ABCDE1234F',req:1,full:1,needcard:nc('pan','PAN card')})
         :box('pan','PAN card',true,'Take a photo or attach a PDF','Make sure the number is readable')
-          +box('aadhaar','Aadhaar card',true,'Take a photo or attach a PDF','Front and back can be two photos'))
+          +field(p+'pan','PAN number',{cls:'up',max:10,ph:'ABCDE1234F',req:1,full:1,needcard:nc('pan','PAN card')})
+          +box('aadhaar','Aadhaar card',true,'Take a photo or attach a PDF','Front and back can be two photos')
+          +field(p+'aadhaar','Aadhaar number',{mode:'numeric',max:14,ph:'1234 5678 9012',req:1,full:1,needcard:nc('aadhaar','Aadhaar card')}))
       +box('photo','Photograph',false,'Take or attach a photo','A recent passport-size photo of '+esc(a.full_name||'this applicant'))
       +'</div></div></div>';
   }).join('');
 }
+/* LEGAL TERMS 3 Dec 2026: the new wording from the legal review (Dream_Ananta_Booking_Policy_Review), the same for every project. {company} is replaced by the project's company. Keep supabase/functions/booking-form-public/terms.ts the same. */
 const TERMS=[
- 'This application is only a request of the applicant for allotment of the unit/units and does not create any right whatsoever or howsoever of the applicant.',
- 'The Company reserves its right not to accept the said applications and also the right to allot/transfer the units to any other person without any consent.',
- 'The Company at its absolute discretion shall be entitled to reject the application without assigning any reason whatsoever or howsoever.',
- 'If the applicant cancels, withdraw the application within 15 days, then in that event the Company will be entitled to deduct a sum equivalent to Rs. 50,000/- (Rupees FiftyThousand only) + GST of the application money and the applicant hereby consents to the same.',
- 'After the lapse of 15 days from the day of application and non rejection by developers, all the clauses of the Sales Agreement will prevail, including the cancellation clauses.The builder is entitled to deduct 10% of apartment cost as penal charges in case of cancellation after 15 days.',
- 'The Applicant and Company agree that no oral commitment would be valid unless backed by written confirmation.',
- 'Please note that w.e.f. July 2017, GST would be collected with each instalment. More details can be sought at www.gst.gov.in.',
- 'The financing of proposed flat/home loan procedure is the responsibility of the applicant only. The developer/ marketing agent or any of their representatives are in no way responsible for sanction, disbursal or delay of any of the banking formalities. Delay charges applicable.',
- 'All cheques are to be made in favour of "Dream Gateway Hotels Ltd." The Company and/or its executives do not deal in any form of cash transaction whatsoever.',
- 'Nomination charges are 4% of the prevailing market price of Unit as would be informed to the Applicant.',
- 'The Applicant agrees that small or minor change in area is acceptable in view of the pre-launch nature of the current application and agrees not to raise any objections and hereby waives his/her rights in that regard.',
- 'In the event of withdrawal, cancellation or termination of provisional allocation of the Unit as aforesaid, the Developer shall be entitled to deal with and/or dispose of the Unit in the manner it deems fit and proper and the Applicant shall not and waives his right to make any claim or raise any objection in this regard whether refund has been effected or not.',
- 'In addition to the Consideration Value and the Additional Charges, the Applicant shall also be liable to pay on Stamp Duty and Registration charge. In case of liability arising in valuation of unit or laws 50 C or any similar government levies or taxes on Allottee/Unit developer, the liability so arises shall be done by the allottee limited to his Unit only. All levies, duties, charges, surcharges, rates taxes and outgoings including service tax, sales tax, VAT, Works Contract Tax, betterment development charges etc.that may be payable relating to the construction, transfer, ownership or maintenance of the Apartment booked by me/us and/or the amounts payable for the same and/or relating to this Application, the Agreement for Sale and or the Deed of Conveyance shall be the liability of the Allottee and the Allottee undertakes to make payment of the same in time.',
- 'It shall be the responsibility of the Applicant to ensure to take the money receipts duly filled in and signed on your behalf acknowledging submission of the enclosed bank draft/cheque together with this Application Form as this Pay-in-Slip is to be treated as the acknowledgement of the receipt of remittance as well as of the completed',
- 'All the contents of this Application Form are true to the best of my/our knowledge and nothing relevant has been concealed or suppressed.'];
+ 'This application is a request for allotment. Allotment is confirmed only by a written allotment letter identifying the unit. Application payments and statutory rights remain protected.',
+ 'The Promoter may release an unallotted unit after the disclosed reservation period expires and written notice is sent. An allotted unit may be reallocated only after valid cancellation under the Agreement for Sale and applicable law.',
+ 'The Promoter will communicate acceptance or rejection, with a brief reason for rejection, within seven calendar days of a complete application. On rejection or failure to allot by that deadline, amounts received will be refunded in full within 15 calendar days unless the applicant expressly agrees to extend the reservation.',
+ 'If the applicant withdraws before execution and registration of the Agreement for Sale, the Promoter will refund amounts received in full within 15 calendar days of written withdrawal. Any GST adjustment will be documented and processed under applicable law.',
+ 'After execution and registration, voluntary cancellation without promoter fault is governed by the Agreement for Sale. Any permitted retention is limited to the agreed and disclosed booking amount for that withdrawal, subject to law. An itemised statement and balance refund are due within 45 days of cancellation. Statutory remedies for promoter default apply. The Promoter will collect no more than 10% of apartment cost before execution and registration.',
+ 'The Promoter will record all agreed unit-specific offers, incentives and specifications in the signed booking schedule or Agreement for Sale. Rights arising from misleading representations remain available under law.',
+ 'GST will be charged only where legally applicable and shown separately on the tax invoice. The Promoter will provide applicable credit notes or refund documentation on cancellation, subject to tax law.',
+ 'The applicant arranges financing. The Promoter will promptly provide required project documents in its control. Overdue valid demands attract the applicable prescribed rate under the Agreement for Sale. No interest accrues for delay attributable to the Promoter.',
+ 'Pay only by account-payee cheque or approved electronic transfer to the designated project collection account in the name of {company}, as stated on the official demand. Cash and payments to staff, agents or personal accounts are prohibited.',
+ 'Any permitted assignment is subject to the Agreement for Sale, applicable law, buyer KYC and applicable lender requirements. Any lawful processing fee must be a fixed rupee amount disclosed in the signed cost sheet. Clerical corrections and recording lawful succession carry no nomination fee.',
+ 'The booking schedule states RERA carpet area. The Promoter will confirm the final carpet area after completion and occupancy certification, with measurement details and price adjustment at the agreed rate. Reductions will be refunded within 45 days with applicable interest. Variations remain subject to RERA and the Agreement for Sale.',
+ 'Following a valid cancellation communicated in writing, the Promoter may reallocate the unit subject to any applicable order. The Promoter will provide an itemised settlement and pay the refund by the applicable deadline, independently of resale.',
+ 'The buyer pays buyer-side stamp duty, registration charges and statutory buyer-side taxes or withholding as applicable. The signed cost sheet identifies included taxes and separate lawful charges. The Promoter bears its own taxes and statutory outgoings. Any lawful revision will be supported by the relevant government notice and calculation.',
+ 'The Promoter will acknowledge receipt of the application and any payment instrument, then issue a numbered receipt after funds clear. Each receipt will identify the applicant, unit or application reference, amount, date and transaction reference.',
+ 'I/We confirm that the material information supplied is accurate to the best of my/our knowledge. I/We will promptly correct any material error or update to that information.'];
 const DECL=[
- 'I/We have seen the proposed plan of the project and am/are desirous of purchasing an apartment in this complex. I/We have signed the application form for allotment and the Declaration after reading and understanding the same. All the terms, condition obligations, considerations etc. contained therein are fully acceptable to and agreeable by me/us and I/we confirm my/our unconditional acceptance of the same. I/We agree to sign your standard agreement for sale on stamp papers as per your requirements within 15 days of this booking. Or as and when requested.',
- 'The layout plans and building plans, dimensions elevation, colour scheme, specifications of the building(s)/ complex of the apartment are tentative and subject to variation. The owner/Developer may effect such variations, additions, alterations, deletions and /or modifications therein as it may, at its sole discretion, deem appropriate and fit or as may be directed by any competent authority. No complain regarding design, layout and accommodation shall be entertained.'];
+ 'I/We acknowledge receipt of the dated booking schedule, applicable sanctioned plans, specifications, cost sheet and draft Agreement for Sale. The parties will record a mutually agreed signing date after delivery of the complete pack. The agreement will be executed and registered before collections exceed the statutory advance limit.',
+ 'The Promoter will build to the sanctioned plans and agreed specifications. Changes will be communicated in writing and made only with the approvals, professional certification and prior written consents required by law. Statutory rights and remedies apply.',
+ 'I/We acknowledge receipt of the signed booking schedule identifying the unit, carpet area, total price, payment milestones, parking, possession commitment and agreed offers. I/We have identified any financing condition in that schedule. My/our rights under applicable law remain available.'];
 const SPECIAL=[
- 'Advance Maintenance charges, deposits, electrical meter deposit, electrical connection charges, water connection charges, documentation/legal charges, Society formation charges and other charges applicable, shall be separately charged along with necessary taxes as and when applicable, thereon.',
- 'If the Allotee(s) fail to take possession within Thirty (30) days from the date of intimation in writing by Developer, then the Allotee(s) shall be liable to pay holding charges to Developers as per the decision of the developer for the entire period of such delay. Furthermore, no request for work/repairs/correction shall be entertained by the Developer after the above time has passed.',
- 'Right-to-use car parking facility will be provided in the complex subject to availability. It comprises of Open & Covered parking, Parking spaces will be allotted by the Developer. Car Parking space can be dependent, independent, covered by building, basement or asbestos shed as builder may deem fit. The total number of car parks as mentioned in the marketing documents and/or brochures are merely indicative and the exact number thereof can only be known after completion of the respective building/tower. It is further agreed that in case the number of application car parks are more than the actual number of car parks available, their allotment will be made on the basis of first applied first served depending upon the number of applications and the availability of the same on or before final possession. Jain group has the option to cancel allotment of parking space if payments are not made regularly.<br><br>Earmarking of specific parking space will be done at time of giving of possession of the Residential Apartment. Each allotted parking space will entitle the Allottee(s) the right to park only one vehicle In case of transfer of Residential Apartment, the right to use the parking space shall be automatically transferred along with the Residential Apartment.The right to use the parking space under no circumstances is separately transferable. The right to use parking space(s) shall not conform upon the Allottee(s) any right of ownership of the space on which such parking facility is provided. Unallotted parking space, if any, shall continue to remain the property and in possession of Jain Group. It shall be the discretion of Jain Group to allot/use these unalloted parking spaces as it may decide, at its sole discretion.',
- 'The Allottee(s) shall from time to time sign all applications, papers, documents, maintenance agreement, electricity agreement and other revenant papers, as required in pursuance to the allotment and to do all acts, deeds and things as Jain Group may require in the interest of the complex and Apartment. In case of Joint Allotee, any document signed/accepted acknowledge by any one of the Allottee(s) shall be binding upon the other Allottee.',
- 'The Allottee(s) undertakes to join any society association of Residential Apartment Owners and to pay any fees, charges thereof and complete such documentation and formalities as may be deemed necessary by Jain Group in its sole discretion for this purpose.',
- 'Jain Group reserves the right to create changes on this complex for obtaining development and other finance from credit/financial intuition, bank or other person/body that has already or may hereafter advance credit, finance or loans to Jain Group and the Allottee(s) whenever asked in support of by Jain Group in this regard, shall give grant to Jain Group, his/her/their/its specific, full, free and unqualified consent and permission for doing the same and strict compliance of this condition on the part of the Allottee(s) shall be the essence of allotment of Residential Apartment. Failure on the part of the Allottee(s) to implement and comply with this essential condition will be treated as the breach of the said Allotment Letter and/or the Agreement (as the case may be), and Developer shall thereupon be entitled to cancel and terminate the said Allotment Letter and/or the Agreement (as the case may be). However on or before the execution of the Sale Deed, the respective Residential Apartment of the Alottee(s) will be free from all such encumberances.',
- 'The Allottee gives his irrevocable consent to become member of Association of Residential Apartment owners. The Association of Residential Apartment owners will be required to be a member of such apex body and will be required to contribute proportionately towards contingency fund and towards maintenance expenses of all such areas and facilities. However Developer will charge the individual Allottee(s), from the date of notice of possession the required maintenance fee till such time the Association of Residential Apartment owners take over the management and maintenance of the complex. In the event of the individual society/Association of Residential Apartment owners of each building is formed, Jain Group may retain the maintenance deposit till the completion of the complex for maintenance of common infrastructure. The balance deposit if any remaining shall be handed over hereafter either to the respective society/Association of Residential Apartment owners or to the Apex Body after adjusting all unpaid dues of any and all Allottees.',
- 'The Terms and Condition contained here shall be deemed to form part of the Agreement by the Applicant(s)/ Allottee(s) and all the allotment shall be strictly subject to these Terms and Conditions. All designs, measurements, specifications mentioned and stated therein are tentative and subject to changes.',
- 'The Allottee understands that conveyance/registration of the unit in question shall be effected after all formalities including society but not limited to Association formation are completed.The Allottee shall raise no objection towards the same.',
- 'In addition to the Applicant(s)/Allottee(s) liability to pay interest as mentioned herein above, the Applicant(s)/Allottee(s) shall be liable to pay and reimburse to Developer, all the cost, charges expenses and penalty/interest due to thereon, whatsoever, which are borne, paid and/or incurred by Developer for the purpose of enforcing payment of and recovering from the Applicant(s)/Allottee(s) any amount/s or duels whatsoever payable by the Applicant(s)/Allottee(s) under this Application Form or the Allotment Letter (when issued) or the Agreement Sale Deed (when executed).',
- 'All correspondence will be made with first Applicants at the address for correspondence on Developer\'s record initially indicated in the Application Form. Any change of address will have to be notified in writing to Developer\'s at its registered office and acknowledgement obtained for such change. In case there is a joint Allottee, all communication shall be sent by to the first Allottee and which shall for all purposes be considered as served on both Allottees. It is the responsibility of the Allottee to provide postal and email address as well as contact numbers. Inability to contact the customer and the resultant consequences are the sole responsibility/liability of the customer. The communication shall be deemed delivered and accepted by the customer unless otherwise objected.'];
+ 'Only lawful charges itemised in the signed cost sheet are payable separately. The sheet states their amount or calculation, due date and refund or adjustment terms. Government or utility charges passed through at actuals require supporting evidence.',
+ 'The Promoter will issue a written possession offer with the occupancy certificate and inspection arrangements when the unit is ready. Possession and lawful scheduled charges follow the applicable deadline and Agreement for Sale. Qualifying defects notified within five years of handover will be rectified without charge within 30 days, with statutory remedies preserved.',
+ 'The parking schedule specifies any included lawful parking entitlement, type, dimensions, location or allocation process and price, if permitted. Open parking remains common and is managed under approved rules. A paid parking entitlement may be cancelled only for stated grounds after written notice and opportunity to cure. If promised parking cannot be delivered, the buyer may agree to an equivalent lawful alternative or receive the attributable refund, with other remedies preserved. Any appurtenant right follows the apartment and is not separately transferable.',
+ 'Allottees will complete documents reasonably required by law or the Agreement for Sale. Joint buyers may name a routine contact. Material changes, consent, cancellation, transfer or settlement require all affected buyers’ signatures or valid legal authority.',
+ 'The Promoter will facilitate formation of the association under applicable law. Allottees will participate and complete lawful membership formalities. Fees arise only under applicable law, disclosed terms or valid association rules.',
+ 'The Promoter will disclose existing project encumbrances and the unit-release process. It will obtain the applicable lender NOC or release and convey clear title. After execution of the Agreement for Sale, the Promoter will not mortgage or charge the contracted apartment. No blanket financing consent is required from the allottee.',
+ 'Maintenance charges, where lawfully payable, start on the disclosed possession trigger and follow the signed budget and allocation method. The Promoter will hand the association itemised accounts and the unspent fund balance at maintenance takeover. Individual arrears will be tracked separately. Any shared-facility contribution requires a disclosed lawful arrangement and allocation basis.',
+ 'Applicable law and the registered Agreement for Sale govern the sale. Booking terms apply only to the extent consistent with them and cannot limit allottee rights. Specifications and schedules may be changed only as permitted by law.',
+ 'The Promoter will execute and register conveyance within the applicable statutory and Agreement for Sale timeline, subject to lawful unit-specific dues and stamp and registration requirements. Association formation will not by itself defer unit conveyance. Common-area title and records will be transferred as required by law.',
+ 'Overdue valid demands bear prescribed interest as applicable. Recovery costs are payable only to the extent awarded by a competent forum or expressly recoverable under applicable law. The Promoter will provide an itemised demand and applicable cure notice.',
+ 'Routine updates may go to the nominated contact. Formal notices will be sent to each allottee at the recorded email and postal address using the Agreement for Sale notice procedure. Contact updates will be acknowledged. Proof of service will be retained and silence does not constitute acceptance.',
+ 'The Promoter will issue itemised demands linked to the signed payment schedule, with milestone evidence where relevant. Any cancellation for buyer default requires reasonable cause, written notice, the contractual cure period and an itemised settlement.',
+ 'If the Promoter fails to deliver possession as required by the Agreement for Sale and applicable law, the allottee may withdraw and claim refund with prescribed interest and applicable compensation, or remain and claim prescribed interest for each month of delay until handover. The Promoter will notify buyers of material delays and provide the basis for any extension.',
+ 'The Promoter will publish its booking, accounts and defect-reporting contacts. Requests will be acknowledged with a reference number. Buyers may pursue remedies before WBRERA or other competent forums under applicable law.',
+ 'The signed schedule identifies promised amenities, their phase, agreed delivery milestones and any shared access or cost allocation. Changes follow the consent and disclosure requirements under applicable law.'];
 function stepTerms(){
   const co=CONF.company||'';
-  const list=function(arr){ return '<ol>'+arr.map(function(t){ return '<li>'+esc(t.split('Dream Gateway Hotels Ltd.').join(co)).replace(/&lt;br&gt;&lt;br&gt;/g,'<br><br>')+'</li>'; }).join('')+'</ol>'; };
+  const list=function(arr){ return '<ol>'+arr.map(function(t){ return '<li>'+esc(t.split('{company}').join(co)).replace(/&lt;br&gt;&lt;br&gt;/g,'<br><br>')+'</li>'; }).join('')+'</ol>'; };
   /* 13 Nov 2026: terms first, then the cost sheet (as pictures), and the tick to agree comes last. There is no signature any more. */
   return card('','','Terms & conditions','Open each section to read it in full.',
-      '<details class="t"><summary>Terms of application (15)</summary>'+list(TERMS)+'</details>'
-      +'<details class="t"><summary>Declaration (2)</summary>'+list(DECL)+'</details>'
-      +'<details class="t"><summary>Special Conditions (11)</summary>'+list(SPECIAL)+'</details>')
+      '<details class="t"><summary>Terms and Conditions ('+TERMS.length+')</summary>'+list(TERMS)+'</details>'
+      +'<details class="t"><summary>Declaration ('+DECL.length+')</summary>'+list(DECL)+'</details>'
+      +'<details class="t"><summary>Special Conditions ('+SPECIAL.length+')</summary>'+list(SPECIAL)+'</details>')
     // 19 Nov 2026: the cost sheet is at the top of the form AND here again, just before the customer agrees to it (Ayush: "why is there no cost sheet in the Terms page")
     +(COST.meta?card('','','Cost sheet','Prepared for you by our Sales team. Tap a page to zoom in; you can download it too.',costBody()):'')
     +card('','','Agreement','',
@@ -422,9 +439,9 @@ function stepTerms(){
 // The Terms, Declaration and Special Conditions, folded - for the submitted form (19 Nov 2026: "in this page ... collapsible")
 function termsBlock(){
   const co=CONF.company||'';
-  const list=function(arr){ return '<ol>'+arr.map(function(t){ return '<li>'+esc(t.split('Dream Gateway Hotels Ltd.').join(co)).replace(/&lt;br&gt;&lt;br&gt;/g,'<br><br>')+'</li>'; }).join('')+'</ol>'; };
+  const list=function(arr){ return '<ol>'+arr.map(function(t){ return '<li>'+esc(t.split('{company}').join(co)).replace(/&lt;br&gt;&lt;br&gt;/g,'<br><br>')+'</li>'; }).join('')+'</ol>'; };
   return card('','','Terms & conditions','Accepted when the form was submitted. Open a section to read it.',
-    '<details class="t"><summary>Terms of application ('+TERMS.length+')</summary>'+list(TERMS)+'</details>'
+    '<details class="t"><summary>Terms and Conditions ('+TERMS.length+')</summary>'+list(TERMS)+'</details>'
     +'<details class="t"><summary>Declaration ('+DECL.length+')</summary>'+list(DECL)+'</details>'
     +'<details class="t"><summary>Special Conditions ('+SPECIAL.length+')</summary>'+list(SPECIAL)+'</details>');
 }
@@ -464,22 +481,12 @@ function check(step){
   const need=function(k,msg,lbl){ if(!String(get(k)||'').trim()){ ERR[k]=msg||'Please fill this in'; MISSING.push([k,lbl||msg]); } };
   const bad=function(k,msg,lbl){ ERR[k]=msg; MISSING.push([k,lbl||msg]); };
   if(step===0){
-    const pans={}, aads={};
     S.applicants.forEach(function(a,i){ const p='applicants.'+i+'.', who=i?'Applicant '+(i+1)+': ':'';
       need(p+'full_name','Please write the full name',who+'Full name'); need(p+'relation_name',null,who+(a.relation==='W/o'?"Husband's":"Father's")+' name');
       if(i===0) need(p+'dob','Please choose the date of birth','Date of birth');
       if(a.dob&&a.dob>todayISO()) bad(p+'dob','The date of birth cannot be in the future',who+'Date of birth');
       if(a.anniversary&&a.anniversary>todayISO()) bad(p+'anniversary','The anniversary cannot be in the future',who+'Marriage anniversary');
-      const pan=a.pan.toUpperCase(), aad=a.nationality==='India'?a.aadhaar.replace(/\s/g,''):'';
-      if(a.nationality==='India'&&!aad) bad(p+'aadhaar','Please write the Aadhaar number',who+'Aadhaar number');
-      if(!pan) bad(p+'pan','Please write the PAN number',who+'PAN number');
-      else if(pan&&!PAN_RE.test(pan)) bad(p+'pan','PAN should look like ABCDE1234F',who+'PAN number');
-      else if(pan&&pans[pan]!=null) bad(p+'pan','Same PAN as applicant '+(pans[pan]+1)+' - each applicant has their own',who+'PAN number repeated');
-      if(pan) pans[pan]=pans[pan]==null?i:pans[pan];
-      if(aad&&!/^\d{12}$/.test(aad)) bad(p+'aadhaar','Aadhaar should be 12 digits',who+'Aadhaar number');
-      else if(aad&&aads[aad]!=null) bad(p+'aadhaar','Same Aadhaar as applicant '+(aads[aad]+1)+' - each applicant has their own',who+'Aadhaar number repeated');
-      if(aad) aads[aad]=aads[aad]==null?i:aads[aad];
-    });
+    });   // PAN / Aadhaar / passport numbers are checked on the KYC documents page (step 6) since 4 Dec 2026
     if(COST.meta&&!S.cost_seen) bad('cost_seen','Please open the Cost Sheet and Payment Plan and read it','Open the Cost Sheet and Payment Plan');
   }
   if(step===1){
@@ -505,12 +512,27 @@ function check(step){
     if(S.pay.mode==='Demand Draft') need('pay.bank',null,'Bank');
     if(SHOW_SALES_FIELDS&&S.sales!=='Direct') need('sales_name',null,'Agent / channel partner name');
   }
-  if(step===5) S.applicants.forEach(function(a,i){ const who=(a.full_name||('Applicant '+(i+1)))+': ', F0=FILES[i]||blankFiles();
-    if(a.nationality!=='India'){ if(!F0.passport.length) bad('doc.'+i+'.passport','Please attach the passport',who+'Passport');
+  if(step===5){ const pans={}, aads={};
+    S.applicants.forEach(function(a,i){ const who=(a.full_name||('Applicant '+(i+1)))+': ', F0=FILES[i]||blankFiles(), p='applicants.'+i+'.';
+      const foreign=a.nationality!=='India';
+      if(foreign){ if(!F0.passport.length) bad('doc.'+i+'.passport','Please attach the passport',who+'Passport'); }
       if(!F0.pan.length) bad('doc.'+i+'.pan','Please attach the PAN card',who+'PAN card');
-      if(!String(a.passport||'').trim()) bad('applicants.'+i+'.passport','Please write the passport number',who+'Passport number'); return; }
-    if(!F0.pan.length) bad('doc.'+i+'.pan','Please attach the PAN card',who+'PAN card');
-    if(!F0.aadhaar.length) bad('doc.'+i+'.aadhaar','Please attach the Aadhaar card',who+'Aadhaar card'); });
+      if(!foreign&&!F0.aadhaar.length) bad('doc.'+i+'.aadhaar','Please attach the Aadhaar card',who+'Aadhaar card');
+      // the numbers (4 Dec 2026: asked here, under their card, and read from it). A card still being read: wait a moment rather than call the box empty.
+      const wait=function(k){ if(KYC_BUSY.has(p+k)){ bad(p+k,'One moment - reading your card','Wait a moment: reading the '+({pan:'PAN',aadhaar:'Aadhaar',passport:'passport'}[k])+' card'); return true; } return false; };
+      // no card yet: its number box is shut, and the missing card is already listed - no second complaint about the number
+      if(foreign&&F0.passport.length&&!wait('passport')&&!String(a.passport||'').trim()) bad(p+'passport','Please write the passport number',who+'Passport number');
+      const pan=String(a.pan||'').toUpperCase().replace(/\s/g,'');
+      if(!wait('pan')){
+        if(!pan){ if(F0.pan.length) bad(p+'pan','Please write the PAN number',who+'PAN number'); }
+        else if(!PAN_RE.test(pan)) bad(p+'pan','PAN should look like ABCDE1234F',who+'PAN number');
+        else if(pans[pan]!=null) bad(p+'pan','Same PAN as applicant '+(pans[pan]+1)+' - each applicant has their own',who+'PAN number repeated');
+        if(pan) pans[pan]=pans[pan]==null?i:pans[pan]; }
+      if(!foreign&&!wait('aadhaar')){ const aad=String(a.aadhaar||'').replace(/\s/g,'');
+        if(!aad){ if(F0.aadhaar.length) bad(p+'aadhaar','Please write the Aadhaar number',who+'Aadhaar number'); }
+        else if(!/^\d{12}$/.test(aad)) bad(p+'aadhaar','Aadhaar should be 12 digits',who+'Aadhaar number');
+        else if(aads[aad]!=null) bad(p+'aadhaar','Same Aadhaar as applicant '+(aads[aad]+1)+' - each applicant has their own',who+'Aadhaar number repeated');
+        if(aad) aads[aad]=aads[aad]==null?i:aads[aad]; } }); }
   if(step===6){ if(!S.terms_accepted) bad('terms_accepted','Please tick to accept the terms','Accept the terms'); }
   return !MISSING.length;
 }
@@ -697,8 +719,35 @@ async function uploadKyc(ai,kind,file){
     const r=await fetch(FN,{method:'POST',body:fd}); const jj=await r.json().catch(function(){ return {}; });
     if(!r.ok||!jj.ok) throw new Error(jj.error||'The file did not upload - please try again');
     if(FILES[ai]) FILES[ai][kind].push({saved:true,id:jj.file.id,name:jj.file.name,ext:jj.file.ext});
-    delete ERR['doc.'+ai+'.'+kind]; render(); scheduleSync();
+    delete ERR['doc.'+ai+'.'+kind];
+    const rp='applicants.'+ai+'.'+kind;
+    const readIt=/^(pan|aadhaar|passport)$/.test(kind)&&jj.file.id&&!KYC_BUSY.has(rp)&&(!String(get(rp)||'').trim()||KYC_AUTO.has(rp));   // a number the customer typed is left alone
+    if(readIt) KYC_BUSY.add(rp);
+    render(); scheduleSync();
+    if(readIt) kycRead(ai,kind,jj.file.id);
   }catch(e){ toast(e.message||'The file did not upload - please try again'); }
+}
+/* The card is already uploaded and kept. Here its number is read (up to 3 tries, 90 seconds at the most); a number that comes back is put in the box (and
+   checked again by the form's own PAN / Aadhaar checks); nothing coming back, for any reason, only opens the box - the customer is shown no error, no Retry. */
+async function kycRead(ai,kind,fileId){
+  const path='applicants.'+ai+'.'+kind, t0=Date.now(); let value='';
+  for(let n=0;n<3&&!value&&Date.now()-t0<60000;n++){
+    const ac=new AbortController(), tm=setTimeout(function(){ ac.abort(); },35000);
+    try{
+      const r=await fetch(KYC_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:TOKEN,file_id:fileId}),signal:ac.signal});
+      const jj=await r.json().catch(function(){ return {}; });
+      if(r.ok&&jj&&jj.ok&&jj.status==='read'&&jj.value) value=String(jj.value);
+    }catch(e){ /* the box simply opens */ }
+    clearTimeout(tm);
+  }
+  KYC_BUSY.delete(path);
+  // only if that card is still attached (the customer may have removed it meanwhile) and the box is still empty or holds an earlier read
+  const still=FILES[ai]&&(FILES[ai][kind]||[]).some(function(f){ return f.id===fileId; });
+  if(value&&still&&(!String(get(path)||'').trim()||KYC_AUTO.has(path))){
+    if(kind==='aadhaar') value=value.replace(/\D/g,'').slice(0,12).replace(/(\d{4})(?=\d)/g,'$1 ');
+    set(path,value); KYC_AUTO.add(path); delete ERR[path]; MISSING=MISSING.filter(function(m){ return m[0]!==path; });
+  }
+  render();
 }
 function getIn(o,path){ return path.split('.').reduce(function(x,k){ return x==null?x:x[k]; },o); }
 function setIn(o,path,v){ const ks=path.split('.'); let c=o; for(let i=0;i<ks.length-1;i++){ if(c[ks[i]]==null||typeof c[ks[i]]!=='object') c[ks[i]]=/^\d+$/.test(ks[i+1])?[]:{}; c=c[ks[i]]; } c[ks[ks.length-1]]=v; }
@@ -832,7 +881,8 @@ async function bootLink(){
 // ---------------------------------------------------------------- events
 document.addEventListener('input',function(e){
   const k=e.target.getAttribute&&e.target.getAttribute('data-k'); if(!k) return;
-  if(LOCK.has(k)) return;
+  if(LOCK.has(k)||KYC_BUSY.has(k)) return;
+  KYC_AUTO.delete(k);   // typed by the customer from here on
   let v=e.target.value;
   if(/\.(pan|passport|full_name|relation_name|spouse)$|flat_no$|pay\.ref$/.test(k)) v=v.toUpperCase();
   if(/aadhaar$/.test(k)){ const d=v.replace(/\D/g,'').slice(0,12); v=d.replace(/(\d{4})(?=\d)/g,'$1 '); }
@@ -860,6 +910,9 @@ document.addEventListener('change',function(e){
     FILES[+parts[0]][parts[1]].push(f); delete ERR['doc.'+parts[0]+'.'+parts[1]]; render(); }
 });
 document.addEventListener('click',function(e){
+  // a number box still shut because its card is not uploaded: say so, right under the box
+  const nb=e.target.closest&&e.target.closest('[data-needcard]');
+  if(nb){ const m=nb.querySelector('.err'); if(m){ m.textContent='Please upload the '+nb.getAttribute('data-needcard')+' first - its number is then filled in for you.'; nb.classList.add('bad','nudge'); clearTimeout(nb._nt); nb._nt=setTimeout(function(){ nb.classList.remove('bad','nudge'); m.textContent=''; },4000); } return; }
   const li=e.target.closest&&e.target.closest('[data-jump]');
   if(li){ const f=$(li.getAttribute('data-jump')); if(f){ f.scrollIntoView({behavior:'smooth',block:'center'}); const i=f.querySelector('input,textarea,button'); if(i) setTimeout(function(){ i.focus({preventScroll:true}); },400); } return; }
   const b=e.target.closest&&e.target.closest('button'); if(!b) return;
@@ -891,7 +944,9 @@ document.addEventListener('click',function(e){
   if(b.dataset.rmno){ render(); return; }
   if(b.dataset.addwhy){ S.why.push(''); save(); render(); const ins=document.querySelectorAll('[data-k^="why."]'); ins[ins.length-1].focus(); return; }
   if(b.dataset.rmwhy){ S.why.splice(+b.dataset.rmwhy,1); save(); render(); return; }
-  if(b.dataset.delfile){ const p=b.dataset.delfile.split('|'); FILES[+p[0]][p[1]].splice(+p[2],1); save(); render(); return; }
+  if(b.dataset.delfile){ const p=b.dataset.delfile.split('|'); FILES[+p[0]][p[1]].splice(+p[2],1); const np='applicants.'+p[0]+'.'+p[1]; KYC_BUSY.delete(np);
+    if(KYC_AUTO.has(np)&&!FILES[+p[0]][p[1]].length){ set(np,''); KYC_AUTO.delete(np); }   // a number read from a card goes with that card; a typed one stays
+    save(); render(); return; }
   // Edit on the review page (23 Nov 2026, Ayush): the page opens with the Cost Sheet panel CLOSED, not left open from before
   if(b.dataset.go){ if(S.step===STEPS.length-1) FROM_REVIEW=true; COST_OPEN=false; go(+b.dataset.go); return; }
   if(b.dataset.back){ if(FROM_REVIEW){ FROM_REVIEW=false; go(STEPS.length-1); return; } go(S.step-1); return; }

@@ -1,0 +1,331 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>Project Documents - JainE</title>
+<!--
+  PROJECT DOCUMENTS ON THE CUSTOMER PORTAL (landscape 1920x1080), built the same way as the Wow Moments video.
+  Every JainE screen is real: states/dNN.html are snapshots of localhost JainE taken 3 Dec 2026 - Home, Customer
+  Portal Admin, its Documents tab with DREAM EXOTICA chosen, the files and folder in the upload queue, the upload
+  running and done. Nothing was uploaded: the queue and the finished list were put in the page only for the
+  snapshot. The file and folder pickers (files_N.png, folder_N.png) are pictures of the real Windows dialogs on
+  this PC, opened on Documents\Dream Exotica, exactly as Chrome opens them. The two dropdown lists and Chrome's
+  "Upload files to this site?" prompt are drawn (a native list is not part of the page).
+  window.seek(t) draws the frame at t seconds; ?t=NN starts the live preview from second NN.
+-->
+<link rel="stylesheet" href="/vendor/inter/inter.css">
+<link rel="stylesheet" href="/vendor/font-awesome/css/all.min.css">
+<style>
+  html,body{margin:0;background:#0b1220;overflow:hidden}
+  #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:#fff;transform-origin:0 0;font-family:Inter,system-ui,sans-serif}
+  #cam{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
+  #cam iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;opacity:0;background:#fff;pointer-events:none}
+  #fx{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none;z-index:2}
+  .hl{position:absolute;border-radius:10px;opacity:0}
+  .ripple{position:absolute;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;border:4px solid #e0121c;opacity:0}
+  .tag{position:absolute;background:#e0121c;color:#fff;font-weight:800;font-size:22px;padding:9px 18px;border-radius:999px;opacity:0;white-space:nowrap}
+  #cursor{position:absolute;left:0;top:0;width:34px;height:34px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35));z-index:9}
+  #cap{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);display:flex;align-items:center;gap:18px;
+    background:rgba(15,23,42,.93);color:#fff;padding:18px 30px 18px 18px;border-radius:18px;max-width:1560px;opacity:0;z-index:8}
+  #cap.top{bottom:auto;top:26px}
+  #cap .n{flex:none;min-width:46px;height:46px;padding:0 6px;box-sizing:border-box;border-radius:12px;background:#e0121c;color:#fff;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center}
+  #cap .t{font-size:30px;font-weight:700;line-height:1.25}
+  #cap .s{font-size:21px;font-weight:500;color:#cbd5e1;margin-top:4px;line-height:1.3}
+  .card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;z-index:10;background:#fff}
+  .card .bar{width:120px;height:8px;border-radius:4px;background:#e0121c;margin-bottom:34px}
+  .card h1{margin:0;font-size:84px;font-weight:800;color:#0f172a;letter-spacing:-2px;display:flex;align-items:center;gap:26px}
+  .card h1 i{color:#e0121c;font-size:70px}
+  .card p{margin:24px 0 0;font-size:36px;color:#475569;font-weight:500;text-align:center;line-height:1.35}
+  #logo img{width:760px}
+  /* the Windows file / folder dialog (real captures) */
+  #dlgDim{position:absolute;inset:0;background:rgba(15,23,42,.18);opacity:0;z-index:3}
+  #dlg{position:absolute;left:252px;top:150px;width:1416px;height:874px;opacity:0;z-index:4;box-shadow:0 24px 70px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.25);border-radius:8px;overflow:hidden;background:#fff}
+  #dlg img{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0}
+  /* a native dropdown list, drawn */
+  #dd{position:absolute;background:#fff;border:1px solid #767676;box-shadow:0 6px 18px rgba(0,0,0,.25);opacity:0;z-index:3;font-family:Inter,system-ui,sans-serif;color:#111;overflow:hidden;transform-origin:0 0}
+  #dd div{padding:0 10px;white-space:nowrap;display:flex;align-items:center}
+  #dd div.on{background:#cfe3ff}
+  /* Chrome's "Upload files to this site?" prompt, drawn */
+  #cp{position:absolute;left:50%;top:150px;width:560px;transform:translateX(-50%);background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:26px 28px 22px;opacity:0;z-index:5;font-family:"Segoe UI",Inter,system-ui,sans-serif;box-sizing:border-box}
+  #cp h3{margin:0 0 14px;font-size:22px;font-weight:600;color:#1f1f1f}
+  #cp p{margin:0 0 24px;font-size:17px;color:#444;line-height:1.45}
+  #cp .b{display:flex;justify-content:flex-end;gap:10px}
+  #cp .b span{display:inline-flex;align-items:center;height:40px;padding:0 22px;border-radius:20px;font-size:16px;font-weight:600}
+  #cp .b .ok{background:#0b57d0;color:#fff}
+  #cp .b .no{border:1px solid #747775;color:#0b57d0}
+  #prog{position:absolute;left:0;bottom:0;height:5px;background:#e0121c;z-index:11}
+</style></head>
+<body>
+<div id="stage">
+  <div id="cam"></div>
+  <div id="fx"></div>
+  <div id="dd"></div>
+  <div id="dlgDim"></div>
+  <div id="dlg"><img id="files_0" src="files_0.png"><img id="files_1" src="files_1.png"><img id="files_2" src="files_2.png"><img id="files_3" src="files_3.png"><img id="folder_0" src="folder_0.png"><img id="folder_1" src="folder_1.png"></div>
+  <div id="cp"><h3>Upload 6 files to this site?</h3><p>This will upload all files from "Legal Documents". Only do this if you trust the site.</p><div class="b"><span class="ok" id="cpOk">Upload</span><span class="no">Cancel</span></div></div>
+  <svg id="cursor" viewBox="0 0 24 24"><path d="M4 2 L4 20 L9 15.5 L12.2 22 L15 20.7 L11.9 14.3 L18.5 14.3 Z" fill="#0f172a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  <div id="cap"><div class="n"></div><div><div class="t"></div><div class="s"></div></div></div>
+  <div class="card" id="intro"><div class="bar"></div><h1><i class="fa-solid fa-folder-open"></i>Project Documents</h1><p>Upload a project's files and folders -<br>every customer of that project sees them in their portal.</p></div>
+  <div class="card" id="outro"><div class="bar"></div><h1><i class="fa-solid fa-folder-open"></i>Project Documents</h1><p>Right project. Right document type. Upload.</p></div>
+  <div class="card" id="logo"><img src="logo.png" alt="Jain Group"></div>
+  <div id="prog"></div>
+</div>
+<script>
+'use strict';
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const lerp=(a,b,x)=>a+(b-a)*x;
+function track(kf,t){
+  if(t<=kf[0][0]) return kf[0].slice(1);
+  for(let i=1;i<kf.length;i++){ if(t<=kf[i][0]){ const a=kf[i-1],b=kf[i]; const x=ease(clamp((t-a[0])/(b[0]-a[0]||1),0,1)); return a.slice(1).map((v,j)=>lerp(v,b[j+1],x)); } }
+  return kf[kf.length-1].slice(1);
+}
+const STATES=['d01','d02','d03','d04','d05','d06','d07','d08'];
+const F={};
+const scroller=id=>id==='d01'||id==='d02'?F[id].contentDocument.querySelector('.sb-nav'):F[id].contentDocument.scrollingElement;
+function el(id,sel,text){ const d=F[id].contentDocument; let list=[...d.querySelectorAll(sel)];
+  if(text) list=list.filter(e=>text.test((e.innerText||e.textContent||'').trim())); return list[0]||null; }
+// rect of an element with the state scrolled to `top` (page states) - the scroll is put back after
+function rect(id,sel,text,pad,top){ const e=el(id,sel,text); if(!e){ console.warn('missing',id,sel,text); return [960,540,10,10]; }
+  const sc=scroller(id), keep=sc.scrollTop; if(top!=null) sc.scrollTop=top;
+  const r=e.getBoundingClientRect(); sc.scrollTop=keep; pad=pad||0; return [r.left-pad,r.top-pad,r.width+2*pad,r.height+2*pad]; }
+const mid=r=>[r[0]+r[2]/2,r[1]+r[3]/2];
+function loadAll(){
+  return Promise.all(STATES.map(id=>new Promise(res=>{
+    const f=document.createElement('iframe'); f.src='states/'+id+'.html'; f.onload=()=>{
+      const d=f.contentDocument;
+      d.querySelectorAll('[data-sl]').forEach(e=>{ e.scrollLeft=+e.dataset.sl; e.scrollTop=+e.dataset.st; });
+      d.querySelectorAll('input[data-ind]').forEach(e=>{ e.indeterminate=true; });
+      const st=d.createElement('style');
+      st.textContent='*{transition:none!important;animation:none!important;caret-color:transparent!important}html,body{overflow:hidden!important}.sb-nav{overflow:hidden!important}';
+      d.head.appendChild(st); res(); };
+    F[id]=f; document.getElementById('cam').appendChild(f);
+  })));
+}
+let SHOTS=[], CAM=[], CUR=[], CLICKS=[], CAPS=[], HLS=[], TAGS=[], CARDS=[], DLG=[], DDS=[], SCR={}, CP=null, DUR=0;
+window.VO_SEGS=[];
+const DK=1416/1231, DX=252, DY=150;              // the dialog picture: scale and place on the stage
+const dp=(x,y)=>[DX+x*DK, DY+y*DK];             // a point of the dialog picture, in stage pixels
+
+function build(){
+  const S=(a,b,id)=>SHOTS.push([a,b,id]);
+  const C=(t,s,cx,cy)=>CAM.push([t,s,cx,cy]);
+  const M=(t,p)=>CUR.push([t,p[0],p[1]]);
+  const K=t=>CLICKS.push(t);
+  const T=(a,b,n,t,s,top)=>CAPS.push([a,b,n,t,s||'',!!top]);
+  const H=(a,b,r,col)=>HLS.push([a,b,r,col||'#e0121c']);
+  const G=(a,b,txt,x,y)=>TAGS.push([a,b,txt,x,y]);
+
+  // intro
+  CARDS.push(['intro',0,3.4]);
+  C(0,1,960,540);
+
+  // 1 Home -> the sidebar scrolls to Customer Portal Admin
+  const NAV=scroller('d01'), navMax=NAV.scrollHeight-NAV.clientHeight;
+  SCR.d01=[[4.4,0],[6.2,navMax]]; SCR.d02=[[0,navMax]];
+  const lnk=rect('d01','a.sb-item',/^Customer Portal Admin$/,0);   // measured below with the sidebar scrolled
+  const sc=NAV.scrollTop; NAV.scrollTop=navMax; const lr=el('d01','a.sb-item',/^Customer Portal Admin$/).getBoundingClientRect(); NAV.scrollTop=sc;
+  const link=[lr.left,lr.top,lr.width,lr.height];
+  S(3.2,8.5,'d01');
+  M(3.4,[1100,560]); M(6.3,[700,700]);
+  T(3.8,8.6,'1','Open Customer Portal Admin','In the sidebar, under Stakeholder Portals');
+  M(7.3,mid(link)); K(7.7);
+  H(6.6,8.3,[link[0]-3,link[1]-3,link[2]+6,link[3]+6]);
+
+  // 2 Customer Portal Admin -> the Documents tab
+  S(8.5,11.4,'d02');
+  const tab=rect('d02','.tab',/^Documents$/,6);
+  T(8.6,11.6,'2','Select the Documents tab','');
+  M(9.0,[mid(link)[0]+120,mid(link)[1]-120]); M(10.2,mid(tab)); K(10.6);
+  H(9.4,11.3,tab);
+
+  // 3 Project documents: choose the project (DREAM ANANTA is only the first in the list)
+  S(11.4,16.7,'d03');
+  const card=rect('d03','.card',/^Project documents \(brochure/,0);
+  const proj=rect('d03','#cpaPdProject'), typ=rect('d03','#cpaPdType');
+  const zs=1.55, zc=[card[0]+card[2]/2+40, card[1]+300];
+  T(11.6,19.4,'3','Project Documents: choose the project','It opens on the first project in the list - pick the one you are uploading for');
+  C(11.8,1,960,540); C(12.7,zs,zc[0],zc[1]);
+  H(12.2,13.4,[card[0]-4,card[1]-4,card[2]+8,card[3]+8]);
+  M(12.9,[proj[0]+proj[2]-60,proj[1]+proj[3]/2]); K(13.6);
+  const projOpts=[...el('d03','#cpaPdProject').options].map(o=>o.text);
+  const ex=projOpts.indexOf('DREAM EXOTICA');
+  DDS.push({a:13.75,b:16.55,r:proj,opts:projOpts,hov:[[13.75,0],[14.3,0],[15.8,ex]],pick:16.3});
+  const optH=proj[3]*0.82;
+  M(14.3,[proj[0]+120,proj[1]+proj[3]+optH*0.5]); M(15.8,[proj[0]+120,proj[1]+proj[3]+optH*(ex+0.5)]); K(16.3);
+  S(16.7,19.6,'d04');
+  H(16.8,19.4,[proj[0]-5,proj[1]-5,proj[2]+10,proj[3]+10]);
+  G(17.0,19.4,'DREAM EXOTICA',proj[0]+proj[2]/2,proj[1]+proj[3]+16);
+
+  // 4 Document type
+  S(19.6,26.4,'d04');
+  T(19.6,24.8,'4','Choose the document type','Brochure, or Legal documentation');
+  M(20.1,[typ[0]+typ[2]-60,typ[1]+typ[3]/2]); K(20.8);
+  const typOpts=[...el('d04','#cpaPdType').options].map(o=>o.text);
+  DDS.push({a:20.95,b:23.25,r:typ,opts:typOpts,hov:[[20.95,1],[21.6,0],[22.4,1]],pick:22.95});
+  M(21.6,[typ[0]+110,typ[1]+typ[3]+optH*0.5]); M(22.4,[typ[0]+110,typ[1]+typ[3]+optH*1.5]); K(22.95);
+  H(23.3,24.8,[typ[0]-5,typ[1]-5,typ[2]+10,typ[3]+10]);
+
+  // 5 Choose files - the PC's own picker
+  const bf=rect('d04','button',/Choose files$/,4), bd=rect('d04','button',/Choose folder$/,4);
+  T(24.8,26.3,'5','Upload files: click Choose files','');
+  M(25.3,mid(bf)); K(25.9);
+  C(26.0,zs,zc[0],zc[1]); C(26.5,1,960,540);
+  DLG.push([26.5,32.0,'files']);
+  [[26.5,'files_0'],[28.15,'files_1'],[29.25,'files_2'],[30.35,'files_3']].forEach(([t,id],i,a)=>DLG.push([t,i<3?a[i+1][0]:32.0,id,1]));
+  T(26.5,32.0,'5','Your PC\'s own file picker opens','Click a file - hold Ctrl and click to pick several - then Open',true);
+  M(26.9,[960,540]); M(27.7,dp(300,188)); K(28.0);
+  M(28.7,dp(300,216)); K(29.1); G(28.6,30.8,'Ctrl + click',...(()=>{const p=dp(560,216);return [p[0],p[1]+10];})());
+  M(29.8,dp(300,244)); K(30.2);
+  M(31.1,dp(1062,730)); K(31.55);
+  S(26.4,32.1,'d04'); S(32.1,34.9,'d05');
+  const q5=rect('d05','#cpaPdQueue',null,6);
+  C(32.1,1,960,540); C(32.6,zs,zc[0],zc[1]+120);
+  H(32.6,34.8,q5);
+  T(32.1,34.9,'5','The files are listed, ready to upload','Each title is what customers will see - edit it if needed');
+  M(32.5,[q5[0]+q5[2]-40,q5[1]+q5[3]+30]);
+
+  // 6 Choose folder - a whole folder, its folders become sections
+  const bd5=rect('d05','button',/Choose folder$/,4);
+  S(34.9,41.9,'d05');
+  T(34.9,36.5,'6','Upload a whole folder: click Choose folder','');
+  C(34.9,zs,zc[0],zc[1]+120);
+  M(35.6,mid(bd5)); K(36.1);
+  C(36.2,zs,zc[0],zc[1]+120); C(36.6,1,960,540);
+  DLG.push([36.6,40.25,'folder']);
+  DLG.push([36.6,38.25,'folder_0',1]); DLG.push([38.25,40.25,'folder_1',1]);
+  T(36.6,40.3,'6','Pick the folder, then Upload','Every file inside comes along, sub-folders too',true);
+  M(37.1,[960,540]); M(37.8,dp(243,160)); K(38.1);
+  M(39.1,dp(1069,730)); K(39.75);
+  CP={on:40.35,off:41.95};
+  T(40.35,41.95,'6','Chrome checks once - click Upload','',true);
+  M(41.0,[1080,0]);   // set below, once the prompt is laid out
+  K(41.55);
+  S(41.9,47.8,'d06');
+  const sc6=scroller('d06'); sc6.scrollTop=220;
+  const qh=[...F.d06.contentDocument.querySelectorAll('#cpaPdQueue input[title^="Folder name"]')].map(e=>{const r=e.parentElement.getBoundingClientRect();return [r.left-3,r.top-3,r.width+6,r.height+6];});
+  sc6.scrollTop=0;
+  const q6=rect('d06','#cpaPdQueue',null,6,220);
+  C(41.95,1,960,540); C(42.7,1.3,q6[0]+q6[2]/2+60,q6[1]+q6[3]/2+30);
+  T(41.95,46.0,'6','Its folders become sections customers see','Untick anything customers should not see',true);
+  qh.forEach((r,i)=>H(42.8+i*.5,46.0,r));
+  M(42.4,[q6[0]+q6[2]-30,q6[1]+q6[3]/2]);
+
+  // 7 Upload
+  SCR.d06=[[0,0],[42.0,0],[42.7,220],[46.0,220],[46.9,330]]; SCR.d07=[[0,330]]; SCR.d08=[[0,330],[51.6,330],[52.9,430]];
+  const up=rect('d06','#cpaPdBtn',null,5,330);
+  T(46.0,49.9,'7','Click Upload','The button says how many files go up');
+  T(49.9,51.6,'7','Uploaded - 9 documents','');
+  C(46.0,1.3,q6[0]+q6[2]/2+60,q6[1]+q6[3]/2+30); C(46.9,1,960,540);
+  M(47.3,mid(up)); K(47.9);
+  H(47.0,48.2,up);
+  const q7=rect('d07','#cpaPdQueue',null,6,330);
+  C(48.0,1,960,540); C(48.7,1.3,q7[0]+q7[2]/2+60,q7[1]+q7[3]/2+30); C(49.7,1.3,q7[0]+q7[2]/2+60,q7[1]+q7[3]/2+30); C(50.3,1,960,540);
+  M(48.6,[q7[0]+q7[2]+60,q7[1]+q7[3]/2]);
+  S(47.8,49.9,'d07'); S(49.9,59,'d08');
+  const toast=rect('d08','.toast',null,6,330);
+  H(50.1,51.6,toast,'#16a34a');
+
+  // 8 what the project's customers see
+  const lst=rect('d08','#cpaPdList',null,8,430), lt=rect('d08','#cpaPdListTitle',null,4,430);
+  T(51.6,57.3,'8','Live for every DREAM EXOTICA customer','Customers who booked in DREAM EXOTICA see these in their Customer Portal, folder by folder');
+  C(51.6,1,960,540); C(53.0,1.12,lst[0]+lst[2]/2,lst[1]+lst[3]/2-60);
+  H(53.0,57.3,[lt[0],lt[1],lt[2],lt[3]]);
+  M(51.9,[1500,900]); M(53.2,[lst[0]+lst[2]-200,lst[1]+90]);
+
+  // outro, then the logo
+  CARDS.push(['outro',57.1,61.4]);
+  CARDS.push(['logo',60.8,64.8]);
+  DUR=64.8;
+  CUR.sort((a,b)=>a[0]-b[0]);
+  const holds=CLICKS.map(c=>{ const k=CUR.filter(x=>x[0]<=c).pop()||CUR[0]; return [[c-.05,k[1],k[2]],[c+.4,k[1],k[2]]]; }).flat();
+  CUR=CUR.concat(holds).sort((a,b)=>a[0]-b[0]);
+}
+// the Chrome prompt's Upload button, in stage pixels (the prompt is laid out by CSS)
+function fixPrompt(){ const c=$('cp'); c.style.opacity=1; const r=$('cpOk').getBoundingClientRect(), s=$('stage').getBoundingClientRect(), k=s.width/1920;
+  c.style.opacity=0; const p=[(r.left-s.left+r.width/2)/k,(r.top-s.top+r.height/2)/k];
+  CUR=CUR.map(x=>x[0]===41.0&&x[1]===1080?[41.0,p[0],p[1]]:x); CUR=CUR.map(x=>(x[0]===41.5||x[0]===41.95)&&x[2]===0?[x[0],p[0],p[1]]:x);
+  const keep=CUR.filter(x=>!(x[1]===1080&&x[2]===0)); CUR=keep; CUR.push([41.5,p[0],p[1]],[41.95,p[0],p[1]]); CUR.sort((a,b)=>a[0]-b[0]); }
+
+const $=id=>document.getElementById(id);
+let hlEls=[], ripEls=[], tagEls=[];
+function drawDialog(t){
+  const box=$('dlg'), dim=$('dlgDim'); const on=DLG.find(d=>!d[3]&&t>=d[0]&&t<d[1]);
+  if(!on){ box.style.opacity=0; dim.style.opacity=0; return false; }
+  const o=Math.min(1,(t-on[0])/.25,(on[1]-t)/.2); box.style.opacity=o; dim.style.opacity=o;
+  box.style.transform='scale('+(0.97+0.03*Math.min(1,(t-on[0])/.25))+')';
+  const img=DLG.find(d=>d[3]&&t>=d[0]&&t<d[1]);
+  [...box.querySelectorAll('img')].forEach(i=>i.style.opacity=img&&i.id===img[2]?1:0);
+  return true;
+}
+function drawDropdown(t,P,s){
+  const d=$('dd'); const x=DDS.find(q=>t>=q.a&&t<q.b);
+  if(!x){ d.style.opacity=0; return; }
+  if(d.dataset.k!==String(x.a)){ d.dataset.k=x.a; d.innerHTML=x.opts.map(o=>'<div>'+o.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>').join(''); }
+  const optH=x.r[3]*0.82, [px,py]=P(x.r[0],x.r[1]+x.r[3]);
+  d.style.left=px+'px'; d.style.top=py+'px'; d.style.width=(x.r[2]*s)+'px';
+  [...d.children].forEach(c=>{ c.style.height=(optH*s)+'px'; c.style.fontSize=(13.5*s)+'px'; });
+  let h=0; x.hov.forEach(([a,i])=>{ if(t>=a) h=i; }); if(t>=x.pick) h=x.hov[x.hov.length-1][1];
+  [...d.children].forEach((c,i)=>c.classList.toggle('on',i===h));
+  d.style.opacity=Math.min(1,(t-x.a)/.12,(x.b-t)/.1);
+}
+function seek(t){
+  let cardOn=false;
+  ['intro','outro','logo'].forEach(k=>{ const c=CARDS.find(x=>x[0]===k); let o=0;
+    if(c&&t>=c[1]&&t<c[2]+(k==='logo'?99:0)){
+      const fin=k==='intro'?1:(t-c[1])/(k==='logo'?.9:.6), fout=k==='logo'?1:(c[2]-t)/.6;
+      o=Math.min(1,fin,fout); }
+    o=clamp(o,0,1); $(k).style.opacity=o; if(o>.6) cardOn=true; });
+  $('intro').style.transform='translateY('+(Math.max(0,1-t/1.2)*30)+'px)';
+  STATES.forEach(id=>F[id].style.opacity=0);
+  SHOTS.forEach(([a,b,id])=>{ if(t>=a-.3&&t<b){ const o=clamp((t-(a-.3))/.3,0,1); if(+F[id].style.opacity<o) F[id].style.opacity=o; } });
+  Object.keys(SCR).forEach(id=>{ const v=Math.round(track(SCR[id],t)[0]); const sc=scroller(id); if(sc.scrollTop!==v) sc.scrollTop=v; });
+  const [s,cx,cy]=CAM.length?track(CAM.slice().sort((a,b)=>a[0]-b[0]),t):[1,960,540];
+  const tx=clamp(960-cx*s,1920-1920*s,0), ty=clamp(540-cy*s,1080-1080*s,0);
+  $('cam').style.transform='translate('+tx+'px,'+ty+'px) scale('+s+')';
+  const P=(x,y)=>[x*s+tx,y*s+ty];
+  hlEls.forEach(e=>e.style.opacity=0);
+  HLS.forEach((h,i)=>{ const e=hlEls[i]||(hlEls[i]=Object.assign(document.createElement('div'),{className:'hl'})); if(!e.parentNode) $('fx').appendChild(e);
+    if(t>=h[0]&&t<h[1]){ const [x,y]=P(h[2][0],h[2][1]); e.style.left=x+'px'; e.style.top=y+'px'; e.style.width=h[2][2]*s+'px'; e.style.height=h[2][3]*s+'px';
+      e.style.boxShadow='0 0 0 3px '+h[3]; e.style.opacity=Math.min(1,(t-h[0])/.25,(h[1]-t)/.25); } });
+  const dlgOn=drawDialog(t);
+  tagEls.forEach(e=>e.style.opacity=0);
+  TAGS.forEach((g,i)=>{ const e=tagEls[i]||(tagEls[i]=Object.assign(document.createElement('div'),{className:'tag'})); if(!e.parentNode) $('fx').appendChild(e);
+    if(t>=g[0]&&t<g[1]){ e.textContent=g[2]; const inD=dlgOn; const [x,y]=inD?[g[3],g[4]]:P(g[3],g[4]); e.style.zIndex=inD?6:0; e.style.left=(x-e.offsetWidth/2)+'px'; e.style.top=y+'px'; e.style.opacity=Math.min(1,(t-g[0])/.3,(g[1]-t)/.3); } });
+  $('fx').style.zIndex=dlgOn?6:2;
+  drawDropdown(t,P,s);
+  const cp=$('cp'); if(CP&&t>=CP.on&&t<CP.off){ cp.style.opacity=Math.min(1,(t-CP.on)/.2,(CP.off-t)/.15); } else cp.style.opacity=0;
+  const [mx,my]=CUR.length?track(CUR,t):[2000,1200];
+  const [px,py]=P(mx,my);
+  const cur=$('cursor'); const down=CLICKS.some(c=>t>=c&&t<c+.15);
+  cur.style.transform='translate('+(px-6)+'px,'+(py-4)+'px) scale('+(down?.85:1)+')';
+  cur.style.opacity=cardOn?0:1;
+  ripEls.forEach(e=>e.style.opacity=0);
+  CLICKS.forEach((c,i)=>{ const e=ripEls[i]||(ripEls[i]=Object.assign(document.createElement('div'),{className:'ripple'})); if(!e.parentNode) $('fx').appendChild(e);
+    if(t>=c&&t<c+.6){ const x=(t-c)/.6; const [cx2,cy2]=P(...track(CUR,c)); e.style.left=cx2+'px'; e.style.top=cy2+'px'; e.style.transform='scale('+(.3+x)+')'; e.style.opacity=1-x; } });
+  const c=CAPS.filter(c=>t>=c[0]&&t<c[1]).pop(); const cap=$('cap');
+  if(c&&!cardOn){ cap.querySelector('.n').textContent=c[2]; cap.querySelector('.t').textContent=c[3]; cap.querySelector('.s').textContent=c[4];
+    cap.querySelector('.s').style.display=c[4]?'':'none'; cap.classList.toggle('top',!!c[5]); cap.style.opacity=1; } else cap.style.opacity=0;
+  $('prog').style.width=(t/DUR*100)+'%';
+}
+/* VOICE TIMING (voice.mp3, ElevenLabs, Amay - the Wow Moments voice, 59.6 s, played from 0). The steps above were
+   laid out on a silent timeline; WARP maps video time (voice time) to that timeline: [voice time, silent time].
+   The voice times are word starts from speech-to-text (pd-words.json) - e.g. the Dream Exotica pick lands on
+   "Dream Exotica" (17.9 s), the Open click on "open" (31.9 s). Between two anchors time runs evenly. */
+const WARP=[[0,0],[5.3,3.4],[5.56,3.8],[7.6,7.7],[7.85,8.6],[9.3,10.6],[10.2,11.6],[13.3,13.6],[17.9,16.3],[18.98,19.6],[19.9,20.8],[22.3,22.95],
+  [23.38,24.8],[24.8,25.9],[25.92,26.5],[28.4,28.0],[29.6,29.1],[30.5,30.2],[31.9,31.55],[32.84,32.1],[35.06,34.9],[36.8,36.1],[38.3,38.1],
+  [39.4,39.75],[40.28,40.35],[42.0,41.55],[43.1,41.95],[47.75,46.0],[48.5,47.9],[49.3,49.9],[50.38,51.6],[56.1,57.1],[59.8,60.8],[63.8,64.8]];
+function warp(t){ for(let i=1;i<WARP.length;i++){ const a=WARP[i-1],b=WARP[i]; if(t<=b[0]) return a[1]+(b[1]-a[1])*clamp((t-a[0])/(b[0]-a[0]),0,1); } return WARP[WARP.length-1][1]+(t-WARP[WARP.length-1][0]); }
+const seekRaw=seek; window.seek=t=>seekRaw(warp(t));
+window.VO_SEGS=[[0,0,59.56,0]];
+
+function fit(){ const k=Math.min(innerWidth/1920,innerHeight/1080); const st=$('stage'); st.style.transform='scale('+k+')';
+  st.style.left=(innerWidth-1920*k)/2+'px'; st.style.top=(innerHeight-1080*k)/2+'px'; }
+const Q=new URLSearchParams(location.search);
+window.READY=loadAll().then(()=>new Promise(r=>setTimeout(r,600))).then(()=>{ fit(); build(); fixPrompt(); window.DURATION=WARP[WARP.length-1][0];
+  if(Q.has("render")){ $("prog").style.display="none"; seekRaw(0); return; }
+  addEventListener('resize',fit);
+  const t0=performance.now()-(+Q.get('t')||0)*1000;
+  const au=new Audio('voice.mp3'); let started=false; addEventListener('click',()=>{ if(!started){ started=true; au.currentTime=0; au.play(); } });
+  const DV=window.DURATION; (function loop(){ const t=started?au.currentTime+(au.ended?(performance.now()-t0)/1000:0):(performance.now()-t0)/1000; window.seek(t%(DV+1)); requestAnimationFrame(loop); })();
+});
+</script>
+</body></html>

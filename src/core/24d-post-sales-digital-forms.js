@@ -86,7 +86,7 @@ window.pdfOpen=async function(id){
     +pdfSec('About',[pdfRow('Profession',pf.kind),pdfRow('Company',pf.company),pdfRow('Designation',pf.designation),pdfRow('Gross income',pf.income),pdfRow('Community',pf.community),
         pdfRow('Heard about us from',d.heard==='Other'?d.heard_other:d.heard),pdfRow('Why this project',(d.why||[]).filter(Boolean).map((w,i)=>(i+1)+'. '+w).join('   '))])
     +pdfSec('Flat',[pdfRow('Block',fl.block),pdfRow('Floor',fl.floor),pdfRow('Flat',(fl.flat_no||'').toUpperCase()),pdfRow('Bedrooms',fl.bhk),pdfRow('Car park',(Array.isArray(fl.parkings)&&fl.parkings.length?fl.parkings:[fl.parking]).filter(Boolean).join(', ')),
-        pdfRow('Super built-up area',pr.sba?pr.sba+' sq.ft.':''),pdfRow('Rate per sq.ft.',[pr.basic&&'Basic '+pr.basic,pr.plc&&'PLC '+pr.plc,pr.flc&&'FLC '+pr.flc].filter(Boolean).join(' + ')),
+        pdfRow('Super built-up area',pr.sba?pr.sba+' sq.ft.':''),pdfRow('Carpet area',pr.carpet?pr.carpet+' sq.ft.':''),pdfRow('Rate per sq.ft.',[pr.basic&&'Basic '+pr.basic,pr.plc&&'PLC '+pr.plc,pr.flc&&'FLC '+pr.flc].filter(Boolean).join(' + ')),
         pdfRow('Estimated Sale Price',pr.total?'₹'+Number(pr.total).toLocaleString('en-IN'):''),pdfRow('Booking price',pr.booking?'₹'+Number(pr.booking).toLocaleString('en-IN'):''),pdfRow('Home loan',pr.loan==='Yes'?'Yes'+(pr.bank?' - '+pr.bank:''):pr.loan)])
     +pdfSec('Booking amount',[pdfRow('Booking amount',py.amount?'₹'+Number(py.amount).toLocaleString('en-IN'):''),pdfRow('Paid by',py.mode),pdfRow('Reference',py.ref),pdfRow('Bank / branch',[py.bank,py.branch].filter(Boolean).join(', ')),
         pdfRow('Date',pdfD(py.date)),pdfRow('Purpose',d.purpose),pdfRow('Booked through',(d.sales||'')+(d.sales_name?' - '+d.sales_name:'')),pdfRow('Lead ID',d.lead_id)])
@@ -244,6 +244,10 @@ const PG_CSS='<style>'
   +'.pg-card.pg-slim>label{display:block;margin:0;white-space:nowrap;width:130px;flex:none;font-size:12.5px;font-weight:500;color:#4b5563}'
   +'.pg-slim .ctl{flex:0 1 420px;min-width:0}.pg-slim .ctl.w{flex:0 1 700px}.pg-slim .pg-e{margin:0;flex:1 1 auto}'
   +'.pg-wrap>.pg-slim:first-child{margin-bottom:16px}.pg-cards+.pg-slim{margin-top:16px}'
+  /* 3 Dec 2026 (Ayush): the CP switch of Generate Form */
+  +'.pg-f label.pg-sw{display:inline-flex;align-items:center;gap:12px;cursor:pointer;margin:0;font-size:14px;font-weight:700;color:#1f2937;white-space:nowrap;position:relative}.pg-sw input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}'
+  +'.pg-sw i{display:block;width:44px;height:24px;border-radius:12px;background:#f1c4c7;border:1px solid #e3a3a8;position:relative;transition:.15s;flex:none;box-sizing:border-box}.pg-sw i:after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}'
+  +'.pg-sw input:checked+i{background:#b3171d;border-color:#b3171d}.pg-sw input:checked+i:after{left:22px}.pg-sw input:focus-visible+i{outline:2px solid #b3171d;outline-offset:2px}.pg-sw em{font-style:normal;font-size:12px;font-weight:600;color:#9aa1ad}.pg-sw input:checked~em{color:#b3171d}.pg-cpn{margin-top:10px}.pg-slim+.pg-slim{margin-top:16px}@media(max-height:820px){.pg-slim+.pg-slim{margin-top:12px}}'
   +'.pg-cost{display:flex;align-items:center;gap:10px;min-height:40px;min-width:0}.pg-cost .nm{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}'
   +'.pg-cost .sz{color:var(--pgm);font-size:13px;white-space:nowrap}.pg-cost .btn{flex:none}.pg-cost .pdf{color:#d9534f}.pg-cost .up{color:var(--pgm);font-size:13.5px}'
   +'@media(max-width:640px){.pg-card.pg-slim{flex-wrap:wrap;gap:6px}.pg-card.pg-slim>label{width:auto}.pg-slim .ctl,.pg-slim .ctl.w{flex:1 1 100%}}'
@@ -321,18 +325,20 @@ const pgBhkNorm=function(v){ const m=String(v||'').match(/(\d+(?:\.\d+)?)/); ret
 const PG_BOOKAMT={ananta:210000,dreamgurukul:210000,dreamworldcity:100000};
 const PG_BHK_AREA={ananta:[['2 BHK',940,1015],['3 BHK',1075,1405],['4 BHK',1790,1805]],dreamgurukul:[['2 BHK',860,875],['3 BHK',1225,1290]]};
 const pgBhkByArea=function(proj,sba){ const r=(PG_BHK_AREA[proj]||[]).filter(function(x){ return sba>=x[1]&&sba<=x[2]; })[0]; return r?r[0]:null; };
+// 3 Dec 2026: the stock list of some projects (Dream Eco City, Dream One, Dream Exotica, Dream World City) repeats the saleable area as built-up and carpet area, or has a carpet area above the built-up area: such a figure is NOT used (Sales types the carpet area). Gurukul and Ananta rows (carpet < built-up < saleable) are used.
+const pgCarpetOk=function(f){ const c=+f.carpet_sqft, b=+f.built_up_sqft, s=+f.sba_sqft; return c>0&&b>0&&s>0&&c<b&&b<s; };
 const pgNorm=function(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''); };
 async function pgInvLoad(){
   if(PG_INV.st) return; PG_INV.st='load';
   try{
     const all=async function(tbl,cols,fn){ let out=[],f=0; for(;;){ let q=sb.schema('postsales').from(tbl).select(cols); if(fn) q=fn(q); const r=await q.range(f,f+999); if(r.error) throw r.error; out=out.concat(r.data||[]); if((r.data||[]).length<1000) break; f+=1000; } return out; };
-    const res=await Promise.all([all('towers','id,project_id,name',function(q){ return q.is('deleted_at',null).order('id'); }), all('floors','id,floor_no',function(q){ return q.order('id'); }), all('flats','tower_id,floor_id,flat_code,status,sba_sqft,bhk',function(q){ return q.is('deleted_at',null).order('id'); })]);
+    const res=await Promise.all([all('towers','id,project_id,name',function(q){ return q.is('deleted_at',null).order('id'); }), all('floors','id,floor_no',function(q){ return q.order('id'); }), all('flats','tower_id,floor_id,flat_code,status,sba_sqft,built_up_sqft,carpet_sqft,bhk',function(q){ return q.is('deleted_at',null).order('id'); })]);
     const byProj={}; Object.keys(PG_INV_PROJ).forEach(function(k){ PG_INV_PROJ[k].forEach(function(id){ byProj[id]=k; }); });
     const label=function(t){ return PG_INV_TAG[t.project_id]?t.name+' ('+PG_INV_TAG[t.project_id]+')':t.name; };
     const tw={}, fn={}; res[0].forEach(function(t){ tw[t.id]=t; const k=byProj[t.project_id]; if(!k) return; const nm=(PG_INV.names[k]=PG_INV.names[k]||[]), lb=label(t); if(nm.indexOf(lb)<0) nm.push(lb); }); res[1].forEach(function(x){ fn[x.id]=x.floor_no; });
     res[2].forEach(function(f){ const t=tw[f.tower_id]; if(!t||!byProj[t.project_id]||!f.flat_code) return; const k=byProj[t.project_id], lb=label(t), nb=pgNorm(lb);
       const o=(PG_INV.blocks[k]=PG_INV.blocks[k]||{})[nb]=PG_INV.blocks[k][nb]||{name:lb,flats:[]};
-      o.flats.push({code:String(f.flat_code).toUpperCase(),floor:fn[f.floor_id]==null?null:Number(fn[f.floor_id]),st:f.status,bhk:pgBhkNorm(f.bhk)||pgBhkByArea(k,+f.sba_sqft),sba:f.sba_sqft!=null&&+f.sba_sqft>0?+f.sba_sqft:null}); });
+      o.flats.push({code:String(f.flat_code).toUpperCase(),floor:fn[f.floor_id]==null?null:Number(fn[f.floor_id]),st:f.status,bhk:pgBhkNorm(f.bhk)||pgBhkByArea(k,+f.sba_sqft),sba:f.sba_sqft!=null&&+f.sba_sqft>0?+f.sba_sqft:null,carpet:pgCarpetOk(f)?+f.carpet_sqft:null}); });
     Object.keys(PG_INV.blocks).forEach(function(k){ Object.keys(PG_INV.blocks[k]).forEach(function(b){ PG_INV.blocks[k][b].flats.sort(function(a,c){ return (a.floor||0)-(c.floor||0)||a.code.localeCompare(c.code,'en',{numeric:true}); }); }); });
     PG_INV.st='ok';
   }catch(e){ PG_INV.st=null; console.warn('flat stock',e); return; }
@@ -404,6 +410,8 @@ function pgFlatAuto(f){
       if(!b){ const bt=document.createElement('button'); bt.type='button'; bt.textContent=f.bhk; bt.setAttribute('onclick',"pgSeg(this,'pgBhk')"); w.querySelector('.pg-seg').appendChild(bt); b=bt; }
       w.querySelectorAll('.pg-seg button').forEach(function(x){ x.classList.toggle('on',x===b); }); h.value=f.bhk; } pgBhkLock(true,'Set from the flat record'); } else pgBhkLock(false);
   if(f.sba&&$('pgSba')) $('pgSba').value=String(Math.round(f.sba*100)/100);
+  // 3 Dec 2026: the carpet area comes from the flat list too (Sales can still change it); a value filled from one flat is cleared when the next flat has none
+  const ce=$('pgCarpet'); if(ce){ if(f.carpet){ ce.value=String(Math.round(f.carpet*100)/100); ce.dataset.auto='1'; } else if(ce.dataset.auto==='1'){ ce.value=''; ce.dataset.auto=''; } }
 }
 window.pgProjChange=function(){ const k=($('pgProject')||{}).value, p=(PG_PROJ.list||[]).filter(x=>x.key===k)[0]; if(p) pgProjApply(p); };
 async function pgProjInit(editRow){
@@ -505,7 +513,7 @@ window.pdfGenOpen=function(editRow){
       +f('pgName','Customer name','<input class="pg-in" id="pgName" style="text-transform:uppercase" autocomplete="off" placeholder="As on the PAN card" oninput="pgNameSync()">',{req:1})
     +'</div><div class="pg-bf" style="--c:minmax(0,1fr) minmax(0,1fr)">'
       +f('pgNat','Nationality',sel('pgNat',PDF_COUNTRIES.map(c=>c[0]),'India').replace('<select ','<select onchange="pgNatSync()" '))
-      +f('pgDob','Date of birth','<input class="pg-in" type="date" id="pgDob">',{opt:1})
+      +f('pgDob','Date of birth','<input class="pg-in" type="date" id="pgDob" max="'+new Date().toLocaleDateString('en-CA')+'">',{opt:1})
     +'</div></div>'
     +'<div class="pg-card"><h4>Contact</h4><div class="pg-bf" style="--c:minmax(0,1fr) minmax(0,1fr)">'
       +f('pgMobile','Mobile number','<div class="pg-row">'+sel('pgCc',codes,'+91','cc')+'<input class="pg-in" id="pgMobile" inputmode="tel" autocomplete="off" placeholder="98300 12345"></div>',{req:1})
@@ -529,13 +537,18 @@ window.pdfGenOpen=function(editRow){
        the amount in words under a number is gone; the car park (the one part that grows) is the last row. */
     +'<div class="pg-card pg-al"><h4>Size &amp; price</h4><div class="pg-bf" style="--c:minmax(0,1fr) minmax(0,1fr)">'
       +f('pgSba','Super built-up area','<div class="pg-suf"><input class="pg-in" id="pgSba" inputmode="decimal" autocomplete="off" placeholder="1325"><span>sq.ft.</span></div>',{req:1})
-      +f('pgTotal','Estimated Sale Price','<div class="pg-pre"><span>&#8377;</span><input class="pg-in" id="pgTotal" inputmode="numeric" autocomplete="off" placeholder="72,00,000" oninput="pgMoney(this)"></div>',{req:1})
+      +f('pgCarpet','Carpet area','<div class="pg-suf"><input class="pg-in" id="pgCarpet" inputmode="decimal" autocomplete="off" placeholder="980" oninput="this.dataset.auto=\'\'"><span>sq.ft.</span></div>',{req:1})
     +'</div><div class="pg-bf" style="--c:minmax(0,1fr) minmax(0,1fr)">'
+      +f('pgTotal','Estimated Sale Price','<div class="pg-pre"><span>&#8377;</span><input class="pg-in" id="pgTotal" inputmode="numeric" autocomplete="off" placeholder="72,00,000" oninput="pgMoney(this)"></div>',{req:1})
       +f('pgBook','Booking amount','<div class="pg-pre"><span>&#8377;</span><input class="pg-in" id="pgBook" inputmode="numeric" autocomplete="off" placeholder="1,00,000" oninput="pgMoney(this)"></div>',{req:1})
     +'</div><div class="pg-bf" style="--c:minmax(0,1fr);grid-row:span 2">'
       +f('pgPark','Car park','<div id="pgParkBox"></div>',{req:1})
     +'</div></div>'
     +'</div>'
+    /* 3 Dec 2026 (Ayush): CP toggle. On = the Channel Partner's name is compulsory, and the customer's Source (How did you come to know about the project) and Booked through
+       become Channel Partners and are locked for the customer (see prefill.locked in pdfGenerate). */
+    +'<div class="pg-card pg-slim pg-f" id="pgF_pgCpName"><label>Channel Partner</label><div class="ctl w"><label class="pg-sw"><input type="checkbox" id="pgCp" onchange="pgCpSync()"><i></i><span>CP booking</span><em id="pgCpState">No</em></label>'
+      +'<input class="pg-in pg-cpn" id="pgCpName" style="display:none;text-transform:uppercase" autocomplete="off" placeholder="Name of the Channel Partner" oninput="pgCpSync(1)"></div><div class="pg-e" id="pgE_pgCpName"></div></div>'
     +'<div class="pg-card pg-slim pg-f" id="pgF_pgCost"><label>Cost sheet <span class="r">*</span></label><div class="ctl w"><div class="pg-cost" id="pgCostBox"></div><input type="file" id="pgCostFile" accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="display:none" onchange="pgCostPick(this)"></div><div class="pg-e" id="pgE_pgCost"></div></div>'
     +'</div>'
     +'<div class="pg-wrap"><div class="pg-bar"><span class="msg" id="pgErr" style="color:var(--slate);font-weight:400">Name, mobile and email are pre-filled - the customer can correct them. Flat, size, price and booking amount are fixed for the customer. They fill in the rest (Aadhaar, PAN, address, payment proof).</span><button class="btn" onclick="pgClose()">Cancel</button><button class="btn" id="pgDraftBtn" onclick="pgSaveDraft()"><i class="fa-regular fa-floppy-disk"></i> Save draft</button><button class="btn btn-primary" id="pgGo" onclick="pdfGenerate()"><i class="fa-solid fa-link"></i> Generate link</button></div></div>'
@@ -550,6 +563,8 @@ window.pdfGenOpen=function(editRow){
 window.pgTab=function(t){ [['new','pgNew','pgT_new'],['drafts','pgDraftsWrap','pgT_drafts'],['list','pgListWrap','pgT_list']].forEach(function(x){ const on=x[0]===t; $(x[1]).style.display=on?'':'none'; $(x[2]).className=on?'on':''; }); };
 window.pgClose=function(){ const p=document.getElementById('pgPage'); if(p) p.remove(); };
 window.pgSeg=function(btn,id){ btn.parentNode.querySelectorAll('button').forEach(function(x){ x.classList.remove('on'); }); btn.classList.add('on'); $(id).value=btn.textContent.trim(); if(id==='pgBlock') pgInvRefresh(); else if(id==='pgFloor') pgInvFloor(); };
+window.pgCpSync=function(typing){ const on=!!($('pgCp')||{}).checked, n=$('pgCpName'); if(n) n.style.display=on?'':'none'; const st=$('pgCpState'); if(st) st.textContent=on?'Yes':'No';
+  if(on&&!typing&&n) n.focus(); const e=$('pgE_pgCpName'), fb=$('pgF_pgCpName'); if((!on||typing)&&e&&(!on||(n&&n.value.trim()))){ e.textContent=''; if(fb&&fb.classList) fb.classList.remove('bad'); } };
 window.pgNameSync=function(){ const c=$('pgContact'); if(c&&!c.dataset.touched) c.value=($('pgName').value||''); };
 window.pgNatSync=function(){ const n=PDF_COUNTRIES.filter(c=>c[0]===$('pgNat').value)[0]; if(n&&$('pgCc')) $('pgCc').value=n[1]; };
 window.pgMoney=function(inp){ if(inp.id==='pgBook') inp.dataset.touched=1; const d=inp.value.replace(/[^\d]/g,''); inp.value=d?Number(d).toLocaleString('en-IN'):''; const h=$('pgH_'+inp.id); if(h) h.textContent=pdfWords(d); };
@@ -557,8 +572,8 @@ window.pgMoney=function(inp){ if(inp.id==='pgBook') inp.dataset.touched=1; const
 // The boxes as they are now (a draft keeps them exactly like this, even half empty).
 function pgRaw(){ const g=id=>($(id)||{}).value||''; const c=$('pgContact');
   return {title:g('pgTitle'),nat:g('pgNat'),name:g('pgName'),dob:g('pgDob'),cc:g('pgCc'),mobile:g('pgMobile'),email:g('pgEmail'),contact:g('pgContact'),contactTouched:!!(c&&c.dataset&&c.dataset.touched),
-    block:g('pgBlock'),floor:g('pgFloor'),bhk:g('pgBhk'),park:(PG.parks||[])[0]||'',parks:(PG.parks||[]).slice(),flat:g('pgFlat'),sba:g('pgSba'),total:g('pgTotal'),book:g('pgBook'),
-    project:g('pgProject'),cost:PG.cost||null}; }
+    block:g('pgBlock'),floor:g('pgFloor'),bhk:g('pgBhk'),park:(PG.parks||[])[0]||'',parks:(PG.parks||[]).slice(),flat:g('pgFlat'),sba:g('pgSba'),carpet:g('pgCarpet'),total:g('pgTotal'),book:g('pgBook'),
+    project:g('pgProject'),cost:PG.cost||null,cp:!!($('pgCp')||{}).checked,cpName:g('pgCpName')}; }
 function pgFillRaw(r){
   const set=(id,val)=>{ const e=$(id); if(e&&val!=null) e.value=val; };
   // a draft of another project: the project is chosen first so its blocks / floors / bedrooms are the ones on the page (not while editing a link - its project is fixed)
@@ -572,18 +587,19 @@ function pgFillRaw(r){
   if('cost' in r){ PG.cost=(r.cost&&r.cost.path)?r.cost:null; pgCostDraw(); pgCostMsg(''); }
   set('pgTitle',r.title); set('pgNat',r.nat); set('pgName',r.name); set('pgDob',r.dob); set('pgCc',r.cc); set('pgMobile',r.mobile); set('pgEmail',r.email); set('pgContact',r.contact);
   if(r.contactTouched&&$('pgContact')) $('pgContact').dataset.touched=1;
-  seg('pgBlock',r.block); seg('pgFloor',r.floor); seg('pgBhk',r.bhk); set('pgFlat',r.flat); set('pgSba',r.sba); set('pgTotal',r.total); set('pgBook',r.book);
+  seg('pgBlock',r.block); seg('pgFloor',r.floor); seg('pgBhk',r.bhk); set('pgFlat',r.flat); set('pgSba',r.sba); set('pgCarpet',r.carpet); set('pgTotal',r.total); set('pgBook',r.book);
   const pk=Array.isArray(r.parks)&&r.parks.length?r.parks:(r.park?[r.park]:null); if(pk){ PG.parks=pk.map(String); pgParkDraw(); }
   const h=$('pgH_pgTotal'); if(h) h.textContent=pdfWords(String(r.total||'').replace(/[^\d]/g,''));
   const hb=$('pgH_pgBook'); if(hb) hb.textContent=pdfWords(String(r.book||'').replace(/[^\d]/g,''));
+  const cb=$('pgCp'); if(cb){ cb.checked=!!r.cp; set('pgCpName',r.cpName||''); pgCpSync(1); }
   pgInvRefresh(true);
 }
 // Editing a link: its details go back into the boxes.
 function pgFill(row){
   const v=(row.prefill&&row.prefill.values)||{}, a=(v.applicants&&v.applicants[0])||{}, c=v.contact||{}, fl=v.flat||{}, pr=v.price||{};
   pgFillRaw({title:a.title,nat:a.nationality,name:a.full_name,dob:a.dob,cc:c.cc,mobile:c.mobile,email:c.email,contact:c.contact_person,contactTouched:!!(c.contact_person&&c.contact_person!==a.full_name),
-    block:fl.block,floor:fl.floor,bhk:fl.bhk,park:fl.parking,parks:fl.parkings,flat:fl.flat_no,sba:pr.sba,total:pr.total?Number(pr.total).toLocaleString('en-IN'):'',book:pr.booking?Number(pr.booking).toLocaleString('en-IN'):'',
-    cost:row.prefill&&row.prefill.cost_sheet});
+    block:fl.block,floor:fl.floor,bhk:fl.bhk,park:fl.parking,parks:fl.parkings,flat:fl.flat_no,sba:pr.sba,carpet:pr.carpet,total:pr.total?Number(pr.total).toLocaleString('en-IN'):'',book:pr.booking?Number(pr.booking).toLocaleString('en-IN'):'',
+    cost:row.prefill&&row.prefill.cost_sheet,cp:!!(v.cp&&v.cp.on),cpName:(v.cp&&v.cp.name)||''});
   const n=$('pgEditNote'); if(n) n.innerHTML='<div class="pg-edit"><b>Editing the link for '+esc(a.full_name||'this customer')+'.</b> The link stays the same. The customer sees the new details the next time they open or refresh the form; what they have already typed stays.</div>';
   const g=$('pgGo'); if(g) g.innerHTML='<i class="fa-solid fa-floppy-disk"></i> Save changes';
   const d=$('pgDraftBtn'); if(d) d.style.display='none';
@@ -592,22 +608,27 @@ window.pdfGenerate=async function(){
   const g=id=>($(id)||{}).value||'';
   const fails=[]; const bad=(id,m)=>fails.push([id,m]);
   const name=g('pgName').trim().toUpperCase(), mobile=g('pgMobile').replace(/[^\d]/g,''), email=g('pgEmail').trim().toLowerCase(), cc=g('pgCc');
-  const sba=g('pgSba').replace(/[^\d.]/g,''), total=g('pgTotal').replace(/[^\d]/g,''), book=g('pgBook').replace(/[^\d]/g,'');
+  const sba=g('pgSba').replace(/[^\d.]/g,''), carpet=g('pgCarpet').replace(/[^\d.]/g,''), total=g('pgTotal').replace(/[^\d]/g,''), book=g('pgBook').replace(/[^\d]/g,'');
   const parks=(PG.parks&&PG.parks.length?PG.parks:['Covered']).slice();
   if(!name) bad('pgName','Please write the customer name.');
   // 19 Nov 2026: date of birth and nationality are optional for Sales (the customer must give them); the flat number and the booking amount are compulsory
   if(!g('pgFlat').trim()) bad('pgFlat',PG.invMode?'Please choose the flat.':'Please write the flat number.');
   // with the flat list the Floor can still read "All" (a flat typed under "Other"): take it from the flat number (5A -> 5), else ask
   else if(PG.invMode&&!/^\d+$/.test(g('pgFloor'))){ const m=g('pgFlat').trim().match(/^(\d+)/); if(m){ const e=$('pgFloor'); if(e&&e.tagName==='SELECT'){ if([].some.call(e.options,function(o){ return o.value===m[1]; })) e.value=m[1]; } else if(e) e.value=m[1]; } if(!/^\d+$/.test(g('pgFloor'))) bad('pgFlat','Please choose the floor too.'); }
+  // 3 Dec 2026 (Ayush): a date of birth cannot be in the future (the customer's own form already says so)
+  if(g('pgDob')&&g('pgDob')>new Date().toLocaleDateString('en-CA')) bad('pgDob','The date of birth cannot be in the future.');
   if(!(Number(book)>0)) bad('pgBook','Please write the booking amount.');
   else if(Number(total)>0&&Number(book)>Number(total)) bad('pgBook','The booking amount cannot be more than the estimated sale price.');
   if(cc==='+91'?!/^[6-9]\d{9}$/.test(mobile):mobile.length<6) bad('pgMobile','Please write a complete mobile number'+(cc==='+91'?' (10 digits).':'.'));
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) bad('pgEmail','Please write a complete email address.');
   if(!(Number(sba)>0)) bad('pgSba','Please write the super built-up area.');
+  if(!(Number(carpet)>0)) bad('pgCarpet','Please write the carpet area.');
   if(!(Number(total)>0)) bad('pgTotal','Please write the estimated sale price.');
   if(!PG.project) bad('pgProject','Please choose the project.');
+  const cpOn=!!($('pgCp')||{}).checked, cpName=g('pgCpName').trim().toUpperCase();
+  if(cpOn&&!cpName) bad('pgCpName','Please write the name of the Channel Partner.');
   if(!PG.cost||!PG.cost.path) bad('pgCost','Please attach the cost sheet (PDF or picture).');
-  ['pgName','pgDob','pgMobile','pgEmail','pgFlat','pgSba','pgTotal','pgBook','pgProject','pgCost'].forEach(function(id){ const e=$('pgE_'+id), fb=$('pgF_'+id); if(e) e.textContent=''; if(fb&&fb.classList) fb.classList.remove('bad'); });
+  ['pgName','pgDob','pgMobile','pgEmail','pgFlat','pgSba','pgCarpet','pgTotal','pgBook','pgProject','pgCost','pgCpName'].forEach(function(id){ const e=$('pgE_'+id), fb=$('pgF_'+id); if(e) e.textContent=''; if(fb&&fb.classList) fb.classList.remove('bad'); });
   if(fails.length){
     fails.forEach(function(x){ const e=$('pgE_'+x[0]), fb=$('pgF_'+x[0]); if(e) e.textContent=x[1]; if(fb&&fb.classList) fb.classList.add('bad'); });
     const m=$('pgErr'); if(m){ m.textContent=fails.length===1?'One thing to fix':fails.length+' things to fix'; m.style.color='#b3171d'; m.style.fontWeight='600'; }
@@ -618,13 +639,15 @@ window.pdfGenerate=async function(){
   const values={applicants:[{title:g('pgTitle'),full_name:name,nationality:g('pgNat'),dob:g('pgDob')}],
     contact:{cc:cc,mobile:mobile,email:email,contact_person:(g('pgContact').trim()||name).toUpperCase()},
     flat:{block:g('pgBlock'),floor:g('pgFloor'),flat_no:g('pgFlat').trim().toUpperCase(),bhk:g('pgBhk'),parking:parks[0],parkings:parks},
-    price:{sba:sba,total:total,booking:book},pay:{amount:book}};
+    price:{sba:sba,carpet:carpet,total:total,booking:book},pay:{amount:book}};
+  // CP booking: the customer's Source and Booked through are Channel Partners, with the CP's name, and the customer cannot change them
+  if(cpOn){ values.cp={on:true,name:cpName}; values.heard='Channel Partners'; values.sales='Booking agent / Channel partner'; values.sales_name=cpName; }
   const fields=['applicants.0.title','applicants.0.full_name','applicants.0.nationality','applicants.0.dob','contact.cc','contact.mobile','contact.email','contact.contact_person',
-    'flat.block','flat.floor','flat.flat_no','flat.bhk','flat.parking','flat.parkings','price.sba','price.total','price.booking','pay.amount'];
+    'flat.block','flat.floor','flat.flat_no','flat.bhk','flat.parking','flat.parkings','price.sba','price.carpet','price.total','price.booking','pay.amount'].concat(cpOn?['cp','heard','sales','sales_name']:[]);
   const btn=$('pgGo'); btn.disabled=true; btn.textContent=PG.editId?'Saving…':'Generating…';
   /* 19 Nov 2026 (Ayush): the unit, size, price and booking amount are LOCKED for the customer again (the server puts them back on every save and on submit);
      name, mobile, email and the rest stay pre-filled only. version 2 = a link made by this page (the server's stricter checks apply to these). */
-  const locked=['flat.block','flat.floor','flat.flat_no','flat.bhk','flat.parking','flat.parkings','price.sba','price.total','price.booking','pay.amount'];
+  const locked=['flat.block','flat.floor','flat.flat_no','flat.bhk','flat.parking','flat.parkings','price.sba','price.carpet','price.total','price.booking','pay.amount'].concat(cpOn?['cp','heard','sales','sales_name']:[]);
   const prefill={values:values,locked:locked,fields:fields,cost_sheet:PG.cost,version:2};
   const editing=!!PG.editId;
   const res=editing?await sb.schema('acc').rpc('update_booking_link',{p_id:PG.editId,p_prefill:prefill})

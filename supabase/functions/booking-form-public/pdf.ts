@@ -75,9 +75,50 @@ class Doc {
       this.y -= 6;
     });
   }
-  footer() {
+  footer(left = "") {
     const pages = this.pdf.getPages();
-    pages.forEach((p, i) => p.drawText(`Page ${i + 1} of ${pages.length}`, { x: A4[0] - M - 60, y: 26, size: 8, font: this.f, color: GREY }));
+    pages.forEach((p, i) => {
+      if (left) { p.drawLine({ start: { x: M, y: 40 }, end: { x: A4[0] - M, y: 40 }, thickness: 0.5, color: LINE }); p.drawText(plain(left), { x: M, y: 26, size: 8, font: this.f, color: GREY }); }
+      p.drawText(`Page ${i + 1} of ${pages.length}`, { x: A4[0] - M - 60, y: 26, size: 8, font: this.f, color: GREY });
+    });
+  }
+  // ---- the Legal Terms document (3 Dec 2026) ----
+  // a red band across the page: PART A | TERMS AND CONDITIONS ............ 15 clauses
+  partBar(part: string, title: string, count: number) {
+    this.need(60);
+    const h = 26;
+    this.page.drawRectangle({ x: M, y: this.y - h, width: W, height: h, color: RED });
+    this.page.drawText(plain(part), { x: M + 12, y: this.y - 17, size: 9, font: this.b, color: rgb(1, 0.82, 0.84) });
+    this.page.drawText(plain(title).toUpperCase(), { x: M + 12 + this.b.widthOfTextAtSize(plain(part), 9) + 12, y: this.y - 17.5, size: 11, font: this.b, color: rgb(1, 1, 1) });
+    const c = `${count} clause${count === 1 ? "" : "s"}`;
+    this.page.drawText(c, { x: M + W - 12 - this.f.widthOfTextAtSize(c, 9), y: this.y - 17, size: 9, font: this.f, color: rgb(1, 0.9, 0.91) });
+    this.y -= h + 16;
+  }
+  // one numbered clause: the number in red in its own column, the wording beside it, a hairline below
+  clause(n: number, text: string, last: boolean) {
+    const size = 10, lh = 14.2, indent = 30;
+    const ls = this.lines(text, this.f, size, W - indent);
+    this.need(Math.min(ls.length, 5) * lh + 14);
+    this.page.drawText(`${n}.`, { x: M, y: this.y - size, size: 10.5, font: this.b, color: RED });
+    for (const l of ls) { this.need(lh); this.page.drawText(l, { x: M + indent, y: this.y - size, size, font: this.f, color: INK }); this.y -= lh; }
+    this.y -= 7;
+    if (!last) { this.page.drawLine({ start: { x: M + indent, y: this.y }, end: { x: M + W, y: this.y }, thickness: 0.5, color: LINE }); this.y -= 9; }
+  }
+  // a quiet grey box of label / value rows
+  infoBox(pairs: [string, unknown][]) {
+    const lw = 118, vw = W - lw - 28, size = 9.5, lh = 13;
+    const rows = pairs.map(([k, v]) => [k, this.lines(String(v ?? ""), this.b, size, vw)] as [string, string[]]).filter(([, l]) => l.join("").trim());
+    const h = rows.reduce((t, [, l]) => t + l.length * lh + 5, 0) + 18;
+    this.need(h + 12);
+    this.page.drawRectangle({ x: M, y: this.y - h, width: W, height: h, color: rgb(0.965, 0.972, 0.98), borderColor: LINE, borderWidth: 0.8 });
+    this.page.drawRectangle({ x: M, y: this.y - h, width: 3, height: h, color: RED });
+    let yy = this.y - 17;
+    for (const [k, l] of rows) {
+      this.page.drawText(plain(k), { x: M + 16, y: yy, size, font: this.f, color: GREY });
+      l.forEach((t, i) => this.page.drawText(t, { x: M + 16 + lw, y: yy - i * lh, size, font: this.b, color: INK }));
+      yy -= l.length * lh + 5;
+    }
+    this.y -= h + 14;
   }
 }
 
@@ -148,12 +189,12 @@ export async function bookingPdf(o: { projectName: string; company: string; ref:
   const parks = Array.isArray(fl.parkings) && fl.parkings.length ? fl.parkings : (fl.parking ? [fl.parking] : []);
   doc.heading("Unit, size & price");
   doc.rows([["Block", fl.block], ["Floor", fl.floor], ["Flat number", String(fl.flat_no || "").toUpperCase()], ["Bedrooms", fl.bhk],
-    ["Car park", parks.join(", ")], ["Super built-up area", pr.sba ? pr.sba + " sq.ft." : ""], ["Estimated Sale Price", money(pr.total)], ["Booking price", money(pr.booking)],
+    ["Car park", parks.join(", ")], ["Super built-up area", pr.sba ? pr.sba + " sq.ft." : ""], ["Carpet area", pr.carpet ? pr.carpet + " sq.ft." : ""], ["Estimated Sale Price", money(pr.total)], ["Booking price", money(pr.booking)],
     ["Home loan required", (pr.loan || "") + (pr.loan === "Yes" && pr.bank ? " - " + pr.bank : "")]]);
   const pay = d.pay || {};
   doc.heading("Booking amount");
   doc.rows([["Booking amount", money(pay.amount)], ["Paid by", pay.mode], ["Reference", pay.ref], ["Bank / branch", [pay.bank, pay.branch].filter(Boolean).join(", ")], ["Date", dmy(pay.date)],
-    ["Payment proof", files.some((f) => f.kind === "payment") ? "Attached" : ""], ["Purpose of booking", d.purpose], ["Booked through", d.sales]]);
+    ["Payment proof", files.some((f) => f.kind === "payment") ? "Attached" : ""], ["Purpose of booking", d.purpose], ["Booked through", [d.sales, d.sales_name].filter(Boolean).join(" - ")]]);
   doc.heading("Agreement");
   doc.text(d.terms_accepted ? "I/We have read and agreed to all the above-stated Terms and Conditions, Declaration and Special Conditions, and hereby expressly agree to the Cost Sheet and the Payment Plan. I/We further acknowledge that the Cost Sheet is subject to change and that the finalised Cost Sheet will be attached to the Agreement. I/We confirm and declare that everything in this form is true and that nothing has been concealed. Accepted on submission, after verifying the email address with a one-time password (OTP)." : "Terms not accepted.", { size: 9.5 });
 
@@ -165,26 +206,45 @@ export async function bookingPdf(o: { projectName: string; company: string; ref:
     doc.text("Also submitted", { size: 13, bold: true, gap: 8 });
     o.separate.forEach((s, i) => doc.text(`${i + 1}. ${s}`, { size: 10.5, gap: 2 }));
   }
-  // each of the three on a page of its own
-  for (const [t, arr] of [["Terms of application", TERMS], ["Declaration", DECL], ["Special Conditions", SPECIAL]] as [string, string[]][]) {
-    doc.newPage();
-    doc.text(t, { size: 14, bold: true, gap: 8 });
-    doc.numbered(arr, o.company);
-  }
+  // 3 Dec 2026 (Ayush): the Terms and Conditions, Declaration and Special Conditions are NOT in this sheet any more - they are their own PDF (termsPdf below), sent beside it and the Cost Sheet.
   /* THE LAST WORDS (23 Nov 2026, Ayush: "at the end add a text that tells the whole Terms ... is OTP verified, legally verified"): the closing statement of the document - what was accepted, by whom,
      when, and that the email address was proved by a one-time password before the form could be submitted. */
   const when = new Date(o.submittedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) + " IST";
   const who = (Array.isArray(d.applicants) ? d.applicants : []).map((a: any) => [a.title, a.full_name].filter(Boolean).join(" ")).filter(Boolean).join(", ");
   // 23 Nov 2026 (Ayush: "move it a bit towards the bottom"): the block sits at the foot of the last page (about 150 pt above the bottom edge), not straight under the last clause;
   // if the last clause already reaches that far down, it goes on a page of its own at the foot
-  const FOOT_TOP = 215;
-  if (doc.y < FOOT_TOP + 24) doc.newPage();
+  const FOOT_TOP = 245;
+  // 3 Dec 2026 (Ayush: "the Electronic verification is on the second last sheet, it should be on the last"): a customer's attached PDF has its pages put in AFTER the page this block was drawn on,
+  // so the block must go on a page of its own at the very END when the page being written is no longer the last page of the file
+  const writingOnLast = doc.pdf.getPages().indexOf(doc.page) === doc.pdf.getPageCount() - 1;
+  if (!writingOnLast || doc.y < FOOT_TOP + 24) doc.newPage();
   doc.y = FOOT_TOP;
   doc.page.drawLine({ start: { x: M, y: FOOT_TOP + 8 }, end: { x: A4[0] - M, y: FOOT_TOP + 8 }, thickness: 0.6, color: LINE });
   doc.heading("Electronic verification");
-  doc.text(`The Terms of application, the Declaration and the Special Conditions set out above, together with every answer and document in this application (reference ${o.ref}), were read and accepted by ${who || "the applicant(s)"} on ${when}.`, { size: 9.5, gap: 5 });
-  doc.text(`Before this application could be submitted, the applicant's email address (${plain(String((d.contact && d.contact.email) || ""))}) was verified with a one-time password (OTP) sent to it. The whole of the Terms, the Declaration and the Special Conditions is therefore OTP-verified and stands as the applicant's electronic acceptance of this application.`, { size: 9.5, gap: 5 });
+  doc.text(`The Terms and Conditions, the Declaration and the Special Conditions (set out in the separate Terms and Conditions document that comes with this form), together with every answer and document in this application (reference ${o.ref}), were read and accepted by ${who || "the applicant(s)"} on ${when}.`, { size: 9.5, gap: 5 });
+  doc.text(`Before this application could be submitted, the applicant's email address (${plain(String((d.contact && d.contact.email) || ""))}) was verified with a one-time password (OTP) sent to it. The whole of the Terms and Conditions, the Declaration and the Special Conditions is therefore OTP-verified and stands as the applicant's electronic acceptance of this application.`, { size: 9.5, gap: 5 });
   doc.text(`This is a computer-generated document produced from the answers saved at submission; it needs no signature.`, { size: 9, color: GREY });
   doc.footer();
   return await doc.pdf.save({ useObjectStreams: false });   // no object-stream packing: cheaper in CPU
+}
+
+/* THE LEGAL TERMS AS A PDF OF THEIR OWN (3 Dec 2026, Ayush: "the Terms & Conditions, Special Conditions and Declaration in a different PDF ... along with the Cost Sheet and Response Sheet ... nicely formatted").
+   The new legal wording (terms.ts), the same for every project; {company} is the project's company. Part A, Part B and Part C each start on a page of their own. Text only, so it is light to build. */
+export async function termsPdf(o: { projectName: string; company: string; ref: string; submittedAt: string; d: any; logos: Uint8Array[]; version?: string }) {
+  const d = o.d || {}, title = `${o.projectName} - Terms and Conditions ${o.ref}`;
+  const doc = await Doc.make(title, o.logos);
+  const when = new Date(o.submittedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }) + " IST";
+  const who = (Array.isArray(d.applicants) ? d.applicants : []).map((a: any) => [a.title, a.full_name].filter(Boolean).join(" ")).filter(Boolean).join(", ");
+  doc.text("Terms & Conditions", { size: 21, bold: true, gap: 2 });
+  doc.text("Terms and Conditions  |  Declaration  |  Special Conditions", { size: 10, color: GREY, gap: 12 });
+  doc.infoBox([["Project", o.projectName], ["Promoter", o.company], ["Application reference", o.ref], ["Applicant(s)", who], ["Application submitted", when]]);
+  doc.text(`These are the Terms and Conditions, the Declaration and the Special Conditions that apply to your booking application for ${o.projectName}. Please keep this document with your Cost Sheet and your submitted application form.`, { size: 9.5, color: GREY, gap: 14 });
+  const parts: [string, string, string[]][] = [["PART A", "Terms and Conditions", TERMS], ["PART B", "Declaration", DECL], ["PART C", "Special Conditions", SPECIAL]];
+  parts.forEach(([part, name, arr], pi) => {
+    if (pi) doc.newPage();
+    doc.partBar(part, name, arr.length);
+    arr.forEach((t, i) => doc.clause(i + 1, String(t).split("{company}").join(o.company), i === arr.length - 1));
+  });
+  doc.footer(`${o.projectName} - Terms and Conditions - ${o.ref}`);
+  return await doc.pdf.save({ useObjectStreams: false });
 }

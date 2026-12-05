@@ -29,7 +29,8 @@
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
-import { bookingPdf } from "./pdf.ts";
+import { bookingPdf, termsPdf } from "./pdf.ts";
+import { TERMS_VERSION } from "./terms.ts";
 
 const SB = Deno.env.get("SUPABASE_URL")!, SRV = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-client-info, apikey, authorization", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -44,15 +45,31 @@ type Proj = { code: string; name: string; company: string; address: string; term
 const GATEWAY = { company: "Dream Gateway Hotels Ltd.", address: "44/2A Hazra Road, Kolkata – 700 019" };
 const BHK_ALL = ["1 BHK", "2 BHK", "3 BHK", "4 BHK"];
 const SALES_HEAD = "agm.sales@thejaingroup.com", SALES_MANAGER = "sm.sales2@thejaingroup.com";
-const mkProj = (code: string, name: string, blocks: string[], extra: Partial<Proj> = {}): Proj => ({ code, name, ...GATEWAY, terms: "generic-2026-11-13", blocks, floors: 20, bhk: BHK_ALL, bhkDefault: "3 BHK", logo: "", team: [SALES_MANAGER], ...extra });
+// 3 Dec 2026 (Ayush, from the Sales team sheet): ONE team is common to Dream One, Exotica, Gurukul and Ananta; World City has its own; Eco City and Valley one executive each.
+// Not in JainE yet (so not here): Mithun Ghosh (Exotica Asst. Manager) and Reetabrata Moitra (World City). Sadique Shamim is leaving - left out on purpose.
+const TEAM_COMMON = [SALES_MANAGER, "sales.dreamone1@thejaingroup.com", "sales.dreamgurukul2@thejaingroup.com", "sales.dreamgurukul4@thejaingroup.com", "sales.dreamgurukul5@thejaingroup.com", "sales.exotica1@thejaingroup.com"];
+const TEAM_DWC = ["mgr.sales@thejaingroup.com", "sales.dwc5@thejaingroup.com", "sales.dwc6@thejaingroup.com"];
+// The Google Drive folder of EACH project (RERA certificate + brochure), mentioned in the Thank You email. 3 Dec 2026 (Ayush): "add the ones fully done... links are project based, a wrong link should not go".
+// Keyed by the project's own code, so a customer can only ever get the folder of the project on their own booking link. A project with no entry here (Dream Eco City and Dream Valley: brochure still to come)
+// has the paragraph left out of real customer emails; a test send shows a visible placeholder instead.
+const DRIVE_LINKS: Record<string, string> = {
+  ANA: "https://drive.google.com/drive/folders/1r-IEamBReq1U2WxMw3gARPqM43tiFmhX",   // Dream Ananta Gurukul
+  DG: "https://drive.google.com/drive/folders/1YfHsa5gDal4AFniN4PTjIkz_8X7raI-t",    // Dream Gurukul
+  DO: "https://drive.google.com/drive/folders/1asHO_HWqk2CfWwuZMM0g8AoJovkamhD2",    // Dream One
+  DEX: "https://drive.google.com/drive/folders/1oAO1R0h9aZFXiihVcozuIXvRkClnT5ov",   // Dream Exotica
+  DWC: "https://drive.google.com/drive/folders/1NTt9geBdjh_sc2q0IqAwMtll_KE-l0wu",   // Dream World City
+  DV: "https://drive.google.com/drive/folders/1UrkhK9uQ0kPBf2r_TI-wBd9DyzlXnGVV",    // Dream Valley
+  DEC: "https://drive.google.com/drive/folders/1WPsR8ri7Bnt6ag6wYXmnFNkougFgWerR",   // Dream Eco City
+};
+const mkProj = (code: string, name: string, blocks: string[], extra: Partial<Proj> = {}): Proj => ({ code, name, ...GATEWAY, terms: TERMS_VERSION, blocks, floors: 20, bhk: BHK_ALL, bhkDefault: "3 BHK", logo: "", team: [], ...extra });
 const PROJECTS: Record<string, Proj> = {
-  ananta: mkProj("ANA", "Dream Ananta", ["Block D", "Block E"], { terms: "ananta-2026-11-02", floors: 8, bhk: ["2 BHK", "3 BHK", "4 BHK"], logo: "assets/brand/dream-ananta-logo.png" }),
-  dreamgurukul: mkProj("DG", "Dream Gurukul", ["Block A1", "Block A2", "Block B", "Block C1", "Block C2"], { logo: "assets/brand/dream-gurukul-logo.png", team: [SALES_MANAGER, "sales.dreamgurukul2@thejaingroup.com", "sales.dreamgurukul4@thejaingroup.com", "sales.dreamgurukul5@thejaingroup.com"] }),
-  dreamworldcity: mkProj("DWC", "Dream World City", ["Block A", "Block B", "Block C", "Block D"], { logo: "assets/brand/dream-world-city-logo.png", team: [SALES_MANAGER, "sales.dwc2@thejaingroup.com", "sales.dwc3@thejaingroup.com", "sales.dwc5@thejaingroup.com"] }),
-  dreamvalley: mkProj("DV", "Dream Valley", ["Western [I]", "Starwood [II]", "Grand [III]", "Ritz [IV]"], { logo: "assets/brand/dream-valley-logo.png" }),
-  dreamone: mkProj("DO", "Dream One", ["Block-1", "Block-2", "Block-3", "Block-4"], { logo: "assets/brand/dream-one-logo.png", team: [SALES_MANAGER, "sales.dreamone1@thejaingroup.com"] }),
-  dreamecocity: mkProj("DEC", "Dream Eco City", ["Block-I", "Block-II", "Block-IX", "Durgapur Bungalow"], { logo: "assets/brand/dream-eco-city-logo.png", team: [SALES_MANAGER, "sales.dreamecocity2@thejaingroup.com"] }),
-  dreamexotica: mkProj("DEX", "Dream Exotica", ["Block-I", "Block-II", "Block-III", "Block-IV", "Block-V", "Block-VI", "Block-VII"], { team: [SALES_MANAGER, "sales.exotica1@thejaingroup.com"] }),
+  ananta: mkProj("ANA", "Dream Ananta Gurukul", ["Block D", "Block E"], { floors: 8, bhk: ["2 BHK", "3 BHK", "4 BHK"], logo: "assets/brand/dream-ananta-logo.png" , team: TEAM_COMMON }),
+  dreamgurukul: mkProj("DG", "Dream Gurukul", ["Block A1", "Block A2", "Block B", "Block C1", "Block C2"], { logo: "assets/brand/dream-gurukul-logo.png", team: TEAM_COMMON }),
+  dreamworldcity: mkProj("DWC", "Dream World City", ["Block A", "Block B", "Block C", "Block D"], { logo: "assets/brand/dream-world-city-logo.png", team: TEAM_DWC }),
+  dreamvalley: mkProj("DV", "Dream Valley", ["Western [I]", "Starwood [II]", "Grand [III]", "Ritz [IV]"], { logo: "assets/brand/dream-valley-logo.png", team: ["sales.dreamvalley1@thejaingroup.com"] }),
+  dreamone: mkProj("DO", "Dream One", ["Block-1", "Block-2", "Block-3", "Block-4"], { logo: "assets/brand/dream-one-logo.png", team: TEAM_COMMON }),
+  dreamecocity: mkProj("DEC", "Dream Eco City", ["Block-I", "Block-II", "Block-IX", "Durgapur Bungalow"], { logo: "assets/brand/dream-eco-city-logo.png", team: ["sales.dreamecocity2@thejaingroup.com"] }),
+  dreamexotica: mkProj("DEX", "Dream Exotica", ["Block-I", "Block-II", "Block-III", "Block-IV", "Block-V", "Block-VI", "Block-VII"], { logo: "assets/brand/dream-exotica-logo.png", team: TEAM_COMMON }),
 };
 // What the page may know about a project (never the team's email addresses).
 const projectInfo = (key: string) => { const p = PROJECTS[key]; return p ? { key, name: p.name, code: p.code, company: p.company, address: p.address, blocks: p.blocks, floors: p.floors, bhk: p.bhk, bhkDefault: p.bhkDefault, logo: p.logo } : null; };
@@ -89,7 +106,7 @@ function setPath(o: any, path: string, v: unknown) {
 /* 19 Nov 2026 (Ayush: "the FLAT & SIZE & PRICE section ... Customer won't be able to alter it"; "the Amount can't be touched, it's the Booking Amount"):
    links made from now on list the unit, size and price answers in `locked` again - those, and only those, are put back here, and the booking
    amount the customer pays is the booking price Sales wrote. Name, mobile, email and the rest stay the customer's to change. */
-const LOCKABLE = /^(flat\.(block|floor|flat_no|bhk|parking|parkings)|price\.(sba|total|booking)|pay\.amount)$/;
+const LOCKABLE = /^(flat\.(block|floor|flat_no|bhk|parking|parkings)|price\.(sba|carpet|total|booking)|pay\.amount|cp|heard|sales|sales_name)$/;   // 3 Dec 2026: a CP booking also locks the customer's Source and Booked through (Channel Partners)
 function applyLocked(d: any, pf: any) {
   const vals = pf?.values || {};
   for (const p of (Array.isArray(pf?.locked) ? pf.locked : [])) {
@@ -320,7 +337,10 @@ async function smtpSendRaw(user: string, pass: string, rcpts: string[], raw: Uin
 // Sends one email. to / cc are the REAL recipients; in test mode they are replaced by the test inbox and named in a banner.
 // test_mail (20 Nov 2026): while set, every email goes ONLY here, from customercare1, marked [TEST]
 let FORCE_TO: string | null = null;
+// test_mail kind "preview" (3 Dec 2026): nothing is sent - each email is built exactly as it would go (real To / Bcc, body, attachments) and handed back, so it can be looked at.
+let CAPTURE: any[] | null = null;
 async function sendMail(o: { to: string[]; cc?: string[]; bcc?: string[]; subject: string; html: string; text: string; attachments?: any[]; kind: string }) {
+  if (CAPTURE) { CAPTURE.push({ kind: o.kind, to: o.to, cc: o.cc || [], bcc: o.bcc || [], subject: o.subject, html: o.html, text: o.text, attachments: (o.attachments || []).map((a: any) => ({ filename: a.filename, contentType: a.contentType, content: a.content })) }); return { live: false, captured: true }; }
   const CU = Deno.env.get("CUSTOMER_MAIL_USER"), CP = Deno.env.get("CUSTOMER_MAIL_APP_PASSWORD");
   if (!CU || !CP) throw new Error("Pallabita Ghosh's mailbox is not connected");
   const conf = await mailConf();
@@ -359,12 +379,14 @@ async function sendMail(o: { to: string[]; cc?: string[]; bcc?: string[]; subjec
 const logoUrl = (rel: string) => `${SITE}/${rel.split("/").filter(Boolean).join("/")}`;
 /* The email header is ONE picture per project (assets/brand/email/header-<key>.png: white ground, Jain Group logo on the left, the project's logo or name on the right). A mail app that
    darkens an email changes backgrounds and text but leaves pictures alone, so loose transparent logos (the black Jain Group lettering) vanished on a dark background (19 Nov 2026). */
-const shell = (inner: string, proj?: Proj) => {
+// wide = the Thank You email (3 Dec 2026, Ayush: "make the Thank You message way wider because so much text makes it long"): 780 px instead of 600 (the header pictures are 1200 px wide, so they stay sharp)
+const shell = (inner: string, proj?: Proj, wide = false) => {
+  const W = wide ? 780 : 600;
   const key = proj ? Object.keys(PROJECTS).find((k) => PROJECTS[k] === proj) || "" : "";
   const head = key
-    ? `<div style="background:#ffffff;border-bottom:3px solid #b3171d"><img src="${hE(logoUrl("assets/brand/email/header-" + key + ".png"))}" alt="${hE(proj!.name)} - The Jain Group" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></div>`
+    ? `<div style="background:#ffffff;border-bottom:3px solid #b3171d"><img src="${hE(logoUrl("assets/brand/email/header-" + key + ".png"))}" alt="${hE(proj!.name)} - The Jain Group" width="${W}" style="display:block;width:100%;max-width:${W}px;height:auto;border:0"></div>`
     : `<div style="background:#ffffff;border-bottom:3px solid #b3171d;padding:16px 28px"><img src="${hE(logoUrl("assets/brand/jaingroup-logo.png"))}" alt="The Jain Group" height="46" style="display:block;height:46px;width:auto;border:0"></div>`;
-  return `<div style="background:#f3f4f6;padding:24px 0;font-family:Arial,Helvetica,sans-serif"><div style="max-width:600px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e5e7eb">`
+  return `<div style="background:#f3f4f6;padding:24px 0;font-family:Arial,Helvetica,sans-serif"><div style="max-width:${W}px;margin:0 auto;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e5e7eb">`
     + head
     + `<div style="padding:26px 28px 8px;font-size:15px;line-height:1.7;color:#111827">${inner}</div>`
     + `<div style="padding:14px 28px 22px;font-size:12px;color:#6b7280;border-top:1px solid #f0f1f3">The Jain Group &middot; 44/2A Hazra Road, Kolkata &ndash; 700 019</div></div></div>`;
@@ -392,22 +414,56 @@ async function sendConfirmation(proj: Proj, link: any, d: any, ref: string, save
     .filter((r) => r[1]).map((r) => `<tr><td style="padding:8px 0;color:#6b7280;width:38%;border-bottom:1px solid #f0f1f3">${hE(r[0])}</td><td style="padding:8px 0;font-weight:600;border-bottom:1px solid #f0f1f3">${hE(r[1])}</td></tr>`).join("");
   const conf = await mailConf();
   const who = [first.title, clean(first.full_name)].filter(Boolean).join(" ") || "Sir / Madam";
-  // Until the Administrator says live, the sign-off is the Administrator's; live it is Pallabita Ghosh's.
-  const sign = conf.live
-    ? { html: `<p style="margin:0"><b>The Jain Group</b></p><p style="margin:0;color:#4b5563">Customer Relations Team</p><p style="margin:0 0 14px;color:#4b5563">Reach us @ 8420541541</p>`, text: "The Jain Group\nCustomer Relations Team\nReach us @ 8420541541" }
-    : { html: `<p style="margin:0"><b>Ayush Ruia</b></p><p style="margin:0 0 14px;color:#4b5563">The Jain Group &middot; ayushruia1@gmail.com</p>`, text: "Ayush Ruia\nThe Jain Group | ayushruia1@gmail.com" };
-  const html = shell(`<p style="margin:0 0 14px">Dear <b>${hE(who)}</b>,</p>`
-    + `<p style="margin:0 0 14px">Thank you for choosing <b>${hE(proj.name)}</b>. We are truly grateful that you have made ${hE(proj.name)} your new home. Your trust means a great deal to us, and everyone at The Jain Group looks forward to welcoming you to the ${hE(proj.name)} family.</p>`
-    + `<p style="margin:0 0 14px">We have received your booking application${unit ? ` for <b>${hE(unit)}</b>` : ""} and verified your email address. You can see exactly what you submitted at any time here: <a href="${hE(viewUrl)}" style="color:#b3171d;font-weight:700">View your submitted form</a>${lvl < 3 ? ", and in the document attached below" : ""}.</p>`
-    + `<p style="margin:0 0 14px">Thank you once again for your confidence in us.</p><p style="margin:0 0 4px">Warm regards,</p>` + sign.html, proj);
-  const text = `Dear ${who},\n\nThank you for choosing ${proj.name}. We are truly grateful that you have made ${proj.name} your new home. Your trust means a great deal to us, and everyone at The Jain Group looks forward to welcoming you to the ${proj.name} family.\n\n`
-    + `We have received your booking application${unit ? " for " + unit : ""} and verified your email address. You can see exactly what you submitted at any time here:\n${viewUrl}\n${lvl < 3 ? "and in the document attached below.\n" : ""}\nThank you once again for your confidence in us.\n\nWarm regards,\n${sign.text}`;
+  // 3 Dec 2026: the time the customer really submitted (not the time of this try), shown on both PDFs
+  let submittedAt = new Date().toISOString();
+  try { if (link.form_id) { const sr = await db(`digital_booking_forms?select=submitted_at&id=eq.${link.form_id}&limit=1`); if (sr && sr[0] && sr[0].submitted_at) submittedAt = new Date(sr[0].submitted_at).toISOString(); } } catch (_) { /* now */ }
+  // 3 Dec 2026 (Ayush): the new Thank You wording, signed by the Priority Customer Relationship Executive.
+  // 3 Dec 2026 (Ayush): the person who signs depends on the project - World City Precinct 1 (the Gateway Pailan blocks) Riya Roy, Precinct 2 (the Jain Pailan blocks) Rima Mondal,
+  // Gurukul and Ananta Pallabita Ghosh, every other project Jiya Das. Each has their own number (Ayush, 3 Dec 2026).
+  const blockTxt = String(d.flat?.block ?? "").toLowerCase();
+  const signer = proj.code === "DWC"
+    ? (/gateway/.test(blockTxt) ? { name: "Riya Roy", mail: "customercare2@thejaingroup.com", tel: "90075 76657" } : { name: "Rima Mondal", mail: "wecare@thejaingroup.com", tel: "92309 92788" })   // an unrecognised block falls back to Precinct 2's contact
+    : (proj.code === "DG" || proj.code === "ANA") ? { name: "Pallabita Ghosh", mail: "customercare1@thejaingroup.com", tel: "99032 89639" } : { name: "Jiya Das", mail: "customercare3@thejaingroup.com", tel: "70441 11333" };
+  const sign = { html: `<p style="margin:0"><b>${hE(signer.name)}</b></p><p style="margin:0;color:#4b5563">Priority Customer Relationship Executive</p><p style="margin:0;color:#4b5563">The Jain Group</p><p style="margin:0 0 14px;color:#4b5563">${signer.tel} | ${hE(signer.mail)}</p>`, text: `${signer.name}
+Priority Customer Relationship Executive
+The Jain Group
+${signer.tel} | ${signer.mail}` };
+  const dateLong = new Date(submittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  const tower = clean(String(d.flat?.block ?? ""), 60).replace(/^block[\s-]*/i, "");
+  const flatNo = clean(String(d.flat?.flat_no ?? ""), 20).toUpperCase(), floorNo = clean(String(d.flat?.floor ?? ""), 10), area = clean(String(d.price?.carpet ?? ""), 20);   // the CARPET area (3 Dec 2026); an older link without one leaves the area out
+  const unitLine = [flatNo ? `Flat No. ${flatNo}` : "", tower ? `Tower ${tower}` : "", floorNo ? `Floor ${floorNo}` : ""].filter(Boolean).join(", ") + (area ? `, admeasuring ${area} sq. ft.` : "");
+  const DRIVE_LINK = DRIVE_LINKS[proj.code] || "";   // this project's own folder; never another project's
+  const driveShow = !!DRIVE_LINK || !!FORCE_TO;   // real customers get the paragraph only when their project has a link; test sends show a placeholder
+  const driveHtml = DRIVE_LINK ? `<a href="${hE(DRIVE_LINK)}" style="color:#b3171d;font-weight:700">our shared drive</a>` : "<b>[link of our drive - to be added]</b>";
+  const driveText = DRIVE_LINK || "[link of our drive - to be added]";
+  const P = (t: string) => `<p style="margin:0 0 14px">${t}</p>`;
+  const html = shell(P(`<b>Dear ${hE(who)},</b>`)
+    + P(`<b>A warm welcome to the ${hE(proj.name)} family!</b>`)
+    + P(`Thank you for choosing ${hE(proj.name)} as your future home. We are delighted to be a part of this special milestone in your life. Your trust in us means a great deal, and everyone at <b>The Jain Group</b> looks forward to welcoming you and being a part of your home-buying journey.`)
+    + P(`We are pleased to acknowledge receipt of your Booking Application dated ${hE(dateLong)}${unitLine ? ` in respect of <b>${hE(unitLine)}</b>` : ""}${unitLine.endsWith(".") ? "" : "."} We have also successfully verified your registered email address.`)
+    + P(`For your convenience and records, you may access the details submitted by you through the following link: <a href="${hE(viewUrl)}" style="color:#b3171d;font-weight:700">View your submitted form</a>.${lvl < 3 ? " A copy of your submitted application is also attached herewith for your reference." : ""}`)
+    + (driveShow ? P(`Further, the project-related documents as made available for your review prior to booking can also be accessed through ${driveHtml}.`) : "")
+    + P("Your booking is presently provisional and shall be subject to confirmation of the payment or realisation of the cheque, as applicable, and completion of the necessary formalities, including execution of the Agreement for Sale.")
+    + P("At The Jain Group, we believe that a home is much more than just a space; it is where life's most cherished moments begin. We value the confidence you have placed in us and look forward to making your experience with us a pleasant and memorable one.")
+    + P("<b>Thank you once again for choosing The Jain Group. Here's to new beginnings and a wonderful journey ahead!</b>")
+    + `<p style="margin:0 0 4px">Warm regards,</p>` + sign.html, proj, true);
+  const text = `Dear ${who},\n\nA warm welcome to the ${proj.name} family!\n\nThank you for choosing ${proj.name} as your future home. We are delighted to be a part of this special milestone in your life. Your trust in us means a great deal, and everyone at The Jain Group looks forward to welcoming you and being a part of your home-buying journey.\n\n`
+    + `We are pleased to acknowledge receipt of your Booking Application dated ${dateLong}${unitLine ? " in respect of " + unitLine : ""}${unitLine.endsWith(".") ? "" : "."} We have also successfully verified your registered email address.\n\n`
+    + `For your convenience and records, you may access the details submitted by you through the following link: ${viewUrl}${lvl < 3 ? "\nA copy of your submitted application is also attached herewith for your reference." : ""}\n\n`
+    + (driveShow ? `Further, the project-related documents as made available for your review prior to booking can also be accessed through ${driveText}.\n\n` : "")
+    + "Your booking is presently provisional and shall be subject to confirmation of the payment or realisation of the cheque, as applicable, and completion of the necessary formalities, including execution of the Agreement for Sale.\n\n"
+    + "At The Jain Group, we believe that a home is much more than just a space; it is where life's most cherished moments begin. We value the confidence you have placed in us and look forward to making your experience with us a pleasant and memorable one.\n\n"
+    + "Thank you once again for choosing The Jain Group. Here's to new beginnings and a wonderful journey ahead!\n\nWarm regards,\n" + sign.text;
+  const getLogos = async () => {
+    const out: Uint8Array[] = [];
+    for (const rel of ["assets/brand/jaingroup-logo.png", proj.logo].filter(Boolean)) { try { const r = await fetch(logoUrl(rel)); if (r.ok) out.push(new Uint8Array(await r.arrayBuffer())); } catch (_) { /* no logo */ } }
+    return out;
+  };
   const attachments: any[] = [];
   const b64 = (u: Uint8Array) => encodeBase64(u);   // the library routine - the old String.fromCharCode loop cost a lot of CPU on a multi-MB PDF
   // 19 Nov 2026: the submitted form as a PDF (with the Terms, Declaration and Special Conditions), first; then the cost sheet (a PDF or a picture)
   if (lvl < 3 && mode !== "send") try {
-    const logos: Uint8Array[] = [];
-    for (const rel of ["assets/brand/jaingroup-logo.png", proj.logo].filter(Boolean)) { try { const r = await fetch(logoUrl(rel)); if (r.ok) logos.push(new Uint8Array(await r.arrayBuffer())); } catch (_) { /* no logo */ } }
+    const logos = await getLogos();
     // 19 Nov 2026 (Ayush: "the Thank You PDF will have the images uploaded as well"): every document the customer attached goes into the PDF
     /* Only pictures that cost little to draw go INTO the PDF (a JPEG is copied in as it is; a PNG must be decoded, so only a small one). An attached PDF, a
        large PNG or an iPhone HEIC is attached to the email as its own file and listed in the PDF - merging or decoding those ran past the CPU limit. */
@@ -431,18 +487,25 @@ async function sendConfirmation(proj: Proj, link: any, d: any, ref: string, save
         separate.push(label + " (kept with the booking form - open it with the link)");
       } catch (_) { /* a document that cannot be read is left out of the PDF (it is still kept with the form) */ }
     }
-    const form = await bookingPdf({ projectName: proj.name, company: proj.company, ref, submittedAt: new Date().toISOString(), d, files: saved, logos, docs, separate });
+    const form = await bookingPdf({ projectName: proj.name, company: proj.company, ref, submittedAt, d, files: saved, logos, docs, separate });
     if (mode === "build") return { built: form } as any;
     attachments.push({ filename: `${proj.name} - Booking application.pdf`, content: b64(form), encoding: "base64", contentType: "application/pdf" });
   } catch (e) { console.error("form pdf", e); }
   if (mode === "send" && pre && lvl < 3) attachments.push({ filename: `${proj.name} - Booking application.pdf`, content: b64(pre), encoding: "base64", contentType: "application/pdf" });
+  /* 3 Dec 2026 (Ayush): the Terms and Conditions, Declaration and Special Conditions are a PDF of their own, sent beside the Responses sheet and the Cost Sheet. Text only, so it is light to build.
+     No try/catch: if it cannot be built this try fails and is retried (never an email that silently lacks the legal terms). */
+  if (lvl < 3 && mode !== "build") {
+    const tp = await termsPdf({ projectName: proj.name, company: proj.company, ref, submittedAt, d, logos: await getLogos() });
+    attachments.push({ filename: `${proj.name} - Terms and Conditions.pdf`, content: b64(tp), encoding: "base64", contentType: "application/pdf" });
+  }
   if (lvl < 3) {
     const cost = await costBytes(link);
     if (cost) attachments.push({ filename: String(link.prefill?.cost_sheet?.name || "Cost Sheet.pdf"), content: b64(cost), encoding: "base64", contentType: costType(link.prefill?.cost_sheet) });
   }
-  // 19 Nov 2026 (Ayush: "emails will go to customer email, agm.sales only right now"): the project teams (proj.team) are not copied for now
-  // ...as a BLIND copy (19 Nov 2026, Ayush: the customer should not see other addresses beside their own)
-  const bcc = [SALES_HEAD.toLowerCase()];
+  // 19 Nov 2026: the Sales Head is copied, as a BLIND copy (the customer should not see other addresses beside their own).
+  // 3 Dec 2026 (Ayush): and so are THIS project's Sales Manager and executives (proj.team, by their JainE registered emails) - only this project's, never another's.
+  // 3 Dec 2026 (Ayush): Tapan Samanta (mis@) and Pallabita Ghosh (customercare1@) are blind-copied on every project's Thank You, by their JainE registered emails.
+  const bcc = [...new Set([SALES_HEAD, "mis@thejaingroup.com", "customercare1@thejaingroup.com", ...proj.team].map((x) => x.toLowerCase()))];
   if (dry) return { live: false, dry: true, attachments: attachments.map((a: any) => [a.filename, Math.round(a.content.length * 3 / 4)]) };
   return await sendMail({ to: [email], bcc, subject: `Thank you for choosing ${proj.name}`, html, text, attachments, kind: "confirmation" });
 }
@@ -601,20 +664,24 @@ async function handleJson(req: Request) {
     const to = String(b.test_to || "").trim().toLowerCase();
     if (!MAIL_RE.test(to)) return j({ error: "test_to is required" }, 400);
     const out: any = {};
-    FORCE_TO = to;
+    const preview = b.kind === "preview";
+    if (preview) CAPTURE = []; else FORCE_TO = to;
     try {
-      if (b.kind === "otp" || b.kind === "all") { await sendOtpMail(proj, to, "123456"); out.otp = "sent"; }
-      if (b.kind === "thankyou" || b.kind === "all") {
+      if (b.kind === "otp" || b.kind === "all" || preview) { await sendOtpMail(proj, to, "123456"); out.otp = "sent"; }
+      if (b.kind === "thankyou" || b.kind === "all" || preview) {
         const rows = link.form_id ? await db(`digital_booking_forms?select=id,ref_no,data,files,confirm_mail&id=eq.${link.form_id}&limit=1`) : null;
         const f = rows && rows[0]; if (!f) return j({ ...out, error: "This link has no submitted form." }, 409);
+        if (b.carpet) f.data = { ...(f.data || {}), price: { ...((f.data || {}).price || {}), carpet: clean(String(b.carpet), 20) } };   // test only: a carpet area for this send (nothing is saved)
         const cm: any = f.confirm_mail || {};
         let pdf: Uint8Array | null = null;
-        if (cm.pdf && cm.pdf.path) { const c3 = awsClient(); const gr = c3 ? await c3.aws.fetch(s3url(c3, String(cm.pdf.path).replace(/^s3:/, "")), { method: "GET" }) : null;
+        const freshBuild = !!b.fresh;   // 3 Dec 2026: build the Responses sheet again with the current code (the stored one may be from older code)
+        if (freshBuild) { const r0: any = await sendConfirmation(proj, link, f.data || {}, f.ref_no || "", Array.isArray(f.files) ? f.files : [], 0, false, "build"); pdf = r0.built as Uint8Array; }
+        else if (cm.pdf && cm.pdf.path) { const c3 = awsClient(); const gr = c3 ? await c3.aws.fetch(s3url(c3, String(cm.pdf.path).replace(/^s3:/, "")), { method: "GET" }) : null;
           if (gr && gr.ok) pdf = new Uint8Array(await gr.arrayBuffer()); }
         await sendConfirmation(proj, link, f.data || {}, f.ref_no || "", Array.isArray(f.files) ? f.files : [], pdf ? 0 : 3, false, pdf ? "send" : "all", pdf);
         out.thankyou = pdf ? "sent with the stored Responses PDF" : "sent (link only - no stored PDF)";
       }
-    } finally { FORCE_TO = null; }
+    } finally { FORCE_TO = null; if (preview) { out.captured = CAPTURE; CAPTURE = null; } }
     return j({ ok: true, ...out });
   }
   if (b.action === "cost_pdf") {
@@ -729,6 +796,8 @@ async function handleSubmit(form: FormData, ip: string, req: Request) {
     // 19 Nov 2026: the Aadhaar number is compulsory for an Indian national; the first applicant's date of birth too
     if (v2 && ind && !clean(a.aadhaar, 14).replace(/\s/g, "")) problems.push(`${who}: Aadhaar number is missing`);
     if (v2 && i === 0 && !clean(a.dob, 12)) problems.push(`${who}: date of birth is missing`);
+    // 3 Dec 2026: a date of birth cannot be in the future (one day of slack for time zones)
+    if (clean(a.dob, 12) && clean(a.dob, 12) > new Date(Date.now() + 86400000).toISOString().slice(0, 10)) problems.push(`${who}: date of birth cannot be in the future`);
     if (v2 && !ind && !clean(a.passport, 30)) problems.push(`${who}: passport number is missing`);
     if (v2 && !clean(a.pan, 10)) problems.push(`${who}: PAN number is missing`);   // 19 Nov 2026: PAN is compulsory for everybody
     const pan = clean(a.pan, 10).toUpperCase(), aad = clean(a.aadhaar, 14).replace(/\s/g, "");

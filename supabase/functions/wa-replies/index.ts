@@ -11,6 +11,7 @@
 // Status updates (sent / delivered / read) that come on the same webhook are ignored - those figures come from
 // wa-deliveries-sync.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.10";
+import { wamHook } from "../_shared/wam-hook.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const ACC = db.schema("acc"), CAMP = db.schema("camp");
@@ -62,5 +63,7 @@ Deno.serve(async (req) => {
       ts: tsIso(m.timestamp), kind: m.type || null, body: textOf(m), reply_to: m.context?.id || null, raw: m });
   }
   if (rows.length) { const { error } = await CAMP.from("wa_inbound").upsert(rows, { onConflict: "id", ignoreDuplicates: true }); if (error) return j({ error: "save failed" }, 500); }
-  return j({ ok: true, saved: rows.length });
+  // 4 Dec 2026: WhatsApp Monitoring - the CP number's messages, ticks and template approvals (never breaks the reply above)
+  let wam = "ok"; try { await wamHook(db, body); } catch (e) { wam = String((e as Error).message || e).slice(0, 200); console.error("wamHook", wam); }
+  return j({ ok: true, saved: rows.length, wam });
 });

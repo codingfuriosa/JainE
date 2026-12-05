@@ -15,7 +15,7 @@
    - Invoice-request and cancellation emails are QUEUED, never sent on their own (CP mailbox not connected, monitoring off).
    - History: the Excel tracker's 51 bookings (16 "Dream Gurukul" D / E-block rows are Dream Ananta, on Ayush's word). */
 const CPM_TABS=['Booking Log','CP Pending','Excess Brokerage','Monthly Summary','Partner Summary','Executive Claims'];   // Executive Claims a tab of its own (Ayush 28 Nov)
-let CPM_PG=0, CPM=null, CPM_F={q:'',fy:'',project:'',cp:'',quarter:'',status:'',pay:''}, CPM_SUM={month:'',project:''}, CPM_PS={q:'',sort:'total'};
+let CPM_PG=0, CPM=null, CPM_F={q:'',fy:[],project:[],cp:[],quarter:[],status:[],pay:[]}, CPM_SUM={month:[],project:[]}, CPM_PS={q:'',sort:'total'};
 let CPM_OPEN=(function(){ try{ return JSON.parse(localStorage.getItem('cpm_open')||'[]'); }catch(e){ return []; } })();
 const CPM_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 // the tracker's own base rates (its Config tab) - only to show the Excess Brokerage report
@@ -109,6 +109,8 @@ function cpmHead(title,back){ return CPM_CSS+'<div class="page-head cpm-head"><d
 VIEWS.cp_monitor=async function(v,seg){
   seg=seg||[];
   if(!window._cpmIntro){ window._cpmIntro=1; cpmReactor(); }
+  // 4 Dec 2026: WhatsApp Monitoring (65-wa-monitor.js). Someone with only 'cp_whatsapp' always lands there.
+  if(seg[0]==='w'||wamOnly()) return wamView(v,seg[0]==='w'?seg:['w']);
   if(seg[0]==='p'){ setCrumb(['Sales','CP Monitoring','Page Monitoring']); return cppView(v,seg); }
   if(seg[0]!=='b'){ setCrumb(['Sales','CP Monitoring']); return cpmLanding(v); }
   setCrumb(['Sales','CP Monitoring','Booking Monitoring']);
@@ -204,21 +206,25 @@ function cpmFilterSecs(which){
           {k:'status',t:'Unit status',o:[['Active','Active'],['Cancelled','Cancelled']],obj:f,all:'Active & cancelled'},
           {k:'pay',t:'Stage',o:[['p10','10% Paid'],['p20','20% Paid'],['agreement','Agreement Signed'],['payable','Brokerage payable'],['notraised','Bill not raised'],['late','Late / overdue payout']],obj:f,all:'Any stage'}];
 }
-function cpmFilterBtn(which){ const n=cpmFilterSecs(which).filter(s=>s.obj[s.k]).length;
+function cpmFilterBtn(which){ const n=cpmFilterSecs(which).reduce((a,s)=>a+s.obj[s.k].length,0);
   return '<button class="cpm-btn cpm-fbtn'+(n?' on':'')+'" onclick="cpmFilterOpen(this,\''+which+'\')"><i class="fa-solid fa-sliders"></i> Filters'+(n?' <b>'+n+'</b>':'')+' <i class="fa-solid fa-chevron-down cv"></i></button>'; }
 window.cpmFilterOpen=function(btn,which){ if(CPM_POP&&CPM_POP.btn===btn){ cpmPopClose(); return; } CPM_POP={btn:btn,which:which,sec:null,q:''}; cpmFilterDraw(); };
 function cpmFilterDraw(){ const P=CPM_POP; if(!P) return; const secs=cpmFilterSecs(P.which);
-  const h=secs.map(s=>{ const cur=s.obj[s.k], name=cur?((s.o.find(o=>String(o[0])===String(cur))||[0,cur])[1]):s.all, open=P.sec===s.k;
-    let x='<div class="cpm-ps'+(open?' open':'')+'"><div class="cpm-psh" onclick="CPM_POP.sec=CPM_POP.sec===\''+s.k+'\'?null:\''+s.k+'\';CPM_POP.q=\'\';cpmFilterDraw()"><span>'+s.t+'</span><em class="'+(cur?'set':'')+'">'+cpmEsc(name)+'</em><i class="fa-solid fa-chevron-'+(open?'down':'right')+'"></i></div>';
+  const h=secs.map(s=>{ const cur=s.obj[s.k], lb=v=>(s.o.find(o=>String(o[0])===String(v))||[0,v])[1], name=!cur.length?s.all:cur.length===1?lb(cur[0]):cur.length===2?lb(cur[0])+', '+lb(cur[1]):cur.length+' chosen', open=P.sec===s.k;
+    let x='<div class="cpm-ps'+(open?' open':'')+'"><div class="cpm-psh" onclick="CPM_POP.sec=CPM_POP.sec===\''+s.k+'\'?null:\''+s.k+'\';CPM_POP.q=\'\';cpmFilterDraw()"><span>'+s.t+'</span><em class="'+(cur.length?'set':'')+'">'+cpmEsc(name)+'</em><i class="fa-solid fa-chevron-'+(open?'down':'right')+'"></i></div>';
     if(open){ const q=P.q.toLowerCase(), list=[['',s.all]].concat(s.o).filter(o=>!q||String(o[1]).toLowerCase().indexOf(q)!==-1);
       x+='<div class="cpm-pl">'+(s.search?'<input class="cpm-pq" placeholder="Search" value="'+cpmEsc(P.q)+'" oninput="CPM_POP.q=this.value;cpmFilterDraw();const i=document.querySelector(\'#cpmPop .cpm-pq\');i.focus();i.setSelectionRange(i.value.length,i.value.length)">':'')
-        +list.map(o=>'<div class="cpm-po'+(String(o[0])===String(cur||'')?' sel':'')+'" onclick="cpmFilterSet(\''+s.k+'\',\''+cpmEsc(String(o[0])).replace(/'/g,"\\'")+'\')">'+cpmEsc(o[1])+(String(o[0])===String(cur||'')?'<i class="fa-solid fa-check"></i>':'')+'</div>').join('')+'</div>'; }
+        +list.map(o=>{ const all=o[0]==='', on=all?!cur.length:cur.indexOf(String(o[0]))!==-1;
+          return '<div class="cpm-po'+(on?' sel':'')+'" onclick="cpmFilterSet(\''+s.k+'\',\''+cpmEsc(String(o[0])).replace(/'/g,"\\'")+'\')">'
+            +(all?'':'<i class="fa-'+(on?'solid fa-square-check':'regular fa-square')+' cpm-ck"></i>')+cpmEsc(o[1])+(all&&on?'<i class="fa-solid fa-check"></i>':'')+'</div>'; }).join('')+'</div>'; }
     return x+'</div>'; }).join('');
-  const any=secs.some(s=>s.obj[s.k]);
+  const any=secs.some(s=>s.obj[s.k].length);
   cpmPopShow(P.btn,'<div class="cpm-ph">Filters'+(any?'<a onclick="cpmFilterClear()">Clear all</a>':'')+'</div>'+h,280); }
-window.cpmFilterSet=function(k,v){ const P=CPM_POP; const s=cpmFilterSecs(P.which).find(x=>x.k===k); s.obj[k]=v; P.sec=null; P.q='';
+// a click ticks / unticks one value (the section stays open so more can be ticked); 'All ...' clears the filter
+window.cpmFilterSet=function(k,v){ const P=CPM_POP; const s=cpmFilterSecs(P.which).find(x=>x.k===k), a=s.obj[k], i=a.indexOf(v);
+  if(v==='') a.length=0; else if(i===-1) a.push(v); else a.splice(i,1);
   const ti=P.which==='mon'?3:0; cpmRedrawTab(ti); const b=document.querySelector('#cpmBody .cpm-fbtn'); if(b){ P.btn=b; cpmFilterDraw(); } else cpmPopClose(); };
-window.cpmFilterClear=function(){ const P=CPM_POP; cpmFilterSecs(P.which).forEach(s=>s.obj[s.k]=''); cpmRedrawTab(P.which==='mon'?3:0); const b=document.querySelector('#cpmBody .cpm-fbtn'); if(b){ P.btn=b; cpmFilterDraw(); } else cpmPopClose(); };
+window.cpmFilterClear=function(){ const P=CPM_POP; cpmFilterSecs(P.which).forEach(s=>s.obj[s.k].length=0); cpmRedrawTab(P.which==='mon'?3:0); const b=document.querySelector('#cpmBody .cpm-fbtn'); if(b){ P.btn=b; cpmFilterDraw(); } else cpmPopClose(); };
 
 // CHOOSE-OR-ADD (channel partner, CP executive): open it, type to search, pick one, or add a new one - kept for next time
 function cpmCombo(kind,id,cur){ return '<button class="cpm-cb'+(cur?'':' empty')+'" onclick="cpmComboOpen(this,\''+kind+'\',\''+id+'\')"><span>'+cpmEsc(cur||(kind==='cp'?'Choose partner':'Choose executive'))+'</span><i class="fa-solid fa-chevron-down"></i></button>'; }
@@ -300,10 +306,13 @@ async function cpmSetCp(id,pid){
 }
 
 /* ---------------------------------------------------------------- 1. Booking Log */
+// 4 Dec 2026 (Ayush: "multiple filters can be given"): every filter takes several values - any of them inside one filter, all filters together
+function cpmAny(sel,v){ return !sel||!sel.length||sel.indexOf(String(v))!==-1; }
+function cpmStage(r,p){ return p==='p10'||p==='p20'||p==='agreement'?!!(r.m||{})[p]:p==='payable'?r.payable:p==='notraised'?r.active&&r.bPay.st==='Not raised':p==='late'?(r.bPay.st==='Late'||r.bPay.st==='Overdue'):p==='review'?!!r.review:true; }
 function cpmFiltered(){ const f=CPM_F, q=f.q.toLowerCase();
-  return CPM.rows.filter(r=>(!f.fy||r.fy===f.fy)&&(!f.project||r.project===f.project)&&(!f.cp||String(r.partner_id)===f.cp)&&(!f.quarter||r.quarter===f.quarter)
-    &&(!f.status||r.unit_status===f.status)
-    &&(!f.pay||(f.pay==='p10'||f.pay==='p20'||f.pay==='agreement'?!!(r.m||{})[f.pay]:f.pay==='payable'?r.payable:f.pay==='notraised'?r.active&&r.bPay.st==='Not raised':f.pay==='late'?(r.bPay.st==='Late'||r.bPay.st==='Overdue'):f.pay==='review'?!!r.review:true))
+  return CPM.rows.filter(r=>cpmAny(f.fy,r.fy)&&cpmAny(f.project,r.project)&&cpmAny(f.cp,r.partner_id)&&cpmAny(f.quarter,r.quarter)
+    &&cpmAny(f.status,r.unit_status)
+    &&(!f.pay.length||f.pay.some(p=>cpmStage(r,p)))
     &&(!q||[r.client_name,r.cp,r.cp_executive,r.flat,r.project,r.fv_booking_no].join(' ').toLowerCase().indexOf(q)!==-1)); }
 window.cpmToggle=function(g){ const i=CPM_OPEN.indexOf(g); if(i===-1) CPM_OPEN.push(g); else CPM_OPEN.splice(i,1); try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
 window.cpmAll=function(open){ CPM_OPEN=open?CPM_GROUPS.map(g=>g.k):[]; try{ localStorage.setItem('cpm_open',JSON.stringify(CPM_OPEN)); }catch(e){} cpmRedrawTab(0); };
@@ -513,7 +522,7 @@ window.cpmExport=async function(){
   const ST_C={'On time':['DCFCE7','166534'],'Paid':['DCFCE7','166534'],'Done':['DCFCE7','166534'],'Yes':['DCFCE7','166534'],'Active':['DCFCE7','166534'],
     'Pending':['FEF3C7','92400E'],'Late':['FEE2E2','B91C1C'],'Overdue':['FEE2E2','B91C1C'],'Cancelled':['FEE2E2','B91C1C'],'Not raised':['F1F5F9','64748B'],'No':['F1F5F9','64748B']};
   // title rows
-  const now=new Date(), fil=[CPM_F.fy&&('FY '+CPM_F.fy),CPM_F.project,CPM_F.cp&&((CPM.P[CPM_F.cp]||{}).name),CPM_F.quarter,CPM_F.status,CPM_F.q&&('search "'+CPM_F.q+'"')].filter(Boolean).join(' · ');
+  const now=new Date(), fil=[CPM_F.fy.length&&CPM_F.fy.map(x=>'FY '+x).join(', '),CPM_F.project.join(', '),CPM_F.cp.length&&CPM_F.cp.map(c=>(CPM.P[c]||{}).name||'No CP').join(', '),CPM_F.quarter.join(', '),CPM_F.status.join(', '),CPM_F.q&&('search "'+CPM_F.q+'"')].filter(Boolean).join(' · ');
   ws[A(0,0)]={v:'CP Booking Monitoring - Booking Log',t:'s',s:{font:font({sz:16,bold:true,color:{rgb:'0F766E'}})}};
   ws[A(1,0)]={v:'The Jain Group · made '+now.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})+' IST · '+rows.length+' bookings'+(fil?' · filters: '+fil:' · all bookings')
     +' · green rows = completed (CP brokerage and executive incentive paid)',t:'s',s:{font:font({italic:true,color:{rgb:'64748B'}})}};
@@ -602,12 +611,12 @@ function cpmCols(items,fmt,color){ const mx=Math.max(1,...items.map(i=>i[1]));
   return '<div class="cpm-cols">'+items.map(i=>'<div class="c" title="'+cpmEsc(i[0]+': '+fmt(i[1]))+'"><span class="v">'+fmt(i[1])+'</span><span class="b" style="height:'+Math.max(3,Math.round(i[1]/mx*120))+'px;background:'+(color||'#0f766e')+'"></span><span class="l">'+cpmEsc(i[0])+'</span></div>').join('')+'</div>'; }
 function cpmMonthly(){
   const f=CPM_SUM, all=CPM.rows, projects=[...new Set(all.map(r=>r.project))].sort();
-  const rows=all.filter(r=>(!f.month||r.month===f.month)&&(!f.project||r.project===f.project));
+  const rows=all.filter(r=>cpmAny(f.month,r.month)&&cpmAny(f.project,r.project));
   const sum=(a,fn)=>a.reduce((t,r)=>t+(fn(r)||0),0), act=rows.filter(r=>r.active);
   const lbl=m=>CPM_MON[+m.slice(5)-1]+" '"+m.slice(2,4);
   const g={}; rows.forEach(r=>{ const k=r.month+'|'+r.project; (g[k]=g[k]||[]).push(r); });
   const keys=Object.keys(g).sort().reverse();
-  const trendRows=all.filter(r=>!f.project||r.project===f.project), byM={}; trendRows.forEach(r=>{ (byM[r.month]=byM[r.month]||[]).push(r); });
+  const trendRows=all.filter(r=>cpmAny(f.project,r.project)), byM={}; trendRows.forEach(r=>{ (byM[r.month]=byM[r.month]||[]).push(r); });
   const ms=Object.keys(byM).sort();
   const byP={}; rows.forEach(r=>{ byP[r.project]=(byP[r.project]||0)+1; });
   const paid=sum(rows,r=>r.brokPaid+r.incPaid), pend=sum(act,r=>r.brokBilledUnpaid+r.brokNotBilled+r.incPending);
@@ -767,6 +776,7 @@ async function cpmLanding(v){
   v.innerHTML=cpmHead('CP Monitoring',false)+'<div class="cpm-cards">'
     +'<div class="cpm-card2" onclick="navTo(\'cp_monitor/b/0\')"><div class="ic" style="background:#ecfdf5;color:#0f766e"><i class="fa-solid fa-chart-column"></i></div><h2>Booking Monitoring</h2><p>Channel Partner bookings, brokerage, executive incentives, invoices and payments.</p><div class="m">'+cpmEsc(nb)+'</div><span class="go">Open <i class="fa-solid fa-arrow-right"></i></span></div>'
     +'<div class="cpm-card2" onclick="navTo(\'cp_monitor/p/0\')"><div class="ic" style="background:#eef2ff;color:#4f46e5"><i class="fa-solid fa-globe"></i></div><h2>Page Monitoring</h2><p>Each Channel Partner\'s own portal: links, project information, rewards, media and documents.</p><div class="m">'+cpmEsc(np)+'</div><span class="go">Open <i class="fa-solid fa-arrow-right"></i></span></div>'
+    +(wamAllowed()?'<div class="cpm-card2" onclick="navTo(\'cp_monitor/w/0\')"><div class="ic" style="background:#f0fdf4;color:#16a34a"><i class="fa-brands fa-whatsapp"></i></div><h2>WhatsApp Monitoring</h2><p>Message Channel Partners from the official Jain Group number: templates, campaigns, replies and reports.</p><div class="m">Templates, campaigns, inbox</div><span class="go">Open <i class="fa-solid fa-arrow-right"></i></span></div>':'')
     +'</div>';
 }
 
@@ -783,7 +793,7 @@ const CPM_CSS='<style>'
 +'.cpm-ps{border-radius:9px}.cpm-ps.open{background:#f8fafc}.cpm-psh{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:9px;cursor:pointer}.cpm-psh:hover{background:#f1f5f9}'
 +'.cpm-psh span{font-weight:600;color:var(--ink);flex:none}.cpm-psh em{font-style:normal;color:#94a3b8;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;font-size:12.5px}.cpm-psh em.set{color:#0f766e;font-weight:600}.cpm-psh i{font-size:9px;color:#94a3b8}'
 +'.cpm-pl{padding:2px 4px 6px;max-height:260px;overflow:auto}.cpm-pq{width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:13px;margin:2px 0 6px;box-sizing:border-box}.cpm-pq:focus{outline:none;border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.13)}'
-+'.cpm-po{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--ink)}.cpm-po:hover{background:#ecfdf5}.cpm-po.sel{font-weight:600;color:#0f766e}.cpm-po i{margin-left:auto;font-size:11px;color:#0f766e}.cpm-po small{margin-left:auto;font-size:10.5px;color:#94a3b8}'
++'.cpm-po{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--ink)}.cpm-po:hover{background:#ecfdf5}.cpm-po.sel{font-weight:600;color:#0f766e}.cpm-po i{margin-left:auto;font-size:11px;color:#0f766e}.cpm-po i.cpm-ck{margin-left:0;font-size:14px;color:#94a3b8}.cpm-po.sel i.cpm-ck{color:#0f766e}.cpm-po small{margin-left:auto;font-size:10.5px;color:#94a3b8}'
 +'.cpm-po.add{color:#0f766e;font-weight:600}.cpm-po.add i{margin:0;font-size:11px}.cpm-pe{padding:10px;color:#94a3b8;font-size:12px}'
 +'.cpm-cb{height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:0 9px 0 10px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-width:140px;max-width:190px;justify-content:space-between;transition:.15s}'
 +'.cpm-cb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpm-cb i{font-size:9px;color:#94a3b8}.cpm-cb:hover{border-color:#0f766e}.cpm-cb.empty{color:#94a3b8;font-weight:400}'

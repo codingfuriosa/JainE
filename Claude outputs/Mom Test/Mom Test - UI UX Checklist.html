@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mom Test - UI / UX Checklist</title>
+<style>
+  @page { size: A4; margin: 18mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 0; }
+  h1 { font-size: 30pt; margin: 0 0 4pt; letter-spacing: -0.5pt; }
+  h2 { font-size: 15pt; font-weight: 600; color: #475569; margin: 0 0 18pt; padding-bottom: 10pt; border-bottom: 2pt solid #0f172a; }
+  ol { list-style: none; counter-reset: q; padding: 0; margin: 0; }
+  li { counter-increment: q; display: flex; align-items: flex-start; gap: 12pt; padding: 11pt 0; border-bottom: 0.75pt solid #e2e8f0; font-size: 12.5pt; line-height: 1.45; }
+  li::before { content: counter(q) "."; flex: none; width: 22pt; font-weight: 700; text-align: right; }
+  .box { flex: none; width: 13pt; height: 13pt; border: 1.25pt solid #334155; border-radius: 2pt; margin-top: 3pt; }
+</style>
+</head>
+<body>
+  <h1>Mom Test</h1>
+  <h2>UI / UX Checklist</h2>
+  <ol>
+    <li><span class="box"></span><span>Can the user immediately identify the primary action on the screen?</span></li>
+    <li><span class="box"></span><span>Are buttons and field labels understandable without technical knowledge?</span></li>
+    <li><span class="box"></span><span>Is unnecessary information hidden or removed?</span></li>
+    <li><span class="box"></span><span>Are the most frequent actions easy to access?</span></li>
+    <li><span class="box"></span><span>Are repeated data entries and unnecessary clicks eliminated?</span></li>
+    <li><span class="box"></span><span>Are sensible defaults provided wherever appropriate?</span></li>
+    <li><span class="box"></span><span>Are errors explained clearly, with instructions for correction?</span></li>
+    <li><span class="box"></span><span>Can users see whether an action succeeded, failed or is processing?</span></li>
+    <li><span class="box"></span><span>Are important destructive actions protected from accidental execution?</span></li>
+    <li><span class="box"></span><span>Has an actual user completed the task without guidance?</span></li>
+  </ol>
+</body>
+</html>

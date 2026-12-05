@@ -1,0 +1,25 @@
+VIDEO FILE
+Project-Documents-JainE-voice.mp4
+
+THUMBNAIL
+YouTube-Thumbnail-Project-Documents.png (1280 x 720)
+
+TITLE
+How to Upload Project Documents to the Customer Portal | JainE How-To | Jain Group
+
+DESCRIPTION
+Share a project's brochures and legal documents with every customer who booked in it, in about a minute.
+
+This JainE how-to shows how to upload Project Documents from Customer Portal Admin:
+
+00:00 Open Customer Portal Admin → Documents
+00:10 Choose the project (always pick yours) and the document type
+00:23 Choose files - pick one, or hold Ctrl to pick several
+00:35 Choose folder - folders inside become sections customers see
+00:47 Upload - every customer of that project sees the documents, folder by folder
+
+Remember: Right project. Right document type. Upload.
+
+The Jain Group - Caring for your dreams.
+
+#JainGroup #JainE #CustomerPortal #HowTo

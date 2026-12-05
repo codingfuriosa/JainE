@@ -119,12 +119,19 @@ function watProj(){ const P=WAT_DATA.projects; return P.filter(function(x){ retu
 function watBody(s){ return String(s.text||'').replace(/\n?\s*CTA\s*[-–—:]+.*$/im,'').trim(); }
 function watBtnList(s){ const b=watButtons(s); if(!b) return []; return b.replace(/[👇👆.\s]+$/u,'').split(/\s*(?:&|,|\band\b)\s*/i).map(function(x){ return x.trim(); }).filter(Boolean); }
 // the picture / video / PDF exactly where WhatsApp puts it: inside the bubble, above the text
+/* TWO LINKS IN ONE CELL (5 Dec 2026, Ayush: "the Meta Templates that goes with Media does not load in Laptop"): 41 Attachments
+   cells of the drip sheet hold two links on separate lines (the EU copy and the newer India copy). Used as one address the
+   browser got a broken link and showed nothing. Now each link is its own address: the newest (last) first, the others as
+   fall-backs (<source> for videos, onerror for pictures). */
+function watLinks(v){ return String(v||'').split(/\s+/).filter(function(x){ return /^https?:\/\//i.test(x); }); }
 function watMedia(s){
-  const u=[s.attach].concat((s.preview||[]).filter(function(x){ return !/^assets\//.test(x); })).filter(Boolean)[0];
-  if(!u) return '';
-  if(/\.(mp4|mov|webm)(\?|$)/i.test(u)) return '<div class="mm"><video src="'+esc(u)+'#t=0.5" controls preload="metadata" playsinline></video></div>';
+  let L=watLinks(s.attach).reverse();
+  if(!L.length) L=(s.preview||[]).filter(function(x){ return x&&!/^assets\//.test(x); }).flatMap(watLinks);
+  const u=L[0]; if(!u) return '';
+  if(/\.(mp4|mov|webm)(\?|$)/i.test(u)) return '<div class="mm"><video controls preload="metadata" playsinline>'+L.filter(function(x){ return /\.(mp4|mov|webm)(\?|$)/i.test(x); }).map(function(x){ return '<source src="'+esc(x)+'#t=0.5">'; }).join('')+'</video></div>';
   if(/\.pdf(\?|$)/i.test(u)) return '<a class="wat-pdf" href="'+esc(u)+'" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i>'+esc(decodeURIComponent(u.split('/').pop().replace(/\+/g,' ')))+'</a>';
-  return '<div class="mm"><img src="'+esc(u)+'" alt="" loading="lazy"></div>'; }
+  const rest=L.slice(1).filter(function(x){ return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(x); });
+  return '<div class="mm"><img src="'+esc(u)+'" alt="" loading="lazy"'+(rest.length?' data-alt="'+esc(rest.join(' '))+'" onerror="var a=(this.dataset.alt||\'\').split(\' \').filter(Boolean);if(a.length){this.dataset.alt=a.slice(1).join(\' \');this.src=a[0];}"':'')+'></div>'; }
 function watLook(s){
   return '<div class="wat-look"><div class="wat-bub">'+watMedia(s)
     +'<div class="wat-txt">'+(watBody(s)?esc(watBody(s)):'<i style="color:#8696a0">No message written yet</i>')+'</div><div class="wat-tm">10:30</div>'
@@ -561,7 +568,7 @@ function watDeliveries(){
   shown.forEach(function(st){
     if(WAD_STAGE===-1) rows+='<div class="wad-row h" style="display:block;background:#fff;color:#0f172a;font-size:12px;border-top:1px solid var(--line)">'+esc(st.name)+'</div>';
     st.steps.forEach(function(s){ const t=byName[s.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0,clicked:0,replied:0,btn:{}}, btns=t?knButtons(t):[], nd1=Math.max(0,m.sent-m.delivered);
-      const pic=[s.attach].concat(s.preview||[]).filter(function(u){ return u&&/\.(jpe?g|png|webp|gif)(\?|$)/i.test(u); })[0], k=watKind(s.type);
+      const pic=watLinks(s.attach).reverse().concat(s.preview||[]).filter(function(u){ return u&&/\.(jpe?g|png|webp|gif)(\?|$)/i.test(u); })[0], k=watKind(s.type);
       const pi=window._watRows.push({p:p,st:st,s:s,m:{sent:m.sent,delivered:m.delivered,read:m.read,clicked:m.clicked,replied:m.replied,failed:nd1,reasons:{}},meta:t?[t]:[],tracksFail:true,failLabel:'Not delivered',range:r,btns:btns,btnCount:m.btn})-1;
       rows+='<div class="wad-row" onclick="watPop('+pi+')"><div class="d" style="font-size:12px;color:var(--slate);font-weight:600">'+(s.day==null?'':'Day <b style="color:#0f172a;font-size:15px">'+s.day+'</b>')+'</div>'
         +'<div class="th">'+(pic?'<img src="'+esc(pic)+'" alt="" loading="lazy">':'<i class="'+k[0]+'"></i>')+'</div>'
@@ -652,16 +659,24 @@ window.wadReport=async function(){
   const btn=$('wadRepBtn'); if(btn){ btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Preparing…'; }
   try{
     const L=await loadPdfLib(); if(!L) throw new Error('The PDF library could not be loaded');
-    // "Last N days" in the document ends 2 days before today (27 Nov 2026, Ayush), so Meta's late reads are in; other ranges as on screen
-    let r=wadRange(); const nq=+WAD_R.q; if(!WAD_R.day&&nq){ const t=wadIso(new Date()), e=wadAdd(t,-2); r={s:wadAdd(e,-(nq-1)),e:e}; }
+    /* EACH STAGE ITS OWN PERIOD (4 Dec 2026, Ayush: "by default not based on frequency whenever the Report is generated"):
+       the report no longer follows the range on screen. Every period ends 2 days before today (Meta's late reads are in):
+       Enquiry and Miss OV (Ananta) = the last 7 days, Qualified / OV / Site Visit = the last 30 days. A project with no drip
+       sheet ("All templates") uses 30 days too. Today 4 Dec -> Enquiry 26 Nov - 2 Dec, Qualified 3 Nov - 2 Dec. */
+    const today=wadIso(new Date()), E=wadAdd(today,-2);
+    const stR=function(name){ const n=/^\s*(enquiry|miss\s*ov)\s*$/i.test(String(name||''))?7:30; return {s:wadAdd(E,-(n-1)),e:E,n:n}; };
     const D=WAD.byAcc[acc.id].daily;
     const byName={}; WAD.tpl.forEach(function(t){ if(t.waba_id===acc.id) byName[t.name]=t; });
     const stages=wadStagesOf(p,acc);
-    const sum=function(steps){ const ids={}; steps.forEach(function(s){ const t=byName[s.name]; if(t) ids[t.id]=1; }); return wadSum(D,ids,r); };
-    const all=sum([].concat.apply([],stages.map(function(st){ return st.steps; }))), T=all.tot;
+    const sum=function(steps,rr){ const ids={}; steps.forEach(function(s){ const t=byName[s.name]; if(t) ids[t.id]=1; }); return wadSum(D,ids,rr); };
+    // totals = each stage over its own period, added up
+    const T={sent:0,delivered:0,read:0,clicked:0,replied:0};
+    stages.forEach(function(st){ const x=sum(st.steps,stR(st.name)).tot; Object.keys(T).forEach(function(k){ T[k]+=x[k]; }); });
     const N=function(n){ return Number(n||0).toLocaleString('en-IN'); }, P=function(a,b){ return b?Math.round(a/b*100)+'%':'–'; };
     const dl=function(iso){ return new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}); };
-    const rangeTxt=r.s===r.e?dl(r.s):dl(r.s)+' to '+dl(r.e);
+    const ds=function(iso){ return new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}); };
+    const perTxt=function(name){ const q=stR(name); return 'last '+q.n+' days, '+ds(q.s)+' - '+ds(q.e); };
+    const rangeTxt=dl(today);
     const doc=await L.PDFDocument.create(); doc.setTitle(p.label+' WhatsApp report '+rangeTxt);
     const reg=await doc.embedFont(L.StandardFonts.Helvetica), bold=await doc.embedFont(L.StandardFonts.HelveticaBold);
     const W=595, H=842, M=40, INK=L.rgb(.06,.09,.16), SL=L.rgb(.39,.45,.55), LINE=L.rgb(.89,.91,.94), HEAD=L.rgb(.95,.96,.98), RED=L.rgb(.73,.11,.11), GRN=L.rgb(.09,.5,.24), BLU=L.rgb(.15,.39,.92);
@@ -677,8 +692,8 @@ window.wadReport=async function(){
       if(ln) out.push(ln); return out; };
     const need=function(h){ if(y-h<M+20){ pg=doc.addPage([W,H]); y=H-M; } };
     // title
-    txt(p.label+': WhatsApp templates, '+rangeTxt,M,y-14,{bold:true,size:15}); y-=26;
-    wrap('Sends made '+(r.s===r.e?'on '+dl(r.s):'from '+dl(r.s)+' to '+dl(r.e))+' (Meta\'s days, 05:30-05:29 IST) - Source: Meta WhatsApp template analytics, account '+acc.name+' - Prepared '+dl(wadIso(new Date())),W-2*M,reg,8.5)
+    txt(p.label+': WhatsApp templates report, '+rangeTxt,M,y-14,{bold:true,size:15}); y-=26;
+    wrap('Each stage over its own period, ending 2 days before today: '+stages.map(function(st){ return st.name+' - '+perTxt(st.name); }).join('; ')+'. Totals add up the stages. Meta\'s days (05:30-05:29 IST) - Source: Meta WhatsApp template analytics, account '+acc.name+' - Prepared '+dl(today),W-2*M,reg,8.5)
       .forEach(function(l){ txt(l,M,y-9,{size:8.5,color:SL}); y-=12; });
     y-=8;
     // the six totals: Sent, Delivered, Read, Not delivered, Replied, Clicked
@@ -706,15 +721,15 @@ window.wadReport=async function(){
       if(foot) drawRow(foot,{bold:true,fill:HEAD});
       y-=16; };
     // by stage
-    const st=stages.map(function(s){ return {name:s.name,S:sum(s.steps).tot}; });
+    const st=stages.map(function(s){ return {name:s.name,S:sum(s.steps,stR(s.name)).tot}; });
     const row=function(a,m){ const n=Math.max(0,m.sent-m.delivered); return a.concat([N(m.sent),N(m.delivered),P(m.delivered,m.sent),N(m.read),P(m.read,m.delivered),N(n),P(n,m.sent),N(m.replied),N(m.clicked)]); };
     // widths add up to the page's 515 pt (30 Nov 2026: names no longer run into the next column)
     const numCols=[['Sent',32,1],['Delivered',46,1],['Deliv. %',36,1],['Read',32,1],['Read %',36,1],['Not delivered',44,1],['Not del. %',38,1],['Replied',38,1],['Clicked',38,1]];
-    table('By stage',[['Stage',175]].concat(numCols),st.map(function(x){ return row([x.name],x.S); }),row(['Total'],T));
+    table('By stage',[['Stage',175]].concat(numCols),st.map(function(x){ return row([x.name+' ('+perTxt(x.name)+')'],x.S); }),row(['Total'],T));
     // one table per stage, each template
     stages.forEach(function(s){
-      const S=sum(s.steps), tt=S.tot, n0=Math.max(0,tt.sent-tt.delivered);
-      table(s.name,[['Template',139],['When',36]].concat(numCols),
+      const S=sum(s.steps,stR(s.name)), tt=S.tot, n0=Math.max(0,tt.sent-tt.delivered);
+      table(s.name+' - '+perTxt(s.name),[['Template',139],['When',36]].concat(numCols),
         s.steps.map(function(x){ const t=byName[x.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0,replied:0,clicked:0};
           return row([x.name+(t?'':' (not on this number)'),x.day==null?'':'Day '+x.day],m); }),
         row(['Total '+s.name,''],tt));
@@ -727,7 +742,7 @@ window.wadReport=async function(){
     const pages=doc.getPages(); pages.forEach(function(pp,i){ const t='Page '+(i+1)+' of '+pages.length; pp.drawText(t,{x:W-M-reg.widthOfTextAtSize(t,7.5),y:22,size:7.5,font:reg,color:SL}); pp.drawText(clean(p.label+' - WhatsApp templates - '+rangeTxt),{x:M,y:22,size:7.5,font:reg,color:SL}); });
     const bytes=await doc.save();
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-    a.download=(p.label+'_WhatsApp_Report_'+rangeTxt+'_All_Templates').replace(/[^\w\-]+/g,'_')+'.pdf'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000);
+    a.download=(p.label+'_WhatsApp_Report_'+rangeTxt).replace(/[^\w\-]+/g,'_')+'.pdf'; window._wadLastPdf={name:a.download,bytes:bytes}; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000);
   }catch(e){ toast('Could not make the report: '+e.message,'err'); }
   if(btn){ btn.disabled=false; btn.innerHTML='<i class="fa-solid fa-file-arrow-down"></i> Download report'; }
 };
