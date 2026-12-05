@@ -1,5 +1,5 @@
 // meeting-live (4 Dec 2026): the live transcript of a JainE-Meetings recording.
-// While a meeting is recorded, the recording device posts a short clip (about 20 seconds, a whole little
+// While a meeting is recorded, the recording device posts a short clip (about 10 seconds, cut at a pause; a whole little
 // sound file of its own) here: {id: recording, chunk: 1,2,..., s0: seconds into the recording where the clip
 // starts, mime, audio: base64, prev: the last words before it}. Gemini writes its lines as spoken and in
 // English; they are saved with ops_rec_live_add AS THE CALLER (their own login, so only the person recording
@@ -10,7 +10,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const SB = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const GKEY = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GEMINI_KEY") || "";
-const MODEL = Deno.env.get("MEETING_LIVE_MODEL") || "gemini-flash-latest";
+// gemini-3.8-flash: the best fast engine in the 4 Dec comparison of eight on our own recordings
+// (stt-comparison-2026-12-04.html); gemini-flash-latest returned nothing for one of the four clips.
+const MODEL = Deno.env.get("MEETING_LIVE_MODEL") || "gemini-3.8-flash";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -19,7 +21,7 @@ const cors = {
 };
 const j = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const PROMPT = (prev: string) => `This is a short clip (about 20 seconds) from an office meeting of the Jain Group, a real-estate company in Kolkata. People speak English, Hindi and Bengali, often mixed in one sentence.
+const PROMPT = (prev: string) => `This is a short clip (about 10 seconds) from an office meeting of the Jain Group, a real-estate company in Kolkata. People speak English, Hindi and Bengali, often mixed in one sentence.
 Write down what is said in the clip, in order, as lines of a transcript. Start a new line when the speaker changes or after a full sentence.
 For each line give:
 - "s": seconds from the start of THIS clip where the line starts (a number),
