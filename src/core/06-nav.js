@@ -222,7 +222,9 @@ function fhIsSystems(){ return fhMe()===FEEDBACK_HUB_ADMIN||fhMyDepts().indexOf(
 // Systems people (the Administrator included) post and read System Feedbacks; they never rate them -
 // not even system.admin@, who is also listed under Sales and Pre Sales.
 // 25 Nov 2026: Post Sales rate too - only the feedbacks addressed to Post Sales (the database decides: feedback.item_for_me)
-function fhIsRater(){ if(fhIsSystems()) return false; return SYSTEM_FEEDBACK_EXTRA.indexOf(fhMe())!==-1||fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'||d==='Post Sales'; }); }
+// 4 Dec 2026: Accounts rate the feedbacks addressed to Accounts, and anyone on a JainE-Meetings meeting (state.wsParticipant,
+// or someone who can run meetings) rates the JainE-Meetings one - the database again decides which feedbacks each person gets.
+function fhIsRater(){ if(fhIsSystems()) return false; return SYSTEM_FEEDBACK_EXTRA.indexOf(fhMe())!==-1||fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'||d==='Post Sales'||d==='Accounts'; })||state.wsParticipant===true||canEditWeeklyStatus(); }
 /* ACCOUNTS FILL THE FORMS IN; THEY DO NOT BUILD THEM (18 Nov 2026).
    The whole Accounts department, by department rather than by name - there are eight of them and
    the list would go stale the first time somebody joined. They get the forms and the answers given:

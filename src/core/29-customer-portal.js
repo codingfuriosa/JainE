@@ -3198,7 +3198,8 @@ window.cpaUploadInspectionUpdate=async function(){
 };
 
 /* ---------- Tab 6: Documents (+ company-wide process videos) ---------- */
-const CPA_PROJECT_DOC_TYPES={brochure:'Brochure',legal:'Legal documentation'};
+// Brochure dropped 4 Dec 2026 (never used): project documents are the legal set only.
+const CPA_PROJECT_DOC_TYPES={legal:'Legal documentation'};
 const CPA_CUSTOMER_DOC_TYPES={cost_sheet:'Cost Sheet',celebration_photo:'Celebration photo',celebration_video:'Celebration video',draft_agreement:'Draft Agreement for Sale',possession_letter:'Possession Letter',parking_allotment:'Parking Allotment Letter'};
 const CPA_VIDEO_CATEGORIES={registry:'Registry Process',agreement:'Agreement Process',nomination:'Nomination Process'};
 async function cpaRenderDocuments(host){
@@ -3206,9 +3207,9 @@ async function cpaRenderDocuments(host){
   const projOpts=projects.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   const unitOpts=units.map(u=>`<option value="${u.id}">${esc(u.unit_code)} · ${esc((u.projects&&u.projects.name)||'')}</option>`).join('');
   host.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start">
-    <div class="card card-pad frm"><div class="sec-title">Project documents (brochure / legal)</div>
-    <label>Project</label><select id="cpaPdProject" onchange="cpaPdLoad()">${projOpts}</select>
-    <label>Document type</label><select id="cpaPdType" onchange="cpaPdDraw()">${Object.keys(CPA_PROJECT_DOC_TYPES).map(k=>`<option value="${k}"${k==='legal'?' selected':''}>${CPA_PROJECT_DOC_TYPES[k]}</option>`).join('')}</select>
+    <div class="card card-pad frm"><div class="sec-title">Project legal documents</div>
+    <label>Project</label><select id="cpaPdProject" onchange="cpaPdPick()">${projOpts}</select>
+    <input type="hidden" id="cpaPdType" value="legal">
     <label>Files or folders</label>
     <div class="dropzone" id="cpaPdDrop" onclick="document.getElementById('cpaPdFile').click()"
       ondragover="event.preventDefault();this.style.borderColor='var(--brand)'" ondragleave="this.style.borderColor=''" ondrop="cpaPdDrop(event)">
@@ -3230,7 +3231,7 @@ async function cpaRenderDocuments(host){
     <label>File</label><input type="file" id="cpaCdFile">
     <div style="margin-top:12px"><button class="btn btn-primary" id="cpaCdBtn" onclick="cpaUploadCustomerDoc()"><i class="fa-solid fa-upload"></i> Upload</button></div>
     </div></div>
-    <div class="card card-pad" style="margin-top:16px"><div class="sec-title" id="cpaPdListTitle">Project documents on the portal</div>
+    <div class="card card-pad" style="margin-top:16px"><div class="sec-title" id="cpaPdListTitle">Project documents on the portal · all projects</div>
     <div id="cpaPdList"><div class="loader"><div class="spin"></div></div></div></div>
     <div class="card card-pad frm" style="margin-top:16px"><div class="sec-title">Process explainer videos (company-wide — every customer sees these, regardless of project)</div>
     <div class="two"><div><label>Process</label><select id="cpaPvCategory">${Object.keys(CPA_VIDEO_CATEGORIES).map(k=>`<option value="${k}">${CPA_VIDEO_CATEGORIES[k]}</option>`).join('')}</select></div><div><label>Title (optional)</label><input id="cpaPvTitle"></div></div>
@@ -3239,6 +3240,7 @@ async function cpaRenderDocuments(host){
     <div id="cpaPvList" style="margin-top:16px"></div>
     </div>`;
   if(!CPA_PD.busy) CPA_PD.files=[];   // coming back mid-upload keeps the batch it is still sending
+  CPA_PD.projects=projects;
   cpaPdLoad();
   cpaRenderProcessVideoList();
 }
@@ -3280,7 +3282,9 @@ window.cpaDeleteProcessVideo=async function(id){
    queued for a retry. The list below the cards shows exactly what the project's customers see, by
    folder, with rename (title, or folder - its sub-folders move with it), move and remove (remove
    hides the row; the file stays on S3). */
-const CPA_PD={files:[],existing:[],busy:false,seq:0,qGroups:[],lGroups:[]};
+// all: every project's documents (the list); existing: the upload form's project only (duplicate checks);
+// open: keys of the projects/folders staff opened, so a rename or upload redraw keeps them open
+const CPA_PD={files:[],existing:[],all:[],projects:[],open:new Set(),busy:false,seq:0,qGroups:[],lGroups:[]};
 const CPA_PD_JUNK=/^(\.|~\$)|^(desktop\.ini|thumbs\.db)$/i;
 function cpaPdName(d){ return d.title||(d.file_name||'Document').replace(/\.[^.]+$/,''); }
 function cpaPdTitleFromFile(name){ return name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim(); }
@@ -3391,15 +3395,24 @@ window.cpaPdDraw=function(){
     btn.innerHTML='<i class="fa-solid fa-upload"></i> '+(ticked>1?'Upload '+ticked+' files':'Upload');
   }
 };
+/* ALL PROJECTS IN ONE LIST (4 Dec 2026). The list used to show only the project picked in the upload
+   form, so a folder uploaded to another project seemed to vanish until that project was picked. Now
+   every project's documents load together and show project by project, each project and each folder
+   closed until clicked (and kept open across a rename, move or upload). The upload form's project
+   only decides where new files go and what counts as "already on the portal". */
 window.cpaPdLoad=async function(){
-  const sel=$('cpaPdProject');if(!sel)return;
-  const pid=Number(sel.value);
-  const {data,error}=await sb.schema('cust').from('project_documents').select('*').eq('project_id',pid).is('deleted_at',null);
-  if(!$('cpaPdProject')||Number($('cpaPdProject').value)!==pid) return;   // switched project meanwhile
-  if(error){ $('cpaPdList').innerHTML='<div class="empty">Could not load documents: '+esc(error.message)+'</div>'; return; }
-  CPA_PD.existing=data||[];
-  cpaPdDraw(); cpaPdDrawList();
+  if(!$('cpaPdList'))return;
+  const rows=await cpaAllRows(()=>sb.schema('cust').from('project_documents').select('*').is('deleted_at',null).order('id'));
+  if(!$('cpaPdList'))return;
+  CPA_PD.all=rows;
+  cpaPdPick(); cpaPdDrawList();
 };
+window.cpaPdPick=function(){
+  const sel=$('cpaPdProject'), pid=sel?Number(sel.value):0;
+  CPA_PD.existing=CPA_PD.all.filter(d=>Number(d.project_id)===pid);
+  cpaPdDraw();
+};
+window.cpaPdToggle=function(el){ const k=el.dataset.k; if(!k)return; if(el.open) CPA_PD.open.add(k); else CPA_PD.open.delete(k); };
 /* FOLDERS SHOW AS A TREE (29 Oct 2026). Listed as flat paths, a deep Drive folder read as
    "LIC HOUSING FINANCE › Doltala_docs › PORCHA" over and over. Now each folder sits inside its
    parent under its own name only - its files first, then its sub-folders, indented with a guide
@@ -3422,13 +3435,14 @@ function cpaPdTree(docs,nameOf){
   return root;
 }
 function cpaPdTreePaths(n){ return n.kids.reduce((a,k)=>a.concat([k.path],cpaPdTreePaths(k)),[]); }
-// o.table(docs) -> html for a folder's own files; o.open(node,depth) -> start open?; o.tools(node) -> extra summary html
+// o.table(docs) -> html for a folder's own files; o.open(node,depth) -> start open?; o.tools(node) -> extra summary html;
+// o.key(node) -> optional key that remembers the folder's open/closed state (cpaPdToggle)
 function cpaPdTreeHtml(node,o,depth){
   depth=depth||0;
   const css=depth?'':'<style>.cpa-pdt>summary{list-style:none}.cpa-pdt>summary::-webkit-details-marker{display:none}'
     +'.cpa-pdt>summary .cpa-pdt-chev{transition:transform .15s}.cpa-pdt[open]>summary .cpa-pdt-chev{transform:rotate(90deg)}</style>';
   return css+(node.docs.length?o.table(node.docs):'')+node.kids.map(k=>
-    `<details class="cpa-pdt" ${o.open(k,depth)?'open':''} style="margin:6px 0 0">
+    `<details class="cpa-pdt" ${o.key?'data-k="'+esc(o.key(k))+'" ontoggle="cpaPdToggle(this)"':''} ${o.open(k,depth)?'open':''} style="margin:6px 0 0">
       <summary style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:13.5px;font-weight:600">
         <i class="fa-solid fa-chevron-right cpa-pdt-chev" style="font-size:11px;color:var(--slate)"></i><i class="fa-solid fa-folder" style="color:#d97706"></i>
         <span style="min-width:0;overflow-wrap:anywhere">${esc(k.name)}</span>
@@ -3437,15 +3451,37 @@ function cpaPdTreeHtml(node,o,depth){
 }
 function cpaPdDrawList(){
   const host=$('cpaPdList');if(!host)return;
-  const sel=$('cpaPdProject'), proj=sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].text:'';
-  $('cpaPdListTitle').textContent='What '+proj+' customers see';
   CPA_PD.lGroups=[];
+  const by={}; CPA_PD.all.forEach(d=>{ (by[d.project_id]=by[d.project_id]||[]).push(d); });
+  const projs=(CPA_PD.projects||[]).slice().sort((a,b)=>cpaPdSort(a.name,b.name));
+  const withDocs=projs.filter(p=>by[p.id]), none=projs.filter(p=>!by[p.id]);
+  const total=withDocs.reduce((s,p)=>s+by[p.id].length,0);
+  const css='<style>.cpa-pdp>summary{list-style:none}.cpa-pdp>summary::-webkit-details-marker{display:none}'
+    +'.cpa-pdp>summary .cpa-pdp-chev{transition:transform .15s}.cpa-pdp[open]>summary .cpa-pdp-chev{transform:rotate(90deg)}'
+    +'.cpa-pdp>summary:hover{background:var(--line-2,#f1f5f9)}</style>';
+  host.innerHTML=css
+    +`<div style="font-size:12.5px;color:var(--slate);margin:-2px 0 6px">${total} document${total===1?'':'s'} in ${withDocs.length} project${withDocs.length===1?'':'s'} · click a project, then a folder, to open it</div>`
+    +(!withDocs.length?'<div class="empty">No project documents yet.</div>':withDocs.map(p=>{
+      const docs=by[p.id], key='p'+p.id;
+      const nf=new Set(docs.map(d=>(d.folder||'').split('/')[0]).filter(Boolean)).size;
+      const counts=nf?nf+' folder'+(nf===1?'':'s'):'';
+      return `<details class="cpa-pdp" data-k="${key}" ontoggle="cpaPdToggle(this)" ${CPA_PD.open.has(key)?'open':''} style="border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)">
+        <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;flex-wrap:wrap">
+          <i class="fa-solid fa-chevron-right cpa-pdp-chev" style="font-size:11px;color:var(--slate)"></i><i class="fa-solid fa-building" style="color:var(--brand)"></i>
+          <span style="font-weight:700;font-size:14.5px;color:var(--ink)">${esc(p.name)}</span>
+          <span style="margin-left:auto;font-size:12.5px;color:var(--slate)">${docs.length} document${docs.length===1?'':'s'}${counts?' · '+counts:''}</span></summary>
+        <div style="padding:2px 14px 12px;border-top:1px solid var(--line)">${cpaPdProjectHtml(p,docs)}</div></details>`;
+    }).join(''))
+    +(none.length?'<div style="font-size:12.5px;color:var(--slate);margin-top:10px"><b>No documents yet:</b> '+none.map(p=>esc(p.name)).join(', ')+'</div>':'');
+}
+// one project's brochure and legal sections, each a folder tree that starts closed
+function cpaPdProjectHtml(p,pdocs){
   const inputCss='font-size:13px;border:1px solid transparent;border-radius:6px;padding:5px 8px;background:transparent;color:var(--ink);margin:0';
   const focus=`onfocus="this.style.borderColor='var(--line)'" onblur="this.style.borderColor='transparent'"`;
-  host.innerHTML=Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{
-    const docs=CPA_PD.existing.filter(d=>d.doc_type===t);
-    const root=cpaPdTree(docs,cpaPdName), many=docs.length>30;
-    const dl='cpaPdDl_'+t;
+  return Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{
+    const docs=pdocs.filter(d=>d.doc_type===t);
+    const root=cpaPdTree(docs,cpaPdName);
+    const dl='cpaPdDl_'+p.id+'_'+t;
     const table=ds=>cpaTable(['Title (click to rename)','Folder (type to move)','Size','Uploaded','Actions'],ds.map(d=>[
       `<div style="display:flex;align-items:center;gap:8px;min-width:240px">${fileIcon((d.file_name||'').split('.').pop())}<input value="${esc(cpaPdName(d))}" title="${esc(d.file_name||'')}" onchange="cpaPdRename(${d.id},this)" style="flex:1;${inputCss}" ${focus}></div>`,
       `<input value="${esc((d.folder||'').split('/').join(' / '))}" list="${dl}" placeholder="No folder" onchange="cpaPdMove(${d.id},this)" style="min-width:150px;${inputCss}" ${focus}>`,
@@ -3453,19 +3489,22 @@ function cpaPdDrawList(){
       fmtDate(d.created_at)+(d.uploaded_by?'<div style="font-size:11.5px;color:var(--slate)">'+esc(String(d.uploaded_by).split('@')[0])+'</div>':''),
       `<button class="btn btn-sm" onclick="s3OpenSigned('${d.storage_path.replace(/'/g,"\'")}')"><i class="fa-solid fa-eye"></i> View</button> <button class="btn btn-sm btn-danger" onclick="cpaPdDelete(${d.id})">Remove</button>`]))
       +'<div style="margin-bottom:4px"></div>';
-    return '<div style="font-size:13px;font-weight:700;color:var(--ink);margin:'+(t==='brochure'?'4px':'16px')+' 0 8px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>'
-      +`<datalist id="${dl}">${cpaPdTreePaths(root).map(p=>'<option value="'+esc(p.split('/').join(' / '))+'">').join('')}</datalist>`
+    const fkey=n=>'p'+p.id+'|'+t+'|'+n.path;
+    const oneType=Object.keys(CPA_PROJECT_DOC_TYPES).length===1;
+    return (oneType?'<div style="height:10px"></div>':'<div style="font-size:13px;font-weight:700;color:var(--ink);margin:12px 0 6px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>')
+      +`<datalist id="${dl}">${cpaPdTreePaths(root).map(x=>'<option value="'+esc(x.split('/').join(' / '))+'">').join('')}</datalist>`
       +(!docs.length?'<div style="font-size:13px;color:var(--slate);padding:2px 0 4px">None yet.</div>':cpaPdTreeHtml(root,{
         table,
-        open:(n,depth)=>!many||depth===0,
-        tools:n=>{ const gi=CPA_PD.lGroups.push({type:t,folder:n.path})-1;
+        key:fkey,
+        open:n=>CPA_PD.open.has(fkey(n)),
+        tools:n=>{ const gi=CPA_PD.lGroups.push({pid:p.id,pname:p.name,type:t,folder:n.path})-1;
           return `<span style="margin-left:auto;display:flex;gap:6px;flex-shrink:0"><button class="btn btn-sm" style="font-weight:500" onclick="event.preventDefault();cpaPdRenameFolder(${gi})"><i class="fa-solid fa-pen"></i> Rename</button>`
             +`<button class="btn btn-sm btn-danger" style="font-weight:500" onclick="event.preventDefault();cpaPdDeleteFolder(${gi})"><i class="fa-solid fa-trash"></i> Delete folder</button></span>`; }
       }));
   }).join('');
 }
 window.cpaPdRename=async function(id,inp){
-  const d=CPA_PD.existing.find(x=>x.id===id);if(!d)return;
+  const d=CPA_PD.all.find(x=>x.id===id);if(!d)return;
   const title=inp.value.trim();
   if(!title){inp.value=cpaPdName(d);toast('The title cannot be empty','err');return;}
   const {error}=await sb.schema('cust').from('project_documents').update({title}).eq('id',id);
@@ -3473,7 +3512,7 @@ window.cpaPdRename=async function(id,inp){
   d.title=title;toast('Title saved','ok');
 };
 window.cpaPdMove=async function(id,inp){
-  const d=CPA_PD.existing.find(x=>x.id===id);if(!d)return;
+  const d=CPA_PD.all.find(x=>x.id===id);if(!d)return;
   const folder=cpaPdFolderNorm(inp.value)||null;
   const {error}=await sb.schema('cust').from('project_documents').update({folder}).eq('id',id);
   if(error){toast('Move failed: '+error.message,'err');cpaPdDrawList();return;}
@@ -3493,9 +3532,9 @@ window.cpaPdRenameFolderSave=async function(gi){
   if(!nw){toast('The folder needs a name','err');return;}
   closeModal();
   if(nw===old)return;
-  const pid=Number($('cpaPdProject').value);
+  const pid=g.pid;
   // the folder and every folder inside it, one update per folder path
-  const paths=[...new Set(CPA_PD.existing.filter(d=>d.doc_type===g.type&&d.folder&&(d.folder===old||d.folder.startsWith(old+'/'))).map(d=>d.folder))];
+  const paths=[...new Set(CPA_PD.all.filter(d=>Number(d.project_id)===pid&&d.doc_type===g.type&&d.folder&&(d.folder===old||d.folder.startsWith(old+'/'))).map(d=>d.folder))];
   for(const p of paths){
     const {error}=await sb.schema('cust').from('project_documents').update({folder:nw+p.slice(old.length)})
       .eq('project_id',pid).eq('doc_type',g.type).eq('folder',p).is('deleted_at',null);
@@ -3507,13 +3546,13 @@ window.cpaPdRenameFolderSave=async function(gi){
    Like a single Remove it only hides the rows (deleted_at); the files stay on S3. */
 window.cpaPdDeleteFolder=async function(gi){
   const g=CPA_PD.lGroups[gi];if(!g||!g.folder)return;
-  const inside=d=>d.doc_type===g.type&&d.folder&&(d.folder===g.folder||d.folder.startsWith(g.folder+'/'));
-  const docs=CPA_PD.existing.filter(inside);
+  const inside=d=>Number(d.project_id)===g.pid&&d.doc_type===g.type&&d.folder&&(d.folder===g.folder||d.folder.startsWith(g.folder+'/'));
+  const docs=CPA_PD.all.filter(inside);
   if(!docs.length)return;
   const subs=new Set();
   docs.forEach(d=>{ const rest=d.folder.slice(g.folder.length+1).split('/').filter(Boolean); rest.forEach((_,i)=>subs.add(rest.slice(0,i+1).join('/'))); });
   const name=g.folder.split('/').pop();
-  if(!await confirmDialog('Delete the folder "'+name+'"'+(subs.size?' and the '+subs.size+' folder'+(subs.size===1?'':'s')+' inside it':'')+'? '
+  if(!await confirmDialog('Delete the folder "'+name+'"'+(subs.size?' and the '+subs.size+' folder'+(subs.size===1?'':'s')+' inside it':'')+' from '+(g.pname||'this project')+'? '
       +docs.length+' document'+(docs.length===1?'':'s')+' will be removed from the customer portal, and customers of this project will no longer see them.',
       {title:'Delete folder',okLabel:'Delete folder'}))return;
   const ids=docs.map(d=>d.id), when=new Date().toISOString();
@@ -3524,7 +3563,7 @@ window.cpaPdDeleteFolder=async function(gi){
   toast('Folder "'+name+'" deleted · '+docs.length+' document'+(docs.length===1?'':'s')+' removed','ok');cpaPdLoad();
 };
 window.cpaPdDelete=async function(id){
-  const d=CPA_PD.existing.find(x=>x.id===id);if(!d)return;
+  const d=CPA_PD.all.find(x=>x.id===id);if(!d)return;
   if(!await confirmDialog('Remove "'+cpaPdName(d)+'" from the customer portal? Customers of this project will no longer see it.',{okLabel:'Remove'}))return;
   const {error}=await sb.schema('cust').from('project_documents').update({deleted_at:new Date().toISOString(),deleted_by:state.email}).eq('id',id);
   if(error){toast('Remove failed: '+error.message,'err');return;}
@@ -3570,6 +3609,7 @@ window.cpaUploadProjectDocs=async function(){
   const failed=todo.length-ok;
   if(ok) toast(ok+' document'+(ok===1?'':'s')+' uploaded'+(failed?' · '+failed+' failed — press Upload to retry':''),failed?'warn':'ok');
   else toast('Upload failed: '+(todo[0].err||'unknown error'),'err');
+  if(ok) CPA_PD.open.add('p'+projectId);   // the project just uploaded to opens in the list; its folders stay closed
   await cpaPdLoad();
 };
 window.cpaUploadCustomerDoc=async function(){

@@ -892,7 +892,7 @@ async function boot(){
   if(!canEditWeeklyStatus()){
     wsPeekParticipant();
     if(state.wsParticipant===undefined){
-      if(PAGE==='weekly_status') await wsCheckParticipant();
+      if(PAGE==='weekly_status'||PAGE==='feedback_hub') await wsCheckParticipant();
       else wsCheckParticipant().then(function(ok){ if(ok) wsRefreshNav(); });
     }
   }
@@ -1323,7 +1323,9 @@ function fhIsSystems(){ return fhMe()===FEEDBACK_HUB_ADMIN||fhMyDepts().indexOf(
 // Systems people (the Administrator included) post and read System Feedbacks; they never rate them -
 // not even system.admin@, who is also listed under Sales and Pre Sales.
 // 25 Nov 2026: Post Sales rate too - only the feedbacks addressed to Post Sales (the database decides: feedback.item_for_me)
-function fhIsRater(){ if(fhIsSystems()) return false; return SYSTEM_FEEDBACK_EXTRA.indexOf(fhMe())!==-1||fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'||d==='Post Sales'; }); }
+// 4 Dec 2026: Accounts rate the feedbacks addressed to Accounts, and anyone on a JainE-Meetings meeting (state.wsParticipant,
+// or someone who can run meetings) rates the JainE-Meetings one - the database again decides which feedbacks each person gets.
+function fhIsRater(){ if(fhIsSystems()) return false; return SYSTEM_FEEDBACK_EXTRA.indexOf(fhMe())!==-1||fhMyDepts().some(function(d){ return d==='Sales'||d==='Pre Sales'||d==='Post Sales'||d==='Accounts'; })||state.wsParticipant===true||canEditWeeklyStatus(); }
 /* ACCOUNTS FILL THE FORMS IN; THEY DO NOT BUILD THEM (18 Nov 2026).
    The whole Accounts department, by department rather than by name - there are eight of them and
    the list would go stale the first time somebody joined. They get the forms and the answers given:
@@ -10775,7 +10777,7 @@ function wmItem(r){
   return {id:r.id, meeting:r.meeting_id, date:r.meeting_date, kind:r.kind||'Meeting', t:r.item||'', linked, draft:!!r.is_draft,
     ptask:r.ptask_id, st, due:linked?r.task_due:r.due_date, dueRaw:r.due_raw,
     mem:linked?(r.task_assignees||[]):[], owner:r.owner||r.owner_raw||'',
-    doneOn:linked?(r.task_approved_at||r.task_completed_at):r.done_at, recur:r.task_recur, delegator:r.task_delegator, sec:r.todo_section||null};
+    doneOn:linked?(r.task_approved_at||r.task_completed_at):r.done_at, recur:r.task_recur, delegator:r.task_delegator, sec:r.todo_section||null, prio:r.todo_prio==null?null:Number(r.todo_prio)};
 }
 const wmOpen=it=>it.st!=='done';
 const wmOverdue=it=>wmOpen(it)&&it.due&&String(it.due).slice(0,10)<wmToday();
@@ -11317,6 +11319,7 @@ function wmPaintRecUi(){
   const m=wmMeeting(WM.cur); if(!m) return;
   const b=$('wmRecBtn'); if(b) b.innerHTML=wmRecBtnHtml(m);
   const h=$('wmRecs'); if(h) h.innerHTML=wmRecsHtml(m);
+  wmLivePaint();
 }
 async function wmLoadRecs(id,force){
   const c=WM_RECS[id]; if(!force&&c&&Date.now()-c.at<30000) return;
@@ -11489,6 +11492,7 @@ window.wmRecStart=async function(){
     segs:[{k:wmRecStepK(run0),part:1,s:0}],logN:((run0&&run0.log)||[]).length,segQ:Promise.resolve()};
   stream.getAudioTracks().forEach(t=>t.onended=()=>{ if(WM_REC.on===R&&!R.stopping){ toast('The microphone stopped - the recording is being saved.','err'); wmRecStop(); } });
   wmRecWire(R,rec);
+  wmLiveStart(R);
   wmRecSegsSave(R);
   R.timer=setInterval(()=>{ R.secs=Math.floor((Date.now()-R.t0)/1000); const t=$('wmRecT'); if(t) t.textContent=wmRecFmt(R.secs); wmRecPill(R); },1000);
   R.cutT=setInterval(()=>wmRecCut(R),WM_REC_PART_MS);
@@ -11571,6 +11575,7 @@ window.wmRecStop=async function(){
     await new Promise(r=>setTimeout(r,Math.min(30000,3000*(i+1))));
   }
   await wmRecSegsSave(R);   // the sessions, before the recording is closed
+  await wmLiveStop(R);      // the live transcript's last clip, while the recording is still open
   try{ const {error}=await sb.rpc('ops_rec_finish',{p_id:R.id,p_seconds:R.secs}); if(error) throw error; }
   catch(e){ toast('The sound is saved, but the recording could not be closed: '+(e.message||e),'err'); }
   WM_REC.on=null; window.removeEventListener('beforeunload',wmRecUnload); wmRecPill(null);
@@ -11578,6 +11583,236 @@ window.wmRecStop=async function(){
   WM_RECS[R.meeting]=null; if(WM.cur===R.meeting){ wmPaintRecUi(); wmLoadRecs(R.meeting,true); }
   if(R.saved) wmRecPoke();
 };
+
+/* 4 Dec: the live transcript, in English as it is said. While this device records, the microphone is streamed
+   (16 kHz, 100 ms at a time) straight to Gemini Live's translate model, which sends back the English about a
+   second after the words, and the words as spoken. The page may not hold the Gemini key: it asks the edge
+   function meeting-live-token for a short-lived pass for each connection (only the person recording that
+   meeting gets one). A line is closed at a pause and saved (ops_rec_live_line); everyone with the meeting open
+   reads the saved lines every 2 seconds (ops_rec_live), and the recording device also shows the line still
+   being spoken. Gemini ends a connection after some minutes, so a fresh one is opened every 9 minutes (or when
+   it says it is going away) and the sound moves over to it. If streaming cannot work here (no 16 kHz audio,
+   no pass, the connection keeps dropping), it falls back to the earlier way: a short clip every 20 seconds
+   to meeting-live, written by Gemini, a clip with nobody speaking left out (Gemini makes up words for hiss).
+   The panel shows until the full transcript of that recording (speakers, sessions, suggestions) is ready. */
+const WM_LIVE_MS=20000;
+const WM_LS_WS='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=';
+const WM_LS_MODEL='models/gemini-3.5-live-translate-preview';
+const WM_LS_SYS='People in this office meeting of the Jain Group, a real-estate company in Kolkata, speak Hindi, Bengali and English, often mixed. Translate everything they say into English as they speak.';
+function wmLiveStart(R){
+  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:'',mode:'stream',pend:[],ln:null,fails:0};
+  try{ const C=window.AudioContext||window.webkitAudioContext; L.ac=new C();
+    const an=L.ac.createAnalyser(); an.fftSize=2048; L.ac.createMediaStreamSource(R.stream).connect(an);
+    const b=new Float32Array(an.fftSize);
+    L.lvT=setInterval(()=>{ an.getFloatTimeDomainData(b); let s=0; for(let i=0;i<b.length;i++) s+=b[i]*b[i];
+      const v=Math.sqrt(s/b.length); L.frames.push(v); L.hist.push(v); if(L.hist.length>3000) L.hist.shift(); },100);
+    if(L.ac.state==='suspended') L.ac.resume().catch(()=>{});
+  }catch(e){ L.ac=null; }
+  wmLsStart(R).catch(e=>wmLsFallback(R,e));
+}
+// ---- streaming ----
+async function wmLsStart(R){
+  const L=R.live, C=window.AudioContext||window.webkitAudioContext;
+  const ac=L.sac=new C({sampleRate:16000});
+  if(ac.state==='suspended') await ac.resume().catch(()=>{});
+  if(!ac.audioWorklet) throw new Error('this browser cannot stream sound');
+  const code="class P extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(1600);this.n=0}"
+    +"process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));this.b[this.n++]=v<0?v*32768:v*32767;"
+    +"if(this.n===1600){this.port.postMessage(this.b.buffer.slice(0));this.n=0}}}return true}}registerProcessor('wm-pcm16',P)";
+  const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+  await ac.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+  const node=new AudioWorkletNode(ac,'wm-pcm16'), mute=ac.createGain(); mute.gain.value=0;
+  ac.createMediaStreamSource(R.stream).connect(node); node.connect(mute); mute.connect(ac.destination);
+  node.port.onmessage=e=>wmLsAudio(R,e.data);
+  await wmLsConnect(R,true);
+  L.lineT=setInterval(()=>wmLsCheck(R),300);
+  L.renewT=setInterval(()=>wmLsConnect(R),9*60e3);
+}
+async function wmLsToken(R){
+  const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) throw new Error('signed out');
+  const r=await fetch(SUPABASE_URL+'/functions/v1/meeting-live-token',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,apikey:SUPABASE_KEY},body:JSON.stringify({id:R.id})});
+  const o=await r.json().catch(()=>({})); if(!r.ok||!o.token) throw new Error(o.error||('error '+r.status));
+  return o.token;
+}
+// A new connection; once Gemini is ready the sound moves to it and the old one is closed. first: throw if it fails.
+function wmLsConnect(R,first){
+  const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return Promise.resolve();
+  return new Promise(async(res,rej)=>{
+    const fail=e=>{ if(first) rej(e); else { wmLsLost(R,e); res(); } };
+    let tok; try{ tok=await wmLsToken(R); }catch(e){ return fail(e); }
+    let ws; try{ ws=new WebSocket(WM_LS_WS+encodeURIComponent(tok)); }catch(e){ return fail(e); }
+    let up=false; const to=setTimeout(()=>{ if(!up){ try{ ws.close(); }catch(_){} } },10000);
+    ws.onopen=()=>ws.send(JSON.stringify({setup:{model:WM_LS_MODEL,generationConfig:{responseModalities:['AUDIO']},
+      systemInstruction:{parts:[{text:WM_LS_SYS}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+    ws.onmessage=async e=>{
+      let o; try{ o=JSON.parse(typeof e.data==='string'?e.data:await e.data.text()); }catch(_){ return; }
+      if(o.setupComplete){ up=true; clearTimeout(to); const old=L.ws; L.ws=ws; L.fails=0; L.err='';
+        if(old&&old!==ws) setTimeout(()=>{ try{ old.close(); }catch(_){} },2000);
+        wmLivePaint(); return res(); }
+      if(o.goAway&&ws===L.ws) wmLsConnect(R);
+      const sc=o.serverContent; if(!sc) return;
+      if(sc.inputTranscription&&sc.inputTranscription.text) wmLsPiece(R,'o',sc.inputTranscription.text);
+      if(sc.outputTranscription&&sc.outputTranscription.text) wmLsPiece(R,'e',sc.outputTranscription.text);
+    };
+    ws.onerror=()=>{};
+    ws.onclose=()=>{ clearTimeout(to);
+      if(!up) return fail(new Error('Gemini did not answer'));
+      if(L.ws===ws&&!L.stopping){ L.ws=null; wmLsLost(R,new Error('the connection to Gemini closed')); } };
+  });
+}
+function wmLsLost(R,e){
+  const L=R.live; if(!L||L.stopping||L.mode!=='stream') return;
+  L.fails=(L.fails||0)+1; L.err=String(e&&e.message||e); wmLivePaint();
+  if(L.fails>=4) return wmLsFallback(R,e);
+  setTimeout(()=>{ if(!L.ws) wmLsConnect(R); },Math.min(8000,1000*L.fails));
+}
+function wmLsAudio(R,buf){
+  const L=R.live, ws=L&&L.ws; if(!ws||ws.readyState!==1) return;
+  const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]);
+  try{ ws.send(JSON.stringify({realtimeInput:{audio:{data:btoa(s),mimeType:'audio/pcm;rate=16000'}}})); }catch(e){}
+}
+// Words arrive a few at a time; a line is what is said up to a pause.
+function wmLsPiece(R,k,t){
+  const L=R.live, now=Date.now(); if(!L) return;
+  if(!L.ln) L.ln={s:Math.max(0,(now-R.t0)/1000-1.5),o:'',e:'',t:now};
+  L.ln[k]+=t; L.ln.t=now; wmLivePaint();
+}
+function wmLsCheck(R){
+  const L=R.live, c=L&&L.ln; if(!c) return; const idle=Date.now()-c.t;
+  if((c.e&&idle>1500)||(/[.?!।]\s*$/.test(c.e)&&idle>700)||c.e.length>260||idle>4000) wmLsEndLine(R);
+}
+function wmLsEndLine(R){
+  const L=R.live, c=L&&L.ln; if(!c) return; L.ln=null;
+  const x={s:Math.round(c.s*10)/10,txt:c.o.replace(/\s+/g,' ').trim(),en:c.e.replace(/\s+/g,' ').trim()}; if(!x.txt&&!x.en) return;
+  L.pend.push(x); wmLivePaint();
+  L.sends.push((async()=>{
+    for(let i=0;i<3;i++){ try{ const {error}=await sb.rpc('ops_rec_live_line',{p_id:R.id,p_s:x.s,p_txt:x.txt,p_en:x.en}); if(error) throw error; x.saved=true; break; }
+      catch(e){ if(i===2){ L.err='a line was not saved ('+(e.message||e)+')'; x.lost=true; } else await new Promise(r=>setTimeout(r,1000)); } }
+    wmLiveTick();
+  })());
+}
+async function wmLsStop(R){
+  const L=R.live; L.stopping=true; clearInterval(L.lineT); clearInterval(L.renewT);
+  await new Promise(r=>setTimeout(r,1500));   // the last words said before Stop
+  wmLsEndLine(R);
+  try{ if(L.ws) L.ws.close(); }catch(e){} L.ws=null;
+  try{ if(L.sac) L.sac.close(); }catch(e){}
+}
+function wmLsFallback(R,e){
+  const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return;
+  L.mode='clips'; L.note='The English stream is not working here ('+String(e&&e.message||e)+') - lines come about every 20 seconds instead.';
+  clearInterval(L.lineT); clearInterval(L.renewT); wmLsEndLine(R);
+  try{ if(L.ws) L.ws.close(); }catch(_){} L.ws=null; try{ if(L.sac) L.sac.close(); }catch(_){}
+  wmLiveClip(R); L.cutT=setInterval(()=>wmLiveCut(R),WM_LIVE_MS); wmLivePaint();
+}
+// ---- the fallback: a clip every 20 seconds ----
+function wmLiveClip(R){
+  const L=R.live; let rec;
+  try{ rec=R.opts?new MediaRecorder(R.stream,R.opts):new MediaRecorder(R.stream); }catch(e){ try{ rec=new MediaRecorder(R.stream); }catch(_){ L.cur=null; return; } }
+  const c={rec,buf:[],s0:(Date.now()-R.t0)/1000};
+  rec.ondataavailable=e=>{ if(e.data&&e.data.size) c.buf.push(e.data); };
+  L.cur=c; L.frames=[]; try{ rec.start(); }catch(e){ L.cur=null; }
+}
+// Someone spoke in the clip: at least a second of it clearly above the quietest part of the last few minutes.
+function wmLiveVoiced(L,frames){
+  if(!L.ac||!frames.length) return true;
+  const h=L.hist.slice().sort((a,b)=>a-b), floor=h[Math.floor(h.length*0.2)]||0, thr=Math.max(0.01,floor*3);
+  return floor>0.03||frames.filter(v=>v>thr).length>=10;   // a room never quiet (talk all the time): send it
+}
+function wmLiveCut(R,last){
+  const L=R.live; if(!L||!L.cur) return;
+  const c=L.cur, frames=L.frames; L.cur=null;
+  const p=new Promise(res=>{ c.rec.onstop=res; try{ if(c.rec.state==='inactive') res(); else c.rec.stop(); }catch(e){ res(); } })
+    .then(()=>{ if(!c.buf.length||!wmLiveVoiced(L,frames)) return; return wmLiveSend(R,++L.n,c.s0,new Blob(c.buf,{type:R.mime})); });
+  L.sends.push(p);
+  if(!last) wmLiveClip(R);
+}
+async function wmLiveSend(R,n,s0,blob){
+  const L=R.live;
+  try{
+    const b64=await new Promise((res,rej)=>{ const f=new FileReader(); f.onload=()=>res(String(f.result).split(',')[1]||''); f.onerror=()=>rej(new Error('could not read the clip')); f.readAsDataURL(blob); });
+    const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) throw new Error('signed out');
+    const r=await fetch(SUPABASE_URL+'/functions/v1/meeting-live',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,apikey:SUPABASE_KEY},
+      body:JSON.stringify({id:R.id,chunk:n,s0:Math.round(s0*10)/10,mime:R.mime,audio:b64,prev:L.prev})});
+    const o=await r.json().catch(()=>({})); if(!r.ok) throw new Error(o.error||('error '+r.status));
+    if((o.lines||[]).length) L.prev=o.lines.map(x=>x.text).join(' ').slice(-300);
+    L.err=''; wmLiveTick();
+  }catch(e){ L.err=String(e.message||e); wmLivePaint(); }
+}
+// At Stop: the last line / clip is sent too, before the recording is closed (lines are taken only while it is open).
+async function wmLiveStop(R){
+  const L=R.live; if(!L) return;
+  if(L.mode==='stream') await wmLsStop(R); else { clearInterval(L.cutT); wmLiveCut(R,true); }
+  clearInterval(L.lvT);
+  await Promise.race([Promise.all(L.sends),new Promise(r=>setTimeout(r,15000))]);
+  try{ if(L.ac) L.ac.close(); }catch(e){}
+}
+// Reading: every 2 seconds while a meeting of today is open (a recording may start on another device).
+async function wmLiveTick(){
+  const m=wmMeeting(WM.cur); if(!m||!$('wmLive')||WM.view!=='board') return;
+  if(!WM.live||WM.live.meeting!==m.id) WM.live={meeting:m.id,after:0,lines:[],sig:''};
+  const L=WM.live; if(L.busy){ L.again=true; return; } L.busy=true;
+  try{ const {data,error}=await sb.rpc('ops_rec_live',{p_meeting:m.id,p_after:L.after}); if(error) throw error;
+    if(WM.live!==L) return;
+    (data||[]).forEach(x=>{ x.s=Number(x.s)||0; L.lines.push(x); L.after=Math.max(L.after,Number(x.id)); });
+    if((data||[]).length) L.lines.sort((a,b)=>(a.recording_id-b.recording_id)||(a.s-b.s)||(a.id-b.id));
+    // a recording not heard of yet (started on another device), or one stopped and not ready yet: read the list again
+    const recs=(WM_RECS[m.id]||{}).rows||[], seen=new Set(recs.map(r=>r.id));
+    if((data||[]).some(x=>!seen.has(x.recording_id))) wmLoadRecs(m.id,true);
+    else if(L.lines.length&&!WM_REC.on&&Date.now()-(L.recAt||0)>30000){ L.recAt=Date.now(); wmLoadRecs(m.id,true); }
+  }catch(e){} finally{ L.busy=false; }
+  wmLivePaint();
+  if(L.again){ L.again=false; wmLiveTick(); }
+}
+function wmLiveKick(m){
+  clearInterval(WM.liveT); WM.live=null;
+  wmLiveTick();
+  if(String(m.meeting_date)===wmToday()||WM_REC.on) WM.liveT=setInterval(()=>{ if(!$('wmLive')||WM.view!=='board'){ clearInterval(WM.liveT); return; } wmLiveTick(); },2000);
+}
+window.wmLiveLang=function(k){ WM.liveLang=k; if(WM.live) WM.live.sig=''; wmLivePaint(); };
+window.wmLiveFold=function(){ WM.liveFold=!WM.liveFold; if(WM.live) WM.live.sig=''; wmLivePaint(); };
+function wmLivePaint(){
+  const box=$('wmLive'), m=wmMeeting(WM.cur); if(!box||!m) return;
+  const R=WM_REC.on&&WM_REC.on.meeting===m.id?WM_REC.on:null, L=WM.live&&WM.live.meeting===m.id?WM.live:null, S=R&&R.live;
+  const recs=(WM_RECS[m.id]||{}).rows||[], ready=new Set(recs.filter(r=>r.status==='ready').map(r=>r.id));
+  const lines=(L?L.lines:[]).filter(x=>!ready.has(x.recording_id));
+  // this device's lines not back from the server yet, and the line still being said
+  const pend=S?S.pend.filter(p=>!p.lost&&!lines.some(x=>x.recording_id===R.id&&Math.abs(x.s-p.s)<0.05&&(x.en||'')===p.en)):[];
+  if(S) S.pend=pend;
+  const now=S&&S.ln&&(S.ln.e||S.ln.o)?S.ln:null;
+  const live=!!R||lines.some(x=>{ const r=recs.find(y=>y.id===x.recording_id); return r?r.status==='recording':x.rec_status==='recording'; });
+  const en=WM.liveLang!=='t', fold=!!WM.liveFold;
+  const streamed=R?(S&&S.mode==='stream'):lines.some(x=>x.speaker==='stream');
+  const err=S&&(S.note||S.err);
+  const txt=x=>esc(en?(x.en||x.txt||''):(x.txt||x.en||''));
+  const nowTxt=now?esc(en?(now.e||'…'):(now.o||'…')):'';
+  const sig=[!!R,live,lines.length,pend.length,WM.liveLang,fold,err,streamed].join('|');
+  // only the line being said changed: change just that row
+  if(L&&L.sig===sig&&box.innerHTML){
+    const nr=box.querySelector('.wm-ltx-now');
+    if(now&&nr){ nr.querySelector('.wm-ltx-x').innerHTML=nowTxt; }
+    else if(!!now!==!!nr) L.sig='';
+    if(L.sig){ const b=box.querySelector('.wm-ltx-b'); if(b&&b.scrollHeight-b.scrollTop-b.clientHeight<60) b.scrollTop=b.scrollHeight; return; }
+  }
+  if(L) L.sig=sig;
+  if(!R&&!lines.length){ box.innerHTML=''; return; }
+  const old=box.querySelector('.wm-ltx-b'), atEnd=!old||old.scrollHeight-old.scrollTop-old.clientHeight<60;
+  let rid=null; const body=lines.map(x=>{ let d='';
+      if(rid!==null&&x.recording_id!==rid) d=`<div class="wm-ltx-d">Recorded again${x.rec_started?' at '+esc(wmClock(x.rec_started)):''}</div>`;
+      rid=x.recording_id;
+      return d+`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(x.s)}</span><span class="wm-ltx-x">${txt(x)}</span></div>`; }).join('')
+    +pend.map(p=>`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(p.s)}</span><span class="wm-ltx-x">${txt(p)}</span></div>`).join('')
+    +(now?`<div class="wm-ltx-l wm-ltx-now"><span class="wm-ltx-t">${wmRecFmt(now.s)}</span><span class="wm-ltx-x">${nowTxt}</span></div>`:'');
+  const sub=!live?'recording stopped - the full transcript, with who said what, is being written'
+    :streamed?(R?'in English about a second after it is said':'new lines a few seconds after they are said'):'new lines about every 20 seconds';
+  box.innerHTML=`<div class="wm-ltx ${live?'on':''}"><div class="wm-ltx-hd"><i class="dot"></i><b>Live transcript</b>
+      <small>${sub}</small>
+      <span class="sw"><button type="button" class="${en?'on':''}" onclick="wmLiveLang('en')">English</button><button type="button" class="${en?'':'on'}" onclick="wmLiveLang('t')">As spoken</button></span>
+      <button type="button" class="fd" onclick="wmLiveFold()" title="${fold?'Show':'Fold'} the live transcript" aria-expanded="${!fold}"><i class="fa-solid fa-chevron-${fold?'down':'up'}"></i></button></div>
+    ${fold?'':`<div class="wm-ltx-b">${body||`<div class="wm-ltx-e">${streamed||R?'Listening… the English shows as soon as someone speaks.':'Listening…'}</div>`}</div>
+    <div class="wm-ltx-f">Translated by AI as the meeting goes - rough, without names. The full transcript comes after Stop.${err?` <span class="er">${esc(err)}</span>`:''}</div>`}</div>`;
+  const nb=box.querySelector('.wm-ltx-b'); if(nb&&atEnd) nb.scrollTop=nb.scrollHeight;
+}
 
 /* The transcript window (step 3, 27 Nov): summary, then every suggestion with Add / Edit / Skip for the
    starter or an editor, then the transcript as spoken and in English. Add goes through the meeting's own
@@ -11623,7 +11858,7 @@ function wmRecRowHtml(k){
     // still to review: the starter picks the person here (the AI's match to start with)
     const pickNow=!rv&&can&&!busy;
     const who=rv?(p?esc(p.name):x.person_said?esc(x.person_said):''):pickNow?(x.person_said&&!p?'<em>said: '+esc(x.person_said)+'</em>':''):p?esc(p.name):x.person_said?esc(x.person_said):'<em>no one named</em>';
-    main=`<b>${esc(x.title)}</b>`; sub=[who,due,x.quote?'“'+esc(x.quote)+'”':''].filter(Boolean).join(' · ');
+    main=`<b>${esc(x.title)}</b>`; const q=x.quote_en||x.quote; sub=[who,due,q?'“'+esc(q)+'”':''].filter(Boolean).join(' · ');
     if(pickNow) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`;
   } else { main=esc(x.text); if(x.quote) sub='“'+esc(x.quote)+'”'; }
   // 3 Dec: where it was said - a click shows that line, highlighted, in the transcript
@@ -11686,7 +11921,7 @@ function wmRecPrintHtml(){
   const st=k=>{ const d=rv[k]; return d&&d.s==='added'?'<span class="st added">Added</span>':d&&d.s==='skipped'?'<span class="st skipped">Skipped</span>':'<span class="st open">Not yet reviewed</span>'; };
   const sameP=x=>x.same?`<span class="q">Same work as: ${esc(x.same.text)}${x.same.why?' - '+esc(x.same.why):''}</span>`:'';
   const tasks=(g.tasks||[]).map((x,i)=>{ const p=wmRecWho(x.person)||wmRecWho(x.person_said);
-    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${x.quote?`<span class="q">“${esc(x.quote)}”</span>`:''}${sameP(x)}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
+    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${(x.quote_en||x.quote)?`<span class="q">“${esc(x.quote_en||x.quote)}”</span>`:''}${sameP(x)}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
   const todos=(g.todos||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${sameP(x)}</td><td>${esc(WM_RT_L[x.list]||'Trying')}</td><td>${st('d'+i)}</td></tr>`).join('');
   const notes=(g.notes||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${sameP(x)}</td><td>${x.kind==='opportunity'?'Opportunity':'Obstacle'}</td><td>${st('n'+i)}</td></tr>`).join('');
   // the transcript, all of it, with the sessions as headings
@@ -12317,7 +12552,7 @@ function wmPaintBoard(){
       </div>
       ${isToday&&!ended?`<div class="wm-mh-r">${started?`<div class="wm-clock" title="Meeting running since ${esc(wmClock(started))}"><i class="fa-regular fa-clock"></i><b id="wmTimer">0m 00s</b></div>`:''}<span id="wmRecBtn"></span><button class="wm-btn wm-red" onclick="wmEndMeeting()">End meeting</button></div>`:''}
     </div>
-    <div class="wm-recs" id="wmRecs"></div>
+    <div class="wm-recs" id="wmRecs"></div><div id="wmLive"></div>
     ${m.agenda?'<div class="wm-ag wm-bd-ag" id="wmAg"></div>':`<div class="wm-addsec" style="margin:0 22px 16px"><button class="wm-quiet" onclick="wmAgAdd()"><i class="fa-solid fa-stopwatch"></i> Run this meeting on the timed agenda</button></div>`}
   </div>
   <div class="wm-card wm-bd-ws" id="wmWs">
@@ -12333,7 +12568,7 @@ function wmPaintBoard(){
   </div>`;
   if(!WM.wtab){ const s0=m.agenda?wmAgState(m):null; WM.wtab=s0&&s0.run&&!s0.done&&!s0.finished&&s0.items[s0.i]?wmTabOf(s0.items[s0.i].k):'td'; }
   wmRepaintKpi(); wmRepaintTd(); wmRepaintOo(); wmParse(); wmPaintDrafts(); wmPaintTabs(); wmPaintWTabs();
-  wmPaintRecUi(); wmLoadRecs(m.id); wmRecPill(WM_REC.on);
+  wmPaintRecUi(); wmLoadRecs(m.id); wmRecPill(WM_REC.on); wmLiveKick(m);
   if(m.agenda) wmPaintAgenda(true);
   if(isToday&&started&&!ended){
     const tick=()=>{ const t=$('wmTimer'); if(!t) return; const x=Math.max(0,Math.floor((Date.now()-started)/1000)), hh=Math.floor(x/3600), mm=Math.floor(x%3600/60), ss=x%60;
@@ -12948,7 +13183,9 @@ function wmTdTasks(m,sec){
   const ok=it=>it.linked&&!it.draft&&!fromNote.has(it.ptask)&&(it.sec||'target')===sec;
   const here=WM.items.filter(it=>it.meeting===m.id&&ok(it));
   const carried=WM.items.filter(it=>it.meeting!==m.id&&it.kind===m.kind&&String(it.date)<String(m.meeting_date)&&wmOpen(it)&&ok(it));
-  return here.concat(carried).sort((a,b)=>(wmOpen(b)-wmOpen(a))||(String(a.date)<String(b.date)?-1:String(a.date)>String(b.date)?1:a.id-b.id));
+  // 1 Dec: in the order of priority the starter dragged them into (todo_prio), the rest after as before
+  const pr=it=>it.prio==null?Infinity:it.prio;
+  return here.concat(carried).sort((a,b)=>(wmOpen(b)-wmOpen(a))||(pr(a)-pr(b))||(String(a.date)<String(b.date)?-1:String(a.date)>String(b.date)?1:a.id-b.id));
 }
 function wmTdTaskRow(it,m){
   const from=it.meeting!==m.id, ed=wmCanEdit(it.meeting)&&wmCanEdit(m.id)&&!WM.ro, cur=it.sec||'target', other=cur==='target'?'trying':'target';
@@ -12976,7 +13213,7 @@ window.wmTdFold=function(sec){ const s=wmTdFoldState(); s[sec]=!s[sec]; try{ loc
 // One task, drawn as the Actions task list draws it, draggable, with a "Move to…" list.
 function wmTdWrap(it,m,k){
   const ed=wmCanEdit(it.meeting)&&wmCanEdit(m.id)&&!WM.ro, cur=it.sec||'target';
-  return `<div class="wm-tdt2" data-id="${it.id}" ${ed?`draggable="true" ondragstart="wmTdDrag(event,${it.id})" ondragend="wmTdDragEnd()" title="Drag to another list"`:''}>${wmRow(it,k)}
+  return `<div class="wm-tdt2" data-id="${it.id}" data-sec="${cur}" ${ed?`draggable="true" ondragstart="wmTdDrag(event,${it.id})" ondragend="wmTdDragEnd()" title="Drag up or down to put it in order, onto another person to give it to them, or onto Target / Trying / Future above"`:''} ondragover="wmTdRowOver(event,this)" ondragleave="this.classList.remove('ins-b','ins-a')" ondrop="wmTdRowDrop(event,this)">${wmRow(it,k)}
     ${ed?`<select class="wm-tdmv-s" onchange="wmTdMove(${it.id},this.value)" aria-label="Move to another list"><option value="">Move to…</option>${WM_TD.filter(x=>x[0]!==cur).map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('')}</select>`:''}</div>`;
 }
 /* 24 Nov, later still: person cards (the owner's pick, option B of todos_prototypes.html, changed so a card
@@ -13006,7 +13243,7 @@ function wmTdHtml(m){
     const all=per.flatMap(p=>p.list.map(it=>({it,sec:p.sec}))), n=all.filter(x=>wmOpen(x.it)).length, off=!!cardOff[k];
     const split=per.map(p=>{ const c=p.list.filter(wmOpen).length; return c?`<i title="${c} ${esc(WM_TD_TAG[p.sec])}" style="flex:${c};background:${WM_TD_COL[p.sec]}"></i>`:''; }).join('');
     const rows=all.map(x=>wmTdWrap(x.it,m,k).replace('<span class="tx1">',tag(x.sec)+'<span class="tx1">')).join('');
-    return `<div class="wm-tdb-card ${off?'off':''}"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
+    return `<div class="wm-tdb-card ${off?'off':''}" data-k="${esc(k)}" ondragover="wmTdCardOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="wmTdCardDrop(event,this)"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
   const empty=keys.length?'':`<div class="wm-tdb-card wm-tdb-none"><div class="wm-mute wm-td-empty">No tasks yet. Every task given in this meeting shows here, under Target.</div></div>`;
   const nsecs=open.filter(s=>s.sec!=='target'&&s.notes.length); // typed to-dos are added from the action line (24 Nov)
   const notes=nsecs.length?`<div class="wm-tdb-card wm-tdb-notes"><div class="wm-tdb-hd static"><i class="fa-regular fa-note-sticky"></i><span class="nm"><b>Typed to-dos</b><span>Not given to anyone yet - add more on the action line with Trying or Future</span></span></div>${nsecs.map(s=>`<div class="wm-tdb-ns">${tag(s.sec)}<div class="wm-nt-list">${s.notes.map(n=>wmNoteRow(n,m)).join('')}</div></div>`).join('')}</div>`:'';
@@ -13014,8 +13251,67 @@ function wmTdHtml(m){
     +bar+`<div class="wm-tdb">${cards}${empty}${notes}</div>`;
 }
 async function wmSetSec(id){ const s=WM.tdSec||'target'; if(id&&s!=='target'){ const {error}=await sb.rpc('ops_item_set_section',{p_id:id,p_section:s}); if(error) throw error; } }
-window.wmTdDrag=function(e,id){ WM.tdDrag=id; try{ e.dataTransfer.setData('text/plain',String(id)); e.dataTransfer.effectAllowed='move'; }catch(_){} if(e.currentTarget&&e.currentTarget.classList) e.currentTarget.classList.add('dragging'); };
-window.wmTdDragEnd=function(){ WM.tdDrag=null; document.querySelectorAll('.wm-td-box.drop,.wm-tdg-c.drop,.wm-tdt.dragging,.wm-tdt2.dragging').forEach(x=>x.classList.remove('drop','dragging')); };
+window.wmTdDrag=function(e,id){ WM.tdDrag=id; const c=e.currentTarget&&e.currentTarget.closest&&e.currentTarget.closest('.wm-tdb-card'); WM.tdFrom=c?c.getAttribute('data-k'):null;
+  try{ e.dataTransfer.setData('text/plain',String(id)); e.dataTransfer.effectAllowed='move'; }catch(_){} if(e.currentTarget&&e.currentTarget.classList) e.currentTarget.classList.add('dragging'); };
+window.wmTdDragEnd=function(){ WM.tdDrag=null; WM.tdFrom=null; document.querySelectorAll('.wm-td-box.drop,.wm-tdg-c.drop,.wm-tdb-chip.drop,.wm-tdb-card.drop,.wm-tdt.dragging,.wm-tdt2.dragging,.wm-tdt2.ins-b,.wm-tdt2.ins-a').forEach(x=>x.classList.remove('drop','dragging','ins-b','ins-a')); };
+/* 1 Dec: in the person cards a task is dragged
+   - up or down among the tasks - its place in order of priority (ops_item_set_prio); dropped beside a task of
+     another list (Target / Trying / Future) it moves to that list too;
+   - onto another person's card - given to that person instead (the task's people, as the edit window does:
+     only whoever gave the task may, Accountability's rule), and put where it was dropped. */
+window.wmTdRowOver=function(e,el){
+  if(WM.tdDrag==null) return; e.preventDefault(); e.stopPropagation(); try{ e.dataTransfer.dropEffect='move'; }catch(_){}
+  document.querySelectorAll('.wm-tdb-card.drop').forEach(x=>x.classList.remove('drop'));
+  const r=el.getBoundingClientRect(), after=e.clientY>r.top+r.height/2; el.classList.toggle('ins-a',after); el.classList.toggle('ins-b',!after);
+};
+window.wmTdRowDrop=function(e,el){
+  if(WM.tdDrag==null) return; e.preventDefault(); e.stopPropagation();
+  const id=WM.tdDrag, from=WM.tdFrom, card=el.closest('.wm-tdb-card'), to=card?card.getAttribute('data-k'):from;
+  const tid=Number(el.getAttribute('data-id')), after=el.classList.contains('ins-a'), sec=el.getAttribute('data-sec')||'target';
+  wmTdDragEnd(); if(tid===id) return;
+  wmTdPlace(id,from,to,sec,tid,after);
+};
+window.wmTdCardOver=function(e,el){ if(WM.tdDrag==null) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} if(el.getAttribute('data-k')!==WM.tdFrom) el.classList.add('drop'); };
+window.wmTdCardDrop=function(e,el){
+  if(WM.tdDrag==null) return; e.preventDefault();
+  const id=WM.tdDrag, from=WM.tdFrom, to=el.getAttribute('data-k'), it=wmFind(id); wmTdDragEnd();
+  if(!it||to===from) return;
+  wmTdPlace(id,from,to,it.sec||'target',null,true);
+};
+async function wmTdPlace(id,from,to,sec,tid,after){
+  const it=wmFind(id), m=wmMeeting(WM.cur); if(!it||!m) return;
+  if(!wmCanEdit(it.meeting)||!wmCanEdit(m.id)||WM.ro){ toast('Only whoever started that meeting, or one of its editors, can move this task','warn'); return; }
+  try{
+    if(to&&from&&to!==from){ if(!await wmTdGive(it,from,to)) return; }
+    if((it.sec||'target')!==sec){ const {error}=await sb.rpc('ops_item_set_section',{p_id:id,p_section:sec}); if(error) throw error; it.sec=sec; }
+    // the new order of that person's list
+    const list=wmTdTasks(m,sec).filter(x=>x.id!==id&&(!to||wmWhoKeys(x).includes(to))).map(x=>x.id);
+    let at=tid==null?list.length:list.indexOf(tid); if(at<0) at=list.length; else if(after&&tid!=null) at++;
+    list.splice(at,0,id);
+    const {error}=await sb.rpc('ops_item_set_prio',{p_ids:list}); if(error) throw error;
+    list.forEach((x,i)=>{ const t=wmFind(x); if(t) t.prio=(i+1)*10; });
+  }catch(e){ wmErr('Could not move the task',e); try{ await wmReload(); }catch(_e){} }
+  wmRepaintTd(); wmPaintWTabs();
+}
+// Give a task to the person of another card instead of the one it was dragged from. true when done.
+async function wmTdGive(it,from,to){
+  if(!it.linked){ toast('Only a task can be given to someone - this line has no person yet','warn'); return false; }
+  if(!wmIsMe(it.delegator)){ toast('Only '+wmName(it.delegator)+', who gave this task, can give it to someone else','warn'); return false; }
+  if(!String(to).startsWith('e:')){ toast('That person has no JainE login, so a task cannot go to them','warn'); return false; }
+  const toE=to.slice(2).toLowerCase(), fromE=String(from||'').startsWith('e:')?from.slice(2).toLowerCase():null;
+  const was=it.mem.map(e=>String(e).toLowerCase());
+  if(was.includes(toE)){ toast('It is already '+wmName(toE)+'\'s task','warn'); return false; }
+  if(!wmSelfOK()&&wmIsMe(toE)){ toast('You cannot give yourself a task in a meeting you did not start','err'); return false; }
+  if(!await confirmDialog('Give "'+it.t+'" to '+wmName(toE)+(fromE?' instead of '+wmName(fromE):'')+'?',{danger:false,title:'Give this task to someone else',okLabel:'Give',icon:'fa-people-arrows'})) return false;
+  const mem=was.filter(e=>e!==fromE).concat(toE);
+  let r=await ACCX().from('ptask_assignees').insert({task_id:it.ptask,email:toE}); if(r.error) throw r.error;
+  if(fromE&&was.includes(fromE)){ r=await ACCX().from('ptask_assignees').delete().eq('task_id',it.ptask).eq('email',fromE); if(r.error) throw r.error; }
+  try{ await ACCX().from('ptask_activity').insert({task_id:it.ptask,action:'edited',detail:'people: '+mem.map(wmName).join(', ')}); }catch(_e){}
+  const s=await sb.rpc('ops_item_set_owner',{p_id:it.id,p_owner:mem.map(wmName).join(', ')}); if(s.error) throw s.error;
+  it.mem=mem; it.owner=mem.map(wmName).join(', ');
+  toast('Given to '+wmName(toE),'ok');
+  return true;
+}
 window.wmTdOver=function(e,el){ if(WM.tdDrag==null) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} el.classList.add('drop'); };
 window.wmTdDrop=function(e,sec,el){ if(WM.tdDrag==null) return; e.preventDefault(); el.classList.remove('drop'); const id=WM.tdDrag; wmTdDragEnd(); wmTdMove(id,sec); };
 window.wmTdMove=async function(id,sec){
@@ -14370,6 +14666,8 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-tdb-chip em{font-style:normal;font-size:11px;background:#F0F1F5;border-radius:20px;padding:0 7px;color:#5D6378}'
   +'.wm-tdb-chip.target i{color:#5B4BE8}.wm-tdb-chip.trying i{color:#E08A1E}.wm-tdb-chip.future i{color:#9AA0B4}'
   +'.wm-tdb-chip.off{background:#F6F7FA;color:#9AA0B4;text-decoration:line-through}.wm-tdb-chip.off i{color:#C4C8D6}'
+  +'.wm-tdt2.ins-b{box-shadow:inset 0 3px 0 #5B4BE8}.wm-tdt2.ins-a{box-shadow:inset 0 -3px 0 #5B4BE8}'
+  +'.wm-tdb-card.drop{outline:2px dashed #5B4BE8;outline-offset:2px;background:#F4F2FF}'
   +'.wm-tdb-chip.drop{outline:2px dashed #5B4BE8;outline-offset:1px;background:#F4F2FF}'
   +'.wm-tdb{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;align-items:start}'
   +'.wm-tdb-card{background:#fff;border:1px solid #ECEEF3;border-radius:12px;overflow:hidden;min-width:0}'
@@ -14396,6 +14694,19 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-recon .dot,.wm-recbar .dot,.wm-recpill .dot{flex:none;width:9px;height:9px;border-radius:50%;background:#E0313F;animation:wmRecBl 1.2s infinite}'
   +'@keyframes wmRecBl{50%{opacity:.25}}'
   +'.wm-recs{margin:0 22px 14px;display:flex;flex-direction:column;gap:8px}.wm-recs:empty{display:none}'
+  +'.wm-ltx{margin:0 22px 14px;border:1px solid #ECEEF3;border-radius:12px;background:#fff;overflow:hidden}'
+  +'.wm-ltx-hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #F0F1F5;font-size:13px;flex-wrap:wrap}'
+  +'.wm-ltx-hd small{color:#9AA0B4;font-size:11.5px;flex:1;min-width:120px}'
+  +'.wm-ltx-hd .dot{width:8px;height:8px;border-radius:50%;background:#C4C8D6;flex:none}.wm-ltx.on .wm-ltx-hd .dot{background:#E5484D;animation:wmLivePulse 1.4s infinite}'
+  +'@keyframes wmLivePulse{0%,100%{opacity:1}50%{opacity:.35}}'
+  +'.wm-ltx-hd .sw{display:inline-flex;background:#F4F5F9;border-radius:8px;padding:2px}.wm-ltx-hd .sw button{border:0;background:none;font-size:11.5px;padding:3px 9px;border-radius:6px;color:#5D6378;cursor:pointer}.wm-ltx-hd .sw button.on{background:#fff;color:#1F2433;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}'
+  +'.wm-ltx-hd .fd{border:0;background:none;color:#9AA0B4;cursor:pointer;padding:2px 4px}'
+  +'.wm-ltx-b{max-height:240px;overflow-y:auto;padding:6px 12px}'
+  +'.wm-ltx-l{display:flex;gap:10px;padding:3px 0;font-size:13px;line-height:1.45;color:#1F2433}.wm-ltx-t{color:#9AA0B4;font-size:11px;min-width:38px;padding-top:2px;font-variant-numeric:tabular-nums;flex:none}.wm-ltx-x{flex:1;min-width:0;display:block;font-size:13px;line-height:1.45}'
+  +'.wm-ltx-d{font-size:11px;color:#9AA0B4;text-align:center;margin:6px 0;border-top:1px dashed #E3E5EC;padding-top:4px}'
+  +'.wm-ltx-now .wm-ltx-x{color:#8A90A6}.wm-ltx-now .wm-ltx-t{color:#C4C8D6}'
+  +'.wm-ltx-e{color:#9AA0B4;font-size:12.5px;padding:8px 0}'
+  +'.wm-ltx-f{font-size:11px;color:#9AA0B4;padding:6px 12px;border-top:1px solid #F0F1F5}.wm-ltx-f .er{color:#C2410C}'
   +'.wm-recbar{display:flex;gap:10px;align-items:flex-start;background:#FFF5F6;border:1px solid #F6D3D9;border-radius:10px;padding:9px 12px;font-size:12.5px;color:#4A4F63;line-height:1.45}'
   +'.wm-recbar .dot{margin-top:5px}.wm-recbar>div{flex:1;min-width:0}.wm-recbar small{display:block;color:#7A8095;margin-top:2px;font-size:11.5px}'
   +'.wm-recbar.up{background:#F4F2FF;border-color:#DDD8FF}.wm-recbar.up>i{color:#5B4BE8;margin-top:2px}'
@@ -14797,6 +15108,7 @@ VIEWS.feedback_hub=async function(v,seg){
   if(seg[0]==='records'&&seg[1]) return fhCanQrForms()?fhRecordsPage(v,Number(seg[1])):fhDenied(v);
   if(seg[0]==='response'&&seg[1]) return fhCanQrForms()?fhResponseDetailPage(v,seg[1]):fhDenied(v);
   if(seg[0]==='sys'&&seg[1]&&fhIsSystems()) return /^m\d+$/.test(seg[1])?sfModPage(v,Number(seg[1].slice(1))):sfItemPage(v,Number(seg[1]));
+  if(seg[0]==='by'&&seg[1]&&fhIsSystems()) return sfExecPage(v,seg[1]);   // one executor's feedbacks
   if(seg[0]==='give'&&seg[1]&&fhIsRater()) return sfRatePage(v,seg[1]);   // m<module> or <item>
   setCrumb(['Feedback','Feedback Hub']);
   // Each person gets only the tabs that are theirs (see canFeedbackHub in 06-nav.js).
@@ -14804,8 +15116,7 @@ VIEWS.feedback_hub=async function(v,seg){
      a filler's is "Forms" and carries Open, Records and the QR code. Rather than a second tab that
      would be the same list with three buttons missing. */
   // All Responses goes last so nobody's existing tab numbers (feedback_hub/2 and so on) move.
-  const all=[['design',fhCanQrForms()?'Design':'Forms',fhCanSeeForms],['records','Records',fhCanQrForms],['system','System Feedbacks',fhIsSystems],['give','Give Feedback',fhIsRater],['all','All Responses',fhCanTakeAll]];
-  const mine=all.filter(function(t){ return t[2](); });
+  const mine=fhTabList();
   if(!mine.length){ v.innerHTML='<div class="card"><div class="empty">You do not have access to Feedback Hub.</div></div>'; return; }
   const ti=mTab(seg,mine.length);
   v.innerHTML=FH_CSS+SF_CSS+mHead('fa-qrcode','#7c3aed','Feedback Hub')+(mine.length>1?mTabs('feedback_hub',mine.map(function(t){ return t[1]; }),ti):'')+'<div id="fhBody" style="margin-top:16px"><div class="loader"><div class="spin"></div></div></div>';
@@ -14814,8 +15125,16 @@ VIEWS.feedback_hub=async function(v,seg){
   if(key==='records'){await fhRecords();return;}
   if(key==='system'){await sfManage();return;}
   if(key==='all'){await fhAllTab();return;}
+  if(key==='byexec'){await sfByExec();return;}
   await sfGive();
 };
+/* This person's tabs, in order. By Executed By (4 Dec 2026) goes last, again so that nobody's existing
+   tab numbers move. Its place is read from here (fhTabIndex) rather than counted by hand. */
+function fhTabList(){
+  const all=[['design',fhCanQrForms()?'Design':'Forms',fhCanSeeForms],['records','Records',fhCanQrForms],['system','System Feedbacks',fhIsSystems],['give','Give Feedback',fhIsRater],['all','All Responses',fhCanTakeAll],['byexec','By Executed By',fhIsSystems]];
+  return all.filter(function(t){ return t[2](); });
+}
+function fhTabIndex(key){ const i=fhTabList().findIndex(function(t){ return t[0]===key; }); return i<0?0:i; }
 /* Shown instead of the builder when somebody who may only fill forms in types its address. The
    database would refuse the save regardless; this means they are told so rather than finding out
    when Save does nothing. */
@@ -15936,8 +16255,15 @@ const SF_CSS=`<style id="sfCss">
 function sfKindTag(k){ const m=SF_KIND_META[k]||SF_KIND_META['New Feature']; return '<span class="sf-kind '+m.cls+'"><i class="fa-solid '+m.icon+'"></i>'+esc(k)+'</span>'; }
 function sfModName(id){ const m=SF_MODS.find(function(x){ return x.id===id; }); return m?m.name:'No module'; }
 function sfModTag(id){ return '<span class="sf-modtag"><i class="fa-solid fa-cube"></i>'+esc(sfModName(id))+'</span>'; }
-function sfPerson(email,key){ const n=nameOf(email); return '<span class="sf-person">'+avatar(n)+esc(n)+(key!=null?'<button type="button" class="rm" title="Remove" onclick="sfPplRemove(\''+key+'\',\''+esc(email)+'\')"><i class="fa-solid fa-xmark"></i></button>':'')+'</span>'; }
-function sfPeople(list){ return '<span class="sf-circles">'+(list||[]).map(function(e){ return avatar(nameOf(e)); }).join('')+'</span>'; }
+/* "Executed by" shows Sriyans Ruia wherever the Administrator login was named (4 Dec 2026, Ayush's team): those
+   feedbacks were executed by him, and the Administrator account is only the login they were typed under.
+   Display and grouping only - the stored e-mail is left as it is. */
+const SF_EXEC_ALIAS={'ayushruia1@gmail.com':'ai@thejaingroup.com'};
+function sfCanon(e){ e=String(e||'').toLowerCase(); return SF_EXEC_ALIAS[e]||e; }
+function sfExec(list){ const seen={}; return (list||[]).map(sfCanon).filter(function(e){ if(!e||seen[e]) return false; seen[e]=1; return true; }); }
+function sfExecNames(list){ return sfExec(list).map(nameOf); }
+function sfPerson(email,key){ const n=nameOf(sfCanon(email)); return '<span class="sf-person">'+avatar(n)+esc(n)+(key!=null?'<button type="button" class="rm" title="Remove" onclick="sfPplRemove(\''+key+'\',\''+esc(email)+'\')"><i class="fa-solid fa-xmark"></i></button>':'')+'</span>'; }
+function sfPeople(list){ return '<span class="sf-circles">'+sfExec(list).map(function(e){ return avatar(nameOf(e)); }).join('')+'</span>'; }
 function sfStars(n){ let h='<span class="sf-stars" title="'+n+' / 10">'; for(let i=1;i<=10;i++) h+='<i class="fa-solid fa-star'+(i<=n?'':' off')+'"></i>'; return h+'</span>'; }
 function sfDate(t){ try{ return new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}); }catch(e){ return ''; } }
 // The list shows only the first line of the description; the whole text is on the item itself.
@@ -15949,7 +16275,7 @@ function sfHi(text){ const t=esc(text); if(!SF_Q) return t; const q=esc(SF_Q).re
 function sfMatches(i){
   if(!SF_Q) return true;
   const q=SF_Q.toLowerCase();
-  return [i.title,i.description,sfModName(i.module_id),i.kind].concat((i.executed_by||[]).map(nameOf)).some(function(s){ return String(s||'').toLowerCase().indexOf(q)!==-1; });
+  return [i.title,i.description,sfModName(i.module_id),i.kind].concat(sfExecNames(i.executed_by)).some(function(s){ return String(s||'').toLowerCase().indexOf(q)!==-1; });
 }
 // Items grouped by module, the module with the newest item first, items newest first inside it.
 function sfByModule(items){
@@ -16061,7 +16387,7 @@ function sfReportSheets(d){
   const rat=[['Module','Type','Feedback','Rated by','Department','Rating (out of 10)','Remarks','Date']];
   d.mods.forEach(function(m){ m.entries.forEach(function(e){
     const i=e.item;
-    fbs.push([m.name,i.kind,i.title,String(i.description||'').trim(),(i.executed_by||[]).map(nameOf).join(', '),i.is_active?'Active':'Archived',nameOf(i.created_by),fhStamp(i.created_at).slice(0,10),e.ratings.length,sfAvg2(e.ratings)]);
+    fbs.push([m.name,i.kind,i.title,String(i.description||'').trim(),sfExecNames(i.executed_by).join(', '),i.is_active?'Active':'Archived',nameOf(i.created_by),fhStamp(i.created_at).slice(0,10),e.ratings.length,sfAvg2(e.ratings)]);
     e.ratings.forEach(function(r){ rat.push([m.name,i.kind,i.title,nameOf(r.rater_email),sfRaterDept(r.rater_email),r.rating,String(r.remarks||'').trim(),fhStamp(r.updated_at||r.submitted_at)]); });
   }); });
   return {sheets:[{name:'By module',rows:byMod},{name:'Feedbacks',rows:fbs},{name:'All ratings',rows:rat}], csv:rat, base:'System-Feedbacks-report'};
@@ -16114,7 +16440,7 @@ function sfReportHtml(d){
     const withR=m.entries.filter(function(e){ return e.ratings.length; }), without=m.entries.filter(function(e){ return !e.ratings.length; });
     const blocks=withR.map(function(e){
       const i=e.item;
-      return '<div class="resp"><div class="rh"><b>'+esc(i.title)+'</b><span class="who">'+esc(i.kind)+(i.executed_by&&i.executed_by.length?' · by '+esc(i.executed_by.map(nameOf).join(', ')):'')+(i.is_active?'':' · Archived')+'</span>'
+      return '<div class="resp"><div class="rh"><b>'+esc(i.title)+'</b><span class="who">'+esc(i.kind)+(i.executed_by&&i.executed_by.length?' · by '+esc(sfExecNames(i.executed_by).join(', ')):'')+(i.is_active?'':' · Archived')+'</span>'
         +'<span class="when"><b>'+sfAvg(e.ratings).toFixed(1)+'</b> / 10 · '+plural(e.ratings.length,'rating')+'</span></div>'
         +(String(i.description||'').trim()?'<div class="sfd">'+esc(String(i.description).trim())+'</div>':'')
         +'<table class="rt">'+e.ratings.map(function(r){
@@ -16148,6 +16474,110 @@ window.sfExportReport=function(){
   return fhExportFile('sfRepXlsBtn',async function(){ return sfReportSheets(await sfReportData()); });
 };
 
+/* ---- Systems: By Executed By (4 Dec 2026) ----
+   A tab only the Systems department sees. It lists everyone who executed a feedback; a person opens
+   their own page - the feedbacks they executed, module by module, with every rating and remark each got.
+   An item executed by two people appears on both pages. Route feedback_hub/by/<e-mail>. */
+async function sfExecLoad(){
+  await getPeople(); await sfLoadMods();
+  const items=await sfLoadItems();
+  const rows=items.length?await fhFetchAll(function(){ return sb.schema('feedback').from('system_responses').select('id,item_id,rater_email,rating,remarks,submitted_at,updated_at').order('submitted_at',{ascending:false}).order('id',{ascending:false}); }):[];
+  const by={}; rows.forEach(function(r){ (by[r.item_id]=by[r.item_id]||[]).push(r); });
+  return {items:items,by:by};
+}
+function sfExecStats(items,by){
+  const rs=[].concat.apply([],items.map(function(i){ return by[i.id]||[]; }));
+  return {n:items.length, rated:items.filter(function(i){ return (by[i.id]||[]).length; }).length, rs:rs, avg:sfAvg(rs)};
+}
+async function sfByExec(){
+  const b=$('fhBody'); if(!b) return;
+  loader(b);
+  let d;
+  try{ d=await sfExecLoad(); }
+  catch(e){ b.innerHTML=sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
+  const people={}; d.items.forEach(function(i){ sfExec(i.executed_by).forEach(function(e){ (people[e]=people[e]||[]).push(i); }); });
+  const emails=Object.keys(people).sort(function(a,c){ return people[c].length-people[a].length||nameOf(a).localeCompare(nameOf(c)); });
+  if(!emails.length){ b.innerHTML=sfEmpty('fa-user-gear','Nobody has executed a feedback yet','Name who executed each one when you post a System Feedback.'); return; }
+  b.innerHTML='<div class="sf-bar"><div><h2>By Executed By</h2><p>Each person who executed a feedback, with the feedbacks they executed and the ratings those got. Only the Systems department sees this.</p></div>'
+    +'<div class="fh-row-actions"><button class="btn" id="sfExecPrintBtn" onclick="sfPrintByExec()" title="Every person\'s feedbacks with their ratings and remarks, person by person, for printing or saving as PDF"><i class="fa-solid fa-print"></i> <span>Print report</span></button></div></div>'
+    +emails.map(function(e){
+      const its=people[e], s=sfExecStats(its,d.by);
+      return '<div class="sf-mcard"><div class="sf-mcard-hd"><span class="ic"><i class="fa-solid fa-user-gear"></i></span><div class="nm"><b>'+esc(nameOf(e))+'</b></div>'+sfKindCounts(its)
+        +'<span class="sf-mcard-rt">'+(s.rs.length?sfStars(Math.round(s.avg))+'<b>'+s.avg.toFixed(1)+'</b> / 10 · '+s.rs.length+' rating'+(s.rs.length===1?'':'s'):'No ratings yet')+'</span>'
+        +'<button class="btn" style="margin-left:0" onclick="navTo(\'feedback_hub/by/'+esc(e)+'\')">Open feedbacks <i class="fa-solid fa-arrow-right"></i></button></div></div>';
+    }).join('');
+}
+/* Print report: the same people as the tab, one section (new page) each - their feedbacks module by module,
+   every rating and remark - behind a one-page overview. Run by the same runner as the other reports. */
+function sfExecReportHtml(d){
+  const plural=function(n,w){ return n+' '+w+(n===1?'':'s'); };
+  const people={}; d.items.forEach(function(i){ sfExec(i.executed_by).forEach(function(e){ (people[e]=people[e]||[]).push(i); }); });
+  const emails=Object.keys(people).sort(function(a,c){ return people[c].length-people[a].length||nameOf(a).localeCompare(nameOf(c)); });
+  const avgTxt=function(rs){ return rs.length?sfAvg(rs).toFixed(1)+' / 10':'—'; };
+  const allRs=[].concat.apply([],d.items.map(function(i){ return d.by[i.id]||[]; }));
+  const stat=emails.map(function(e){ return {e:e, its:people[e], s:sfExecStats(people[e],d.by)}; });
+  const overview=stat.map(function(x){
+    const nf=x.its.filter(function(i){ return i.kind==='New Feature'; }).length;
+    return '<tr><td>'+esc(nameOf(x.e))+'</td><td class="r">'+x.its.length+'</td><td class="r">'+nf+'</td><td class="r">'+(x.its.length-nf)+'</td><td class="r">'+(x.its.length-x.s.rated)+'</td><td class="r">'+x.s.rs.length+'</td><td class="r">'+avgTxt(x.s.rs)+'</td></tr>';
+  }).join('');
+  const sections=stat.map(function(x){
+    const blocks=sfByModule(x.its).map(function(m){
+      // Every feature of the module is printed - the ones nobody has rated yet too, marked "Not rated yet" (4 Dec 2026)
+      return '<h3 class="sec">'+esc(m.name)+'</h3>'
+        +m.items.map(function(i){
+          const rs=d.by[i.id]||[];
+          return '<div class="resp"><div class="rh"><b>'+esc(i.title)+'</b><span class="who">'+esc(i.kind)+(i.is_active?'':' · Archived')+'</span>'
+            +'<span class="when">'+(rs.length?'<b>'+sfAvg(rs).toFixed(1)+'</b> / 10 · '+plural(rs.length,'rating'):'<b>Not rated yet</b>')+'</span></div>'
+            +(String(i.description||'').trim()?'<div class="sfd">'+esc(String(i.description).trim())+'</div>':'')
+            +(rs.length?'<table class="rt">'+rs.map(function(r){
+              const dept=sfRaterDept(r.rater_email);
+              return '<tr><td class="p">'+esc(nameOf(r.rater_email))+(dept?'<small>'+esc(dept)+'</small>':'')+'</td><td class="s">'+r.rating+' / 10</td>'
+                +'<td class="m">'+(esc(String(r.remarks||'').trim())||'<span class="nil">—</span>')+'</td><td class="d">'+esc(fhNiceWhen(r.updated_at||r.submitted_at))+'</td></tr>';
+            }).join('')+'</table>':'<p class="none" style="margin:6px 10px 8px">No ratings have come in for this feature yet.</p>')
+            +'</div>'; }).join('');
+    }).join('');
+    return '<section class="form"><h2>'+esc(nameOf(x.e))+'</h2><div class="meta">'+plural(x.its.length,'feedback')+' · '+plural(x.s.rs.length,'rating')+' · average '+avgTxt(x.s.rs)+'</div>'+blocks+'</section>';
+  }).join('');
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System Feedbacks - by executed by</title><style>'+sfPrintCss()+'</style></head><body>'
+    +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
+    +'<header class="top"><div class="brand">THE JAIN GROUP</div><h1>System Feedbacks — by executed by</h1>'
+    +'<div class="meta">Prepared by '+esc(nameOf(fhMe()))+' · '+esc(fhNiceWhen(new Date()))+' · '+plural(emails.length,'person').replace('persons','people')+' · '+plural(d.items.length,'feedback')+' · '+plural(allRs.length,'rating')+' · average '+avgTxt(allRs)+'</div></header>'
+    +'<h3 class="sec">Overview</h3>'
+    +'<table class="toc"><thead><tr><th>Executed by</th><th class="r">Feedbacks</th><th class="r">New Features</th><th class="r">Bugs Fixed</th><th class="r">Not rated yet</th><th class="r">Ratings</th><th class="r">Average</th></tr></thead><tbody>'+overview+'</tbody></table>'
+    +sections+'</body></html>';
+}
+window.sfPrintByExec=function(){
+  if(!fhIsSystems()) return;
+  return fhPrintTab('sfExecPrintBtn',async function(){
+    const d=await sfExecLoad();
+    if(!d.items.length) throw new Error('There are no System Feedbacks yet.');
+    return sfExecReportHtml(d);
+  });
+};
+async function sfExecPage(v,who){
+  v.innerHTML=FH_CSS+SF_CSS+'<div class="loader"><div class="spin"></div></div>';
+  const email=sfCanon(decodeURIComponent(String(who||'')));
+  let d;
+  try{ d=await sfExecLoad(); }
+  catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
+  setCrumb(['Feedback','Feedback Hub','By Executed By']);
+  const its=d.items.filter(function(i){ return sfExec(i.executed_by).indexOf(email)!==-1; });
+  const s=sfExecStats(its,d.by);
+  const head='<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+fhTabIndex('byexec')+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
+    +'<div style="flex:1;min-width:0"><div class="sf-top" style="margin:0 0 4px">'+sfKindCounts(its)+'</div><h1 style="font-size:19px;margin:0">'+esc(nameOf(email))+'</h1></div>'
+    +'<div class="sf-mcard-rt" style="margin:0">'+(s.rs.length?sfStars(Math.round(s.avg))+'<b>'+s.avg.toFixed(1)+'</b> / 10 · '+s.rs.length+' rating'+(s.rs.length===1?'':'s'):'No ratings yet')+'</div></div>';
+  if(!its.length){ v.innerHTML=FH_CSS+SF_CSS+head+'<div style="margin-top:14px">'+sfEmpty('fa-comment-dots','No feedbacks executed by this person')+'</div>'; return; }
+  const sum='<div class="sf-sum"><div><b>'+its.length+'</b><span>Feedbacks</span></div><div><b>'+s.rs.length+'</b><span>Ratings</span></div><div><b>'+(s.rs.length?s.avg.toFixed(1)+' <small style="font-size:12px;color:var(--slate);font-weight:500">/ 10</small>':'—')+'</b><span>Average rating</span></div></div>';
+  const mods=sfByModule(its).map(function(m){
+    return '<div class="sf-mcard"><div class="sf-mcard-hd">'+sfModTitle(m)+sfKindCounts(m.items)+'</div><div class="sf-mrows" style="border-top:none">'+m.items.map(function(i){
+      const rs=d.by[i.id]||[];
+      return sfSysRow(i,d.by)
+        +(rs.length?'<div style="padding:0 16px 10px 16px"><table class="sf-tbl"><tbody>'+rs.map(function(r){
+          return '<tr><td style="white-space:nowrap">'+esc(nameOf(r.rater_email))+'</td><td style="white-space:nowrap">'+sfStars(r.rating)+' <b style="margin-left:4px">'+r.rating+'</b></td><td><div style="white-space:pre-wrap">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</div></td><td class="hide-m" style="white-space:nowrap;color:var(--slate)">'+esc(sfDate(r.updated_at||r.submitted_at))+'</td></tr>'; }).join('')+'</tbody></table></div>':''); }).join('')+'</div></div>';
+  }).join('');
+  v.innerHTML=FH_CSS+SF_CSS+head+sum+'<div style="margin-top:14px">'+mods+'</div>';
+}
+
 /* ---- Systems: one module - its feedbacks, open first, then archived ---- */
 async function sfModPage(v,modId){
   v.innerHTML=FH_CSS+SF_CSS+'<div class="loader"><div class="spin"></div></div>';
@@ -16161,7 +16591,7 @@ async function sfModPage(v,modId){
   const by={}; resp.forEach(function(r){ (by[r.item_id]=by[r.item_id]||[]).push(r); });
   const avg=sfAvg(resp), q=SF_Q; SF_Q='';
   const sect=function(label,list){ return list.length?'<div class="sf-mcard"><div class="sf-hits-lbl" style="padding:11px 16px 2px">'+label+' · '+list.length+'</div><div class="sf-mrows" style="border-top:none">'+list.map(function(i){ return sfSysRow(i,by); }).join('')+'</div></div>':''; };
-  v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+(fhCanQrForms()?2:0)+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
+  v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+fhTabIndex('system')+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
     +'<div style="flex:1;min-width:0"><div class="sf-top" style="margin:0 0 4px">'+sfKindCounts(items)+'</div><h1 style="font-size:19px;margin:0">'+esc(sfModName(modId))+'</h1></div>'
     +'<div class="sf-mcard-rt" style="margin:0">'+(resp.length?sfStars(Math.round(avg))+'<b>'+avg.toFixed(1)+'</b> / 10 · '+resp.length+' rating'+(resp.length===1?'':'s'):'No ratings yet')+'</div></div>'
     +'<div style="margin-top:14px">'+(items.length?sect('Feedbacks',items):sfEmpty('fa-comment-dots','No feedbacks in this module'))+'</div>';
@@ -16363,7 +16793,7 @@ async function sfItemPage(v,id){
   }catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
   const cms=await sfLoadComments(rows.map(function(r){ return r.id; }));
   setCrumb(['Feedback','Feedback Hub','System Feedbacks']);
-  const sysTab=fhCanQrForms()?2:0; // System Feedbacks' place among this person's tabs
+  const sysTab=fhTabIndex('system'); // System Feedbacks' place among this person's tabs
   SF_FORM=null; window.__sfItem=item;
   const avg=sfAvg(rows), remarks=rows.filter(function(r){ return (r.remarks||'').trim(); }).length;
   v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+sysTab+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
@@ -16450,7 +16880,8 @@ window.sfGiveList=sfGiveList;
 window.sfGiveQ=function(v){ sfSetQ(v,sfGiveList); };
 const SF_RATE_WORDS=['','Very poor','Poor','Below average','Fair','Average','Decent','Good','Very good','Excellent','Outstanding'];
 // Give Feedback's place among this person's tabs (Design, Records, System Feedbacks come first when they have them).
-function sfGiveTab(){ return (fhCanQrForms()?2:0)+(fhIsSystems()?1:0); }
+// (4 Dec 2026: read from the tab list - Accounts see Forms before it, so counting by hand put them on the wrong tab)
+function sfGiveTab(){ return fhTabIndex('give'); }
 window.sfOpenRate=function(id){ navTo('feedback_hub/give/'+id); };
 
 /* ---- giving feedback: route give/m<module> lists EVERY feedback of the module still waiting for this
@@ -16508,7 +16939,7 @@ function sfRateRender(){
     /* (6 Nov 2026, Ayush) What it is on the left - kind and who executed it on one quiet line, the name,
        the full description; the stars and a remark on the right. Nothing hidden, nothing repeated. */
     return '<div class="sf-ln'+(st.rating?' done':'')+'" id="sfB-'+id+'"><div class="sf-ln-row">'
-      +'<div class="what"><div class="meta"><span class="'+(i.kind==='Bug Fixed'?'bug':'new')+'">'+esc(i.kind)+'</span> · '+esc((i.executed_by||[]).map(nameOf).join(', '))+'</div>'
+      +'<div class="what"><div class="meta"><span class="'+(i.kind==='Bug Fixed'?'bug':'new')+'">'+esc(i.kind)+'</span> · '+esc(sfExecNames(i.executed_by).join(', '))+'</div>'
         +'<div class="ttl">'+esc(i.title)+'</div><div class="dsc">'+esc(i.description)+'</div></div>'
       +'<div class="give"><div class="stars"><div class="sf-rate" onmouseleave="sfRatePaint('+id+',(SF_RATE.r['+id+']||{}).rating||0)">'
           +[1,2,3,4,5,6,7,8,9,10].map(function(k){ return '<button type="button" title="'+k+' / 10 · '+SF_RATE_WORDS[k]+'" onmouseenter="sfRatePaint('+id+','+k+')" onclick="sfRateSet('+id+','+k+')"><i class="fa-solid fa-star"></i></button>'; }).join('')
@@ -30904,7 +31335,8 @@ window.cpaUploadInspectionUpdate=async function(){
 };
 
 /* ---------- Tab 6: Documents (+ company-wide process videos) ---------- */
-const CPA_PROJECT_DOC_TYPES={brochure:'Brochure',legal:'Legal documentation'};
+// Brochure dropped 4 Dec 2026 (never used): project documents are the legal set only.
+const CPA_PROJECT_DOC_TYPES={legal:'Legal documentation'};
 const CPA_CUSTOMER_DOC_TYPES={cost_sheet:'Cost Sheet',celebration_photo:'Celebration photo',celebration_video:'Celebration video',draft_agreement:'Draft Agreement for Sale',possession_letter:'Possession Letter',parking_allotment:'Parking Allotment Letter'};
 const CPA_VIDEO_CATEGORIES={registry:'Registry Process',agreement:'Agreement Process',nomination:'Nomination Process'};
 async function cpaRenderDocuments(host){
@@ -30912,9 +31344,9 @@ async function cpaRenderDocuments(host){
   const projOpts=projects.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   const unitOpts=units.map(u=>`<option value="${u.id}">${esc(u.unit_code)} · ${esc((u.projects&&u.projects.name)||'')}</option>`).join('');
   host.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start">
-    <div class="card card-pad frm"><div class="sec-title">Project documents (brochure / legal)</div>
-    <label>Project</label><select id="cpaPdProject" onchange="cpaPdLoad()">${projOpts}</select>
-    <label>Document type</label><select id="cpaPdType" onchange="cpaPdDraw()">${Object.keys(CPA_PROJECT_DOC_TYPES).map(k=>`<option value="${k}"${k==='legal'?' selected':''}>${CPA_PROJECT_DOC_TYPES[k]}</option>`).join('')}</select>
+    <div class="card card-pad frm"><div class="sec-title">Project legal documents</div>
+    <label>Project</label><select id="cpaPdProject" onchange="cpaPdPick()">${projOpts}</select>
+    <input type="hidden" id="cpaPdType" value="legal">
     <label>Files or folders</label>
     <div class="dropzone" id="cpaPdDrop" onclick="document.getElementById('cpaPdFile').click()"
       ondragover="event.preventDefault();this.style.borderColor='var(--brand)'" ondragleave="this.style.borderColor=''" ondrop="cpaPdDrop(event)">
@@ -30936,7 +31368,7 @@ async function cpaRenderDocuments(host){
     <label>File</label><input type="file" id="cpaCdFile">
     <div style="margin-top:12px"><button class="btn btn-primary" id="cpaCdBtn" onclick="cpaUploadCustomerDoc()"><i class="fa-solid fa-upload"></i> Upload</button></div>
     </div></div>
-    <div class="card card-pad" style="margin-top:16px"><div class="sec-title" id="cpaPdListTitle">Project documents on the portal</div>
+    <div class="card card-pad" style="margin-top:16px"><div class="sec-title" id="cpaPdListTitle">Project documents on the portal · all projects</div>
     <div id="cpaPdList"><div class="loader"><div class="spin"></div></div></div></div>
     <div class="card card-pad frm" style="margin-top:16px"><div class="sec-title">Process explainer videos (company-wide — every customer sees these, regardless of project)</div>
     <div class="two"><div><label>Process</label><select id="cpaPvCategory">${Object.keys(CPA_VIDEO_CATEGORIES).map(k=>`<option value="${k}">${CPA_VIDEO_CATEGORIES[k]}</option>`).join('')}</select></div><div><label>Title (optional)</label><input id="cpaPvTitle"></div></div>
@@ -30945,6 +31377,7 @@ async function cpaRenderDocuments(host){
     <div id="cpaPvList" style="margin-top:16px"></div>
     </div>`;
   if(!CPA_PD.busy) CPA_PD.files=[];   // coming back mid-upload keeps the batch it is still sending
+  CPA_PD.projects=projects;
   cpaPdLoad();
   cpaRenderProcessVideoList();
 }
@@ -30986,7 +31419,9 @@ window.cpaDeleteProcessVideo=async function(id){
    queued for a retry. The list below the cards shows exactly what the project's customers see, by
    folder, with rename (title, or folder - its sub-folders move with it), move and remove (remove
    hides the row; the file stays on S3). */
-const CPA_PD={files:[],existing:[],busy:false,seq:0,qGroups:[],lGroups:[]};
+// all: every project's documents (the list); existing: the upload form's project only (duplicate checks);
+// open: keys of the projects/folders staff opened, so a rename or upload redraw keeps them open
+const CPA_PD={files:[],existing:[],all:[],projects:[],open:new Set(),busy:false,seq:0,qGroups:[],lGroups:[]};
 const CPA_PD_JUNK=/^(\.|~\$)|^(desktop\.ini|thumbs\.db)$/i;
 function cpaPdName(d){ return d.title||(d.file_name||'Document').replace(/\.[^.]+$/,''); }
 function cpaPdTitleFromFile(name){ return name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim(); }
@@ -31097,15 +31532,24 @@ window.cpaPdDraw=function(){
     btn.innerHTML='<i class="fa-solid fa-upload"></i> '+(ticked>1?'Upload '+ticked+' files':'Upload');
   }
 };
+/* ALL PROJECTS IN ONE LIST (4 Dec 2026). The list used to show only the project picked in the upload
+   form, so a folder uploaded to another project seemed to vanish until that project was picked. Now
+   every project's documents load together and show project by project, each project and each folder
+   closed until clicked (and kept open across a rename, move or upload). The upload form's project
+   only decides where new files go and what counts as "already on the portal". */
 window.cpaPdLoad=async function(){
-  const sel=$('cpaPdProject');if(!sel)return;
-  const pid=Number(sel.value);
-  const {data,error}=await sb.schema('cust').from('project_documents').select('*').eq('project_id',pid).is('deleted_at',null);
-  if(!$('cpaPdProject')||Number($('cpaPdProject').value)!==pid) return;   // switched project meanwhile
-  if(error){ $('cpaPdList').innerHTML='<div class="empty">Could not load documents: '+esc(error.message)+'</div>'; return; }
-  CPA_PD.existing=data||[];
-  cpaPdDraw(); cpaPdDrawList();
+  if(!$('cpaPdList'))return;
+  const rows=await cpaAllRows(()=>sb.schema('cust').from('project_documents').select('*').is('deleted_at',null).order('id'));
+  if(!$('cpaPdList'))return;
+  CPA_PD.all=rows;
+  cpaPdPick(); cpaPdDrawList();
 };
+window.cpaPdPick=function(){
+  const sel=$('cpaPdProject'), pid=sel?Number(sel.value):0;
+  CPA_PD.existing=CPA_PD.all.filter(d=>Number(d.project_id)===pid);
+  cpaPdDraw();
+};
+window.cpaPdToggle=function(el){ const k=el.dataset.k; if(!k)return; if(el.open) CPA_PD.open.add(k); else CPA_PD.open.delete(k); };
 /* FOLDERS SHOW AS A TREE (29 Oct 2026). Listed as flat paths, a deep Drive folder read as
    "LIC HOUSING FINANCE › Doltala_docs › PORCHA" over and over. Now each folder sits inside its
    parent under its own name only - its files first, then its sub-folders, indented with a guide
@@ -31128,13 +31572,14 @@ function cpaPdTree(docs,nameOf){
   return root;
 }
 function cpaPdTreePaths(n){ return n.kids.reduce((a,k)=>a.concat([k.path],cpaPdTreePaths(k)),[]); }
-// o.table(docs) -> html for a folder's own files; o.open(node,depth) -> start open?; o.tools(node) -> extra summary html
+// o.table(docs) -> html for a folder's own files; o.open(node,depth) -> start open?; o.tools(node) -> extra summary html;
+// o.key(node) -> optional key that remembers the folder's open/closed state (cpaPdToggle)
 function cpaPdTreeHtml(node,o,depth){
   depth=depth||0;
   const css=depth?'':'<style>.cpa-pdt>summary{list-style:none}.cpa-pdt>summary::-webkit-details-marker{display:none}'
     +'.cpa-pdt>summary .cpa-pdt-chev{transition:transform .15s}.cpa-pdt[open]>summary .cpa-pdt-chev{transform:rotate(90deg)}</style>';
   return css+(node.docs.length?o.table(node.docs):'')+node.kids.map(k=>
-    `<details class="cpa-pdt" ${o.open(k,depth)?'open':''} style="margin:6px 0 0">
+    `<details class="cpa-pdt" ${o.key?'data-k="'+esc(o.key(k))+'" ontoggle="cpaPdToggle(this)"':''} ${o.open(k,depth)?'open':''} style="margin:6px 0 0">
       <summary style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:13.5px;font-weight:600">
         <i class="fa-solid fa-chevron-right cpa-pdt-chev" style="font-size:11px;color:var(--slate)"></i><i class="fa-solid fa-folder" style="color:#d97706"></i>
         <span style="min-width:0;overflow-wrap:anywhere">${esc(k.name)}</span>
@@ -31143,15 +31588,37 @@ function cpaPdTreeHtml(node,o,depth){
 }
 function cpaPdDrawList(){
   const host=$('cpaPdList');if(!host)return;
-  const sel=$('cpaPdProject'), proj=sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].text:'';
-  $('cpaPdListTitle').textContent='What '+proj+' customers see';
   CPA_PD.lGroups=[];
+  const by={}; CPA_PD.all.forEach(d=>{ (by[d.project_id]=by[d.project_id]||[]).push(d); });
+  const projs=(CPA_PD.projects||[]).slice().sort((a,b)=>cpaPdSort(a.name,b.name));
+  const withDocs=projs.filter(p=>by[p.id]), none=projs.filter(p=>!by[p.id]);
+  const total=withDocs.reduce((s,p)=>s+by[p.id].length,0);
+  const css='<style>.cpa-pdp>summary{list-style:none}.cpa-pdp>summary::-webkit-details-marker{display:none}'
+    +'.cpa-pdp>summary .cpa-pdp-chev{transition:transform .15s}.cpa-pdp[open]>summary .cpa-pdp-chev{transform:rotate(90deg)}'
+    +'.cpa-pdp>summary:hover{background:var(--line-2,#f1f5f9)}</style>';
+  host.innerHTML=css
+    +`<div style="font-size:12.5px;color:var(--slate);margin:-2px 0 6px">${total} document${total===1?'':'s'} in ${withDocs.length} project${withDocs.length===1?'':'s'} · click a project, then a folder, to open it</div>`
+    +(!withDocs.length?'<div class="empty">No project documents yet.</div>':withDocs.map(p=>{
+      const docs=by[p.id], key='p'+p.id;
+      const nf=new Set(docs.map(d=>(d.folder||'').split('/')[0]).filter(Boolean)).size;
+      const counts=nf?nf+' folder'+(nf===1?'':'s'):'';
+      return `<details class="cpa-pdp" data-k="${key}" ontoggle="cpaPdToggle(this)" ${CPA_PD.open.has(key)?'open':''} style="border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)">
+        <summary style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;flex-wrap:wrap">
+          <i class="fa-solid fa-chevron-right cpa-pdp-chev" style="font-size:11px;color:var(--slate)"></i><i class="fa-solid fa-building" style="color:var(--brand)"></i>
+          <span style="font-weight:700;font-size:14.5px;color:var(--ink)">${esc(p.name)}</span>
+          <span style="margin-left:auto;font-size:12.5px;color:var(--slate)">${docs.length} document${docs.length===1?'':'s'}${counts?' · '+counts:''}</span></summary>
+        <div style="padding:2px 14px 12px;border-top:1px solid var(--line)">${cpaPdProjectHtml(p,docs)}</div></details>`;
+    }).join(''))
+    +(none.length?'<div style="font-size:12.5px;color:var(--slate);margin-top:10px"><b>No documents yet:</b> '+none.map(p=>esc(p.name)).join(', ')+'</div>':'');
+}
+// one project's brochure and legal sections, each a folder tree that starts closed
+function cpaPdProjectHtml(p,pdocs){
   const inputCss='font-size:13px;border:1px solid transparent;border-radius:6px;padding:5px 8px;background:transparent;color:var(--ink);margin:0';
   const focus=`onfocus="this.style.borderColor='var(--line)'" onblur="this.style.borderColor='transparent'"`;
-  host.innerHTML=Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{
-    const docs=CPA_PD.existing.filter(d=>d.doc_type===t);
-    const root=cpaPdTree(docs,cpaPdName), many=docs.length>30;
-    const dl='cpaPdDl_'+t;
+  return Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{
+    const docs=pdocs.filter(d=>d.doc_type===t);
+    const root=cpaPdTree(docs,cpaPdName);
+    const dl='cpaPdDl_'+p.id+'_'+t;
     const table=ds=>cpaTable(['Title (click to rename)','Folder (type to move)','Size','Uploaded','Actions'],ds.map(d=>[
       `<div style="display:flex;align-items:center;gap:8px;min-width:240px">${fileIcon((d.file_name||'').split('.').pop())}<input value="${esc(cpaPdName(d))}" title="${esc(d.file_name||'')}" onchange="cpaPdRename(${d.id},this)" style="flex:1;${inputCss}" ${focus}></div>`,
       `<input value="${esc((d.folder||'').split('/').join(' / '))}" list="${dl}" placeholder="No folder" onchange="cpaPdMove(${d.id},this)" style="min-width:150px;${inputCss}" ${focus}>`,
@@ -31159,19 +31626,22 @@ function cpaPdDrawList(){
       fmtDate(d.created_at)+(d.uploaded_by?'<div style="font-size:11.5px;color:var(--slate)">'+esc(String(d.uploaded_by).split('@')[0])+'</div>':''),
       `<button class="btn btn-sm" onclick="s3OpenSigned('${d.storage_path.replace(/'/g,"\'")}')"><i class="fa-solid fa-eye"></i> View</button> <button class="btn btn-sm btn-danger" onclick="cpaPdDelete(${d.id})">Remove</button>`]))
       +'<div style="margin-bottom:4px"></div>';
-    return '<div style="font-size:13px;font-weight:700;color:var(--ink);margin:'+(t==='brochure'?'4px':'16px')+' 0 8px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>'
-      +`<datalist id="${dl}">${cpaPdTreePaths(root).map(p=>'<option value="'+esc(p.split('/').join(' / '))+'">').join('')}</datalist>`
+    const fkey=n=>'p'+p.id+'|'+t+'|'+n.path;
+    const oneType=Object.keys(CPA_PROJECT_DOC_TYPES).length===1;
+    return (oneType?'<div style="height:10px"></div>':'<div style="font-size:13px;font-weight:700;color:var(--ink);margin:12px 0 6px">'+esc(CPA_PROJECT_DOC_TYPES[t])+' <span style="color:var(--slate);font-weight:500">· '+docs.length+'</span></div>')
+      +`<datalist id="${dl}">${cpaPdTreePaths(root).map(x=>'<option value="'+esc(x.split('/').join(' / '))+'">').join('')}</datalist>`
       +(!docs.length?'<div style="font-size:13px;color:var(--slate);padding:2px 0 4px">None yet.</div>':cpaPdTreeHtml(root,{
         table,
-        open:(n,depth)=>!many||depth===0,
-        tools:n=>{ const gi=CPA_PD.lGroups.push({type:t,folder:n.path})-1;
+        key:fkey,
+        open:n=>CPA_PD.open.has(fkey(n)),
+        tools:n=>{ const gi=CPA_PD.lGroups.push({pid:p.id,pname:p.name,type:t,folder:n.path})-1;
           return `<span style="margin-left:auto;display:flex;gap:6px;flex-shrink:0"><button class="btn btn-sm" style="font-weight:500" onclick="event.preventDefault();cpaPdRenameFolder(${gi})"><i class="fa-solid fa-pen"></i> Rename</button>`
             +`<button class="btn btn-sm btn-danger" style="font-weight:500" onclick="event.preventDefault();cpaPdDeleteFolder(${gi})"><i class="fa-solid fa-trash"></i> Delete folder</button></span>`; }
       }));
   }).join('');
 }
 window.cpaPdRename=async function(id,inp){
-  const d=CPA_PD.existing.find(x=>x.id===id);if(!d)return;
+  const d=CPA_PD.all.find(x=>x.id===id);if(!d)return;
   const title=inp.value.trim();
   if(!title){inp.value=cpaPdName(d);toast('The title cannot be empty','err');return;}
   const {error}=await sb.schema('cust').from('project_documents').update({title}).eq('id',id);
@@ -31179,7 +31649,7 @@ window.cpaPdRename=async function(id,inp){
   d.title=title;toast('Title saved','ok');
 };
 window.cpaPdMove=async function(id,inp){
-  const d=CPA_PD.existing.find(x=>x.id===id);if(!d)return;
+  const d=CPA_PD.all.find(x=>x.id===id);if(!d)return;
   const folder=cpaPdFolderNorm(inp.value)||null;
   const {error}=await sb.schema('cust').from('project_documents').update({folder}).eq('id',id);
   if(error){toast('Move failed: '+error.message,'err');cpaPdDrawList();return;}
@@ -31199,9 +31669,9 @@ window.cpaPdRenameFolderSave=async function(gi){
   if(!nw){toast('The folder needs a name','err');return;}
   closeModal();
   if(nw===old)return;
-  const pid=Number($('cpaPdProject').value);
+  const pid=g.pid;
   // the folder and every folder inside it, one update per folder path
-  const paths=[...new Set(CPA_PD.existing.filter(d=>d.doc_type===g.type&&d.folder&&(d.folder===old||d.folder.startsWith(old+'/'))).map(d=>d.folder))];
+  const paths=[...new Set(CPA_PD.all.filter(d=>Number(d.project_id)===pid&&d.doc_type===g.type&&d.folder&&(d.folder===old||d.folder.startsWith(old+'/'))).map(d=>d.folder))];
   for(const p of paths){
     const {error}=await sb.schema('cust').from('project_documents').update({folder:nw+p.slice(old.length)})
       .eq('project_id',pid).eq('doc_type',g.type).eq('folder',p).is('deleted_at',null);
@@ -31213,13 +31683,13 @@ window.cpaPdRenameFolderSave=async function(gi){
    Like a single Remove it only hides the rows (deleted_at); the files stay on S3. */
 window.cpaPdDeleteFolder=async function(gi){
   const g=CPA_PD.lGroups[gi];if(!g||!g.folder)return;
-  const inside=d=>d.doc_type===g.type&&d.folder&&(d.folder===g.folder||d.folder.startsWith(g.folder+'/'));
-  const docs=CPA_PD.existing.filter(inside);
+  const inside=d=>Number(d.project_id)===g.pid&&d.doc_type===g.type&&d.folder&&(d.folder===g.folder||d.folder.startsWith(g.folder+'/'));
+  const docs=CPA_PD.all.filter(inside);
   if(!docs.length)return;
   const subs=new Set();
   docs.forEach(d=>{ const rest=d.folder.slice(g.folder.length+1).split('/').filter(Boolean); rest.forEach((_,i)=>subs.add(rest.slice(0,i+1).join('/'))); });
   const name=g.folder.split('/').pop();
-  if(!await confirmDialog('Delete the folder "'+name+'"'+(subs.size?' and the '+subs.size+' folder'+(subs.size===1?'':'s')+' inside it':'')+'? '
+  if(!await confirmDialog('Delete the folder "'+name+'"'+(subs.size?' and the '+subs.size+' folder'+(subs.size===1?'':'s')+' inside it':'')+' from '+(g.pname||'this project')+'? '
       +docs.length+' document'+(docs.length===1?'':'s')+' will be removed from the customer portal, and customers of this project will no longer see them.',
       {title:'Delete folder',okLabel:'Delete folder'}))return;
   const ids=docs.map(d=>d.id), when=new Date().toISOString();
@@ -31230,7 +31700,7 @@ window.cpaPdDeleteFolder=async function(gi){
   toast('Folder "'+name+'" deleted · '+docs.length+' document'+(docs.length===1?'':'s')+' removed','ok');cpaPdLoad();
 };
 window.cpaPdDelete=async function(id){
-  const d=CPA_PD.existing.find(x=>x.id===id);if(!d)return;
+  const d=CPA_PD.all.find(x=>x.id===id);if(!d)return;
   if(!await confirmDialog('Remove "'+cpaPdName(d)+'" from the customer portal? Customers of this project will no longer see it.',{okLabel:'Remove'}))return;
   const {error}=await sb.schema('cust').from('project_documents').update({deleted_at:new Date().toISOString(),deleted_by:state.email}).eq('id',id);
   if(error){toast('Remove failed: '+error.message,'err');return;}
@@ -31276,6 +31746,7 @@ window.cpaUploadProjectDocs=async function(){
   const failed=todo.length-ok;
   if(ok) toast(ok+' document'+(ok===1?'':'s')+' uploaded'+(failed?' · '+failed+' failed — press Upload to retry':''),failed?'warn':'ok');
   else toast('Upload failed: '+(todo[0].err||'unknown error'),'err');
+  if(ok) CPA_PD.open.add('p'+projectId);   // the project just uploaded to opens in the list; its folders stay closed
   await cpaPdLoad();
 };
 window.cpaUploadCustomerDoc=async function(){
@@ -33750,31 +34221,129 @@ window.custPgOpen=function(start){
   document.body.style.overflow='hidden';
   draw(); document.body.appendChild(box);
 };
+/* DOCUMENTS THE CUSTOMER CAN FIND (4 Dec 2026). The project's legal set is uploaded as our own Drive
+   tree - a wrapper folder, folders in folders, filing names like "4 - NOC" or "SCAN DOCS" - and
+   customers had to open folder after folder to find one deed. Now they get:
+     * a search box: type "deed", "noc", "plan" and matching papers show at once, each with its section;
+     * one level of sections as cards (Title Deeds · 6, NOC · 5 ...): every folder that holds papers
+       is a card of its own, named after itself, so a card opens one plain list - never a folder
+       inside a folder;
+     * tidy names, customer side only: wrapper folders above never show, number prefixes go
+       ("4 - NOC" -> "NOC"), underscores become spaces, and folders that differ only in spelling or
+       case are one section; loose files are "Other documents";
+     * each paper with its type, size and date, View (opens in the browser) and Download, and a New tag
+       for the last 30 days.
+   Staff keep the real folder tree in Customer Portal Admin > Documents; Rename folder there is how a
+   section gets a friendlier name. */
+const CUST_DOCS={docs:[],mine:[],secs:[],open:-1};
+function custDocClean(s){ return String(s||'').replace(/_/g,' ').replace(/^\s*\d+\s*[-.)]\s*/,'').replace(/\s+/g,' ').trim(); }
+function custDocKey(s){ return custDocClean(s).toLowerCase().replace(/[^a-z0-9]/g,''); }
+function custDocIcon(name){
+  const n=String(name).toLowerCase();
+  return /deed|title|porcha|khatian|mutation|ror\b/.test(n)?'fa-file-signature'
+    :/noc|approv|permit|licen|certif|conversion/.test(n)?'fa-stamp'
+    :/plan|sanction|struct|drawing|layout/.test(n)?'fa-compass-drafting'
+    :/rera/.test(n)?'fa-scale-balanced'
+    :/itr|balance|financ|tax|account/.test(n)?'fa-indian-rupee-sign'
+    :/other/.test(n)?'fa-file-lines':'fa-folder-open';
+}
+// Every folder that holds papers is one section, named after that folder itself (the last part of its
+// path): "FINAL RERA SCAN COPY/15 - Title Deeds" is "Title Deeds", "Doltala_docs/PORCHA" is "PORCHA".
+// So the wrapper folders above never show, and nothing sits inside anything else.
+function custDocSections(pDocs){
+  const by={}, order=[];
+  (pDocs||[]).forEach(d=>{
+    const segs=String(d.folder||'').split('/').map(s=>s.trim()).filter(Boolean), leaf=segs[segs.length-1];
+    const name=leaf?custDocClean(leaf):'Other documents', key=leaf?custDocKey(leaf):'~other';
+    if(!by[key]){ by[key]={name:name||'Other documents',docs:[]}; order.push(key); }
+    by[key].docs.push({d,sub:''});
+  });
+  return order.map(k=>by[k]).sort((a,b)=>a.name==='Other documents'?1:b.name==='Other documents'?-1:cpaPdSort(a.name,b.name))
+    .map(s=>{ s.docs.sort((x,y)=>cpaPdSort(x.sub,y.sub)||cpaPdSort(cpaPdName(x.d),cpaPdName(y.d))); return s; });
+}
+function custDocIsNew(d){ return d.created_at&&(Date.now()-new Date(d.created_at).getTime())<30*864e5; }
+// bucket: 'docs' (project list, rebuilt on every redraw) or 'mine' (My documents, drawn once)
+function custDocRow(d,where,bucket){
+  bucket=bucket||'docs';
+  const i=CUST_DOCS[bucket].push(d)-1, ext=(d.file_name||'').split('.').pop();
+  return `<div class="cdoc-row">${fileIcon(ext)}
+    <div class="cdoc-main"><div class="cdoc-name">${esc(cpaPdName(d))}${custDocIsNew(d)?' <span class="cdoc-new">New</span>':''}</div>
+      <div class="cdoc-meta">${where?'<span class="cdoc-where">'+esc(where)+'</span>':''}${esc(String(ext||'').toUpperCase())} · ${fmtBytes(d.file_size)} · ${fmtDate(d.created_at)}</div></div>
+    <div class="cdoc-btns"><button class="btn btn-sm" onclick="custDocGet('${bucket}',${i},false)"><i class="fa-solid fa-eye"></i><span> View</span></button>
+      <button class="btn btn-sm btn-primary" onclick="custDocGet('${bucket}',${i},true)"><i class="fa-solid fa-download"></i><span> Download</span></button></div></div>`;
+}
+window.custDocGet=function(bucket,i,dl){ const d=(CUST_DOCS[bucket]||[])[i]; if(d) s3OpenSigned(d.storage_path,dl?(d.file_name||'download'):undefined); };
+function custDocGrid(){
+  return '<div class="cdoc-grid">'+CUST_DOCS.secs.map((s,i)=>{
+    const fresh=s.docs.some(x=>custDocIsNew(x.d));
+    return `<button type="button" class="cdoc-card" onclick="custDocOpen(${i})"><i class="fa-solid ${custDocIcon(s.name)} cdoc-ic"></i>
+      <span class="cdoc-cname">${esc(s.name)}</span><span class="cdoc-ccount">${s.docs.length} document${s.docs.length===1?'':'s'}${fresh?' · <b style="color:#15803d">New</b>':''}</span>
+      <i class="fa-solid fa-chevron-right cdoc-go"></i></button>`;
+  }).join('')+'</div>';
+}
+function custDocSection(i){
+  const s=CUST_DOCS.secs[i]; if(!s) return '';
+  let out=(CUST_DOCS.secs.length>1?'<button type="button" class="cdoc-back" onclick="custDocBack()"><i class="fa-solid fa-arrow-left"></i> All sections</button>':'')
+    +`<div class="cdoc-sechead"><i class="fa-solid ${custDocIcon(s.name)}"></i> ${esc(s.name)} <span>· ${s.docs.length}</span></div><div class="cdoc-list">`;
+  let last=null;
+  s.docs.forEach(x=>{ if(x.sub!==last){ if(x.sub) out+='<div class="cdoc-sub">'+esc(x.sub)+'</div>'; last=x.sub; } out+=custDocRow(x.d,''); });
+  return out+'</div>';
+}
+function custDocBody(){
+  const q=(($('cdocQ')||{}).value||'').trim().toLowerCase();
+  CUST_DOCS.docs=[];
+  if(q){
+    const words=q.split(/\s+/);
+    const hits=[]; CUST_DOCS.secs.forEach(s=>s.docs.forEach(x=>{
+      const hay=(cpaPdName(x.d)+' '+s.name+' '+x.sub+' '+(x.d.file_name||'')).toLowerCase();
+      if(words.every(w=>hay.includes(w))) hits.push({x,where:s.name+(x.sub?' › '+x.sub:'')});
+    }));
+    return hits.length?'<div class="cdoc-hint">'+hits.length+' document'+(hits.length===1?'':'s')+' found</div><div class="cdoc-list">'+hits.map(h=>custDocRow(h.x.d,h.where)).join('')+'</div>'
+      :'<div class="card card-pad empty">Nothing matches "'+esc(q)+'". Try a shorter word, like "deed" or "noc".</div>';
+  }
+  return CUST_DOCS.open>=0?custDocSection(CUST_DOCS.open):custDocGrid();
+}
+function custDocRedraw(){ const b=$('cdocBody'); if(b) b.innerHTML=custDocBody(); }
+window.custDocSearch=function(){ custDocRedraw(); };
+window.custDocOpen=function(i){ CUST_DOCS.open=i; custDocRedraw(); const t=$('cdocTop'); if(t&&t.scrollIntoView) t.scrollIntoView({block:'start',behavior:'smooth'}); };
+window.custDocBack=function(){ CUST_DOCS.open=-1; custDocRedraw(); };
 async function custTabDocuments(unit){
   const [{data:pDocs},{data:cDocs}]=await Promise.all([
     sb.schema('cust').from('project_documents').select('*').eq('project_id',unit.project_id).is('deleted_at',null),
     sb.schema('cust').from('customer_documents').select('*').eq('unit_id',unit.id).is('deleted_at',null)
   ]);
-  const docRow=d=>[fileIcon(d.file_type||'')+' '+esc(cpaPdName(d)),fmtDate(d.created_at),
-    `<button class="btn btn-sm btn-primary" onclick="s3OpenSigned('${d.storage_path.replace(/'/g,"\\'")}','${(d.file_name||'download').replace(/'/g,"\\'")}')"><i class="fa-solid fa-download"></i> Download</button>`];
-  const cRows=(cDocs||[]).map(docRow);
-  // A project can carry dozens of legal papers in folders of its own (whatever tree the team
-  // uploaded), so they are grouped by type and shown as that folder tree - loose files first,
-  // each folder inside its parent, every level closed until tapped (a lone top folder starts open).
-  const pGroups=Object.keys(CPA_PROJECT_DOC_TYPES).map(t=>{
-    const docs=(pDocs||[]).filter(d=>d.doc_type===t);
-    if(!docs.length) return '';
-    const root=cpaPdTree(docs,cpaPdName);
-    return '<div style="font-size:13px;font-weight:700;color:var(--slate);margin:0 0 8px">'+esc(CPA_PROJECT_DOC_TYPES[t])+'</div>'
-      +cpaPdTreeHtml(root,{
-        table:ds=>cpaTable(['Document','Shared on','Download'],ds.map(docRow))+'<div style="margin-bottom:4px"></div>',
-        open:(n,depth)=>depth===0&&root.kids.length===1&&!root.docs.length
-      })+'<div style="margin-bottom:14px"></div>';
-  }).join('');
-  return '<div class="sec-title" style="margin:0 0 10px">Project documents</div>'+
-    (pGroups||'<div class="card card-pad empty">No project documents shared yet.</div>')+
-    '<div class="sec-title" style="margin:20px 0 10px">My documents</div>'+
-    (cRows.length?cpaTable(['Document','Shared on','Download'],cRows):'<div class="card card-pad empty">No personal documents shared yet.</div>');
+  CUST_DOCS.secs=custDocSections(pDocs||[]);
+  CUST_DOCS.open=CUST_DOCS.secs.length===1?0:-1;   // one section only: open it straight away
+  const total=(pDocs||[]).length;
+  const css=`<style>
+    .cdoc-search{position:relative;margin:0 0 12px}.cdoc-search i{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--slate)}
+    .cdoc-search input{width:100%;box-sizing:border-box;padding:11px 12px 11px 38px;border:1px solid var(--line);border-radius:12px;font-size:14px;background:var(--card);color:var(--ink);margin:0}
+    .cdoc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+    .cdoc-card{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer;color:var(--ink);font:inherit}
+    .cdoc-card:hover{border-color:var(--brand);box-shadow:0 2px 10px rgba(15,23,42,.06)}
+    .cdoc-ic{grid-row:1/3;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(37,99,235,.08);color:var(--brand);font-size:17px}
+    .cdoc-cname{font-weight:700;font-size:14px;overflow-wrap:anywhere}.cdoc-ccount{grid-column:2;font-size:12.5px;color:var(--slate)}.cdoc-go{grid-row:1/3;grid-column:3;color:var(--slate);font-size:12px}
+    .cdoc-back{border:0;background:none;color:var(--brand);font-weight:600;font-size:13px;cursor:pointer;padding:2px 0 10px;font-family:inherit}
+    .cdoc-sechead{font-weight:700;font-size:15px;color:var(--ink);margin:0 0 10px}.cdoc-sechead i{color:var(--brand);margin-right:4px}.cdoc-sechead span{color:var(--slate);font-weight:500}
+    .cdoc-list{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+    .cdoc-sub{padding:8px 14px;font-size:12px;font-weight:700;color:var(--slate);background:var(--line-2,#f1f5f9);text-transform:uppercase;letter-spacing:.03em}
+    .cdoc-row{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line)}.cdoc-list>.cdoc-row:first-child{border-top:0}
+    .cdoc-main{flex:1;min-width:0}.cdoc-name{font-weight:600;font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+    .cdoc-meta{font-size:12px;color:var(--slate);margin-top:2px}.cdoc-where{display:inline-block;background:var(--line-2,#f1f5f9);border-radius:6px;padding:1px 7px;margin-right:6px;color:var(--ink)}
+    .cdoc-new{font-size:10.5px;font-weight:700;color:#15803d;background:#dcfce7;border-radius:6px;padding:1px 6px;vertical-align:middle}
+    .cdoc-btns{display:flex;gap:6px;flex-shrink:0}.cdoc-hint{font-size:12.5px;color:var(--slate);margin:0 0 8px}
+    @media(max-width:560px){.cdoc-btns span{display:none}.cdoc-row{padding:10px 12px}}
+  </style>`;
+  const proj='<div class="sec-title" id="cdocTop" style="margin:0 0 10px">Project documents'+(total?' <span style="color:var(--slate);font-weight:500;font-size:13px">· '+total+'</span>':'')+'</div>'
+    +(!total?'<div class="card card-pad empty">No project documents shared yet.</div>'
+      :'<div class="cdoc-search"><i class="fa-solid fa-magnifying-glass"></i><input id="cdocQ" type="search" placeholder="Search documents - e.g. deed, NOC, plan" oninput="custDocSearch()" autocomplete="off"></div>'
+       +'<div id="cdocBody">'+custDocBody()+'</div>');
+  // My documents: the same rows, in a list of their own that search never redraws
+  CUST_DOCS.mine=[];
+  const mine=(cDocs||[]).map(d=>custDocRow(d,'','mine')).join('');
+  return css+proj
+    +'<div class="sec-title" style="margin:22px 0 10px">My documents</div>'
+    +(mine?'<div class="cdoc-list">'+mine+'</div>':'<div class="card card-pad empty">No personal documents shared yet.</div>');
 }
 async function custTabInspection(unit){
   const [{data:checklist},{data:updates}]=await Promise.all([

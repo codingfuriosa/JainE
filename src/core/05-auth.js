@@ -215,7 +215,7 @@ async function boot(){
   if(!canEditWeeklyStatus()){
     wsPeekParticipant();
     if(state.wsParticipant===undefined){
-      if(PAGE==='weekly_status') await wsCheckParticipant();
+      if(PAGE==='weekly_status'||PAGE==='feedback_hub') await wsCheckParticipant();
       else wsCheckParticipant().then(function(ok){ if(ok) wsRefreshNav(); });
     }
   }

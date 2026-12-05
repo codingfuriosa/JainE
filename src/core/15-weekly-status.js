@@ -68,7 +68,7 @@ function wmItem(r){
   return {id:r.id, meeting:r.meeting_id, date:r.meeting_date, kind:r.kind||'Meeting', t:r.item||'', linked, draft:!!r.is_draft,
     ptask:r.ptask_id, st, due:linked?r.task_due:r.due_date, dueRaw:r.due_raw,
     mem:linked?(r.task_assignees||[]):[], owner:r.owner||r.owner_raw||'',
-    doneOn:linked?(r.task_approved_at||r.task_completed_at):r.done_at, recur:r.task_recur, delegator:r.task_delegator, sec:r.todo_section||null};
+    doneOn:linked?(r.task_approved_at||r.task_completed_at):r.done_at, recur:r.task_recur, delegator:r.task_delegator, sec:r.todo_section||null, prio:r.todo_prio==null?null:Number(r.todo_prio)};
 }
 const wmOpen=it=>it.st!=='done';
 const wmOverdue=it=>wmOpen(it)&&it.due&&String(it.due).slice(0,10)<wmToday();
@@ -610,6 +610,7 @@ function wmPaintRecUi(){
   const m=wmMeeting(WM.cur); if(!m) return;
   const b=$('wmRecBtn'); if(b) b.innerHTML=wmRecBtnHtml(m);
   const h=$('wmRecs'); if(h) h.innerHTML=wmRecsHtml(m);
+  wmLivePaint();
 }
 async function wmLoadRecs(id,force){
   const c=WM_RECS[id]; if(!force&&c&&Date.now()-c.at<30000) return;
@@ -782,6 +783,7 @@ window.wmRecStart=async function(){
     segs:[{k:wmRecStepK(run0),part:1,s:0}],logN:((run0&&run0.log)||[]).length,segQ:Promise.resolve()};
   stream.getAudioTracks().forEach(t=>t.onended=()=>{ if(WM_REC.on===R&&!R.stopping){ toast('The microphone stopped - the recording is being saved.','err'); wmRecStop(); } });
   wmRecWire(R,rec);
+  wmLiveStart(R);
   wmRecSegsSave(R);
   R.timer=setInterval(()=>{ R.secs=Math.floor((Date.now()-R.t0)/1000); const t=$('wmRecT'); if(t) t.textContent=wmRecFmt(R.secs); wmRecPill(R); },1000);
   R.cutT=setInterval(()=>wmRecCut(R),WM_REC_PART_MS);
@@ -864,6 +866,7 @@ window.wmRecStop=async function(){
     await new Promise(r=>setTimeout(r,Math.min(30000,3000*(i+1))));
   }
   await wmRecSegsSave(R);   // the sessions, before the recording is closed
+  await wmLiveStop(R);      // the live transcript's last clip, while the recording is still open
   try{ const {error}=await sb.rpc('ops_rec_finish',{p_id:R.id,p_seconds:R.secs}); if(error) throw error; }
   catch(e){ toast('The sound is saved, but the recording could not be closed: '+(e.message||e),'err'); }
   WM_REC.on=null; window.removeEventListener('beforeunload',wmRecUnload); wmRecPill(null);
@@ -871,6 +874,236 @@ window.wmRecStop=async function(){
   WM_RECS[R.meeting]=null; if(WM.cur===R.meeting){ wmPaintRecUi(); wmLoadRecs(R.meeting,true); }
   if(R.saved) wmRecPoke();
 };
+
+/* 4 Dec: the live transcript, in English as it is said. While this device records, the microphone is streamed
+   (16 kHz, 100 ms at a time) straight to Gemini Live's translate model, which sends back the English about a
+   second after the words, and the words as spoken. The page may not hold the Gemini key: it asks the edge
+   function meeting-live-token for a short-lived pass for each connection (only the person recording that
+   meeting gets one). A line is closed at a pause and saved (ops_rec_live_line); everyone with the meeting open
+   reads the saved lines every 2 seconds (ops_rec_live), and the recording device also shows the line still
+   being spoken. Gemini ends a connection after some minutes, so a fresh one is opened every 9 minutes (or when
+   it says it is going away) and the sound moves over to it. If streaming cannot work here (no 16 kHz audio,
+   no pass, the connection keeps dropping), it falls back to the earlier way: a short clip every 20 seconds
+   to meeting-live, written by Gemini, a clip with nobody speaking left out (Gemini makes up words for hiss).
+   The panel shows until the full transcript of that recording (speakers, sessions, suggestions) is ready. */
+const WM_LIVE_MS=20000;
+const WM_LS_WS='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=';
+const WM_LS_MODEL='models/gemini-3.5-live-translate-preview';
+const WM_LS_SYS='People in this office meeting of the Jain Group, a real-estate company in Kolkata, speak Hindi, Bengali and English, often mixed. Translate everything they say into English as they speak.';
+function wmLiveStart(R){
+  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:'',mode:'stream',pend:[],ln:null,fails:0};
+  try{ const C=window.AudioContext||window.webkitAudioContext; L.ac=new C();
+    const an=L.ac.createAnalyser(); an.fftSize=2048; L.ac.createMediaStreamSource(R.stream).connect(an);
+    const b=new Float32Array(an.fftSize);
+    L.lvT=setInterval(()=>{ an.getFloatTimeDomainData(b); let s=0; for(let i=0;i<b.length;i++) s+=b[i]*b[i];
+      const v=Math.sqrt(s/b.length); L.frames.push(v); L.hist.push(v); if(L.hist.length>3000) L.hist.shift(); },100);
+    if(L.ac.state==='suspended') L.ac.resume().catch(()=>{});
+  }catch(e){ L.ac=null; }
+  wmLsStart(R).catch(e=>wmLsFallback(R,e));
+}
+// ---- streaming ----
+async function wmLsStart(R){
+  const L=R.live, C=window.AudioContext||window.webkitAudioContext;
+  const ac=L.sac=new C({sampleRate:16000});
+  if(ac.state==='suspended') await ac.resume().catch(()=>{});
+  if(!ac.audioWorklet) throw new Error('this browser cannot stream sound');
+  const code="class P extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(1600);this.n=0}"
+    +"process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));this.b[this.n++]=v<0?v*32768:v*32767;"
+    +"if(this.n===1600){this.port.postMessage(this.b.buffer.slice(0));this.n=0}}}return true}}registerProcessor('wm-pcm16',P)";
+  const url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+  await ac.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+  const node=new AudioWorkletNode(ac,'wm-pcm16'), mute=ac.createGain(); mute.gain.value=0;
+  ac.createMediaStreamSource(R.stream).connect(node); node.connect(mute); mute.connect(ac.destination);
+  node.port.onmessage=e=>wmLsAudio(R,e.data);
+  await wmLsConnect(R,true);
+  L.lineT=setInterval(()=>wmLsCheck(R),300);
+  L.renewT=setInterval(()=>wmLsConnect(R),9*60e3);
+}
+async function wmLsToken(R){
+  const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) throw new Error('signed out');
+  const r=await fetch(SUPABASE_URL+'/functions/v1/meeting-live-token',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,apikey:SUPABASE_KEY},body:JSON.stringify({id:R.id})});
+  const o=await r.json().catch(()=>({})); if(!r.ok||!o.token) throw new Error(o.error||('error '+r.status));
+  return o.token;
+}
+// A new connection; once Gemini is ready the sound moves to it and the old one is closed. first: throw if it fails.
+function wmLsConnect(R,first){
+  const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return Promise.resolve();
+  return new Promise(async(res,rej)=>{
+    const fail=e=>{ if(first) rej(e); else { wmLsLost(R,e); res(); } };
+    let tok; try{ tok=await wmLsToken(R); }catch(e){ return fail(e); }
+    let ws; try{ ws=new WebSocket(WM_LS_WS+encodeURIComponent(tok)); }catch(e){ return fail(e); }
+    let up=false; const to=setTimeout(()=>{ if(!up){ try{ ws.close(); }catch(_){} } },10000);
+    ws.onopen=()=>ws.send(JSON.stringify({setup:{model:WM_LS_MODEL,generationConfig:{responseModalities:['AUDIO']},
+      systemInstruction:{parts:[{text:WM_LS_SYS}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+    ws.onmessage=async e=>{
+      let o; try{ o=JSON.parse(typeof e.data==='string'?e.data:await e.data.text()); }catch(_){ return; }
+      if(o.setupComplete){ up=true; clearTimeout(to); const old=L.ws; L.ws=ws; L.fails=0; L.err='';
+        if(old&&old!==ws) setTimeout(()=>{ try{ old.close(); }catch(_){} },2000);
+        wmLivePaint(); return res(); }
+      if(o.goAway&&ws===L.ws) wmLsConnect(R);
+      const sc=o.serverContent; if(!sc) return;
+      if(sc.inputTranscription&&sc.inputTranscription.text) wmLsPiece(R,'o',sc.inputTranscription.text);
+      if(sc.outputTranscription&&sc.outputTranscription.text) wmLsPiece(R,'e',sc.outputTranscription.text);
+    };
+    ws.onerror=()=>{};
+    ws.onclose=()=>{ clearTimeout(to);
+      if(!up) return fail(new Error('Gemini did not answer'));
+      if(L.ws===ws&&!L.stopping){ L.ws=null; wmLsLost(R,new Error('the connection to Gemini closed')); } };
+  });
+}
+function wmLsLost(R,e){
+  const L=R.live; if(!L||L.stopping||L.mode!=='stream') return;
+  L.fails=(L.fails||0)+1; L.err=String(e&&e.message||e); wmLivePaint();
+  if(L.fails>=4) return wmLsFallback(R,e);
+  setTimeout(()=>{ if(!L.ws) wmLsConnect(R); },Math.min(8000,1000*L.fails));
+}
+function wmLsAudio(R,buf){
+  const L=R.live, ws=L&&L.ws; if(!ws||ws.readyState!==1) return;
+  const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i++) s+=String.fromCharCode(u[i]);
+  try{ ws.send(JSON.stringify({realtimeInput:{audio:{data:btoa(s),mimeType:'audio/pcm;rate=16000'}}})); }catch(e){}
+}
+// Words arrive a few at a time; a line is what is said up to a pause.
+function wmLsPiece(R,k,t){
+  const L=R.live, now=Date.now(); if(!L) return;
+  if(!L.ln) L.ln={s:Math.max(0,(now-R.t0)/1000-1.5),o:'',e:'',t:now};
+  L.ln[k]+=t; L.ln.t=now; wmLivePaint();
+}
+function wmLsCheck(R){
+  const L=R.live, c=L&&L.ln; if(!c) return; const idle=Date.now()-c.t;
+  if((c.e&&idle>1500)||(/[.?!।]\s*$/.test(c.e)&&idle>700)||c.e.length>260||idle>4000) wmLsEndLine(R);
+}
+function wmLsEndLine(R){
+  const L=R.live, c=L&&L.ln; if(!c) return; L.ln=null;
+  const x={s:Math.round(c.s*10)/10,txt:c.o.replace(/\s+/g,' ').trim(),en:c.e.replace(/\s+/g,' ').trim()}; if(!x.txt&&!x.en) return;
+  L.pend.push(x); wmLivePaint();
+  L.sends.push((async()=>{
+    for(let i=0;i<3;i++){ try{ const {error}=await sb.rpc('ops_rec_live_line',{p_id:R.id,p_s:x.s,p_txt:x.txt,p_en:x.en}); if(error) throw error; x.saved=true; break; }
+      catch(e){ if(i===2){ L.err='a line was not saved ('+(e.message||e)+')'; x.lost=true; } else await new Promise(r=>setTimeout(r,1000)); } }
+    wmLiveTick();
+  })());
+}
+async function wmLsStop(R){
+  const L=R.live; L.stopping=true; clearInterval(L.lineT); clearInterval(L.renewT);
+  await new Promise(r=>setTimeout(r,1500));   // the last words said before Stop
+  wmLsEndLine(R);
+  try{ if(L.ws) L.ws.close(); }catch(e){} L.ws=null;
+  try{ if(L.sac) L.sac.close(); }catch(e){}
+}
+function wmLsFallback(R,e){
+  const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return;
+  L.mode='clips'; L.note='The English stream is not working here ('+String(e&&e.message||e)+') - lines come about every 20 seconds instead.';
+  clearInterval(L.lineT); clearInterval(L.renewT); wmLsEndLine(R);
+  try{ if(L.ws) L.ws.close(); }catch(_){} L.ws=null; try{ if(L.sac) L.sac.close(); }catch(_){}
+  wmLiveClip(R); L.cutT=setInterval(()=>wmLiveCut(R),WM_LIVE_MS); wmLivePaint();
+}
+// ---- the fallback: a clip every 20 seconds ----
+function wmLiveClip(R){
+  const L=R.live; let rec;
+  try{ rec=R.opts?new MediaRecorder(R.stream,R.opts):new MediaRecorder(R.stream); }catch(e){ try{ rec=new MediaRecorder(R.stream); }catch(_){ L.cur=null; return; } }
+  const c={rec,buf:[],s0:(Date.now()-R.t0)/1000};
+  rec.ondataavailable=e=>{ if(e.data&&e.data.size) c.buf.push(e.data); };
+  L.cur=c; L.frames=[]; try{ rec.start(); }catch(e){ L.cur=null; }
+}
+// Someone spoke in the clip: at least a second of it clearly above the quietest part of the last few minutes.
+function wmLiveVoiced(L,frames){
+  if(!L.ac||!frames.length) return true;
+  const h=L.hist.slice().sort((a,b)=>a-b), floor=h[Math.floor(h.length*0.2)]||0, thr=Math.max(0.01,floor*3);
+  return floor>0.03||frames.filter(v=>v>thr).length>=10;   // a room never quiet (talk all the time): send it
+}
+function wmLiveCut(R,last){
+  const L=R.live; if(!L||!L.cur) return;
+  const c=L.cur, frames=L.frames; L.cur=null;
+  const p=new Promise(res=>{ c.rec.onstop=res; try{ if(c.rec.state==='inactive') res(); else c.rec.stop(); }catch(e){ res(); } })
+    .then(()=>{ if(!c.buf.length||!wmLiveVoiced(L,frames)) return; return wmLiveSend(R,++L.n,c.s0,new Blob(c.buf,{type:R.mime})); });
+  L.sends.push(p);
+  if(!last) wmLiveClip(R);
+}
+async function wmLiveSend(R,n,s0,blob){
+  const L=R.live;
+  try{
+    const b64=await new Promise((res,rej)=>{ const f=new FileReader(); f.onload=()=>res(String(f.result).split(',')[1]||''); f.onerror=()=>rej(new Error('could not read the clip')); f.readAsDataURL(blob); });
+    const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) throw new Error('signed out');
+    const r=await fetch(SUPABASE_URL+'/functions/v1/meeting-live',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,apikey:SUPABASE_KEY},
+      body:JSON.stringify({id:R.id,chunk:n,s0:Math.round(s0*10)/10,mime:R.mime,audio:b64,prev:L.prev})});
+    const o=await r.json().catch(()=>({})); if(!r.ok) throw new Error(o.error||('error '+r.status));
+    if((o.lines||[]).length) L.prev=o.lines.map(x=>x.text).join(' ').slice(-300);
+    L.err=''; wmLiveTick();
+  }catch(e){ L.err=String(e.message||e); wmLivePaint(); }
+}
+// At Stop: the last line / clip is sent too, before the recording is closed (lines are taken only while it is open).
+async function wmLiveStop(R){
+  const L=R.live; if(!L) return;
+  if(L.mode==='stream') await wmLsStop(R); else { clearInterval(L.cutT); wmLiveCut(R,true); }
+  clearInterval(L.lvT);
+  await Promise.race([Promise.all(L.sends),new Promise(r=>setTimeout(r,15000))]);
+  try{ if(L.ac) L.ac.close(); }catch(e){}
+}
+// Reading: every 2 seconds while a meeting of today is open (a recording may start on another device).
+async function wmLiveTick(){
+  const m=wmMeeting(WM.cur); if(!m||!$('wmLive')||WM.view!=='board') return;
+  if(!WM.live||WM.live.meeting!==m.id) WM.live={meeting:m.id,after:0,lines:[],sig:''};
+  const L=WM.live; if(L.busy){ L.again=true; return; } L.busy=true;
+  try{ const {data,error}=await sb.rpc('ops_rec_live',{p_meeting:m.id,p_after:L.after}); if(error) throw error;
+    if(WM.live!==L) return;
+    (data||[]).forEach(x=>{ x.s=Number(x.s)||0; L.lines.push(x); L.after=Math.max(L.after,Number(x.id)); });
+    if((data||[]).length) L.lines.sort((a,b)=>(a.recording_id-b.recording_id)||(a.s-b.s)||(a.id-b.id));
+    // a recording not heard of yet (started on another device), or one stopped and not ready yet: read the list again
+    const recs=(WM_RECS[m.id]||{}).rows||[], seen=new Set(recs.map(r=>r.id));
+    if((data||[]).some(x=>!seen.has(x.recording_id))) wmLoadRecs(m.id,true);
+    else if(L.lines.length&&!WM_REC.on&&Date.now()-(L.recAt||0)>30000){ L.recAt=Date.now(); wmLoadRecs(m.id,true); }
+  }catch(e){} finally{ L.busy=false; }
+  wmLivePaint();
+  if(L.again){ L.again=false; wmLiveTick(); }
+}
+function wmLiveKick(m){
+  clearInterval(WM.liveT); WM.live=null;
+  wmLiveTick();
+  if(String(m.meeting_date)===wmToday()||WM_REC.on) WM.liveT=setInterval(()=>{ if(!$('wmLive')||WM.view!=='board'){ clearInterval(WM.liveT); return; } wmLiveTick(); },2000);
+}
+window.wmLiveLang=function(k){ WM.liveLang=k; if(WM.live) WM.live.sig=''; wmLivePaint(); };
+window.wmLiveFold=function(){ WM.liveFold=!WM.liveFold; if(WM.live) WM.live.sig=''; wmLivePaint(); };
+function wmLivePaint(){
+  const box=$('wmLive'), m=wmMeeting(WM.cur); if(!box||!m) return;
+  const R=WM_REC.on&&WM_REC.on.meeting===m.id?WM_REC.on:null, L=WM.live&&WM.live.meeting===m.id?WM.live:null, S=R&&R.live;
+  const recs=(WM_RECS[m.id]||{}).rows||[], ready=new Set(recs.filter(r=>r.status==='ready').map(r=>r.id));
+  const lines=(L?L.lines:[]).filter(x=>!ready.has(x.recording_id));
+  // this device's lines not back from the server yet, and the line still being said
+  const pend=S?S.pend.filter(p=>!p.lost&&!lines.some(x=>x.recording_id===R.id&&Math.abs(x.s-p.s)<0.05&&(x.en||'')===p.en)):[];
+  if(S) S.pend=pend;
+  const now=S&&S.ln&&(S.ln.e||S.ln.o)?S.ln:null;
+  const live=!!R||lines.some(x=>{ const r=recs.find(y=>y.id===x.recording_id); return r?r.status==='recording':x.rec_status==='recording'; });
+  const en=WM.liveLang!=='t', fold=!!WM.liveFold;
+  const streamed=R?(S&&S.mode==='stream'):lines.some(x=>x.speaker==='stream');
+  const err=S&&(S.note||S.err);
+  const txt=x=>esc(en?(x.en||x.txt||''):(x.txt||x.en||''));
+  const nowTxt=now?esc(en?(now.e||'…'):(now.o||'…')):'';
+  const sig=[!!R,live,lines.length,pend.length,WM.liveLang,fold,err,streamed].join('|');
+  // only the line being said changed: change just that row
+  if(L&&L.sig===sig&&box.innerHTML){
+    const nr=box.querySelector('.wm-ltx-now');
+    if(now&&nr){ nr.querySelector('.wm-ltx-x').innerHTML=nowTxt; }
+    else if(!!now!==!!nr) L.sig='';
+    if(L.sig){ const b=box.querySelector('.wm-ltx-b'); if(b&&b.scrollHeight-b.scrollTop-b.clientHeight<60) b.scrollTop=b.scrollHeight; return; }
+  }
+  if(L) L.sig=sig;
+  if(!R&&!lines.length){ box.innerHTML=''; return; }
+  const old=box.querySelector('.wm-ltx-b'), atEnd=!old||old.scrollHeight-old.scrollTop-old.clientHeight<60;
+  let rid=null; const body=lines.map(x=>{ let d='';
+      if(rid!==null&&x.recording_id!==rid) d=`<div class="wm-ltx-d">Recorded again${x.rec_started?' at '+esc(wmClock(x.rec_started)):''}</div>`;
+      rid=x.recording_id;
+      return d+`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(x.s)}</span><span class="wm-ltx-x">${txt(x)}</span></div>`; }).join('')
+    +pend.map(p=>`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(p.s)}</span><span class="wm-ltx-x">${txt(p)}</span></div>`).join('')
+    +(now?`<div class="wm-ltx-l wm-ltx-now"><span class="wm-ltx-t">${wmRecFmt(now.s)}</span><span class="wm-ltx-x">${nowTxt}</span></div>`:'');
+  const sub=!live?'recording stopped - the full transcript, with who said what, is being written'
+    :streamed?(R?'in English about a second after it is said':'new lines a few seconds after they are said'):'new lines about every 20 seconds';
+  box.innerHTML=`<div class="wm-ltx ${live?'on':''}"><div class="wm-ltx-hd"><i class="dot"></i><b>Live transcript</b>
+      <small>${sub}</small>
+      <span class="sw"><button type="button" class="${en?'on':''}" onclick="wmLiveLang('en')">English</button><button type="button" class="${en?'':'on'}" onclick="wmLiveLang('t')">As spoken</button></span>
+      <button type="button" class="fd" onclick="wmLiveFold()" title="${fold?'Show':'Fold'} the live transcript" aria-expanded="${!fold}"><i class="fa-solid fa-chevron-${fold?'down':'up'}"></i></button></div>
+    ${fold?'':`<div class="wm-ltx-b">${body||`<div class="wm-ltx-e">${streamed||R?'Listening… the English shows as soon as someone speaks.':'Listening…'}</div>`}</div>
+    <div class="wm-ltx-f">Translated by AI as the meeting goes - rough, without names. The full transcript comes after Stop.${err?` <span class="er">${esc(err)}</span>`:''}</div>`}</div>`;
+  const nb=box.querySelector('.wm-ltx-b'); if(nb&&atEnd) nb.scrollTop=nb.scrollHeight;
+}
 
 /* The transcript window (step 3, 27 Nov): summary, then every suggestion with Add / Edit / Skip for the
    starter or an editor, then the transcript as spoken and in English. Add goes through the meeting's own
@@ -916,7 +1149,7 @@ function wmRecRowHtml(k){
     // still to review: the starter picks the person here (the AI's match to start with)
     const pickNow=!rv&&can&&!busy;
     const who=rv?(p?esc(p.name):x.person_said?esc(x.person_said):''):pickNow?(x.person_said&&!p?'<em>said: '+esc(x.person_said)+'</em>':''):p?esc(p.name):x.person_said?esc(x.person_said):'<em>no one named</em>';
-    main=`<b>${esc(x.title)}</b>`; sub=[who,due,x.quote?'“'+esc(x.quote)+'”':''].filter(Boolean).join(' · ');
+    main=`<b>${esc(x.title)}</b>`; const q=x.quote_en||x.quote; sub=[who,due,q?'“'+esc(q)+'”':''].filter(Boolean).join(' · ');
     if(pickNow) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`;
   } else { main=esc(x.text); if(x.quote) sub='“'+esc(x.quote)+'”'; }
   // 3 Dec: where it was said - a click shows that line, highlighted, in the transcript
@@ -979,7 +1212,7 @@ function wmRecPrintHtml(){
   const st=k=>{ const d=rv[k]; return d&&d.s==='added'?'<span class="st added">Added</span>':d&&d.s==='skipped'?'<span class="st skipped">Skipped</span>':'<span class="st open">Not yet reviewed</span>'; };
   const sameP=x=>x.same?`<span class="q">Same work as: ${esc(x.same.text)}${x.same.why?' - '+esc(x.same.why):''}</span>`:'';
   const tasks=(g.tasks||[]).map((x,i)=>{ const p=wmRecWho(x.person)||wmRecWho(x.person_said);
-    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${x.quote?`<span class="q">“${esc(x.quote)}”</span>`:''}${sameP(x)}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
+    return `<tr><td class="n">${i+1}</td><td><b>${esc(x.title)}</b>${(x.quote_en||x.quote)?`<span class="q">“${esc(x.quote_en||x.quote)}”</span>`:''}${sameP(x)}</td><td>${p?esc(p.name):x.person_said?esc(x.person_said):'<span class="none">no one named</span>'}</td><td>${x.due?esc(wmFmtS(x.due)):x.due_said?esc(x.due_said):''}</td><td>${esc(WM_RT_L[x.list]||'Target')}</td><td>${st('t'+i)}</td></tr>`; }).join('');
   const todos=(g.todos||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${sameP(x)}</td><td>${esc(WM_RT_L[x.list]||'Trying')}</td><td>${st('d'+i)}</td></tr>`).join('');
   const notes=(g.notes||[]).map((x,i)=>`<tr><td class="n">${i+1}</td><td>${esc(x.text)}${sameP(x)}</td><td>${x.kind==='opportunity'?'Opportunity':'Obstacle'}</td><td>${st('n'+i)}</td></tr>`).join('');
   // the transcript, all of it, with the sessions as headings
@@ -1610,7 +1843,7 @@ function wmPaintBoard(){
       </div>
       ${isToday&&!ended?`<div class="wm-mh-r">${started?`<div class="wm-clock" title="Meeting running since ${esc(wmClock(started))}"><i class="fa-regular fa-clock"></i><b id="wmTimer">0m 00s</b></div>`:''}<span id="wmRecBtn"></span><button class="wm-btn wm-red" onclick="wmEndMeeting()">End meeting</button></div>`:''}
     </div>
-    <div class="wm-recs" id="wmRecs"></div>
+    <div class="wm-recs" id="wmRecs"></div><div id="wmLive"></div>
     ${m.agenda?'<div class="wm-ag wm-bd-ag" id="wmAg"></div>':`<div class="wm-addsec" style="margin:0 22px 16px"><button class="wm-quiet" onclick="wmAgAdd()"><i class="fa-solid fa-stopwatch"></i> Run this meeting on the timed agenda</button></div>`}
   </div>
   <div class="wm-card wm-bd-ws" id="wmWs">
@@ -1626,7 +1859,7 @@ function wmPaintBoard(){
   </div>`;
   if(!WM.wtab){ const s0=m.agenda?wmAgState(m):null; WM.wtab=s0&&s0.run&&!s0.done&&!s0.finished&&s0.items[s0.i]?wmTabOf(s0.items[s0.i].k):'td'; }
   wmRepaintKpi(); wmRepaintTd(); wmRepaintOo(); wmParse(); wmPaintDrafts(); wmPaintTabs(); wmPaintWTabs();
-  wmPaintRecUi(); wmLoadRecs(m.id); wmRecPill(WM_REC.on);
+  wmPaintRecUi(); wmLoadRecs(m.id); wmRecPill(WM_REC.on); wmLiveKick(m);
   if(m.agenda) wmPaintAgenda(true);
   if(isToday&&started&&!ended){
     const tick=()=>{ const t=$('wmTimer'); if(!t) return; const x=Math.max(0,Math.floor((Date.now()-started)/1000)), hh=Math.floor(x/3600), mm=Math.floor(x%3600/60), ss=x%60;
@@ -2241,7 +2474,9 @@ function wmTdTasks(m,sec){
   const ok=it=>it.linked&&!it.draft&&!fromNote.has(it.ptask)&&(it.sec||'target')===sec;
   const here=WM.items.filter(it=>it.meeting===m.id&&ok(it));
   const carried=WM.items.filter(it=>it.meeting!==m.id&&it.kind===m.kind&&String(it.date)<String(m.meeting_date)&&wmOpen(it)&&ok(it));
-  return here.concat(carried).sort((a,b)=>(wmOpen(b)-wmOpen(a))||(String(a.date)<String(b.date)?-1:String(a.date)>String(b.date)?1:a.id-b.id));
+  // 1 Dec: in the order of priority the starter dragged them into (todo_prio), the rest after as before
+  const pr=it=>it.prio==null?Infinity:it.prio;
+  return here.concat(carried).sort((a,b)=>(wmOpen(b)-wmOpen(a))||(pr(a)-pr(b))||(String(a.date)<String(b.date)?-1:String(a.date)>String(b.date)?1:a.id-b.id));
 }
 function wmTdTaskRow(it,m){
   const from=it.meeting!==m.id, ed=wmCanEdit(it.meeting)&&wmCanEdit(m.id)&&!WM.ro, cur=it.sec||'target', other=cur==='target'?'trying':'target';
@@ -2269,7 +2504,7 @@ window.wmTdFold=function(sec){ const s=wmTdFoldState(); s[sec]=!s[sec]; try{ loc
 // One task, drawn as the Actions task list draws it, draggable, with a "Move to…" list.
 function wmTdWrap(it,m,k){
   const ed=wmCanEdit(it.meeting)&&wmCanEdit(m.id)&&!WM.ro, cur=it.sec||'target';
-  return `<div class="wm-tdt2" data-id="${it.id}" ${ed?`draggable="true" ondragstart="wmTdDrag(event,${it.id})" ondragend="wmTdDragEnd()" title="Drag to another list"`:''}>${wmRow(it,k)}
+  return `<div class="wm-tdt2" data-id="${it.id}" data-sec="${cur}" ${ed?`draggable="true" ondragstart="wmTdDrag(event,${it.id})" ondragend="wmTdDragEnd()" title="Drag up or down to put it in order, onto another person to give it to them, or onto Target / Trying / Future above"`:''} ondragover="wmTdRowOver(event,this)" ondragleave="this.classList.remove('ins-b','ins-a')" ondrop="wmTdRowDrop(event,this)">${wmRow(it,k)}
     ${ed?`<select class="wm-tdmv-s" onchange="wmTdMove(${it.id},this.value)" aria-label="Move to another list"><option value="">Move to…</option>${WM_TD.filter(x=>x[0]!==cur).map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('')}</select>`:''}</div>`;
 }
 /* 24 Nov, later still: person cards (the owner's pick, option B of todos_prototypes.html, changed so a card
@@ -2299,7 +2534,7 @@ function wmTdHtml(m){
     const all=per.flatMap(p=>p.list.map(it=>({it,sec:p.sec}))), n=all.filter(x=>wmOpen(x.it)).length, off=!!cardOff[k];
     const split=per.map(p=>{ const c=p.list.filter(wmOpen).length; return c?`<i title="${c} ${esc(WM_TD_TAG[p.sec])}" style="flex:${c};background:${WM_TD_COL[p.sec]}"></i>`:''; }).join('');
     const rows=all.map(x=>wmTdWrap(x.it,m,k).replace('<span class="tx1">',tag(x.sec)+'<span class="tx1">')).join('');
-    return `<div class="wm-tdb-card ${off?'off':''}"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
+    return `<div class="wm-tdb-card ${off?'off':''}" data-k="${esc(k)}" ondragover="wmTdCardOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="wmTdCardDrop(event,this)"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
   const empty=keys.length?'':`<div class="wm-tdb-card wm-tdb-none"><div class="wm-mute wm-td-empty">No tasks yet. Every task given in this meeting shows here, under Target.</div></div>`;
   const nsecs=open.filter(s=>s.sec!=='target'&&s.notes.length); // typed to-dos are added from the action line (24 Nov)
   const notes=nsecs.length?`<div class="wm-tdb-card wm-tdb-notes"><div class="wm-tdb-hd static"><i class="fa-regular fa-note-sticky"></i><span class="nm"><b>Typed to-dos</b><span>Not given to anyone yet - add more on the action line with Trying or Future</span></span></div>${nsecs.map(s=>`<div class="wm-tdb-ns">${tag(s.sec)}<div class="wm-nt-list">${s.notes.map(n=>wmNoteRow(n,m)).join('')}</div></div>`).join('')}</div>`:'';
@@ -2307,8 +2542,67 @@ function wmTdHtml(m){
     +bar+`<div class="wm-tdb">${cards}${empty}${notes}</div>`;
 }
 async function wmSetSec(id){ const s=WM.tdSec||'target'; if(id&&s!=='target'){ const {error}=await sb.rpc('ops_item_set_section',{p_id:id,p_section:s}); if(error) throw error; } }
-window.wmTdDrag=function(e,id){ WM.tdDrag=id; try{ e.dataTransfer.setData('text/plain',String(id)); e.dataTransfer.effectAllowed='move'; }catch(_){} if(e.currentTarget&&e.currentTarget.classList) e.currentTarget.classList.add('dragging'); };
-window.wmTdDragEnd=function(){ WM.tdDrag=null; document.querySelectorAll('.wm-td-box.drop,.wm-tdg-c.drop,.wm-tdt.dragging,.wm-tdt2.dragging').forEach(x=>x.classList.remove('drop','dragging')); };
+window.wmTdDrag=function(e,id){ WM.tdDrag=id; const c=e.currentTarget&&e.currentTarget.closest&&e.currentTarget.closest('.wm-tdb-card'); WM.tdFrom=c?c.getAttribute('data-k'):null;
+  try{ e.dataTransfer.setData('text/plain',String(id)); e.dataTransfer.effectAllowed='move'; }catch(_){} if(e.currentTarget&&e.currentTarget.classList) e.currentTarget.classList.add('dragging'); };
+window.wmTdDragEnd=function(){ WM.tdDrag=null; WM.tdFrom=null; document.querySelectorAll('.wm-td-box.drop,.wm-tdg-c.drop,.wm-tdb-chip.drop,.wm-tdb-card.drop,.wm-tdt.dragging,.wm-tdt2.dragging,.wm-tdt2.ins-b,.wm-tdt2.ins-a').forEach(x=>x.classList.remove('drop','dragging','ins-b','ins-a')); };
+/* 1 Dec: in the person cards a task is dragged
+   - up or down among the tasks - its place in order of priority (ops_item_set_prio); dropped beside a task of
+     another list (Target / Trying / Future) it moves to that list too;
+   - onto another person's card - given to that person instead (the task's people, as the edit window does:
+     only whoever gave the task may, Accountability's rule), and put where it was dropped. */
+window.wmTdRowOver=function(e,el){
+  if(WM.tdDrag==null) return; e.preventDefault(); e.stopPropagation(); try{ e.dataTransfer.dropEffect='move'; }catch(_){}
+  document.querySelectorAll('.wm-tdb-card.drop').forEach(x=>x.classList.remove('drop'));
+  const r=el.getBoundingClientRect(), after=e.clientY>r.top+r.height/2; el.classList.toggle('ins-a',after); el.classList.toggle('ins-b',!after);
+};
+window.wmTdRowDrop=function(e,el){
+  if(WM.tdDrag==null) return; e.preventDefault(); e.stopPropagation();
+  const id=WM.tdDrag, from=WM.tdFrom, card=el.closest('.wm-tdb-card'), to=card?card.getAttribute('data-k'):from;
+  const tid=Number(el.getAttribute('data-id')), after=el.classList.contains('ins-a'), sec=el.getAttribute('data-sec')||'target';
+  wmTdDragEnd(); if(tid===id) return;
+  wmTdPlace(id,from,to,sec,tid,after);
+};
+window.wmTdCardOver=function(e,el){ if(WM.tdDrag==null) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} if(el.getAttribute('data-k')!==WM.tdFrom) el.classList.add('drop'); };
+window.wmTdCardDrop=function(e,el){
+  if(WM.tdDrag==null) return; e.preventDefault();
+  const id=WM.tdDrag, from=WM.tdFrom, to=el.getAttribute('data-k'), it=wmFind(id); wmTdDragEnd();
+  if(!it||to===from) return;
+  wmTdPlace(id,from,to,it.sec||'target',null,true);
+};
+async function wmTdPlace(id,from,to,sec,tid,after){
+  const it=wmFind(id), m=wmMeeting(WM.cur); if(!it||!m) return;
+  if(!wmCanEdit(it.meeting)||!wmCanEdit(m.id)||WM.ro){ toast('Only whoever started that meeting, or one of its editors, can move this task','warn'); return; }
+  try{
+    if(to&&from&&to!==from){ if(!await wmTdGive(it,from,to)) return; }
+    if((it.sec||'target')!==sec){ const {error}=await sb.rpc('ops_item_set_section',{p_id:id,p_section:sec}); if(error) throw error; it.sec=sec; }
+    // the new order of that person's list
+    const list=wmTdTasks(m,sec).filter(x=>x.id!==id&&(!to||wmWhoKeys(x).includes(to))).map(x=>x.id);
+    let at=tid==null?list.length:list.indexOf(tid); if(at<0) at=list.length; else if(after&&tid!=null) at++;
+    list.splice(at,0,id);
+    const {error}=await sb.rpc('ops_item_set_prio',{p_ids:list}); if(error) throw error;
+    list.forEach((x,i)=>{ const t=wmFind(x); if(t) t.prio=(i+1)*10; });
+  }catch(e){ wmErr('Could not move the task',e); try{ await wmReload(); }catch(_e){} }
+  wmRepaintTd(); wmPaintWTabs();
+}
+// Give a task to the person of another card instead of the one it was dragged from. true when done.
+async function wmTdGive(it,from,to){
+  if(!it.linked){ toast('Only a task can be given to someone - this line has no person yet','warn'); return false; }
+  if(!wmIsMe(it.delegator)){ toast('Only '+wmName(it.delegator)+', who gave this task, can give it to someone else','warn'); return false; }
+  if(!String(to).startsWith('e:')){ toast('That person has no JainE login, so a task cannot go to them','warn'); return false; }
+  const toE=to.slice(2).toLowerCase(), fromE=String(from||'').startsWith('e:')?from.slice(2).toLowerCase():null;
+  const was=it.mem.map(e=>String(e).toLowerCase());
+  if(was.includes(toE)){ toast('It is already '+wmName(toE)+'\'s task','warn'); return false; }
+  if(!wmSelfOK()&&wmIsMe(toE)){ toast('You cannot give yourself a task in a meeting you did not start','err'); return false; }
+  if(!await confirmDialog('Give "'+it.t+'" to '+wmName(toE)+(fromE?' instead of '+wmName(fromE):'')+'?',{danger:false,title:'Give this task to someone else',okLabel:'Give',icon:'fa-people-arrows'})) return false;
+  const mem=was.filter(e=>e!==fromE).concat(toE);
+  let r=await ACCX().from('ptask_assignees').insert({task_id:it.ptask,email:toE}); if(r.error) throw r.error;
+  if(fromE&&was.includes(fromE)){ r=await ACCX().from('ptask_assignees').delete().eq('task_id',it.ptask).eq('email',fromE); if(r.error) throw r.error; }
+  try{ await ACCX().from('ptask_activity').insert({task_id:it.ptask,action:'edited',detail:'people: '+mem.map(wmName).join(', ')}); }catch(_e){}
+  const s=await sb.rpc('ops_item_set_owner',{p_id:it.id,p_owner:mem.map(wmName).join(', ')}); if(s.error) throw s.error;
+  it.mem=mem; it.owner=mem.map(wmName).join(', ');
+  toast('Given to '+wmName(toE),'ok');
+  return true;
+}
 window.wmTdOver=function(e,el){ if(WM.tdDrag==null) return; e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){} el.classList.add('drop'); };
 window.wmTdDrop=function(e,sec,el){ if(WM.tdDrag==null) return; e.preventDefault(); el.classList.remove('drop'); const id=WM.tdDrag; wmTdDragEnd(); wmTdMove(id,sec); };
 window.wmTdMove=async function(id,sec){
@@ -3663,6 +3957,8 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-tdb-chip em{font-style:normal;font-size:11px;background:#F0F1F5;border-radius:20px;padding:0 7px;color:#5D6378}'
   +'.wm-tdb-chip.target i{color:#5B4BE8}.wm-tdb-chip.trying i{color:#E08A1E}.wm-tdb-chip.future i{color:#9AA0B4}'
   +'.wm-tdb-chip.off{background:#F6F7FA;color:#9AA0B4;text-decoration:line-through}.wm-tdb-chip.off i{color:#C4C8D6}'
+  +'.wm-tdt2.ins-b{box-shadow:inset 0 3px 0 #5B4BE8}.wm-tdt2.ins-a{box-shadow:inset 0 -3px 0 #5B4BE8}'
+  +'.wm-tdb-card.drop{outline:2px dashed #5B4BE8;outline-offset:2px;background:#F4F2FF}'
   +'.wm-tdb-chip.drop{outline:2px dashed #5B4BE8;outline-offset:1px;background:#F4F2FF}'
   +'.wm-tdb{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;align-items:start}'
   +'.wm-tdb-card{background:#fff;border:1px solid #ECEEF3;border-radius:12px;overflow:hidden;min-width:0}'
@@ -3689,6 +3985,19 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-recon .dot,.wm-recbar .dot,.wm-recpill .dot{flex:none;width:9px;height:9px;border-radius:50%;background:#E0313F;animation:wmRecBl 1.2s infinite}'
   +'@keyframes wmRecBl{50%{opacity:.25}}'
   +'.wm-recs{margin:0 22px 14px;display:flex;flex-direction:column;gap:8px}.wm-recs:empty{display:none}'
+  +'.wm-ltx{margin:0 22px 14px;border:1px solid #ECEEF3;border-radius:12px;background:#fff;overflow:hidden}'
+  +'.wm-ltx-hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #F0F1F5;font-size:13px;flex-wrap:wrap}'
+  +'.wm-ltx-hd small{color:#9AA0B4;font-size:11.5px;flex:1;min-width:120px}'
+  +'.wm-ltx-hd .dot{width:8px;height:8px;border-radius:50%;background:#C4C8D6;flex:none}.wm-ltx.on .wm-ltx-hd .dot{background:#E5484D;animation:wmLivePulse 1.4s infinite}'
+  +'@keyframes wmLivePulse{0%,100%{opacity:1}50%{opacity:.35}}'
+  +'.wm-ltx-hd .sw{display:inline-flex;background:#F4F5F9;border-radius:8px;padding:2px}.wm-ltx-hd .sw button{border:0;background:none;font-size:11.5px;padding:3px 9px;border-radius:6px;color:#5D6378;cursor:pointer}.wm-ltx-hd .sw button.on{background:#fff;color:#1F2433;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}'
+  +'.wm-ltx-hd .fd{border:0;background:none;color:#9AA0B4;cursor:pointer;padding:2px 4px}'
+  +'.wm-ltx-b{max-height:240px;overflow-y:auto;padding:6px 12px}'
+  +'.wm-ltx-l{display:flex;gap:10px;padding:3px 0;font-size:13px;line-height:1.45;color:#1F2433}.wm-ltx-t{color:#9AA0B4;font-size:11px;min-width:38px;padding-top:2px;font-variant-numeric:tabular-nums;flex:none}.wm-ltx-x{flex:1;min-width:0;display:block;font-size:13px;line-height:1.45}'
+  +'.wm-ltx-d{font-size:11px;color:#9AA0B4;text-align:center;margin:6px 0;border-top:1px dashed #E3E5EC;padding-top:4px}'
+  +'.wm-ltx-now .wm-ltx-x{color:#8A90A6}.wm-ltx-now .wm-ltx-t{color:#C4C8D6}'
+  +'.wm-ltx-e{color:#9AA0B4;font-size:12.5px;padding:8px 0}'
+  +'.wm-ltx-f{font-size:11px;color:#9AA0B4;padding:6px 12px;border-top:1px solid #F0F1F5}.wm-ltx-f .er{color:#C2410C}'
   +'.wm-recbar{display:flex;gap:10px;align-items:flex-start;background:#FFF5F6;border:1px solid #F6D3D9;border-radius:10px;padding:9px 12px;font-size:12.5px;color:#4A4F63;line-height:1.45}'
   +'.wm-recbar .dot{margin-top:5px}.wm-recbar>div{flex:1;min-width:0}.wm-recbar small{display:block;color:#7A8095;margin-top:2px;font-size:11.5px}'
   +'.wm-recbar.up{background:#F4F2FF;border-color:#DDD8FF}.wm-recbar.up>i{color:#5B4BE8;margin-top:2px}'
