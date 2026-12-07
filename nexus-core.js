@@ -35178,7 +35178,17 @@ const CUST_VID_CATS=[
   {k:'nomination',icon:'fa-user-plus',grad:'linear-gradient(135deg,#065f46 0%,#10b981 100%)',blurb:'Adding a nominee'}];
 const CUST_VID={list:[],cat:'all',dur:{}};
 function custVidCat(k){ return CUST_VID_CATS.find(c=>c.k===k)||{k,icon:'fa-circle-play',grad:'linear-gradient(135deg,#334155,#64748b)',blurb:''}; }
-function custVidTitle(v){ return v.title||cpaPdTitleFromFile(v.file_name||'Video'); }
+/* 7 Dec 2026: a video uploaded without a title showed its phone file name to customers ("WhatsApp Video
+   2026-12-07 at 12.19.21"). The file name is never shown now: an untitled video is named after its topic
+   ("Registering your home"), with "Part 2", "Part 3" when a topic has more than one untitled video.
+   Staff can give any video its own name with "Title" when uploading. */
+function custVidTitle(v){
+  if(v.title&&v.title.trim()) return v.title.trim();
+  const c=custVidCat(v.category), base=c.blurb||CPA_VIDEO_CATEGORIES[v.category]||'Explainer video';
+  const same=CUST_VID.list.filter(x=>x.category===v.category&&!(x.title&&x.title.trim()))
+    .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  return same.length>1?base+' - Part '+(same.indexOf(v)+1):base;
+}
 function custVidDur(s){ s=Number(s); if(!isFinite(s)) return ''; s=Math.round(s); return s>0?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):''; }
 window.custVidMeta=function(el,i){
   CUST_VID.dur[i]=el.duration;
@@ -35201,9 +35211,13 @@ function custVidGridHtml(){
     return `<div class="cvid-soon"><span class="cvid-soonic" style="background:${c.grad}"><i class="fa-solid ${c.icon}"></i></span><div><b>Coming soon</b><div>${esc(c.blurb||'This topic')} - a short video is on its way.</div></div></div>`; }
   return '<div class="cvid-grid">'+idx.map(i=>custVidCard(CUST_VID.list[i],i)).join('')+'</div>';
 }
+// Only topics that have a video get a chip (7 Dec 2026: no empty Agreement / Nomination chips); with one
+// topic or none there is nothing to choose between, so no chips at all.
 function custVidChips(){
   const n=k=>CUST_VID.list.filter(v=>k==='all'||v.category===k).length;
-  return '<div class="cvid-chips">'+[{k:'all',icon:'fa-border-all'}].concat(CUST_VID_CATS).map(c=>
+  const cats=CUST_VID_CATS.filter(c=>n(c.k)>0);
+  if(cats.length<2) return '';
+  return '<div class="cvid-chips">'+[{k:'all',icon:'fa-border-all'}].concat(cats).map(c=>
     `<button type="button" class="cvid-chip${CUST_VID.cat===c.k?' on':''}" onclick="custVidFilter('${c.k}')"><i class="fa-solid ${c.icon}"></i> ${c.k==='all'?'All':esc((CPA_VIDEO_CATEGORIES[c.k]||c.k).replace(/ Process$/,''))}<span>${n(c.k)}</span></button>`).join('')+'</div>';
 }
 window.custVidFilter=function(k){
@@ -35253,7 +35267,7 @@ window.custVidClose=function(){
 async function custTabVideos(){
   const {data}=await sb.schema('cust').from('process_videos').select('*').is('deleted_at',null).order('created_at',{ascending:false});
   const order=CUST_VID_CATS.map(c=>c.k);
-  const list=(data||[]).slice().sort((a,b)=>(order.indexOf(a.category)-order.indexOf(b.category))||(new Date(b.created_at)-new Date(a.created_at)));
+  const list=(data||[]).slice().sort((a,b)=>(order.indexOf(a.category)-order.indexOf(b.category))||(new Date(a.created_at)-new Date(b.created_at))); // a topic's videos in upload order: Part 1 before Part 2
   // signed links for the preview frames (a handful of company-wide videos)
   const urls=await Promise.all(list.map(v=>s3SignedUrl(v.storage_path).catch(()=>null)));
   list.forEach((v,i)=>{ v._url=urls[i]; });
@@ -35296,9 +35310,9 @@ async function custTabVideos(){
     @media(min-width:900px){.cvid-lb{align-items:center;padding:24px}.cvid-sheet{min-height:0;border-radius:18px;max-height:calc(100vh - 48px);overflow-y:auto}.cvid-xr{display:block}.cvid-bar .cvid-x:first-child{display:none}}
     @media(max-width:600px){.cvid-grid{grid-template-columns:1fr;gap:14px}.cvid-hero{padding:16px}.cvid-hero h3{font-size:16.5px}.cvid-hero .big{font-size:36px}.cvid-play{width:64px;height:64px;font-size:22px}.cvid-title{font-size:15.5px}}
   </style>`;
-  const hero=`<div class="cvid-hero"><div style="flex:1;min-width:0"><h3>Watch &amp; understand</h3><p>Short videos that walk you through the key steps of owning your home - your agreement, registration and nomination.</p></div><i class="fa-solid fa-circle-play big"></i></div>`;
+  const hero=`<div class="cvid-hero"><div style="flex:1;min-width:0"><h3>Watch &amp; understand</h3><p>Short videos that walk you through the key steps of owning your home.</p></div><i class="fa-solid fa-circle-play big"></i></div>`;
   return css+hero+'<div id="cvidChips">'+custVidChips()+'</div><div id="cvidGrid">'
-    +(list.length?custVidGridHtml():`<div class="cvid-soon"><span class="cvid-soonic" style="background:linear-gradient(135deg,#1e3a8a,#2563eb)"><i class="fa-solid fa-clapperboard"></i></span><div><b>Videos are on their way</b><div>Short guides on your agreement, registration and nomination will appear here.</div></div></div>`)
+    +(list.length?custVidGridHtml():`<div class="cvid-soon"><span class="cvid-soonic" style="background:linear-gradient(135deg,#1e3a8a,#2563eb)"><i class="fa-solid fa-clapperboard"></i></span><div><b>Videos are on their way</b><div>Short guides on the key steps of owning your home will appear here.</div></div></div>`)
     +'</div>';
 }
 /* SUPPORT: every ticket the customer has with us, wherever it started - raised here, or an email to
