@@ -28774,6 +28774,23 @@ function cpaInvitePlan(resend,includeSignedIn){
   });
   return {list,send,skip};
 }
+/* The invitation names the customer's own project (7 Dec 2026: every invitation said "Dream Gurukul", so
+   one meant for Dream Ananta would have been wrong). Same rule as the customer-invite function:
+   "DREAM GURUKUL(DOLTALA MADHYAMGRAM)" -> "Dream Gurukul", "DREAM ONE BLK 1 \ 2" -> "Dream One". */
+function cpaInviteProjTitle(name){
+  const s=String(name||'').split('(')[0].replace(/\s+BLK\b.*$/i,'').replace(/[\s-]+PROJECTS?\s*$/i,'').replace(/[.\s]+$/,'').trim();
+  return s.replace(/[A-Za-z]+/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase());
+}
+// The projects this send covers (the filtered project when nobody can be sent to yet).
+function cpaInviteProjects(plan){
+  const byCust=cpaCustUnitsByCustomer(),names=new Set();
+  plan.send.forEach(c=>(byCust[c.id]||[]).forEach(u=>{
+    if(u.status!=='cancelled'&&custFeatureOn(CPA.featureRules,'login',u.project_id,u.tower))
+      names.add(((CPA.projects||[]).find(p=>p.id===u.project_id)||{}).name||'');
+  }));
+  if(!names.size){ const p=(CPA.projects||[]).find(x=>String(x.id)===CPA_CUST_FILTER.proj); if(p) names.add(p.name); }
+  return [...names].filter(Boolean);
+}
 function cpaInviteScope(){
   const {proj,block,q}=CPA_CUST_FILTER;
   const p=(CPA.projects||[]).find(x=>String(x.id)===proj);
@@ -28796,13 +28813,16 @@ window.cpaInviteModal=function(){
       <div style="font-size:12px;color:var(--slate);margin-top:-6px">Finishes that sentence in the email. Leave empty to use: ${esc(CPA_INVITE_HELP_DEFAULT)}.</div>
       <div style="margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#f8fafc;font-size:13px;line-height:1.55">
         <div><b>From:</b> Jain Group Customer Care &lt;customercare1@thejaingroup.com&gt;</div>
-        <div><b>Subject:</b> Your Dream Gurukul home is now online – Jain Group Customer Portal</div>
-        <div style="color:var(--slate);margin-top:4px">Each customer gets their own email with their name and the email address they sign in with, the four sections they can see, the three sign-in steps and a button to the portal.</div>
+        <div><b>Subject:</b> <span id="cpaInvSubject">Your … home is now online – Jain Group Customer Portal</span></div>
+        <div style="color:var(--slate);margin-top:4px">Each customer gets their own email with their name, their own project, the email address they sign in with, the four sections they can see, the three sign-in steps and a button to the portal.</div>
       </div>
+      <label style="margin-top:12px">Send the test to</label>
+      <input id="cpaInvTestTo" type="email" maxlength="120" value="${esc((()=>{try{return localStorage.getItem('cpa_invite_test_to')||'';}catch(e){return '';}})()||state.email||'')}" placeholder="${esc(state.email||'')}">
+      <div style="font-size:12px;color:var(--slate);margin-top:-6px">Only used by "Send a test"; leave empty to send it to your own email.</div>
       <div id="cpaInvProgress" style="margin-top:12px"></div>
     </div>
     <div class="modal-foot" id="cpaInvFoot"><button class="btn" onclick="closeModal()">Cancel</button>
-      <button class="btn" id="cpaInvTestBtn" onclick="cpaInviteTest()"><i class="fa-solid fa-flask"></i> Send a test to me</button>
+      <button class="btn" id="cpaInvTestBtn" onclick="cpaInviteTest()"><i class="fa-solid fa-flask"></i> Send a test</button>
       <button class="btn btn-primary" id="cpaInvSendBtn" onclick="cpaInviteSend()"><i class="fa-solid fa-paper-plane"></i> Send</button></div>`);
   cpaInviteRefresh();
 };
@@ -28829,6 +28849,11 @@ window.cpaInviteRefresh=function(){
     line(plan.skip.signed.length,'left out — already signed in',names(plan.skip.signed))+
     line(plan.skip.off.length,'left out — sign-in is off for their flat (Customer Features)','')+
     `</ul>`;
+  const titles=[...new Set(cpaInviteProjects(plan).map(cpaInviteProjTitle))];
+  const subj=$('cpaInvSubject');
+  if(subj) subj.textContent=titles.length>1
+    ?'Your <project> home is now online – Jain Group Customer Portal (each customer gets their own: '+titles.join(', ')+')'
+    :'Your '+(titles[0]||'Jain Group')+' home is now online – Jain Group Customer Portal';
   const b=$('cpaInvSendBtn');b.disabled=!plan.send.length;
   b.dataset.armed='';b.classList.remove('btn-danger-solid');b.classList.add('btn-primary');
   b.innerHTML='<i class="fa-solid fa-paper-plane"></i> Send to '+plan.send.length;
@@ -28849,9 +28874,12 @@ function cpaInviteHelp(){
 }
 window.cpaInviteTest=async function(){
   const b=$('cpaInvTestBtn');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Sending…';
-  try{ const out=await cpaInviteCall({action:'invite_test',helpLine:cpaInviteHelp()}); toast('Test sent to '+(out.to||'you')+' — check your inbox','ok'); }
+  const plan=cpaInvitePlan($('cpaInvResend').checked,$('cpaInvSigned').checked);
+  const testTo=(($('cpaInvTestTo')||{}).value||'').trim();
+  try{localStorage.setItem('cpa_invite_test_to',testTo);}catch(e){}
+  try{ const out=await cpaInviteCall({action:'invite_test',helpLine:cpaInviteHelp(),projects:cpaInviteProjects(plan).slice(0,1),testTo}); toast('Test sent to '+(out.to||'you')+' — check your inbox','ok'); }
   catch(e){ toast('Test not sent: '+e.message,'err'); }
-  b.disabled=false;b.innerHTML='<i class="fa-solid fa-flask"></i> Send a test to me';
+  b.disabled=false;b.innerHTML='<i class="fa-solid fa-flask"></i> Send a test';
 };
 window.cpaInviteSend=async function(){
   const plan=cpaInvitePlan($('cpaInvResend').checked,$('cpaInvSigned').checked);
