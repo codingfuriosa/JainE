@@ -153,6 +153,7 @@ for (const p of pages) {
   let html = shell
     .replace('{{TITLE}}', p.title)
     .replace('{{PRELOAD}}', () => preloads.replace(/\n$/, ''))
+    .replace('{{HEAD}}', () => p.head || '')   // head: extra lines for one page's <head> (the installable chat app's manifest)
     .replace('{{CHART}}', p.chart === false ? '' : CHART)
     .replace('{{BRAND}}', BRAND[portal])
     .replace('{{FOOT}}', FOOT[portal])

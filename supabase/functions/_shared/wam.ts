@@ -110,10 +110,16 @@ export const metaStatus = (s: string) => META_ST[String(s || "").toUpperCase()] 
 
 function rndCode() { const a = "abcdefghijkmnpqrstuvwxyz23456789"; let s = ""; const b = crypto.getRandomValues(new Uint8Array(10)); for (const x of b) s += a[x % a.length]; return s; }
 
+/** 7 Dec 2026 (Ayush): sending is switched OFF for every CP - only the test number may be messaged. Set TEST_ONLY = false (and WAM_TEST_ONLY in the page) to open it up again. */
+export const TEST_ONLY = true, TEST_NUMBER = "918617258705";
+export const sendOff = (ct: any) => TEST_ONLY && String(ct?.wa_number || "") !== TEST_NUMBER;
+export const SEND_OFF_MSG = "Sending is switched off for now - only the test number can be messaged";
+
 /** Send one approved template to one contact. Creates the conversation, the message row and tracked links. */
 export async function sendTemplate(db: any, o: { st: any; t: any; contact: any; partner?: any; vals?: any; project?: string; sentBy?: string | null;
   campaignId?: number | null; runId?: number | null; messageId?: number | null; headerMediaId?: string | null }) {
   const W = db.schema("wam"), { st, t, contact } = o;
+  if (sendOff(contact)) throw new Error(SEND_OFF_MSG);
   if (t.status !== "approved") throw new Error("Template is not approved by Meta yet");
   const conv = await conversationFor(db, contact.id);
   // the message row first (so links can point at it)

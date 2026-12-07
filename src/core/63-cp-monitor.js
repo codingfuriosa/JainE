@@ -42,6 +42,17 @@ function cpmStep(doc){   // as approved in the Claude Design prototype: NA / num
     +(of?'<span class="cpm-ip-r"><u><s style="width:'+pc+'%"></s></u><small>Step '+no+' of '+of+'</small></span>':'')+'</span></span>';
 }
 const CPM_NA='<span class="cpm-ip-na">NA</span>';
+// 7 Dec 2026 (Ayush): a Doc ID whose bill is in JainE Bill Recording is a link to that bill's Invoice Processing page, with a document button beside it that opens the bill itself.
+// A Doc ID with no Bill Recording case (the old Excel numbers) stays plain.
+function cpmDocId(doc){
+  if(!doc) return '';
+  const s=CPM_STEPS[doc];
+  if(!s||!s.case_id) return '<b>'+cpmEsc(doc)+'</b>';
+  return '<span class="cpm-dcl"><a class="cpm-lk cpm-dcn" title="Open this bill in Invoice Processing" onclick="event.stopPropagation();cpmOpenBill('+(+s.case_id)+')"><b>'+cpmEsc(doc)+'</b></a>'
+    +(s.file?'<button type="button" class="cpm-dcb" title="Open the bill document" aria-label="Open the bill document" data-f="'+cpmEsc(s.file)+'" onclick="event.stopPropagation();cpmBillDoc(this)"><i class="fa-solid fa-file-lines"></i></button>':'')+'</span>';
+}
+window.cpmOpenBill=function(caseId){ const w=window.open(fileFor('tasks')+'#/workflow/case/'+caseId,'_blank'); if(!w) toast('Your browser blocked the new tab. Allow pop-ups for this site, then press the Doc ID again.','warn'); };
+window.cpmBillDoc=function(b){ const f=b&&b.dataset&&b.dataset.f; if(!f) return; if(/^s3:/.test(f)) s3OpenSigned(f); else toast('This bill has no document to open','warn'); };
 async function cpmLoad(){
   const S=sb.schema('cpm');
   const got=await Promise.all([
@@ -324,7 +335,7 @@ function cpmPayCols(kind,lab){ // the 3 payouts share their columns
         ?'<span title="From the CP\'s invoice email ('+cpmEsc(r.po.brokerage.updated_by.slice(9))+')"><i class="fa-regular fa-envelope cpm-i"></i> '+cpmD(r.po.brokerage.bill_date)+'</span>'
         :cpmIn('date',(r.po[kind]||{}).bill_date,"cpmSetP(this,'"+r.id+"','"+kind+"','bill_date')"))
       :((r.po[kind]||{}).bill_date?cpmD(r.po[kind].bill_date):'<span class="cpm-na" title="Filled when the executive submits the claim form">-</span>')],   // 2 Dec 2026: exec Invoice Date = form submission only
-    [lab[1],r=>(r.po[kind]||{}).doc_id?'<b>'+cpmEsc((r.po[kind]||{}).doc_id)+'</b>':'<span class="cpm-na" title="Filled from Bill Recording">-</span>'],   // 1 Dec 2026: not typed - from JainE Bill Recording
+    [lab[1],r=>(r.po[kind]||{}).doc_id?cpmDocId((r.po[kind]||{}).doc_id):'<span class="cpm-na" title="Filled from Bill Recording">-</span>'],   // 1 Dec 2026: not typed - from JainE Bill Recording
     ['Invoice Processing',r=>cpmStep((r.po[kind]||{}).doc_id)||CPM_NA],   // 2 Dec 2026: live step
     [lab[2],r=>cpmIn('date',(r.po[kind]||{}).paid_date,"cpmSetP(this,'"+r.id+"','"+kind+"','paid_date')")],
     [lab[3],r=>r[key].days==null?'':'<b>'+r[key].days+'</b>','n'],
@@ -707,7 +718,7 @@ function cpmBookingPage(r,ti){
   const stp=(on,lab,d)=>'<div class="bp-s'+(on?' on':'')+'"><i></i><span>'+lab+'</span><small>'+(on?(d?cpmD(d):'Done'):'Pending')+'</small></div>';
   const prow=(lab,k,st,dl)=>{ const p=r.po[k]||{};
     return '<tr><td><b>'+lab+'</b></td><td>'+cpmSt(st.st)+'</td><td>'+(cpmStep(p.doc_id)||CPM_NA)+'</td>'
-      +'<td>'+(cpmD(p.bill_date)||'<span class="cpm-na">-</span>')+'<div class="bp-sm">'+dl+'</div></td><td>'+(p.doc_id?cpmEsc(p.doc_id):'<span class="cpm-na">-</span>')+'</td>'
+      +'<td>'+(cpmD(p.bill_date)||'<span class="cpm-na">-</span>')+'<div class="bp-sm">'+dl+'</div></td><td>'+(p.doc_id?cpmDocId(p.doc_id):'<span class="cpm-na">-</span>')+'</td>'
       +'<td>'+(cpmD(p.paid_date)||'<span class="cpm-na">-</span>')+'</td><td class="n">'+(st.days==null?'<span class="cpm-na">-</span>':st.days)+'</td></tr>'; };
   return '<div class="bp">'
     +'<a class="bp-back" onclick="navTo(\'cp_monitor/b/'+ti+'\')"><i class="fa-solid fa-arrow-left"></i> Booking Monitoring</a>'
@@ -842,6 +853,7 @@ const CPM_CSS='<style>'
 +'.cpm-ip-r{display:flex;align-items:center;gap:8px}.cpm-ip-r u{display:block;width:96px;height:4px;border-radius:9px;background:#e2e8f0;overflow:hidden;text-decoration:none}.cpm-ip-r s{display:block;height:4px;background:#0f766e;text-decoration:none}'
 +'.cpm-ip-r small{font-size:11px;color:#64748b;font-weight:600}.cpm-ip.ok>i{background:#16a34a;font-size:11px}.cpm-ip.ok b{font-weight:700;color:#15803d}'
 +'.cpm-ip-na{font-size:12px;font-weight:700;color:#94a3b8;letter-spacing:.04em}'
++'.cpm-dcl{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.cpm-dcn b{color:#0f766e}.cpm-dcb{border:1px solid #cbd5e1;background:#fff;color:#475569;width:26px;height:26px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;padding:0}.cpm-dcb:hover{background:#0f766e;border-color:#0f766e;color:#fff}'
 +'.bp{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px 26px 18px;color:#0f172a}'
 +'.bp-back{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#64748b;cursor:pointer;margin-bottom:12px}.bp-back:hover{color:#0f766e}'
 +'.bp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.bp-head h1{margin:0;font-size:22px;font-weight:700}'
@@ -872,7 +884,7 @@ const CPM_CSS='<style>'
 /* ---------------------------------------------------------------- the opening: an arc reactor powering up (Ayush 26 Nov,
    "for fun"). Plays once each time the module is opened, over the work area; a click skips it. Drawn here in SVG/CSS. */
 function cpmReactor(){
-  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if(window.CPAPP||(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
   const seg=n=>{ let s=''; for(let i=0;i<n;i++){ const a=i*360/n; s+='<rect x="-9" y="-118" width="18" height="34" rx="3" transform="rotate('+a+')"/>'; } return s; };
   const tick=n=>{ let s=''; for(let i=0;i<n;i++){ s+='<line x1="0" y1="-160" x2="0" y2="'+(i%5?-152:-144)+'" transform="rotate('+(i*360/n)+')"/>'; } return s; };
   const el=document.createElement('div'); el.id='cpmArc'; el.title='Click to skip';

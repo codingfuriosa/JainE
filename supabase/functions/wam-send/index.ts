@@ -1,13 +1,13 @@
 // WHATSAPP MONITORING - everything a JainE user sends (4 Dec 2026). Called by the WhatsApp Monitoring page with the user's
 // JainE login; refused unless the user holds 'cp_whatsapp' (or is super admin) - checked with wam.can() AS THAT USER.
-//   {action:'reply', conversation_id, text?, media_path?, media_name?}  free reply inside the CP's 24-hour window
+//   {action:'reply', conversation_id, text?, media_path?, media_name?}  free reply inside the CP's 24-hour window; outside it the text goes in the approved template free_text_message
 //   {action:'template', conversation_id | contact_id, template_id, var_values?}  an approved template to one CP
 //   {action:'submit_template', template_id}  sends a draft / rejected template to Meta for approval
 //   {action:'sync_templates'}  re-reads every submitted template's status from Meta
 // Sends only from the number in wam.settings, with the secret WAM_TOKEN.
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { graph, settings, storageBytes, metaUpload, mimeOf, kindOf, templateComponents, metaStatus, sendTemplate, partnerInfo, conversationFor, tok } from "../_shared/wam.ts";
+import { graph, settings, storageBytes, metaUpload, mimeOf, kindOf, templateComponents, metaStatus, sendTemplate, partnerInfo, conversationFor, tok, sendOff, SEND_OFF_MSG } from "../_shared/wam.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const j = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -31,9 +31,30 @@ Deno.serve(async (req) => {
     if (b.action === "reply") {
       const { data: c } = await W.from("conversations").select("*").eq("id", b.conversation_id).maybeSingle();
       if (!c) return j({ error: "Conversation not found" }, 404);
-      if (!c.last_in_at || Date.now() - new Date(c.last_in_at).getTime() > 24 * 3600e3) return j({ error: "The 24-hour reply window is closed - send a template instead" }, 400);
       const { data: ct } = await W.from("contacts").select("*").eq("id", c.contact_id).single();
       const text = String(b.text || "").trim();
+      if (sendOff(ct)) return j({ error: SEND_OFF_MSG }, 400);
+      if (!c.last_in_at || Date.now() - new Date(c.last_in_at).getTime() > 24 * 3600e3) {
+        // 7 Dec 2026 (Ayush): WhatsApp allows only an approved template outside the CP's 24-hour window. So the typed text goes out inside the
+        // approved template named "free_text_message" ("... {{1}}"), the way a normal reply would. No photos or files outside the window.
+        if (b.media_path) return j({ error: "A photo or file cannot be sent until the CP has written to us in the last 24 hours" }, 400);
+        if (!text) return j({ error: "Nothing to send" }, 400);
+        if (ct.opted_out_at) return j({ error: "This CP has opted out" }, 400);
+        const { data: ft } = await W.from("templates").select("*").eq("name", "free_text_message").maybeSingle();
+        if (!ft || ft.status !== "approved") return j({ error: "The CP has not written in the last 24 hours, so the message has to go inside a template. The template free_text_message is not approved by Meta yet" }, 400);
+        const val = text.replace(/\s*[\r\n\t]+\s*/g, " / ").replace(/ {4,}/g, "   ").slice(0, 900);   // Meta: no new lines, tabs or long runs of spaces inside a template value
+        const pi = (await partnerInfo(db, [ct.partner_id]))[ct.partner_id];
+        const r = await sendTemplate(db, { st, t: ft, contact: ct, partner: pi, vals: { "1": val }, sentBy: email });
+        const { data: m } = await W.from("messages").select("*").eq("id", r.message_id).single();
+        await W.from("conversations").update({ assigned_to: c.assigned_to || email }).eq("id", c.id);
+        return j({ ok: true, message: m, as_template: true });
+      }
+      // 7 Dec 2026: reply to one particular message (quote) - WhatsApp context.message_id is the quoted message's WhatsApp id
+      let replyTo: number | null = null, ctx: any = null;
+      if (b.reply_to) {
+        const { data: qm } = await W.from("messages").select("id,meta_id,conversation_id").eq("id", b.reply_to).maybeSingle();
+        if (qm && qm.conversation_id === c.id) { replyTo = qm.id; if (qm.meta_id) ctx = { message_id: qm.meta_id }; }
+      }
       let payload: any, kind = "text";
       if (b.media_path) {
         const name = String(b.media_name || b.media_path.split("/").pop()), mime = mimeOf(name); kind = kindOf(mime, name);
@@ -44,12 +65,15 @@ Deno.serve(async (req) => {
         if (!text) return j({ error: "Nothing to send" }, 400);
         payload = { type: "text", text: { body: text, preview_url: true } };
       }
-      const ins = await W.from("messages").insert({ conversation_id: c.id, contact_id: ct.id, direction: "out", sender_kind: "human", sent_by: email, kind,
-        body: text || null, media_path: b.media_path || null, media_name: b.media_name || null, status: "queued" }).select("*").single();
+      const row: any = { conversation_id: c.id, contact_id: ct.id, direction: "out", sender_kind: "human", sent_by: email, kind,
+        body: text || null, media_path: b.media_path || null, media_name: b.media_name || null, status: "queued" };
+      if (replyTo) row.reply_to = replyTo;
+      let ins = await W.from("messages").insert(row).select("*").single();
+      if (ins.error && replyTo && /reply_to/.test(ins.error.message)) { delete row.reply_to; ins = await W.from("messages").insert(row).select("*").single(); }   // column not added yet: still send, just without the stored quote
       if (ins.error) throw new Error(ins.error.message);
       try {
         const r = await graph(st.phone_number_id + "/messages", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: ct.wa_number, ...payload }) });
+          body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: ct.wa_number, ...(ctx ? { context: ctx } : {}), ...payload }) });
         const now = new Date().toISOString();
         const up = await W.from("messages").update({ status: "sent", meta_id: r.messages?.[0]?.id || null, sent_at: now }).eq("id", ins.data.id).select("*").single();
         await W.from("conversations").update({ last_at: now, last_text: text || ("[" + kind + "] " + (b.media_name || "")), unread: 0, status: c.status === "human_assigned" ? "human_active" : c.status,
@@ -60,11 +84,26 @@ Deno.serve(async (req) => {
         throw e;
       }
     }
+    if (b.action === "react") {   // 7 Dec 2026: react to one message of the CP with an emoji (empty emoji takes the reaction back)
+      const { data: m } = await W.from("messages").select("id,meta_id,reactions,contact_id,conversation_id").eq("id", b.message_id).maybeSingle();
+      if (!m || !m.meta_id) return j({ error: "This message cannot be reacted to" }, 404);
+      const { data: ct } = await W.from("contacts").select("*").eq("id", m.contact_id).single();
+      if (sendOff(ct)) return j({ error: SEND_OFF_MSG }, 400);
+      const emoji = String(b.emoji || "");
+      await graph(st.phone_number_id + "/messages", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: ct.wa_number, type: "reaction", reaction: { message_id: m.meta_id, emoji } }) });
+      const rest = (Array.isArray(m.reactions) ? m.reactions : []).filter((x: any) => x.by !== "team");
+      if (emoji) rest.push({ by: "team", who: email, emoji, at: new Date().toISOString() });
+      const up = await W.from("messages").update({ reactions: rest }).eq("id", m.id).select("*").single();
+      if (up.error) throw new Error(up.error.message);
+      return j({ ok: true, message: up.data });
+    }
     if (b.action === "template") {
       let contactId = b.contact_id;
       if (b.conversation_id) { const { data: c } = await W.from("conversations").select("contact_id").eq("id", b.conversation_id).maybeSingle(); contactId = c?.contact_id; }
       const { data: ct } = await W.from("contacts").select("*").eq("id", contactId).maybeSingle();
       if (!ct) return j({ error: "Contact not found" }, 404);
+      if (sendOff(ct)) return j({ error: SEND_OFF_MSG }, 400);
       if (ct.opted_out_at) return j({ error: "This CP has opted out" }, 400);
       const { data: t } = await W.from("templates").select("*").eq("id", b.template_id).maybeSingle();
       if (!t) return j({ error: "Template not found" }, 404);
@@ -86,6 +125,15 @@ Deno.serve(async (req) => {
       const up = await W.from("templates").update({ status: metaStatus(r.status || "PENDING"), meta_id: r.id || t.meta_id, rejected_reason: null, submitted_at: new Date().toISOString(),
         updated_by: email, updated_at: new Date().toISOString() }).eq("id", t.id).select("*").single();
       return j({ ok: true, template: up.data });
+    }
+    if (b.action === "delete_template") {   // 7 Dec 2026: removes a starter template here AND at Meta (only the ones made by "JainE (starter templates)")
+      const { data: t } = await W.from("templates").select("*").eq("id", b.template_id).maybeSingle();
+      if (!t) return j({ error: "Template not found" }, 404);
+      if (t.created_by !== "JainE (starter templates)") return j({ error: "Only the starter templates can be removed this way" }, 400);
+      if (t.status !== "draft") await graph(st.waba_id + "/message_templates?" + (t.meta_id ? "hsm_id=" + encodeURIComponent(t.meta_id) + "&" : "") + "name=" + encodeURIComponent(t.name), { method: "DELETE" });
+      const del = await W.from("templates").delete().eq("id", t.id);
+      if (del.error) throw new Error(del.error.message);
+      return j({ ok: true, name: t.name });
     }
     if (b.action === "sync_templates") {
       const r = await graph(st.waba_id + "/message_templates?fields=id,name,status,rejected_reason,category&limit=200");

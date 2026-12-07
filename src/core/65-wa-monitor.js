@@ -5,7 +5,10 @@
    better ... Templates should be better ... the UI should be very easy for users to understand ... 20 Templates, sample numbers
    ... a new Tab named Buckets ... each CP in a Column ... dragged from one column to another"). "Campaigns" is now
    "Send & Schedule" (send a template to many CPs now, on a date, or repeating).
-   Routes: cp_monitor/w/<tab>[/<id>]. Tabs: Dashboard, Inbox, Buckets, Send & Schedule, Templates, Reports, Settings.
+   Routes: cp_monitor/w/<tab>[/<id>]. Tabs: Inbox, Buckets, Templates, Reports, Settings.
+   7 Dec 2026 (Ayush's list): Dashboard, Send & Schedule and the Settings tabs (Number, Groups, Rules, Sample data) removed; the Inbox has a "Not read"
+   pill and full screen and no side panel; Send / Schedule / Repeat start from each template and open a page (CPs on the left, preview + when on the
+   right, a calendar picker like Accountability's); one-page Settings for the CP numbers; the template editor is Name, picture, message, buttons.
    Data: schema wam (20261204203000; buckets + is_sample rows: 20261204202500, applied by cron 20:25 IST 4 Dec).
    CPs are the existing cpm.partners, read through wam.partner_list() / wam.bucket_board(); wam.contacts holds their numbers.
    Sending (live): edge function wam-send (replies, files, one-CP templates, Submit to Meta, status refresh), wam-dispatch
@@ -20,9 +23,9 @@ async function wamCall(action,body){
   if(!r.ok||o.error) throw new Error(o.error||('Failed ('+r.status+')'));
   return o;
 }
-const WAM_TABS=['Dashboard','Inbox','Buckets','Send & Schedule','Templates','Reports','Settings'];
-const WAM_TIC=['fa-solid fa-gauge-high','fa-solid fa-inbox','fa-solid fa-table-columns','fa-solid fa-paper-plane','fa-regular fa-file-lines','fa-solid fa-chart-column','fa-solid fa-gear'];
-const WT={dash:0,inbox:1,buck:2,send:3,tpl:4,rep:5,set:6};
+const WAM_TABS=['Inbox','Buckets','Templates','Replies','Reports','Settings'];
+const WAM_TIC=['fa-solid fa-inbox','fa-solid fa-table-columns','fa-regular fa-file-lines','fa-solid fa-reply-all','fa-solid fa-chart-column','fa-solid fa-gear'];
+const WT={inbox:0,buck:1,tpl:2,repl:3,rep:4,set:5};
 const WAM_ST={ai_enabled:['AI Enabled','#7c3aed','#f5f3ff'],human_assigned:['Assigned','#0369a1','#f0f9ff'],human_active:['In progress','#15803d','#f0fdf4'],ai_paused:['AI Paused','#64748b','#f1f5f9'],escalation_pending:['Needs a senior','#b91c1c','#fef2f2']};
 const WAM_FIELDS=[['cp_name','CP name'],['cp_firm','CP firm'],['person','Contact person'],['project','Project'],['custom','Fixed text']];
 const WAM_FREQ=[['daily','Every day'],['weekly','Every week'],['fortnightly','Every 2 weeks'],['monthly','Every month'],['quarterly','Every 3 months']];
@@ -60,18 +63,24 @@ async function wamLoad(){
     wamAll(()=>W().from('conversations').select('*').order('last_at',{ascending:false,nullsFirst:false})),
     W().rpc('partner_list'),
     opt(W().from('buckets').select('*').order('sort')),     // 4 Dec 2026: Buckets (tables made 20:25 IST 4 Dec)
-    opt(W().rpc('bucket_board'))]);
+    wamAll(()=>W().rpc('bucket_board').order('contact_id',{ascending:true,nullsFirst:true}).order('partner_id',{ascending:true,nullsFirst:true})).catch(function(){ return null; })]);   // 7 Dec 2026: more than 1000 CPs, so read in pages
   if(st.error) throw st.error; if(pl.error) throw pl.error;
   const partners={}; (pl.data||[]).forEach(p=>partners[p.id]=p);
   WAM={settings:st.data||{id:1},contacts:ct,groups:gr,members:gm,templates:tp,campaigns:cp,convs:cv,partners,buckets:bk,board:bd,
-       msgs:{},open:null,q:'',iflt:'all',bq:'',tf:{q:'',st:'all'},cf:'all',rr:{q:'30',from:'',to:'',day:null,view:0},days:30,set:0,turl:{}};
+       msgs:{},open:null,q:'',iflt:'all',bq:'',tf:{q:'',st:'all'},cf:'all',rr:{q:'30',from:'',to:'',day:null,view:0},rp:{q:'30',tpl:'all',s:''},turl:{},lastOut:{},fs:false,pickFor:null,openCt:null};
+  // 7 Dec 2026: the latest message we sent in each chat, to show "Not read" (last 45 days)
+  try{ const m=await wamAll(()=>W().from('messages').select('id,conversation_id,status,read_at,created_at').eq('direction','out').gte('created_at',new Date(Date.now()-45*864e5).toISOString()).order('id'));
+    m.forEach(x=>{ WAM.lastOut[x.conversation_id]={id:x.id,status:x.status,read_at:x.read_at,created_at:x.created_at}; }); }catch(_e){}
   await wamTplUrls();
 }
-function wamHasSamples(){ return !!WAM&&(WAM.templates.some(t=>t.is_sample)||WAM.contacts.some(c=>c.is_sample)); }
 function wamContact(id){ return WAM.contacts.find(c=>c.id===id); }
-function wamFirm(c){ if(!c) return ''; const p=WAM.partners[c.partner_id]; if(p) return p.firm&&p.firm!==p.name?p.firm:''; const n=String(c.notes||''); return /^Sample · /.test(n)?n.slice(9):''; }
+function wamFirm(c){ if(!c) return ''; const p=WAM.partners[c.partner_id]; if(p) return p.firm&&p.firm!==p.name?p.firm:''; const n=String(c.notes||''); if(/^(CP|Executive) · /.test(n)) return n.split(' · ')[2]||''; return /^Sample · /.test(n)?n.slice(9):''; }
 function wamCpName(c){ if(!c) return 'Unknown'; const p=WAM.partners[c.partner_id]; if(p) return p.name||p.firm; const f=wamFirm(c); return f||c.person||('+'+c.wa_number); }
-function wamEligible(c){ return c&&c.consent&&!c.opted_out_at&&!c.is_sample; }
+// 7 Dec 2026 (Ayush): sending is switched OFF for every CP - only the test number may be messaged. Set WAM_TEST_ONLY=false here AND TEST_ONLY=false in supabase/functions/_shared/wam.ts (then deploy wam-send + wam-dispatch) to open it up.
+const WAM_TEST_ONLY=true, WAM_TEST_NUMBER='918617258705';
+function wamIsTest(c){ return !!c&&c.wa_number===WAM_TEST_NUMBER; }
+function wamCanSend(c){ return !WAM_TEST_ONLY||wamIsTest(c); }
+function wamEligible(c){ return c&&c.consent&&!c.opted_out_at&&!c.is_sample&&wamCanSend(c); }
 function wamNum(n){ n=String(n||''); return n.length===12&&n.slice(0,2)==='91'?'+91 '+n.slice(2,7)+' '+n.slice(7):'+'+n; }
 function wamWaiting(c){ return c.unread>0||(c.last_in_at&&(!c.last_at||c.last_in_at>=c.last_at)); }
 // template header picture: 'asset:<path>' = a file in JainE itself (sample templates), else a signed link to wam-media
@@ -105,14 +114,15 @@ async function wamView(v,seg){
   if(!wamAllowed()){ v.innerHTML=cpmHead('WhatsApp Monitoring',!wamOnly())+'<div class="card card-pad">You do not have access to WhatsApp Monitoring. Ask the administrator for "CP Monitoring: WhatsApp Monitoring" in Security.</div>'; return; }
   const ti=Math.min(WAM_TABS.length-1,Math.max(0,parseInt(seg[1])||0));
   setCrumb(['Sales','CP Monitoring','WhatsApp Monitoring',WAM_TABS[ti]]);
-  const mk=()=>{ const un=WAM?WAM.convs.filter(c=>!c.is_sample||true).filter(wamWaiting).length:0;
-    return WAM_CSS+cpmHead('WhatsApp Monitoring',!wamOnly())+wamBanner()+'<div class="tabs wm-tabs">'+WAM_TABS.map((t,i)=>'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'cp_monitor/w/'+i+'\')"><i class="'+WAM_TIC[i]+'"></i> '+esc(t)+(i===WT.inbox&&un?' <b class="wm-tb">'+un+'</b>':'')+'</div>').join('')+'</div>'; };
+  const mk=()=>{ const un=WAM?WAM.convs.filter(c=>c.unread>0).length:0;   // 7 Dec 2026: the badge counts chats not opened yet - it clears once the chat is seen (it used to count every chat waiting for our reply)
+    if(window.CPAPP) return CPM_CSS+WAM_CSS+WC_CSS;   // the phone app: no JainE header, number banner or tabs
+    return WAM_CSS+WC_CSS+cpmHead('WhatsApp Monitoring',!wamOnly())+wamBanner()+'<div class="tabs wm-tabs">'+WAM_TABS.map((t,i)=>'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'cp_monitor/w/'+i+'\')"><i class="'+WAM_TIC[i]+'"></i> '+esc(t)+(i===WT.inbox&&un?' <b class="wm-tb">'+un+'</b>':'')+'</div>').join('')+'</div>'; };
   let head=mk();
   try{
     if(!WAM){ v.innerHTML=head+WAM_LOAD; await wamLoad(); if(PAGE!=='cp_monitor') return; }
     head=mk(); v.innerHTML=head+'<div id="wamBody"></div>';
     wamRt();
-    await [wamDash,wamInbox,wamBuckets,wamCampaigns,wamTemplates,wamReports,wamSettings][ti]($('wamBody'),seg.slice(2));
+    await [wamInbox,wamBuckets,wamTemplates,wamReplies,wamReports,wamSettings][ti]($('wamBody'),seg.slice(2));
   }catch(e){
     v.innerHTML=head+(wamMissing(e)
       ?'<div class="card card-pad" style="margin-top:14px;color:var(--slate)"><i class="fa-solid fa-moon"></i> WhatsApp Monitoring is being set up tonight - it opens here after that.</div>'
@@ -123,8 +133,7 @@ function wamBanner(){
   const s=WAM&&WAM.settings||{};
   const live=!!s.phone_number_id;
   return '<div class="wm-ban'+(live?'':' off')+'"><i class="fa-brands fa-whatsapp"></i><b>'+(s.display_number?wamE((s.display_name||'')+' · '+s.display_number):'No number chosen yet')+'</b>'
-    +'<span class="wm-live"><i></i>'+(live?'Connected':'Not connected')+'</span>'
-    +(wamHasSamples()?'<span class="wm-smpban"><i class="fa-solid fa-flask"></i> Sample data is showing - <a onclick="WAM.set=4;navTo(\'cp_monitor/w/'+WT.set+'\')">remove it</a></span>':'')+'</div>';
+    +'<span class="wm-live"><i></i>'+(live?'Connected':'Not connected')+'</span></div>';
 }
 window.wamReload=function(){ WAM=null; renderPage(); };
 function wamRt(){
@@ -140,7 +149,10 @@ function wamOnLive(kind,p){
     WAM.convs.sort((a,b)=>String(b.last_at||'').localeCompare(String(a.last_at||'')));
     // someone new wrote to the number: their contact row was just made by the webhook
     if(r.contact_id&&!wamContact(r.contact_id)){ W().from('contacts').select('*').eq('id',r.contact_id).maybeSingle().then(x=>{ if(x.data){ WAM.contacts.push(x.data); if($('wamInbox')) wamInboxPaint(); } }); } }
+  if(kind==='m'&&r.conversation_id&&r.direction==='out'){ const o=WAM.lastOut[r.conversation_id]; if(!o||r.id>=o.id) WAM.lastOut[r.conversation_id]={id:r.id,status:r.status,read_at:r.read_at,created_at:r.created_at}; }
   if(kind==='m'&&r.conversation_id&&WAM.msgs[r.conversation_id]){ const a=WAM.msgs[r.conversation_id], i=a.findIndex(x=>x.id===r.id); if(i>=0) a[i]=r; else a.push(r); }
+  // the chat that is open on screen is being read: keep its unread count at 0
+  if(kind==='m'&&r.direction==='in'&&WAM.open&&r.conversation_id===WAM.open&&!document.hidden&&$('wamChat')){ const c=WAM.convs.find(x=>x.id===WAM.open); if(c&&c.unread){ c.unread=0; W().from('conversations').update({unread:0}).eq('id',c.id).then(()=>{}); } }
   if(PAGE==='cp_monitor'&&$('wamInbox')) wamInboxPaint();
 }
 
@@ -151,181 +163,37 @@ function wamModal(title,html,w,sub){ wamModalClose(); const d=document.createEle
 window.wamModalClose=function(){ const d=$('wamModal'); if(d) d.remove(); };
 function wamVal(id){ const e=$(id); return e?String(e.value||'').trim():''; }
 
-/* ================================================================ DASHBOARD */
-async function wamDash(b){
-  const days=WAM.days, since=days?new Date(Date.now()-days*864e5).toISOString():'1970-01-01';
-  b.innerHTML=WAM_LOAD;
-  const m=await wamAll(()=>W().from('messages').select('id,contact_id,direction,sender_kind,status,template_id,campaign_id,created_at,delivered_at,read_at,clicked_at,replied_at').gte('created_at',since).order('id'));
-  const out=m.filter(x=>x.direction==='out'), inn=m.filter(x=>x.direction==='in'), S=wamStats(out);
-  const wait=WAM.convs.filter(wamWaiting).slice(0,7);
-  const soon=WAM.campaigns.filter(c=>c.status==='active'&&c.next_run_at).sort((a,c)=>String(a.next_run_at).localeCompare(String(c.next_run_at))).slice(0,5);
-  const byT={}; out.forEach(x=>{ if(x.template_id) (byT[x.template_id]=byT[x.template_id]||[]).push(x); });
-  const top=Object.keys(byT).map(id=>({t:WAM.templates.find(t=>t.id===+id),s:wamStats(byT[id])})).filter(x=>x.t).sort((a,c)=>c.s.sent-a.s.sent).slice(0,5);
-  const card=(t,ic,body,act)=>'<div class="wm-box"><div class="wm-bh"><i class="'+ic+'"></i> '+t+(act||'')+'</div>'+body+'</div>';
-  const B=WAM.buckets&&WAM.board?WAM.buckets.map(k=>({k,n:WAM.board.filter(r=>r.bucket_id===k.id).length})):null, bmax=B?Math.max.apply(null,B.map(x=>x.n).concat([1])):1;
-  b.innerHTML='<div class="wm-bar"><div class="wm-seg">'+[[1,'Today'],[7,'7 days'],[30,'30 days'],[90,'90 days'],[0,'All time']].map(x=>'<button class="'+(days===x[0]?'on':'')+'" onclick="WAM.days='+x[0]+';wamDash($(\'wamBody\'))">'+x[1]+'</button>').join('')+'</div>'
-    +'<span class="cpm-sp"></span><span class="wam-sub">'+wamN(WAM.contacts.filter(c=>!c.is_sample).length)+' CP numbers · '+wamN(WAM.contacts.filter(wamEligible).length)+' can be messaged</span></div>'
-    +wamStatCards(S)
-    +'<div class="wm-grid2">'
-    +card('Waiting for a reply','fa-regular fa-comments',wait.length?wait.map(c=>{ const ct=wamContact(c.contact_id); return '<div class="wm-li" onclick="navTo(\'cp_monitor/w/1/'+c.id+'\')">'+wamAv(wamCpName(ct),34)+'<div class="t"><b>'+wamE(wamCpName(ct))+(c.is_sample?' '+WAM_SAMPLE:'')+'</b><span>'+wamE(c.last_text||'')+'</span></div><em>'+wamE(wamAgo(c.last_in_at||c.last_at))+'</em>'+(c.unread?'<i class="wm-un">'+c.unread+'</i>':'')+'</div>'; }).join('')
-        :'<div class="wm-empty"><i class="fa-regular fa-circle-check"></i> Every CP message has a reply</div>','<a class="wm-more" onclick="WAM.iflt=\'reply\';navTo(\'cp_monitor/w/1\')">Open Inbox</a>')
-    +'<div>'+card('Coming up','fa-regular fa-clock',soon.length?soon.map(c=>{ const t=WAM.templates.find(x=>x.id===c.template_id); return '<div class="wm-li" onclick="navTo(\'cp_monitor/w/'+WT.send+'/'+c.id+'\')">'+wamThumb(t,34)+'<div class="t"><b>'+wamE(c.name)+'</b><span>'+wamE(wamWhen(c))+'</span></div><em>'+wamE(wamTime(c.next_run_at))+'</em></div>'; }).join('')
-        :'<div class="wm-empty">Nothing scheduled. <a onclick="navTo(\'cp_monitor/w/'+WT.send+'\')">Send or schedule a template</a></div>')
-    +(B?card('CP buckets','fa-solid fa-table-columns',B.map(x=>'<div class="wm-bk" onclick="navTo(\'cp_monitor/w/'+WT.buck+'\')"><span>'+wamE(x.k.name)+'</span><div><i style="width:'+Math.max(4,x.n/bmax*100)+'%;background:'+wamE(x.k.color)+'"></i></div><b>'+x.n+'</b></div>').join(''),'<a class="wm-more" onclick="navTo(\'cp_monitor/w/'+WT.buck+'\')">Open Buckets</a>'):'')+'</div>'
-    +'</div>'
-    +card('Templates used most','fa-regular fa-file-lines',top.length?'<div class="cpm-tw" style="border:0"><table class="cpm-t"><thead><tr><th>Template</th><th class="n">Sent</th><th class="n">Read</th><th class="n">Clicked</th><th class="n">Replied</th></tr></thead><tbody>'
-        +top.map(x=>'<tr style="cursor:pointer" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'/'+x.t.id+'\')"><td><div class="wm-tn">'+wamThumb(x.t,30)+'<b>'+wamE(x.t.name)+'</b></div></td><td class="n">'+wamN(x.s.sent)+'</td><td class="n">'+wamPct(x.s.read,x.s.del)+'</td><td class="n">'+wamPct(x.s.click,x.s.read)+'</td><td class="n">'+wamPct(x.s.rep,x.s.read)+'</td></tr>').join('')+'</tbody></table></div>'
-        :'<div class="wm-empty">No template sent in this period</div>','<a class="wm-more" onclick="navTo(\'cp_monitor/w/'+WT.rep+'\')">Full report</a>')
-    +'<div class="wam-note">'+wamN(inn.length)+' messages from CPs in this period, from '+new Set(inn.map(x=>x.contact_id)).size+' CPs. Every figure is counted by JainE from its own records.</div>';
-}
+/* the Inbox (chat list, WhatsApp-style chat, media, reactions, pins, voice, templates) now lives in 65-wa-monitor2.js */
 
-/* ================================================================ INBOX */
-const WAM_IF=[['all','All'],['reply','Waiting'],['unread','Unread'],['mine','Mine']];
-async function wamInbox(b,seg){
-  if(seg&&seg[0]) WAM.open=+seg[0];
-  b.innerHTML='<div class="wm-inbox" id="wamInbox"><div class="wm-il"><div class="wm-ilh"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input id="wamQ" placeholder="Search CP, firm or number" value="'+wamE(WAM.q)+'" oninput="WAM.q=this.value;wamInboxPaint()"></div>'
-    +'<button class="wm-ib" title="Start a conversation" onclick="wamNewChat()"><i class="fa-solid fa-pen-to-square"></i></button></div><div class="wm-chips" id="wamIf"></div><div id="wamList"></div></div>'
-    +'<div class="wm-ic" id="wamChat"></div><div class="wm-id" id="wamInfo"></div></div>';
-  await wamInboxPaint(true);
-}
-async function wamInboxPaint(fetch){
-  const L=$('wamList'); if(!L) return;
-  const q=WAM.q.toLowerCase();
-  const all=WAM.convs.map(c=>({c,ct:wamContact(c.contact_id)})).filter(x=>x.ct);
-  const fl=x=>WAM.iflt==='reply'?wamWaiting(x.c):WAM.iflt==='unread'?x.c.unread>0:WAM.iflt==='mine'?x.c.assigned_to===state.email:true;
-  $('wamIf').innerHTML=WAM_IF.map(f=>{ const n=all.filter(x=>f[0]==='all'||(f[0]==='reply'?wamWaiting(x.c):f[0]==='unread'?x.c.unread>0:x.c.assigned_to===state.email)).length;
-    return '<button class="'+(WAM.iflt===f[0]?'on':'')+'" onclick="WAM.iflt=\''+f[0]+'\';wamInboxPaint()">'+f[1]+(n&&f[0]!=='all'?' <b>'+n+'</b>':'')+'</button>'; }).join('');
-  const rows=all.filter(fl).filter(x=>!q||(wamCpName(x.ct)+' '+(x.ct.person||'')+' '+x.ct.wa_number+' '+wamFirm(x.ct)).toLowerCase().includes(q));
-  L.innerHTML=rows.length?rows.map(x=>{ const w=wamWaiting(x.c);
-    return '<div class="wm-ci'+(WAM.open===x.c.id?' on':'')+'" onclick="wamOpen('+x.c.id+')">'+wamAv(wamCpName(x.ct),42)+'<div class="wm-cm"><div class="t"><b>'+wamE(wamCpName(x.ct))+'</b><span class="'+(x.c.unread?'g':'')+'">'+wamE(wamAgo(x.c.last_at))+'</span></div>'
-      +'<div class="t"><em>'+(x.c.last_at&&x.c.last_in_at&&x.c.last_at>x.c.last_in_at?'<i class="fa-solid fa-check-double" style="color:#53bdeb;font-size:10px"></i> ':'')+wamE(x.c.last_text||'No messages yet')+'</em>'+(x.c.unread?'<i class="wm-un">'+x.c.unread+'</i>':w?'<i class="wm-dot" title="Waiting for a reply"></i>':'')+'</div>'
-      +'<div class="t2">'+(x.ct.person&&x.ct.person!==wamCpName(x.ct)?'<span>'+wamE(x.ct.person)+'</span>':'')+(x.c.status==='escalation_pending'?wamChip(WAM_ST,x.c.status):'')+(x.c.is_sample?WAM_SAMPLE:'')+'</div></div></div>'; }).join('')
-    :'<div class="wm-empty">'+(WAM.convs.length?'No conversation here':'No conversations yet.<br>They start when a CP writes to the number, or when you send them a template.')+'</div>';
-  if(WAM.open) await wamChatPaint(fetch);
-  else { $('wamChat').innerHTML='<div class="wm-blank"><i class="fa-brands fa-whatsapp"></i><b>Choose a conversation</b><span>CP replies arrive here live. Reply within 24 hours of their last message; after that, send an approved template.</span></div>'; $('wamInfo').innerHTML=''; }
-}
-window.wamOpen=async function(id){ WAM.open=id; history.replaceState(null,'','#cp_monitor/w/1/'+id);
-  const c=WAM.convs.find(x=>x.id===id); if(c&&c.unread){ c.unread=0; W().from('conversations').update({unread:0}).eq('id',id).then(()=>{}); }
-  await wamInboxPaint(true); };
-function wamDay(d){ const t=new Date(d), n=new Date(), y=new Date(Date.now()-864e5); return t.toDateString()===n.toDateString()?'Today':t.toDateString()===y.toDateString()?'Yesterday':t.toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}); }
-async function wamChatPaint(fetch){
-  const C=$('wamChat'), c=WAM.convs.find(x=>x.id===WAM.open); if(!C) return;
-  if(!c){ C.innerHTML='<div class="wm-blank">Conversation not found</div>'; return; }
-  const ct=wamContact(c.contact_id);
-  if(fetch||!WAM.msgs[c.id]){ const [m,n]=await Promise.all([wamAll(()=>W().from('messages').select('*').eq('conversation_id',c.id).order('created_at')),W().from('notes').select('*').eq('conversation_id',c.id).order('at')]);
-    WAM.msgs[c.id]=m; WAM.notes=n.data||[]; }
-  const msgs=WAM.msgs[c.id]||[], open24=c.last_in_at&&(Date.now()-new Date(c.last_in_at).getTime())<24*3600e3;
-  const tick=m=>m.direction!=='out'?'':m.status==='read'?'<i class="fa-solid fa-check-double" style="color:#53bdeb"></i>':m.status==='delivered'?'<i class="fa-solid fa-check-double"></i>':m.status==='sent'?'<i class="fa-solid fa-check"></i>':m.status==='failed'?'<i class="fa-solid fa-circle-exclamation" style="color:#dc2626" title="'+wamE(m.error||'Failed')+'"></i>':'<i class="fa-regular fa-clock"></i>';
-  const who=m=>m.direction==='in'?'':m.sender_kind==='campaign'?'Scheduled send':m.sender_kind==='system'?'System':m.sender_kind==='ai'?'AI':(m.sent_by||'').split('@')[0];
-  let lastDay='';
-  const body=msgs.map(m=>{ const d=wamDay(m.created_at), sep=d!==lastDay?'<div class="wm-dsep"><span>'+d+'</span></div>':''; lastDay=d;
-    const t=m.template_id?WAM.templates.find(x=>x.id===m.template_id):null, img=t?wamTplImg(t):'';
-    return sep+'<div class="wam-b '+(m.direction==='in'?'in':'out')+'">'+(t?'<div class="wm-tt"><i class="fa-regular fa-file-lines"></i> Template · '+wamE(t.name)+'</div>':'')
-      +(img?'<img class="wm-bimg" src="'+wamE(img)+'" alt="">':'')
-      +(m.media_name&&!img?'<a class="wam-file" onclick="wamMedia(\''+wamQ(m.media_path||'')+'\')"><i class="fa-solid fa-paperclip"></i> '+wamE(m.media_name)+'</a>':'')
-      +(m.body?'<div class="tx">'+wamFmt(m.body)+'</div>':'')
-      +'<div class="mt">'+(who(m)?'<span>'+wamE(who(m))+'</span>':'')+wamE(new Date(m.created_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}))+' '+tick(m)+'</div></div>'; }).join('');
-  C.innerHTML='<div class="wm-chh">'+wamAv(wamCpName(ct),38)+'<div style="flex:1;min-width:0"><b>'+wamE(wamCpName(ct))+'</b><div class="wam-sub">'+wamE(wamNum(ct&&ct.wa_number))+(ct&&ct.person&&ct.person!==wamCpName(ct)?' · '+wamE(ct.person):'')+'</div></div>'
-    +'<button class="cpm-btn" onclick="wamSendTemplate('+c.id+')"'+(c.is_sample?' disabled':'')+'><i class="fa-regular fa-file-lines"></i> Send template</button></div>'
-    +'<div class="wam-msgs" id="wamMsgs">'+(msgs.length?body:'<div class="wm-empty" style="margin:auto">No messages yet. Start with an approved template.</div>')+'</div>'
-    +(c.is_sample?'<div class="wm-win smp"><i class="fa-solid fa-flask"></i> Sample conversation - replies cannot be sent</div>'
-      :'<div class="wm-win'+(open24?'':' shut')+'">'+(open24?'<i class="fa-solid fa-circle"></i> You can reply until '+wamE(wamTime(new Date(new Date(c.last_in_at).getTime()+24*3600e3))):'<i class="fa-solid fa-lock"></i> The CP has not written in the last 24 hours - WhatsApp allows only an approved template now')+'</div>'
-      +'<div class="wam-rep">'+(open24
-        ?'<label class="wm-ib" title="Attach a photo, video or PDF"><i class="fa-solid fa-paperclip"></i><input type="file" id="wamFile" hidden onchange="wamFilePicked()"></label><textarea id="wamTxt" rows="1" placeholder="Type a reply - Enter to send, Shift+Enter for a new line" oninput="this.style.height=\'auto\';this.style.height=Math.min(120,this.scrollHeight)+\'px\'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();wamSend('+c.id+')}"></textarea><button class="wam-send" onclick="wamSend('+c.id+')" title="Send"><i class="fa-solid fa-paper-plane"></i></button>'
-        :'<button class="cpm-btn wam-pri" style="flex:1;justify-content:center;height:42px" onclick="wamSendTemplate('+c.id+')"><i class="fa-regular fa-file-lines"></i> Choose a template to send</button>')+'</div><div id="wamPicked" class="wam-sub" style="padding:0 14px 8px"></div>');
-  const M=$('wamMsgs'); if(M) M.scrollTop=M.scrollHeight;
-  wamInfoPaint(c,ct);
-}
-// right panel: who the CP is, their bucket, status, owner and team notes
-function wamInfoPaint(c,ct){
-  const I=$('wamInfo'); if(!I) return; const p=WAM.partners[ct&&ct.partner_id]||null;
-  const br=WAM.board?WAM.board.find(r=>p?r.partner_id===p.id:r.contact_id===(ct&&ct.id)):null;
-  const row=(l,v)=>'<div class="wm-kv"><span>'+l+'</span><div>'+v+'</div></div>';
-  I.innerHTML='<div class="wm-idh">'+wamAv(wamCpName(ct),64)+'<b>'+wamE(wamCpName(ct))+'</b><span>'+wamE(wamFirm(ct)||(p?'CP ID '+p.id:''))+'</span>'+(c.is_sample?WAM_SAMPLE:'')+'</div>'
-    +'<div class="wm-sec">'+row('WhatsApp',wamE(wamNum(ct&&ct.wa_number)))+row('Person',wamE((ct&&ct.person)||'—'))
-    +row('Messages',ct&&ct.opted_out_at?'<span style="color:#b91c1c">Opted out</span>':ct&&ct.consent?'<span style="color:#15803d">Agreed</span>':'<span style="color:#b45309">No consent yet</span>')
-    +(br?row('Bookings',br.bookings?'<b>'+br.bookings+'</b>'+(br.last_booking?' · last '+wamE(fmtDateShort(br.last_booking)):''):'—'):'')
-    +(br&&br.projects&&br.projects.length?row('Projects',br.projects.map(x=>'<span class="wm-tag">'+wamE(x)+'</span>').join(' ')):'')+'</div>'
-    +(WAM.buckets&&br?'<div class="wm-sec"><label class="wam-l" style="margin-top:0">Bucket</label><select class="wam-in" onchange="wamMove('+(br.partner_id||'null')+','+(br.contact_id||'null')+',+this.value)">'+(br.bucket_id?'':'<option value="">Not placed</option>')+WAM.buckets.map(k=>'<option value="'+k.id+'"'+(k.id===br.bucket_id?' selected':'')+'>'+wamE(k.name)+'</option>').join('')+'</select></div>':'')
-    +'<div class="wm-sec"><label class="wam-l" style="margin-top:0">Status</label><select class="wam-in" onchange="wamConvSet('+c.id+',{status:this.value})">'+Object.keys(WAM_ST).filter(k=>k!=='ai_enabled'&&k!=='ai_paused'||k===c.status).map(k=>'<option value="'+k+'"'+(k===c.status?' selected':'')+'>'+WAM_ST[k][0]+'</option>').join('')+'</select>'
-    +'<label class="wam-l">Handled by</label><button class="wam-in wm-sel" onclick="wamAssign('+c.id+',this)"><span>'+wamE(c.assigned_to?c.assigned_to.split('@')[0]:'Nobody yet')+'</span><i class="fa-solid fa-chevron-down"></i></button></div>'
-    +'<div class="wm-sec"><label class="wam-l" style="margin-top:0">Team notes <span>not sent to the CP</span></label>'+(WAM.notes||[]).map(n=>'<div class="wam-nt"><div>'+wamE(n.body)+'</div><span>'+wamE((n.by||'').split('@')[0])+' · '+wamE(wamTime(n.at))+'</span></div>').join('')
-    +'<textarea id="wamNote" class="wam-in" rows="2" placeholder="Add a note for the team"></textarea><button class="cpm-btn" style="margin-top:6px;width:100%;justify-content:center" onclick="wamNoteAdd('+c.id+')">Add note</button></div>';
-}
-window.wamFilePicked=function(){ const f=$('wamFile').files[0]; $('wamPicked').textContent=f?('Attached: '+f.name):''; };
-window.wamConvSet=async function(id,patch){ const r=await W().from('conversations').update(patch).eq('id',id); if(r.error){ toast(r.error.message,'err'); return; }
-  Object.assign(WAM.convs.find(x=>x.id===id)||{},patch); toast('Saved','ok'); wamInboxPaint(); };
-window.wamAssign=function(id,btn){ cpmPopShow(btn,'<div class="cpm-ph">Who handles this CP?</div><div class="cpm-po" onclick="cpmPopClose();wamConvSet('+id+',{assigned_to:state.email,status:\'human_assigned\'})">Me ('+wamE(state.email)+')</div>'
-  +'<div style="padding:6px"><input class="cpm-pq" id="wamAsg" placeholder="Someone else: their JainE email"><button class="cpm-btn" style="width:100%;justify-content:center" onclick="const v=wamVal(\'wamAsg\');if(v){cpmPopClose();wamConvSet('+id+',{assigned_to:v.toLowerCase(),status:\'human_assigned\'})}">Assign</button></div>'
-  +'<div class="cpm-po" onclick="cpmPopClose();wamConvSet('+id+',{assigned_to:null})">Nobody</div>',280); };
-window.wamNoteAdd=async function(id){ const t=wamVal('wamNote'); if(!t) return; const r=await W().from('notes').insert({conversation_id:id,body:t}).select().single(); if(r.error){ toast(r.error.message,'err'); return; }
-  (WAM.notes=WAM.notes||[]).push(r.data); wamChatPaint(); };
-window.wamSend=async function(id){
-  const t=wamVal('wamTxt'), f=$('wamFile')&&$('wamFile').files[0]; if(!t&&!f) return;
-  if(!wamLive()){ toast('Choose the WhatsApp number in Settings first','warn'); return; }
-  if(f&&f.size>100*1048576){ toast('Files up to 100 MB','warn'); return; }
-  const btn=document.querySelector('.wam-send'); if(btn) btn.disabled=true;
-  try{
-    let media_path=null, media_name=null;
-    if(f){ media_name=f.name; media_path='out/'+new Date().toISOString().slice(0,10)+'/'+Date.now()+'-'+f.name.replace(/[^\w.\-]+/g,'_');
-      const up=await sb.storage.from('wam-media').upload(media_path,f,{upsert:false}); if(up.error) throw up.error; }
-    const o=await wamCall('reply',{conversation_id:id,text:t,media_path,media_name});
-    (WAM.msgs[id]=WAM.msgs[id]||[]).push(o.message);
-    const c=WAM.convs.find(x=>x.id===id); if(c){ c.last_at=o.message.created_at; c.last_text=t||('['+(media_name||'file')+']'); c.unread=0; if(!c.assigned_to) c.assigned_to=state.email; }
-    await wamInboxPaint();
-  }catch(e){ toast(String(e.message||e),'err'); if(btn) btn.disabled=false; }
-};
-// an approved template to one CP (the only way to write first, or after the 24-hour window)
-function wamSendable(){ return WAM.templates.filter(t=>t.status==='approved'&&!t.is_sample); }
-window.wamSendTemplate=function(id){
-  if(!wamLive()) return toast('Choose the WhatsApp number in Settings first','warn');
-  const T=wamSendable();
-  if(!T.length) return wamModal('Send a template','<div class="wam-note">No template is approved by Meta yet. Make one in Templates and submit it - approval usually takes minutes.</div><button class="cpm-btn" onclick="wamModalClose();navTo(\'cp_monitor/w/'+WT.tpl+'\')">Go to Templates</button>');
-  window.WAM_STI=T[0].id;
-  wamModal('Send a template','<div class="wm-pick">'+T.map(t=>'<div class="wm-pk'+(t.id===WAM_STI?' on':'')+'" data-t="'+t.id+'" onclick="WAM_STI='+t.id+';wamStVars()">'+wamThumb(t,36)+'<div><b>'+wamE(t.name)+'</b><span>'+wamE(String(t.body||'').replace(/\s+/g,' ').slice(0,70))+'</span></div></div>').join('')+'</div>'
-    +'<div class="wm-pkr"><div class="wm-phone sm" id="wstP"></div><div id="wstV"></div><div class="wam-note">CP name, firm, person and project are filled in for this CP automatically.</div><button class="cpm-btn wam-pri" id="wstGo" style="margin-top:10px;width:100%;justify-content:center" onclick="wamStGo('+id+')"><i class="fa-solid fa-paper-plane"></i> Send</button></div>',860,'Only templates approved by Meta are listed');
-  wamStVars();
-};
-window.wamStVars=function(){ const t=WAM.templates.find(x=>x.id===WAM_STI), V=$('wstV'); if(!V) return;
-  document.querySelectorAll('.wm-pk').forEach(e=>e.classList.toggle('on',+e.dataset.t===WAM_STI));
-  $('wstP').innerHTML=t?wamBubble(t):'';
-  V.innerHTML=(t?(t.variables||[]).filter(v=>v.field==='custom'):[]).map(v=>'<label class="wam-l">Text for {{'+v.n+'}}</label><input class="wam-in wstC" data-n="'+v.n+'">').join(''); };
-window.wamStGo=async function(id){ const tid=WAM_STI, vals={}; document.querySelectorAll('.wstC').forEach(i=>vals[i.dataset.n]=i.value.trim());
-  if(Object.values(vals).some(v=>!v)) return toast('Fill the text for every field','warn');
-  const b=$('wstGo'); if(b) b.disabled=true;
-  try{ const o=await wamCall('template',{conversation_id:id,template_id:tid,var_values:vals}); (WAM.msgs[id]=WAM.msgs[id]||[]).push(o.message); wamModalClose(); toast('Sent','ok'); await wamInboxPaint(); }
-  catch(e){ toast(String(e.message||e),'err'); if(b) b.disabled=false; } };
-window.wamMedia=async function(path){ if(!path) return; const r=await sb.storage.from('wam-media').createSignedUrl(path,300); if(r.error){ toast(r.error.message,'err'); return; } window.open(r.data.signedUrl,'_blank'); };
-window.wamNewChat=function(){
-  const L=WAM.contacts.filter(wamEligible);
-  wamModal('Start a conversation',L.length?'<div class="cpm-search" style="max-width:none;margin-bottom:8px"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search CP" oninput="const q=this.value.toLowerCase();document.querySelectorAll(\'.wm-ncr\').forEach(e=>e.style.display=e.textContent.toLowerCase().includes(q)?\'\':\'none\')"></div>'
-    +'<div class="wm-pick" style="max-height:340px">'+L.map(c=>'<div class="wm-pk wm-ncr" onclick="wamNewChatGo('+c.id+')">'+wamAv(wamCpName(c),34)+'<div><b>'+wamE(wamCpName(c))+'</b><span>'+wamE((c.person?c.person+' · ':'')+wamNum(c.wa_number))+'</span></div></div>').join('')+'</div>'
-    +'<div class="wam-note">WhatsApp lets a business write first only with an approved template - you choose it next.</div>'
-    :'<div class="wam-note">No CP number has agreed to messages yet. Add numbers in Settings > Contacts.</div><button class="cpm-btn" onclick="wamModalClose();WAM.set=1;navTo(\'cp_monitor/w/'+WT.set+'\')">Go to Contacts</button>',520);
-};
-window.wamNewChatGo=async function(cid){ let c=WAM.convs.find(x=>x.contact_id===cid);
-  if(!c){ const r=await W().from('conversations').insert({contact_id:cid,assigned_to:state.email,status:'human_assigned'}).select().single(); if(r.error){ toast(r.error.message,'err'); return; } c=r.data; WAM.convs.unshift(c); }
-  wamModalClose(); await wamOpen(c.id); wamSendTemplate(c.id); };
 
-/* ================================================================ BUCKETS (4 Dec 2026) - each CP's stage, drag a card to move it */
+/* ================================================================ BUCKETS - each CP's stage, drag a card to move it */
 async function wamBuckets(b){
-  if(!WAM.buckets||!WAM.board){ b.innerHTML='<div class="card card-pad wm-empty" style="margin-top:14px"><i class="fa-solid fa-moon"></i> Buckets are set up tonight at 20:25 IST (no database changes in office hours). Every CP is placed in a column then, and can be dragged from there.</div>'; return; }
-  const q=WAM.bq.toLowerCase(), cards=WAM.board.filter(r=>!q||(r.name+' '+(r.firm||'')+' '+(r.projects||[]).join(' ')).toLowerCase().includes(q));
+  if(!WAM.buckets||!WAM.board){ b.innerHTML='<div class="card card-pad wm-empty" style="margin-top:14px"><i class="fa-solid fa-moon"></i> Buckets are not set up yet.</div>'; return; }
+  // 7 Dec 2026 (Ayush): executives' numbers are not in Buckets, only CPs
+  const q=WAM.bq.toLowerCase(), cards=WAM.board.filter(r=>!(r.contact_id&&(wamContact(r.contact_id)||{}).role==='Executive')).filter(r=>!q||(r.name+' '+(r.firm||'')+' '+(r.projects||[]).join(' ')).toLowerCase().includes(q));
   const cols=WAM.buckets.slice(); if(cards.some(r=>!r.bucket_id)) cols.unshift({id:0,name:'Not placed yet',about:'Drag each CP to its column',color:'#94a3b8'});
   const key=r=>r.partner_id?'p'+r.partner_id:'c'+r.contact_id;
   b.innerHTML='<div class="wm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search CP or project" value="'+wamE(WAM.bq)+'" oninput="WAM.bq=this.value;wamBuckets($(\'wamBody\'));const i=document.querySelector(\'#wamBody .cpm-search input\');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>'
-    +'<span class="cpm-sp"></span><span class="wam-sub"><i class="fa-regular fa-hand"></i> Drag a CP card to another column to move it. Every move is saved with who moved it.</span></div>'
+    +'<span class="wam-sub"><b>'+wamN(cards.length)+'</b> CPs in '+cols.length+' buckets</span><span class="cpm-sp"></span><span class="wam-sub"><i class="fa-regular fa-hand"></i> Drag a card to another bucket</span></div>'
     +'<div class="wm-board">'+cols.map(k=>{ const L=cards.filter(r=>(r.bucket_id||0)===k.id).sort((a,c)=>(c.bookings||0)-(a.bookings||0)||String(a.name).localeCompare(String(c.name)));
-      return '<div class="wm-col" data-b="'+k.id+'" ondragover="wamDragOver(event)" ondragleave="this.classList.remove(\'over\')" ondrop="wamDrop(event)">'
-        +'<div class="wm-colh" style="border-top-color:'+wamE(k.color)+'"><div><b>'+wamE(k.name)+'</b><span>'+wamE(k.about||'')+'</span></div><i style="background:'+wamE(k.color)+'1a;color:'+wamE(k.color)+'">'+L.length+'</i></div>'
+      return '<div class="wm-col" data-b="'+k.id+'" style="--bc:'+wamE(k.color)+'" ondragover="wamDragOver(event)" ondragleave="this.classList.remove(\'over\')" ondrop="wamDrop(event)">'
+        +'<div class="wm-colh"><div class="r1"><b>'+wamE(k.name)+'</b><i>'+L.length+'</i></div>'+(k.about?'<span>'+wamE(k.about)+'</span>':'')+'</div>'
         +'<div class="wm-cards">'+(L.map(r=>'<div class="wm-kc" draggable="true" data-k="'+key(r)+'" ondragstart="wamDragStart(event)" ondragend="this.classList.remove(\'drag\')" onclick="wamCardMenu(this,\''+key(r)+'\')">'
-          +'<div class="h">'+wamAv(r.name,30)+'<div><b>'+wamE(r.name)+'</b>'+(r.firm&&r.firm!==r.name?'<span>'+wamE(r.firm)+'</span>':'')+'</div></div>'
-          +'<div class="f">'+(r.is_sample?WAM_SAMPLE:'')+(r.bookings?'<span class="wm-tag g"><i class="fa-solid fa-house"></i> '+r.bookings+' booking'+(r.bookings===1?'':'s')+'</span>':'<span class="wm-tag">No bookings</span>')
-          +(r.last_booking?'<span class="wm-tag">Last '+wamE(fmtDateShort(r.last_booking))+'</span>':'')+(r.numbers?'<span class="wm-tag wa"><i class="fa-brands fa-whatsapp"></i> '+r.numbers+'</span>':'')+'</div>'
-          +((r.projects||[]).length?'<div class="p">'+wamE(r.projects.slice(0,3).join(' · '))+(r.projects.length>3?' +'+(r.projects.length-3):'')+'</div>':'')
+          +wamAv(r.name,30)+'<div class="b"><b>'+wamE(r.name)+'</b><span>'+wamE(r.contact_id?(wamFirm(wamContact(r.contact_id))||wamNum((wamContact(r.contact_id)||{}).wa_number)):(r.firm&&r.firm!==r.name?r.firm:((r.projects||[]).slice(0,2).join(' · ')||'No projects yet')))+'</span></div>'
+          +(r.bookings?'<em title="'+r.bookings+' booking'+(r.bookings===1?'':'s')+(r.last_booking?', last '+wamE(fmtDateShort(r.last_booking)):'')+'">'+r.bookings+'</em>':'')
           +'</div>').join('')||'<div class="wm-drop">Drop a CP here</div>')+'</div></div>'; }).join('')+'</div>';
 }
-window.wamDragStart=function(e){ e.dataTransfer.setData('text/plain',e.currentTarget.dataset.k); e.dataTransfer.effectAllowed='move'; e.currentTarget.classList.add('drag'); };
+// while a card is dragged, the board scrolls by itself when the pointer nears its left or right edge (and a column's list near its top or bottom)
+let WAM_DG=null;
+function wamDragMove(e){ if(WAM_DG){ WAM_DG.x=e.clientX; WAM_DG.y=e.clientY; } }
+function wamDragStop(){ if(!WAM_DG) return; clearInterval(WAM_DG.t); WAM_DG=null; document.removeEventListener('dragover',wamDragMove); document.removeEventListener('drop',wamDragStop); document.removeEventListener('dragend',wamDragStop); }
+function wamDragTick(){ const d=WAM_DG, bd=document.querySelector('.wm-board'); if(!d||!bd||d.x==null) return;
+  const r=bd.getBoundingClientRect(), z=90, sp=(dist)=>Math.ceil((1-Math.max(0,dist)/z)*22);
+  if(d.y>=r.top-30&&d.y<=r.bottom+30){ if(d.x<r.left+z) bd.scrollLeft-=sp(d.x-r.left); else if(d.x>r.right-z) bd.scrollLeft+=sp(r.right-d.x); }
+  const el=document.elementFromPoint(d.x,d.y), cl=el&&el.closest&&el.closest('.wm-cards');
+  if(cl){ const c=cl.getBoundingClientRect(); if(d.y<c.top+50) cl.scrollTop-=sp(d.y-c.top); else if(d.y>c.bottom-50) cl.scrollTop+=sp(c.bottom-d.y); } }
+window.wamDragStart=function(e){ cpmPopClose(); e.dataTransfer.setData('text/plain',e.currentTarget.dataset.k); e.dataTransfer.effectAllowed='move'; e.currentTarget.classList.add('drag');
+  wamDragStop(); WAM_DG={x:null,y:null,t:setInterval(wamDragTick,16)}; document.addEventListener('dragover',wamDragMove); document.addEventListener('drop',wamDragStop); document.addEventListener('dragend',wamDragStop); };
 window.wamDragOver=function(e){ e.preventDefault(); e.dataTransfer.dropEffect='move'; e.currentTarget.classList.add('over'); };
 window.wamDrop=function(e){ e.preventDefault(); const col=e.currentTarget; col.classList.remove('over'); const k=e.dataTransfer.getData('text/plain'), bid=+col.dataset.b; if(!k||!bid) return;
   wamMove(k[0]==='p'?+k.slice(1):null,k[0]==='c'?+k.slice(1):null,bid); };
@@ -337,35 +205,65 @@ window.wamMove=async function(pid,cid,bid){
   if(x.error){ r.bucket_id=old; toast(x.error.message,'err'); if(document.querySelector('.wm-board')) wamBuckets($('wamBody')); return; }
   toast(r.name+' moved to '+((WAM.buckets.find(k=>k.id===bid)||{}).name||''),'ok'); };
 // a click on a card: move it without dragging (phones), or open its chat
-window.wamCardMenu=function(el,k){ const r=WAM.board.find(x=>k[0]==='p'?x.partner_id===+k.slice(1):x.contact_id===+k.slice(1)); if(!r) return;
+window.wamCardMenu=function(el,k){ if(CPM_POP&&CPM_POP.btn===el){ cpmPopClose(); return; } const r=WAM.board.find(x=>k[0]==='p'?x.partner_id===+k.slice(1):x.contact_id===+k.slice(1)); if(!r) return;
   const cts=WAM.contacts.filter(c=>r.partner_id?c.partner_id===r.partner_id:c.id===r.contact_id), cv=WAM.convs.find(c=>cts.some(x=>x.id===c.contact_id));
-  cpmPopShow(el,'<div class="cpm-ph">'+wamE(r.name)+'</div>'+(r.moved_by?'<div class="wam-sub" style="padding:0 10px 6px">In this column since '+wamE(fmtDateShort(r.moved_at))+' · '+wamE(String(r.moved_by).split('@')[0])+'</div>':'')
-    +(cv?'<div class="cpm-po" onclick="cpmPopClose();navTo(\'cp_monitor/w/1/'+cv.id+'\')"><i class="fa-brands fa-whatsapp" style="margin:0;color:#16a34a"></i> Open the chat</div>':'')
-    +'<div class="cpm-ph" style="font-size:11px">Move to</div>'+WAM.buckets.filter(b=>b.id!==r.bucket_id).map(b=>'<div class="cpm-po" onclick="cpmPopClose();wamMove('+(r.partner_id||'null')+','+(r.contact_id||'null')+','+b.id+')"><span class="wm-dotc" style="background:'+wamE(b.color)+'"></span>'+wamE(b.name)+'</div>').join(''),260); };
+  cpmPopShow(el,'<div class="cpm-ph">'+wamE(r.name)+'</div>'+(r.moved_by?'<div class="wam-sub" style="padding:0 10px 6px">In this bucket since '+wamE(fmtDateShort(r.moved_at))+' · '+wamE(String(r.moved_by).split('@')[0])+'</div>':'')
+    +(cv?'<div class="cpm-po" onclick="cpmPopClose();navTo(\'cp_monitor/w/'+WT.inbox+'/'+cv.id+'\')"><i class="fa-brands fa-whatsapp" style="margin:0;color:#16a34a"></i> Open the chat</div>':'')
+    +'<div class="cpm-ph" style="font-size:11px">Move to</div>'+WAM.buckets.filter(b=>b.id!==r.bucket_id).map(b=>'<div class="cpm-po" onclick="cpmPopClose();wamMove('+(r.partner_id||'null')+','+(r.contact_id||'null')+','+b.id+')"><span class="wm-dotc" style="background:'+wamE(b.color)+'"></span>'+wamE(b.name)+'</div>').join(''),260); CPM_POP={btn:el}; };
 
-/* ================================================================ TEMPLATES */
+/* ================================================================ TEMPLATES (7 Dec 2026: Send / Schedule / Repeat start from each template) */
 const WAM_TST={draft:['Draft','#64748b','#f1f5f9'],submitted:['Waiting for Meta','#b45309','#fffbeb'],approved:['Approved','#15803d','#f0fdf4'],rejected:['Rejected','#b91c1c','#fef2f2'],paused:['Paused by Meta','#b45309','#fffbeb'],disabled:['Disabled','#64748b','#f1f5f9']};
 const WAM_TF=[['all','All'],['approved','Approved'],['submitted','Waiting for Meta'],['draft','Drafts'],['rejected','Rejected']];
 async function wamTemplates(b,seg){
-  if(seg&&seg[0]) return wamTplEdit(b,seg[0]==='new'?null:+seg[0]);
-  if(!WAM.tstat){ b.innerHTML=WAM_LOAD; const m=await wamAll(()=>W().from('messages').select('template_id,status,delivered_at,read_at,clicked_at,replied_at').eq('direction','out').not('template_id','is',null).order('id'));
-    WAM.tstat={}; const g={}; m.forEach(x=>(g[x.template_id]=g[x.template_id]||[]).push(x)); Object.keys(g).forEach(k=>WAM.tstat[k]=wamStats(g[k])); }
-  const f=WAM.tf, q=f.q.toLowerCase();
+  const s0=seg&&seg[0];
+  if(s0==='send') return wamSendPage(b,+seg[1],seg[2],seg[3]?+seg[3]:null);
+  if(s0==='run') return wamCampDetail(b,+seg[1]);
+  if(s0) return wamTplEdit(b,s0==='new'?null:+s0);
+  if(!WAM.tstat||!WAM.cstat){ b.innerHTML=WAM_LOAD;
+    const [m,cm]=await Promise.all([wamAll(()=>W().from('messages').select('template_id,status,delivered_at,read_at,clicked_at,replied_at').eq('direction','out').not('template_id','is',null).order('id')),
+      wamAll(()=>W().from('messages').select('campaign_id,status,delivered_at,read_at,clicked_at,replied_at').not('campaign_id','is',null).order('id'))]);
+    WAM.tstat={}; const g={}; m.forEach(x=>(g[x.template_id]=g[x.template_id]||[]).push(x)); Object.keys(g).forEach(k=>WAM.tstat[k]=wamStats(g[k]));
+    WAM.cstat={}; const h={}; cm.forEach(x=>(h[x.campaign_id]=h[x.campaign_id]||[]).push(x)); Object.keys(h).forEach(k=>WAM.cstat[k]=wamStats(h[k])); }
+  const f=WAM.tf, q=f.q.toLowerCase(), pick=WAM.pickFor?wamContact(WAM.pickFor):null;
   const T=WAM.templates.filter(t=>(f.st==='all'||t.status===f.st||(f.st==='submitted'&&t.status==='paused'))&&(!q||(t.name+' '+t.body).toLowerCase().includes(q)));
-  b.innerHTML='<div class="wm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search templates" value="'+wamE(f.q)+'" oninput="WAM.tf.q=this.value;wamTemplates($(\'wamBody\'));const i=document.querySelector(\'#wamBody .cpm-search input\');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>'
+  const KB=[['adhoc','fa-solid fa-paper-plane','Send'],['scheduled','fa-regular fa-calendar','Schedule'],['recurring','fa-solid fa-rotate','Repeat']];
+  b.innerHTML=(pick?'<div class="wm-help"><i class="fa-regular fa-paper-plane"></i><div>Choose the template for <b>'+wamE(wamCpName(pick))+'</b> and press <b>Send</b> on it. <a style="cursor:pointer;font-weight:700;margin-left:6px" onclick="WAM.pickFor=null;wamTemplates($(\'wamBody\'))">Cancel</a></div></div>':'')
+    +'<div class="wm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search templates" value="'+wamE(f.q)+'" oninput="WAM.tf.q=this.value;wamTemplates($(\'wamBody\'));const i=document.querySelector(\'#wamBody .cpm-search input\');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>'
     +'<div class="wm-chips">'+WAM_TF.map(x=>{ const n=x[0]==='all'?WAM.templates.length:WAM.templates.filter(t=>t.status===x[0]).length; return '<button class="'+(f.st===x[0]?'on':'')+'" onclick="WAM.tf.st=\''+x[0]+'\';wamTemplates($(\'wamBody\'))">'+x[1]+' <b>'+n+'</b></button>'; }).join('')+'</div>'
-    +'<span class="cpm-sp"></span>'+(WAM.templates.some(t=>(t.status==='submitted'||t.status==='paused')&&!t.is_sample)?'<button class="cpm-btn" onclick="wamTplSync(this)"><i class="fa-solid fa-rotate"></i> Check Meta</button>':'')
+    +'<span class="cpm-sp"></span>'+(WAM.templates.some(t=>t.status==='submitted'||t.status==='paused')?'<button class="cpm-btn" onclick="wamTplSync(this)"><i class="fa-solid fa-rotate"></i> Check Meta</button>':'')
     +'<button class="cpm-btn wam-pri" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'/new\')"><i class="fa-solid fa-plus"></i> New template</button></div>'
-    +'<div class="wm-help"><i class="fa-solid fa-circle-info"></i> A template is a message Meta has checked. Only <b>approved</b> templates can start a chat with a CP or be sent to many CPs at once.</div>'
-    +(T.length?'<div class="wm-tgrid">'+T.map(t=>{ const s=WAM.tstat[t.id];
+    +(T.length?'<div class="wm-tgrid">'+T.map(t=>{ const s=WAM.tstat[t.id], ok=t.status==='approved';
       return '<div class="wm-tc" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'/'+t.id+'\')"><div class="wm-tcp">'+wamBubble(t)+'</div>'
         +'<div class="wm-tcb"><div class="n"><b title="'+wamE(t.name)+'">'+wamE(t.name)+'</b>'+wamChip(WAM_TST,t.status)+'</div>'
-        +'<div class="m"><span>'+(t.category==='UTILITY'?'Information':'Promotional')+'</span>'+(t.is_sample?WAM_SAMPLE:'')+(s?'<span class="st"><i class="fa-solid fa-paper-plane"></i> '+wamN(s.sent)+' · <i class="fa-solid fa-check-double"></i> '+wamPct(s.read,s.del)+'</span>':'<span class="st">Not sent yet</span>')+'</div>'
-        +(t.rejected_reason?'<div class="r">'+wamE(t.rejected_reason)+'</div>':'')+'</div></div>'; }).join('')+'</div>'
-      :'<div class="card card-pad wm-empty">'+(WAM.templates.length?'No template here':'No templates yet. Click New template.')+'</div>');
+        +'<div class="m">'+(s?'<span class="st"><i class="fa-solid fa-paper-plane"></i> '+wamN(s.sent)+' · <i class="fa-solid fa-check-double"></i> '+wamPct(s.read,s.del)+'</span>':'<span class="st">Not sent yet</span>')+'</div>'
+        +(t.rejected_reason?'<div class="r">'+wamE(t.rejected_reason)+'</div>':'')
+        +(ok?'<div class="wm-tact">'+KB.map(k=>'<button onclick="event.stopPropagation();wamGoSend('+t.id+',\''+k[0]+'\')"><i class="'+k[1]+'"></i> '+k[2]+'</button>').join('')+'</div>'
+          :'<div class="wm-tact off">'+(t.status==='draft'||t.status==='rejected'?'Open it, finish it and submit it to Meta':'Send, Schedule and Repeat open when Meta approves it')+'</div>')+'</div></div>'; }).join('')+'</div>'
+      :'<div class="card card-pad wm-empty">'+(WAM.templates.length?'No template here':'No templates yet. Click New template.')+'</div>')
+    +wamSendsBox();
 }
+window.wamGoSend=function(tid,kind){ navTo('cp_monitor/w/'+WT.tpl+'/send/'+tid+'/'+kind); };
+// every send, schedule and repeat that was made from a template
+// every send, schedule and repeat that was made from a template
+const WAM_CF_=[['all','All'],['active','On'],['paused','Paused'],['completed','Done']];
+function wamSendsBox(){
+  const C=WAM.campaigns.filter(c=>WAM.cf==='all'||c.status===WAM.cf);
+  if(!WAM.campaigns.length) return '';
+  return '<div class="wm-bar" style="margin-top:24px"><b style="font-size:15px">Sends, schedules and repeats</b><div class="wm-chips">'+WAM_CF_.map(x=>{ const n=x[0]==='all'?WAM.campaigns.length:WAM.campaigns.filter(c=>c.status===x[0]).length; return '<button class="'+(WAM.cf===x[0]?'on':'')+'" onclick="WAM.cf=\''+x[0]+'\';wamTemplates($(\'wamBody\'))">'+x[1]+' <b>'+n+'</b></button>'; }).join('')+'</div></div>'
+    +(C.length?'<div class="cpm-tw"><table class="cpm-t wm-ct"><thead><tr><th>What</th><th>To</th><th>When</th><th>Next</th><th class="n">Sent</th><th class="n">Read</th><th class="n">Replied</th><th>Status</th><th></th></tr></thead><tbody>'
+      +C.map(c=>{ const t=WAM.templates.find(x=>x.id===c.template_id), s=WAM.cstat[c.id], k=WAM_KIND.find(x=>x[0]===c.kind)||WAM_KIND[0];
+        return '<tr><td style="cursor:pointer" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'/run/'+c.id+'\')"><div class="wm-tn">'+wamThumb(t,36)+'<div><b>'+wamE(t?t.name:'No template')+'</b><span>'+wamE(c.name)+'</span></div></div></td>'
+          +'<td>'+wamE(wamAudText(c.audience))+'<div class="wam-sub">'+wamAudience(c.audience).length+' numbers</div></td><td><i class="'+k[1]+'" style="color:#0f766e;margin-right:5px"></i>'+wamE(wamWhen(c))+'</td>'
+          +'<td>'+(c.status==='active'&&c.next_run_at?wamE(wamTime(c.next_run_at))+(c.skip_next?' <span class="wam-sub">(skipped)</span>':''):'—')+'</td>'
+          +'<td class="n">'+(s?wamN(s.sent):'—')+'</td><td class="n">'+(s?wamPct(s.read,s.del):'—')+'</td><td class="n">'+(s?wamPct(s.rep,s.read):'—')+'</td><td>'+wamChip(WAM_CST,c.status)+'</td>'
+          +'<td style="text-align:right;white-space:nowrap">'+wamCampActs(c)+'</td></tr>'; }).join('')+'</tbody></table></div>'
+      :'<div class="card card-pad wm-empty">Nothing here</div>');
+}
+
+/* ---------------------------------------------------------------- the template editor: name, picture, message, buttons */
 let WAM_T=null;
 const WAM_HT=[['none','fa-solid fa-ban','None','Text only'],['image','fa-regular fa-image','Photo','JPG or PNG, 5 MB'],['video','fa-solid fa-video','Video','MP4, 16 MB'],['document','fa-solid fa-file-pdf','PDF','Brochure, price list'],['text','fa-solid fa-heading','Title','Bold line on top']];
+const WAM_BT={quick_reply:['fa-solid fa-reply','Quick reply'],url:['fa-solid fa-arrow-up-right-from-square','Website link'],phone:['fa-solid fa-phone','Call']};
 async function wamTplEdit(b,id){
   const t=id?WAM.templates.find(x=>x.id===id):null;
   if(id&&!t){ b.innerHTML='<div class="card card-pad">Template not found</div>'; return; }
@@ -374,26 +272,21 @@ async function wamTplEdit(b,id){
   if(WAM_T.header_media&&!/^asset:/.test(WAM_T.header_media)&&!WAM_T.mediaUrl){ const r=await sb.storage.from('wam-media').createSignedUrl(WAM_T.header_media,3600); if(!r.error) WAM_T.mediaUrl=r.data.signedUrl; }
   const ro=(WAM_T.status!=='draft'&&WAM_T.status!=='rejected')||WAM_T.is_sample;
   const step=(n,t,s)=>'<div class="wm-step"><i>'+n+'</i><div><b>'+t+'</b>'+(s?'<span>'+s+'</span>':'')+'</div></div>';
-  b.innerHTML='<div class="wm-bar"><button class="cpm-btn" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'\')"><i class="fa-solid fa-arrow-left"></i> All templates</button><b style="font-size:15px">'+(id?wamE(WAM_T.name):'New template')+'</b>'+wamChip(WAM_TST,WAM_T.status)+(WAM_T.is_sample?WAM_SAMPLE:'')
+  b.innerHTML='<div class="wm-bar"><button class="cpm-btn" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'\')"><i class="fa-solid fa-arrow-left"></i> All templates</button><b style="font-size:15px">'+(id?wamE(WAM_T.name):'New template')+'</b>'+wamChip(WAM_TST,WAM_T.status)
     +'<span class="cpm-sp"></span>'+(id&&WAM_T.status==='draft'&&!WAM_T.is_sample?'<button class="cpm-btn" style="color:#b91c1c" onclick="wamTplDel('+id+')"><i class="fa-regular fa-trash-can"></i> Delete draft</button>':'')
     +(id?'<button class="cpm-btn" onclick="wamTplCopy()"><i class="fa-regular fa-copy"></i> Make a copy</button>':'')+'</div>'
-    +(WAM_T.is_sample?'<div class="wm-help warn"><i class="fa-solid fa-flask"></i> Sample template - it shows how a template looks. Make a copy to turn it into a real one.</div>'
-      :ro?'<div class="wm-help"><i class="fa-solid fa-lock"></i> This template is with Meta ('+wamE((WAM_TST[WAM_T.status]||[''])[0])+'), so it cannot be changed. Use <b>Make a copy</b> to change it.</div>':'')
+    +(ro?'<div class="wm-help"><i class="fa-solid fa-lock"></i> This template is with Meta ('+wamE((WAM_TST[WAM_T.status]||[''])[0])+'), so it cannot be changed. Use <b>Make a copy</b> to change it.</div>':'')
     +(WAM_T.status==='rejected'&&WAM_T.rejected_reason?'<div class="wm-help warn"><i class="fa-solid fa-triangle-exclamation"></i> Meta said: '+wamE(WAM_T.rejected_reason)+' - change it and submit again.</div>':'')
     +'<div class="wam-tpl"><div class="wm-form'+(ro?' ro':'')+'">'
-    +step(1,'Name and type')
-    +'<div class="wm-fb"><label class="wam-l">Template name <span>for your team - lower case, e.g. gurukul_school_launch</span></label><input id="wtName" class="wam-in" placeholder="e.g. Gurukul school launch" value="'+wamE(WAM_T.name)+'" oninput="WAM_T.name=this.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,\'_\').replace(/^_+/,\'\');this.value=WAM_T.name;wamTplChk()">'
-    +'<div class="wm-cat">'+[['MARKETING','fa-solid fa-bullhorn','Promotional','Launches, offers, invites, brochures'],['UTILITY','fa-solid fa-circle-info','Information','Reminders, updates, payouts']].map(c=>'<button data-c="'+c[0]+'" class="'+(WAM_T.category===c[0]?'on':'')+'" onclick="WAM_T.category=\''+c[0]+'\';wamTplRe()"><i class="'+c[1]+'"></i><b>'+c[2]+'</b><span>'+c[3]+'</span></button>').join('')+'</div>'
-    +'<label class="wam-l">Language</label><select class="wam-in" style="max-width:220px" onchange="WAM_T.language=this.value">'+[['en','English'],['en_US','English (US)'],['hi','Hindi'],['bn','Bengali']].map(c=>'<option value="'+c[0]+'"'+(WAM_T.language===c[0]?' selected':'')+'>'+c[1]+'</option>').join('')+'</select></div>'
-    +step(2,'Picture on top','Optional - a photo gets far more reads')
+    +step(1,'Name')
+    +'<div class="wm-fb"><input id="wtName" class="wam-in" placeholder="e.g. gurukul_school_launch" value="'+wamE(WAM_T.name)+'" oninput="WAM_T.name=this.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,\'_\').replace(/^_+/,\'\');this.value=WAM_T.name;wamTplChk()"></div>'
+    +step(2,'Picture on top','Optional')
     +'<div class="wm-fb"><div class="wm-ht" id="wtHseg">'+WAM_HT.map(h=>'<button data-h="'+h[0]+'" class="'+(WAM_T.header_type===h[0]?'on':'')+'" onclick="WAM_T.header_type=\''+h[0]+'\';wamTplRe()"><i class="'+h[1]+'"></i><b>'+h[2]+'</b><span>'+h[3]+'</span></button>').join('')+'</div><div id="wtHead"></div></div>'
     +step(3,'Message')
     +'<div class="wm-fb"><div class="wm-tb2"><button title="Bold" onclick="wamTplWrap(\'*\')"><b>B</b></button><button title="Italic" onclick="wamTplWrap(\'_\')"><i>I</i></button><button title="Strike" onclick="wamTplWrap(\'~\')"><s>S</s></button><span></span><em>Add a detail that changes for each CP:</em>'+WAM_FIELDS.map(f=>'<button class="wm-fld" onclick="wamTplVar(\''+f[0]+'\')"><i class="fa-solid fa-plus"></i> '+f[1]+'</button>').join('')+'</div>'
-    +'<textarea id="wtBody" class="wam-in wm-ta" rows="7" maxlength="1024" placeholder="Hello {{1}}, …" oninput="WAM_T.body=this.value;wamTplPrev()">'+wamE(WAM_T.body)+'</textarea><div class="wm-cnt" id="wtCnt"></div><div id="wtVars"></div>'
-    +'<label class="wam-l">Small grey line at the bottom <span>optional, 60 characters</span></label><input class="wam-in" maxlength="60" placeholder="e.g. The Jain Group · Your Dream. Our Commitment." value="'+wamE(WAM_T.footer||'')+'" oninput="WAM_T.footer=this.value;wamTplPrev()"></div>'
-    +step(4,'Buttons','Optional - what the CP can tap')
-    +'<div class="wm-fb"><div id="wtBtns"></div><div class="wm-addb"><button onclick="wamTplBtn(\'url\')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Website</button><button onclick="wamTplBtn(\'phone\')"><i class="fa-solid fa-phone"></i> Call us</button><button onclick="wamTplBtn(\'quick_reply\')"><i class="fa-solid fa-reply"></i> Quick reply</button></div>'
-    +'<div class="wam-sub">Up to 10 buttons: 2 website, 1 call. Website taps are counted by JainE (who tapped, when).</div></div>'
+    +'<textarea id="wtBody" class="wam-in wm-ta" rows="7" maxlength="1024" placeholder="Hello {{1}}, …" oninput="WAM_T.body=this.value;wamTplPrev()">'+wamE(WAM_T.body)+'</textarea><div class="wm-cnt" id="wtCnt"></div><div id="wtVars"></div></div>'
+    +step(4,'Buttons','Optional')
+    +'<div class="wm-fb"><div id="wtBtns"></div></div>'
     +'</div><div class="wam-prevw"><div class="wm-ptitle">How the CP sees it</div><div class="wm-phone"><div class="wm-phh"><i class="fa-solid fa-arrow-left"></i>'+wamAv('J',26)+'<div><b>The Jain Group</b><span>Business account</span></div></div><div id="wtPrev"></div></div>'
     +'<div class="wm-chk" id="wtChk"></div>'
     +(ro?'':'<div class="wm-acts"><button class="cpm-btn" onclick="wamTplSave()"><i class="fa-regular fa-floppy-disk"></i> Save draft</button><button class="cpm-btn wam-pri" onclick="wamTplSubmit()"><i class="fa-solid fa-paper-plane"></i> Submit to Meta</button></div>')
@@ -403,16 +296,35 @@ async function wamTplEdit(b,id){
 window.wamTplRe=function(){
   const H=$('wtHead'); if(!H) return; const ht=WAM_T.header_type;
   document.querySelectorAll('#wtHseg button').forEach(b=>b.classList.toggle('on',b.getAttribute('data-h')===ht));
-  document.querySelectorAll('.wm-cat button').forEach(b=>b.classList.toggle('on',b.getAttribute('data-c')===WAM_T.category));
-  H.innerHTML=ht==='none'?'':ht==='text'?'<input class="wam-in" style="margin-top:10px" maxlength="60" placeholder="Title (60 characters)" value="'+wamE(WAM_T.header_text||'')+'" oninput="WAM_T.header_text=this.value;wamTplPrev()">'
+  H.innerHTML=ht==='none'?'':ht==='text'?'<input class="wam-in" style="margin-top:10px" maxlength="60" placeholder="Title (60 characters)" value="'+wamE(WAM_T.header_text||'')+'" oninput="WAM_T.header_text=this.value;wamTplPrev(true)">'
     :'<label class="wm-drop2"><input type="file" hidden accept="'+(ht==='image'?'image/jpeg,image/png':ht==='video'?'video/mp4':'application/pdf')+'" onchange="wamTplMedia(this)">'
       +(WAM_T.header_media_name?'<i class="fa-solid fa-circle-check" style="color:#16a34a"></i><b>'+wamE(WAM_T.header_media_name)+'</b><span>Click to replace</span>':'<i class="fa-solid fa-cloud-arrow-up"></i><b>Click to upload the '+(ht==='document'?'PDF':ht==='image'?'photo':'video')+'</b><span>'+(ht==='image'?'JPG or PNG, up to 5 MB':ht==='video'?'MP4, up to 16 MB':'PDF, up to 100 MB')+'</span>')+'</label>';
-  const ic={url:'fa-solid fa-arrow-up-right-from-square',phone:'fa-solid fa-phone',quick_reply:'fa-solid fa-reply'}, lb={url:'Website',phone:'Call us',quick_reply:'Quick reply'};
-  $('wtBtns').innerHTML=(WAM_T.buttons||[]).map((x,i)=>'<div class="wm-btnr"><span class="k"><i class="'+ic[x.type]+'"></i> '+lb[x.type]+'</span><input class="wam-in" maxlength="25" placeholder="Button text, e.g. '+(x.type==='url'?'View project':x.type==='phone'?'Call CP Team':'Interested')+'" value="'+wamE(x.text||'')+'" oninput="WAM_T.buttons['+i+'].text=this.value;wamTplPrev()">'
-    +(x.type==='url'?'<input class="wam-in" placeholder="https://thejaingroup.com/…" value="'+wamE(x.url||'')+'" oninput="WAM_T.buttons['+i+'].url=this.value;wamTplChk()">':x.type==='phone'?'<input class="wam-in" placeholder="+91 …" value="'+wamE(x.phone||'')+'" oninput="WAM_T.buttons['+i+'].phone=this.value;wamTplChk()">':'<span></span>')
-    +'<button class="wm-ib" title="Remove" onclick="WAM_T.buttons.splice('+i+',1);wamTplRe()"><i class="fa-solid fa-xmark"></i></button></div>').join('');
+  wamTplBtns();
   wamTplPrev();
 };
+/* buttons: any mix of quick replies, website links and a call, in any order WhatsApp accepts (the two kinds each stay together) */
+function wamBtnGroup(x){ return x.type==='quick_reply'?'q':'c'; }
+function wamBtnsOrdered(bs){ let n=0; for(let i=1;i<bs.length;i++) if(wamBtnGroup(bs[i])!==wamBtnGroup(bs[i-1])) n++; return n<=1; }
+function wamBtnLimit(bs,type,skip){ const o=bs.filter((x,i)=>i!==skip);
+  if(o.length>=10) return 'Up to 10 buttons';
+  if(type==='url'&&o.filter(x=>x.type==='url').length>=2) return 'At most 2 website links';
+  if(type==='phone'&&o.some(x=>x.type==='phone')) return 'Only 1 call button'; return ''; }
+window.wamTplBtns=function(){ const E=$('wtBtns'); if(!E) return; const bs=WAM_T.buttons||(WAM_T.buttons=[]);
+  const row=(x,i)=>'<div class="wm-btnr"><div class="mv"><button title="Move up"'+(i?'':' disabled')+' onclick="wamTplBtnMv('+i+',-1)"><i class="fa-solid fa-chevron-up"></i></button><button title="Move down"'+(i<bs.length-1?'':' disabled')+' onclick="wamTplBtnMv('+i+',1)"><i class="fa-solid fa-chevron-down"></i></button></div>'
+    +'<select class="wam-in" onchange="wamTplBtnType('+i+',this.value)">'+Object.keys(WAM_BT).map(k=>'<option value="'+k+'"'+(x.type===k?' selected':'')+'>'+WAM_BT[k][1]+'</option>').join('')+'</select>'
+    +'<input class="wam-in" maxlength="25" placeholder="Text on the button, e.g. '+(x.type==='url'?'View project':x.type==='phone'?'Call CP Team':'Interested')+'" value="'+wamE(x.text||'')+'" oninput="WAM_T.buttons['+i+'].text=this.value;wamTplPrev(true)">'
+    +(x.type==='url'?'<input class="wam-in" placeholder="https://thejaingroup.com/…" value="'+wamE(x.url||'')+'" oninput="WAM_T.buttons['+i+'].url=this.value;wamTplChk()">':x.type==='phone'?'<input class="wam-in" placeholder="+91 …" value="'+wamE(x.phone||'')+'" oninput="WAM_T.buttons['+i+'].phone=this.value;wamTplChk()">':'<span class="wam-sub">The CP taps it to answer you</span>')
+    +'<div class="act"><button title="Make a copy" onclick="wamTplBtnDup('+i+')"><i class="fa-regular fa-copy"></i></button><button title="Remove" onclick="WAM_T.buttons.splice('+i+',1);wamTplRe()"><i class="fa-solid fa-xmark"></i></button></div></div>';
+  E.innerHTML=bs.map(row).join('')
+    +(wamBtnsOrdered(bs)?'':'<div class="wm-bwarn"><i class="fa-solid fa-triangle-exclamation"></i> WhatsApp needs the quick replies together and the links / calls together. <button onclick="wamTplBtnTidy()">Tidy the order</button></div>')
+    +'<div class="wm-addb">'+Object.keys(WAM_BT).map(k=>'<button onclick="wamTplBtn(\''+k+'\')"><i class="'+WAM_BT[k][0]+'"></i> '+WAM_BT[k][1]+'</button>').join('')+'</div>'; };
+window.wamTplBtn=function(type){ const bs=WAM_T.buttons||(WAM_T.buttons=[]), e=wamBtnLimit(bs,type,-1); if(e) return toast(e,'warn');
+  const nb={type,text:''}; let at=-1; bs.forEach((x,i)=>{ if(wamBtnGroup(x)===wamBtnGroup(nb)) at=i; });
+  if(at<0) bs.push(nb); else bs.splice(at+1,0,nb); wamTplRe(); };
+window.wamTplBtnMv=function(i,d){ const bs=WAM_T.buttons, j=i+d; if(j<0||j>=bs.length) return; const x=bs[i]; bs[i]=bs[j]; bs[j]=x; wamTplRe(); };
+window.wamTplBtnDup=function(i){ const bs=WAM_T.buttons, x=bs[i], e=wamBtnLimit(bs,x.type,-1); if(e) return toast(e,'warn'); bs.splice(i+1,0,JSON.parse(JSON.stringify(x))); wamTplRe(); };
+window.wamTplBtnType=function(i,type){ const bs=WAM_T.buttons, e=wamBtnLimit(bs,type,i); if(e){ toast(e,'warn'); wamTplRe(); return; } bs[i].type=type; wamTplRe(); };
+window.wamTplBtnTidy=function(){ const bs=WAM_T.buttons, g=wamBtnGroup(bs[0]); WAM_T.buttons=bs.filter(x=>wamBtnGroup(x)===g).concat(bs.filter(x=>wamBtnGroup(x)!==g)); wamTplRe(); };
 window.wamTplWrap=function(ch){ const ta=$('wtBody'); if(!ta) return; const a=ta.selectionStart, z=ta.selectionEnd, s=ta.value.slice(a,z)||'text';
   ta.value=ta.value.slice(0,a)+ch+s+ch+ta.value.slice(z); WAM_T.body=ta.value; ta.focus(); ta.setSelectionRange(a+1,a+1+s.length); wamTplPrev(); };
 window.wamTplMedia=async function(inp){ const f=inp.files[0]; if(!f) return; const lim=WAM_T.header_type==='image'?5:WAM_T.header_type==='video'?16:100;
@@ -423,16 +335,14 @@ window.wamTplMedia=async function(inp){ const f=inp.files[0]; if(!f) return; con
 window.wamTplVar=function(field){ const ta=$('wtBody'); const used=(WAM_T.body.match(/\{\{(\d+)\}\}/g)||[]).map(x=>+x.replace(/\D/g,'')); const n=(used.length?Math.max.apply(null,used):0)+1;
   const tag='{{'+n+'}}', p=ta.selectionStart||ta.value.length; ta.value=ta.value.slice(0,p)+tag+ta.value.slice(p); WAM_T.body=ta.value;
   WAM_T.variables=(WAM_T.variables||[]).filter(v=>v.n!==n).concat([{n,field,sample:field==='custom'?'':wamSampleFor(field)}]); wamTplPrev(); ta.focus(); };
-window.wamTplBtn=function(type){ const bs=WAM_T.buttons||(WAM_T.buttons=[]);
-  if(bs.length>=10) return toast('Up to 10 buttons','warn'); if(type==='url'&&bs.filter(x=>x.type==='url').length>=2) return toast('At most 2 website buttons','warn'); if(type==='phone'&&bs.some(x=>x.type==='phone')) return toast('Only 1 call button','warn');
-  bs.push({type,text:''}); wamTplRe(); };
-window.wamTplPrev=function(){
+window.wamTplPrev=function(keepVars){
   const P=$('wtPrev'); if(!P) return;
   const used=(WAM_T.body.match(/\{\{(\d+)\}\}/g)||[]).map(x=>+x.replace(/\D/g,''));
   WAM_T.variables=(WAM_T.variables||[]).filter(v=>used.indexOf(v.n)!==-1);
   used.forEach(n=>{ if(!WAM_T.variables.some(v=>v.n===n)) WAM_T.variables.push({n,field:'custom',sample:''}); });
   WAM_T.variables.sort((a,b)=>a.n-b.n);
-  const V=$('wtVars'); if(V) V.innerHTML=WAM_T.variables.length?'<div class="wm-vars"><div class="h"><span>In the text</span><span>Filled with</span><span>Example Meta will see</span></div>'+WAM_T.variables.map((v,i)=>'<div><b>{{'+v.n+'}}</b><select class="wam-in" onchange="WAM_T.variables['+i+'].field=this.value;if(!WAM_T.variables['+i+'].sample&&this.value!==\'custom\')WAM_T.variables['+i+'].sample=wamSampleFor(this.value);wamTplPrev()">'+WAM_FIELDS.map(f=>'<option value="'+f[0]+'"'+(v.field===f[0]?' selected':'')+'>'+f[1]+'</option>').join('')+'</select><input class="wam-in" placeholder="e.g. '+wamE(wamSampleFor(v.field))+'" value="'+wamE(v.sample||'')+'" oninput="WAM_T.variables['+i+'].sample=this.value;wamTplPrev(true)"></div>').join('')+'</div>':'';
+  const V=$('wtVars'); if(V&&!keepVars) V.innerHTML=WAM_T.variables.length?'<div class="wm-vars"><div class="h"><span>In the text</span><span>Filled with</span><span>Example</span></div>'+WAM_T.variables.map((v,i)=>'<div><b>{{'+v.n+'}}</b><select class="wam-in" onchange="WAM_T.variables['+i+'].field=this.value;if(!WAM_T.variables['+i+'].sample&&this.value!==\'custom\')WAM_T.variables['+i+'].sample=wamSampleFor(this.value);wamTplPrev()">'+WAM_FIELDS.map(f=>'<option value="'+f[0]+'"'+(v.field===f[0]?' selected':'')+'>'+f[1]+'</option>').join('')+'</select><input class="wam-in" placeholder="e.g. '+wamE(wamSampleFor(v.field))+'" value="'+wamE(v.sample||'')+'" oninput="WAM_T.variables['+i+'].sample=this.value;wamTplPrev(true)"></div>').join('')+'</div>':'';
+  if(V&&keepVars&&!WAM_T.variables.length) V.innerHTML='';
   const C=$('wtCnt'); if(C) C.textContent=(WAM_T.body||'').length+' / 1024';
   P.innerHTML=wamBubble(WAM_T,{img:WAM_T.mediaUrl||'',time:new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})});
   wamTplChk();
@@ -442,19 +352,21 @@ window.wamTplCopy=function(){ const t=JSON.parse(JSON.stringify(WAM_T)); delete 
   let n=(t.name||'template')+'_copy', i=2; while(WAM.templates.some(x=>x.name===n)) n=t.name+'_copy'+i++; t.name=n;
   navTo('cp_monitor/w/'+WT.tpl+'/new'); setTimeout(()=>{ WAM_T=Object.assign(WAM_T||{},t); WAM_T.mediaUrl=null; const e=$('wtName'); if(e){ e.value=t.name; const ta=$('wtBody'); if(ta) ta.value=t.body; wamTplRe(); } },60); };
 function wamTplCheck(){ const L=wamTplList(); const bad=L.find(x=>!x[1]); return bad?bad[2]:''; }
-function wamTplList(){ const t=WAM_T, L=[];
+function wamTplList(){ const t=WAM_T, L=[], bs=t.buttons||[];
   L.push(['Name',/^[a-z0-9_]{1,512}$/.test(t.name||'')&&!WAM.templates.some(x=>x.name===t.name&&x.id!==t.id),!t.name?'Give the template a name':'Another template already has this name']);
   if(['image','video','document'].includes(t.header_type)) L.push([t.header_type==='document'?'PDF uploaded':t.header_type==='image'?'Photo uploaded':'Video uploaded',!!t.header_media,'Upload the '+(t.header_type==='document'?'PDF':t.header_type)]);
   if(t.header_type==='text') L.push(['Title written',!!String(t.header_text||'').trim(),'Write the title']);
   L.push(['Message written',!!String(t.body||'').trim(),'Write the message']);
   if((t.variables||[]).length) L.push(['Examples for each detail',(t.variables||[]).every(v=>String(v.sample||'').trim()),'Meta needs an example for every detail - fill the examples under the message']);
-  if((t.buttons||[]).length) L.push(['Buttons complete',(t.buttons||[]).every(x=>String(x.text||'').trim()&&(x.type!=='url'||/^https?:\/\/\S+\.\S+/.test(x.url||''))&&(x.type!=='phone'||/^\+?\d{10,15}$/.test(String(x.phone||'').replace(/[\s-]/g,'')))),'Every button needs its text, and a full link (https://…) or phone number']);
+  if(bs.length){ L.push(['Buttons complete',bs.every(x=>String(x.text||'').trim()&&(x.type!=='url'||/^https?:\/\/\S+\.\S+/.test(x.url||''))&&(x.type!=='phone'||/^\+?\d{10,15}$/.test(String(x.phone||'').replace(/[\s-]/g,'')))),'Every button needs its text, and a full link (https://…) or phone number']);
+    L.push(['Buttons in an order WhatsApp accepts',wamBtnsOrdered(bs)&&bs.length<=10&&bs.filter(x=>x.type==='url').length<=2&&bs.filter(x=>x.type==='phone').length<=1,'Press "Tidy the order" under the buttons (up to 10 buttons, 2 links, 1 call)']); }
   return L; }
 window.wamTplChk=function(){ const C=$('wtChk'); if(!C) return; const L=wamTplList(), ok=L.every(x=>x[1]);
   C.innerHTML='<b>'+(ok?'<i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Ready for Meta':'Before you submit')+'</b>'+L.map(x=>'<div class="'+(x[1]?'ok':'')+'"><i class="fa-'+(x[1]?'solid fa-check':'regular fa-circle')+'"></i> '+wamE(x[0])+'</div>').join(''); };
 window.wamTplSave=async function(silent){
   const err=wamTplList().slice(0,1).find(x=>!x[1]); if(err){ toast(err[2],'warn'); return null; }
-  const t=WAM_T, row={name:t.name,language:t.language,category:t.category,header_type:t.header_type,header_text:t.header_type==='text'?t.header_text:null,header_media:['image','video','document'].includes(t.header_type)?t.header_media:null,header_media_name:['image','video','document'].includes(t.header_type)?t.header_media_name:null,body:t.body,footer:t.footer||null,buttons:t.buttons||[],variables:t.variables||[],updated_by:state.email,updated_at:new Date().toISOString()};
+  const t=WAM_T, btn=(t.buttons||[]).map(x=>x.type==='url'?{type:'url',text:x.text,url:x.url}:x.type==='phone'?{type:'phone',text:x.text,phone:x.phone}:{type:'quick_reply',text:x.text});
+  const row={name:t.name,language:t.language,category:t.category,header_type:t.header_type,header_text:t.header_type==='text'?t.header_text:null,header_media:['image','video','document'].includes(t.header_type)?t.header_media:null,header_media_name:['image','video','document'].includes(t.header_type)?t.header_media_name:null,body:t.body,footer:t.footer||null,buttons:btn,variables:t.variables||[],updated_by:state.email,updated_at:new Date().toISOString()};
   if(t.status==='rejected') row.status='draft';
   const r=t.id?await W().from('templates').update(row).eq('id',t.id).select().single():await W().from('templates').insert(row).select().single();
   if(r.error){ toast(r.error.message,'err'); return null; }
@@ -465,7 +377,7 @@ window.wamTplSave=async function(silent){
 };
 window.wamTplSubmit=async function(){ const err=wamTplCheck(); if(err){ toast(err,'warn'); return; }
   const saved=await wamTplSave(true); if(!saved) return;
-  if(!wamLive()) return toast('Saved. Choose the WhatsApp number in Settings, then submit','warn');
+  if(!wamLive()) return toast('Saved. The WhatsApp number is not connected yet, so it cannot go to Meta','warn');
   if(!confirm('Send "'+saved.name+'" to Meta for approval? It cannot be changed while Meta checks it.')) return;
   toast('Sending to Meta…');
   try{ const o=await wamCall('submit_template',{template_id:saved.id}); const i=WAM.templates.findIndex(x=>x.id===saved.id); if(i>=0) WAM.templates[i]=o.template;
@@ -477,7 +389,6 @@ window.wamTplSync=async function(btn){ if(btn) btn.disabled=true;
 window.wamTplDel=async function(id){ if(!confirm('Delete this draft template?')) return; const r=await W().from('templates').delete().eq('id',id); if(r.error){ toast(r.error.message,'err'); return; }
   WAM.templates=WAM.templates.filter(x=>x.id!==id); navTo('cp_monitor/w/'+WT.tpl); };
 
-/* ================================================================ SEND & SCHEDULE (was "Campaigns") */
 const WAM_CST={draft:['Not started','#64748b','#f1f5f9'],active:['On','#15803d','#f0fdf4'],paused:['Paused','#b45309','#fffbeb'],cancelled:['Cancelled','#b91c1c','#fef2f2'],completed:['Done','#0369a1','#f0f9ff']};
 const WAM_KIND=[['adhoc','fa-solid fa-bolt','Send now','One message to many CPs, right away'],['scheduled','fa-regular fa-calendar','Schedule once','Goes out by itself on the date and time you pick'],['recurring','fa-solid fa-rotate','Repeat','Every day, week, 2 weeks, month or 3 months']];
 function wamAudience(a){ a=a||{mode:'all'}; let L=WAM.contacts.filter(wamEligible);
@@ -497,24 +408,6 @@ function wamNext(c,from){
   while(n++<2000){ const cand=step[0]?new Date(s.getFullYear(),s.getMonth()+step[0]*(n-1),Math.min(s.getDate(),new Date(s.getFullYear(),s.getMonth()+step[0]*(n-1)+1,0).getDate())):new Date(s.getTime()+step[1]*(n-1)*864e5);
     d=cand; const t=at(d); if(c.end_date&&d>new Date(c.end_date+'T23:59:59')) return null; if(t>=from) return t; }
   return null; }
-const WAM_CF_=[['all','All'],['active','On'],['draft','Not started'],['paused','Paused'],['completed','Done']];
-async function wamCampaigns(b,seg){
-  if(seg&&seg[0]) return wamCampDetail(b,+seg[0]);
-  if(!WAM.cstat){ b.innerHTML=WAM_LOAD; const m=await wamAll(()=>W().from('messages').select('campaign_id,status,delivered_at,read_at,clicked_at,replied_at').not('campaign_id','is',null).order('id'));
-    WAM.cstat={}; const g={}; m.forEach(x=>(g[x.campaign_id]=g[x.campaign_id]||[]).push(x)); Object.keys(g).forEach(k=>WAM.cstat[k]=wamStats(g[k])); }
-  const C=WAM.campaigns.filter(c=>WAM.cf==='all'||c.status===WAM.cf);
-  b.innerHTML='<div class="wm-kinds">'+WAM_KIND.map(k=>'<button onclick="wamCampForm(null,\''+k[0]+'\')"><i class="'+k[1]+'"></i><div><b>'+k[2]+'</b><span>'+k[3]+'</span></div><em><i class="fa-solid fa-plus"></i></em></button>').join('')+'</div>'
-    +'<div class="wm-help"><i class="fa-solid fa-circle-info"></i> Pick an approved template and the CPs to get it - JainE sends it from the Jain Group number and counts delivered, read, taps and replies for each one.</div>'
-    +'<div class="wm-bar"><div class="wm-chips">'+WAM_CF_.map(x=>{ const n=x[0]==='all'?WAM.campaigns.length:WAM.campaigns.filter(c=>c.status===x[0]).length; return '<button class="'+(WAM.cf===x[0]?'on':'')+'" onclick="WAM.cf=\''+x[0]+'\';wamCampaigns($(\'wamBody\'))">'+x[1]+' <b>'+n+'</b></button>'; }).join('')+'</div></div>'
-    +(C.length?'<div class="cpm-tw"><table class="cpm-t wm-ct"><thead><tr><th>What</th><th>To</th><th>When</th><th>Next</th><th class="n">Sent</th><th class="n">Read</th><th class="n">Replied</th><th>Status</th><th></th></tr></thead><tbody>'
-      +C.map(c=>{ const t=WAM.templates.find(x=>x.id===c.template_id), s=WAM.cstat[c.id], k=WAM_KIND.find(x=>x[0]===c.kind)||WAM_KIND[0];
-        return '<tr><td style="cursor:pointer" onclick="navTo(\'cp_monitor/w/'+WT.send+'/'+c.id+'\')"><div class="wm-tn">'+wamThumb(t,36)+'<div><b>'+wamE(c.name)+'</b>'+(c.is_sample?' '+WAM_SAMPLE:'')+'<span>'+wamE(t?t.name:'No template')+'</span></div></div></td>'
-          +'<td>'+wamE(wamAudText(c.audience))+'<div class="wam-sub">'+wamAudience(c.audience).length+' numbers</div></td><td><i class="'+k[1]+'" style="color:#0f766e;margin-right:5px"></i>'+wamE(wamWhen(c))+'</td>'
-          +'<td>'+(c.status==='active'&&c.next_run_at?wamE(wamTime(c.next_run_at))+(c.skip_next?' <span class="wam-sub">(skipped)</span>':''):'—')+'</td>'
-          +'<td class="n">'+(s?wamN(s.sent):'—')+'</td><td class="n">'+(s?wamPct(s.read,s.del):'—')+'</td><td class="n">'+(s?wamPct(s.rep,s.read):'—')+'</td><td>'+wamChip(WAM_CST,c.status)+'</td>'
-          +'<td style="text-align:right;white-space:nowrap">'+(c.is_sample?'':wamCampActs(c))+'</td></tr>'; }).join('')+'</tbody></table></div>'
-      :'<div class="card card-pad wm-empty">'+(WAM.campaigns.length?'Nothing here':'Nothing sent yet. Choose Send now, Schedule once or Repeat above.')+'</div>');
-}
 function wamCampActs(c){ const B=(fn,ic,t)=>'<button class="wm-ib" title="'+t+'" onclick="'+fn+'"><i class="'+ic+'"></i></button>';
   let h=''; if(c.status==='draft'||c.status==='paused') h+=B('wamCampEdit('+c.id+')','fa-regular fa-pen-to-square','Edit');
   if(c.status==='active'){ h+=B('wamCampSet('+c.id+',{status:\'paused\'})','fa-solid fa-pause','Pause'); if(c.kind==='recurring') h+=B('wamCampSet('+c.id+',{skip_next:'+!c.skip_next+'})','fa-solid fa-forward','Skip / un-skip the next one'); }
@@ -528,61 +421,118 @@ window.wamCampSet=async function(id,patch){ patch.updated_by=state.email; patch.
 window.wamCampStart=async function(id){ const c=WAM.campaigns.find(x=>x.id===id), t=WAM.templates.find(x=>x.id===c.template_id);
   if(!t||t.status!=='approved'||t.is_sample) return toast('The template must be approved by Meta first','warn');
   if(!wamAudience(c.audience).length) return toast('No CP in this list has agreed to messages','warn');
-  if(!wamLive()) return toast('Choose the WhatsApp number in Settings first','warn');
+  if(!wamLive()) return toast('The WhatsApp number is not connected yet','warn');
   const nx=c.kind==='recurring'?wamNext(c,new Date()):c.kind==='scheduled'?new Date(c.send_at):new Date();
   if(!nx) return toast('No date left before the end date','warn');
   if(c.kind==='scheduled'&&nx<new Date()) return toast('The scheduled time has passed - edit it','warn');
   const n=wamAudience(c.audience).length;
   if(!confirm((c.kind==='adhoc'?'Send now':c.kind==='scheduled'?'Schedule for '+wamTime(nx):'Start repeating, first on '+wamTime(nx))+' to '+n+' CP number'+(n===1?'':'s')+'?')) return;
   wamCampSet(id,{status:'active',next_run_at:nx.toISOString(),skip_next:false}); };
-window.wamCampEdit=function(id){ wamCampForm(WAM.campaigns.find(x=>x.id===id)); };
-window.wamCampForm=function(c,kind){
-  c=c||{name:'',template_id:null,kind:kind||'adhoc',audience:{mode:'all'},var_values:{},frequency:'weekly',send_time:'11:00',start_date:new Date(Date.now()+864e5).toISOString().slice(0,10)};
-  window.WAM_CF=JSON.parse(JSON.stringify(c));
-  const tpls=WAM.templates.filter(t=>t.status!=='disabled'&&!t.is_sample), sec=(n,t)=>'<div class="wm-step sm"><i>'+n+'</i><div><b>'+t+'</b></div></div>';
-  wamModal(c.id?'Edit':'Send a template to many CPs','<div class="wm-cfg"><div>'
-    +sec(1,'Which template')+'<select id="wcTpl" class="wam-in" onchange="WAM_CF.template_id=+this.value;wamCampVars()"><option value="">Choose a template…</option>'+tpls.map(t=>'<option value="'+t.id+'"'+(t.id===c.template_id?' selected':'')+'>'+wamE(t.name)+(t.status==='approved'?'':' - '+(WAM_TST[t.status]||[''])[0])+'</option>').join('')+'</select><div id="wcVars"></div>'
-    +sec(2,'Who gets it')+'<div class="wam-seg">'+[['all','Everyone who agreed'],['contacts','Pick CPs'],['groups','Groups'],['project','By project']].map(m=>'<button id="wcm_'+m[0]+'" class="'+(c.audience.mode===m[0]?'on':'')+'" onclick="WAM_CF.audience={mode:\''+m[0]+'\',ids:[]};wamCampAud()">'+m[1]+'</button>').join('')+'</div><div id="wcAud"></div>'
-    +sec(3,'When')+'<div class="wam-seg">'+WAM_KIND.map(m=>'<button id="wck_'+m[0]+'" class="'+(c.kind===m[0]?'on':'')+'" onclick="WAM_CF.kind=\''+m[0]+'\';wamCampWhen()"><i class="'+m[1]+'"></i> '+m[2]+'</button>').join('')+'</div><div id="wcWhen"></div>'
-    +sec(4,'Name it')+'<input id="wcName" class="wam-in" value="'+wamE(c.name)+'" placeholder="e.g. Gurukul - December offer">'
-    +'<div class="wam-note">Only CPs who agreed to messages and have not opted out are counted. Saved first - press <b>Start</b> in the list to send.</div>'
-    +'<button class="cpm-btn wam-pri" style="margin-top:12px;height:40px;padding:0 22px" onclick="wamCampSave()">Save</button></div>'
-    +'<div class="wm-cfp"><div class="wm-ptitle">Preview</div><div class="wm-phone sm" id="wcPrev"><div class="wm-empty">Choose a template</div></div></div></div>',980);
-  wamCampVars(); wamCampAud(); wamCampWhen();
-};
-window.wamCampNew=function(){ wamCampForm(null); };
-window.wamCampVars=function(){ const V=$('wcVars'); if(!V) return; const t=WAM.templates.find(x=>x.id===WAM_CF.template_id); const cus=t?(t.variables||[]).filter(v=>v.field==='custom'):[];
-  V.innerHTML=cus.map(v=>'<label class="wam-l">Text for {{'+v.n+'}}</label><input class="wam-in" value="'+wamE((WAM_CF.var_values||{})[v.n]||'')+'" oninput="WAM_CF.var_values[\''+v.n+'\']=this.value">').join('')
-    +(t&&t.status!=='approved'?'<div class="wam-sub" style="color:#b45309;margin-top:6px"><i class="fa-solid fa-triangle-exclamation"></i> Not approved by Meta yet - you can save, but it starts only after approval.</div>':'');
-  const P=$('wcPrev'); if(P) P.innerHTML=t?wamBubble(t):'<div class="wm-empty">Choose a template</div>'; };
-window.wamCampAud=function(){ const A=$('wcAud'); if(!A) return; const a=WAM_CF.audience; ['all','contacts','groups','project'].forEach(m=>{ const e=$('wcm_'+m); if(e) e.className=a.mode===m?'on':''; });
-  const chk=(id,lab,on)=>'<label class="wam-ck"><input type="checkbox" '+(on?'checked':'')+' onchange="const s=new Set(WAM_CF.audience.ids||[]);this.checked?s.add('+id+'):s.delete('+id+');WAM_CF.audience.ids=[...s];wamCampCount()"> '+wamE(lab)+'</label>';
-  const projects=[...new Set(Object.values(WAM.partners).flatMap(p=>p.projects||[]))].sort();
-  A.innerHTML=(a.mode==='contacts'?'<div class="wam-list">'+(WAM.contacts.filter(wamEligible).map(c=>chk(c.id,wamCpName(c)+(c.person?' - '+c.person:'')+' ('+wamNum(c.wa_number)+')',(a.ids||[]).indexOf(c.id)!==-1)).join('')||'<div class="wam-sub">No CP number has agreed to messages yet</div>')+'</div>'
-    :a.mode==='groups'?'<div class="wam-list">'+(WAM.groups.map(g=>chk(g.id,g.name,(a.ids||[]).indexOf(g.id)!==-1)).join('')||'<div class="wam-sub">No groups yet - make them in Settings > Groups</div>')+'</div>'
-    :a.mode==='project'?'<select class="wam-in" style="margin-top:8px" onchange="WAM_CF.audience.project=this.value;wamCampCount()"><option value="">Choose project…</option>'+projects.map(p=>'<option'+(a.project===p?' selected':'')+'>'+wamE(p)+'</option>').join('')+'</select><div class="wam-sub">CPs who have booked in that project</div>':'')+'<div class="wm-cnt2" id="wcCount"></div>';
-  wamCampCount(); };
-window.wamCampCount=function(){ const e=$('wcCount'); if(e){ const n=wamAudience(WAM_CF.audience).length; e.innerHTML='<i class="fa-solid fa-users"></i> '+n+' CP number'+(n===1?'':'s')+' will get it'; } };
-window.wamCampWhen=function(){ const E=$('wcWhen'); if(!E) return; const k=WAM_CF.kind; ['adhoc','scheduled','recurring'].forEach(m=>{ const e=$('wck_'+m); if(e) e.className=k===m?'on':''; });
-  const dt=WAM_CF.send_at?new Date(new Date(WAM_CF.send_at).getTime()+5.5*3600e3).toISOString().slice(0,16):'';
-  E.innerHTML=k==='scheduled'?'<label class="wam-l">Date and time <span>India time</span></label><input type="datetime-local" class="wam-in" style="max-width:260px" value="'+dt+'" onchange="WAM_CF.send_at=this.value?new Date(this.value+\':00+05:30\').toISOString():null">'
-    :k==='recurring'?'<div class="wam-2"><div><label class="wam-l">How often</label><select class="wam-in" onchange="WAM_CF.frequency=this.value">'+WAM_FREQ.map(f=>'<option value="'+f[0]+'"'+(WAM_CF.frequency===f[0]?' selected':'')+'>'+f[1]+'</option>').join('')+'</select></div><div><label class="wam-l">At what time <span>India</span></label><input type="time" class="wam-in" value="'+wamE(String(WAM_CF.send_time||'').slice(0,5))+'" onchange="WAM_CF.send_time=this.value"></div></div>'
-      +'<div class="wam-2"><div><label class="wam-l">First send on</label><input type="date" class="wam-in" value="'+wamE(WAM_CF.start_date||'')+'" onchange="WAM_CF.start_date=this.value"></div><div><label class="wam-l">Stop after <span>optional</span></label><input type="date" class="wam-in" value="'+wamE(WAM_CF.end_date||'')+'" onchange="WAM_CF.end_date=this.value||null"></div></div><div class="wam-sub">Weekly and every-2-weeks repeat on the first date\'s weekday; monthly on its date. Any single send can be skipped from the list.</div>'
-    :'<div class="wam-sub" style="margin-top:8px">Goes out as soon as you press Start.</div>'; };
-window.wamCampSave=async function(){
-  const f=WAM_CF; f.name=wamVal('wcName'); if(!f.template_id) return toast('Choose a template','warn');
-  if(!f.name){ const t=WAM.templates.find(x=>x.id===f.template_id); f.name=(t?t.name.replace(/_/g,' '):'Send')+' - '+new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short'}); }
-  if(f.audience.mode==='project'&&!f.audience.project) return toast('Choose the project','warn');
-  if((f.audience.mode==='contacts'||f.audience.mode==='groups')&&!(f.audience.ids||[]).length) return toast('Choose at least one','warn');
-  if(f.kind==='scheduled'&&(!f.send_at||new Date(f.send_at)<new Date())) return toast('Choose a future date and time','warn');
-  if(f.kind==='recurring'&&(!f.start_date||!f.send_time)) return toast('Choose the first date and the time','warn');
-  if(f.kind==='recurring'&&f.end_date&&f.end_date<f.start_date) return toast('The stop date is before the first date','warn');
-  const row={name:f.name,template_id:f.template_id,kind:f.kind,audience:f.audience,var_values:f.var_values||{},send_at:f.kind==='scheduled'?f.send_at:null,frequency:f.kind==='recurring'?f.frequency:null,start_date:f.kind==='recurring'?f.start_date:null,send_time:f.kind==='recurring'?f.send_time:null,end_date:f.kind==='recurring'?f.end_date||null:null,updated_by:state.email,updated_at:new Date().toISOString()};
-  if(f.status==='paused'&&f.kind==='recurring'){ const nx=wamNext(row,new Date()); row.next_run_at=nx?nx.toISOString():null; }
-  const r=f.id?await W().from('campaigns').update(row).eq('id',f.id).select().single():await W().from('campaigns').insert(Object.assign(row,{status:'draft'})).select().single();
-  if(r.error) return toast(r.error.message,'err');
+window.wamCampEdit=function(id){ const c=WAM.campaigns.find(x=>x.id===id); if(c) navTo('cp_monitor/w/'+WT.tpl+'/send/'+c.template_id+'/'+c.kind+'/'+c.id); };
+
+/* ================================================================ SEND PAGE (7 Dec 2026) - opened from a template: who gets it on the left, preview + when on the right */
+const WAM_MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+let WAM_SP=null, WDP=null;
+function wamBoardMap(){ if(!WAM.bmap||WAM.bmapN!==WAM.board.length){ const m={}; WAM.board.forEach(x=>{ m[x.partner_id?'p'+x.partner_id:'c'+x.contact_id]=x; }); WAM.bmap=m; WAM.bmapN=WAM.board.length; } return WAM.bmap; }
+function wamBucketOf(c){ if(!WAM.board||!WAM.buckets) return null; const r=wamBoardMap()[c.partner_id?'p'+c.partner_id:'c'+c.id]; return r&&r.bucket_id?(WAM.buckets.find(k=>k.id===r.bucket_id)||null):null; }
+function wamIstDate(iso){ return new Date(new Date(iso).getTime()+5.5*3600e3).toISOString().slice(0,10); }
+function wamIstTime(iso){ return new Date(new Date(iso).getTime()+5.5*3600e3).toISOString().slice(11,16); }
+function wamDmy(iso){ return iso?new Date(iso+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):''; }
+function wamTm(x){ const p=String(x||'').split(':'), h=+p[0], m=+p[1]||0; return (h%12||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?' AM':' PM'); }
+async function wamSendPage(b,tid,kind,cid){
+  const t=WAM.templates.find(x=>x.id===tid);
+  if(!t){ b.innerHTML='<div class="card card-pad">Template not found</div>'; return; }
+  if(['adhoc','scheduled','recurring'].indexOf(kind)<0) kind='adhoc';
+  const c=cid?WAM.campaigns.find(x=>x.id===cid):null, tom=wamIso(new Date(Date.now()+864e5));
+  const ctm=!c&&WAM.spCt?WAM.spCt:null;   // opened from inside one CP's chat: no "Who gets it" column, and it goes back to that chat
+  const ids=c?wamAudience(c.audience).map(x=>x.id):(ctm?[ctm]:(WAM.pickFor?[WAM.pickFor]:[]));
+  WAM_SP=c?JSON.parse(JSON.stringify(c)):{id:null,name:'',var_values:{},frequency:'weekly',send_time:'11:00',start_date:tom,end_date:null};
+  WAM_SP.var_values=WAM_SP.var_values||{};
+  Object.assign(WAM_SP,{kind,template_id:tid,sel:new Set(ids),q:'',tab:-1,ctMode:ctm,from:WAM.spFrom||null,sdate:c&&c.send_at?wamIstDate(c.send_at):tom,stime:c&&c.send_at?wamIstTime(c.send_at):'11:00'});
+  if(WAM_SP.send_time) WAM_SP.send_time=String(WAM_SP.send_time).slice(0,5);
+  WAM.pickFor=null; WAM.spCt=null; WAM.spFrom=null;
+  const bk=(ctm||window.CPAPP||WAM_SP.from==='inbox')?'<button class="cpm-btn" onclick="wcSpBack()"><i class="fa-solid fa-arrow-left"></i> Back</button>':'<button class="cpm-btn" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'\')"><i class="fa-solid fa-arrow-left"></i> Templates</button>';
+  const KL={adhoc:['fa-solid fa-paper-plane','Send now'],scheduled:['fa-regular fa-calendar','Schedule once'],recurring:['fa-solid fa-rotate','Repeat']};
+  b.innerHTML='<div class="wm-bar">'+bk+'<div class="wm-tn" style="gap:10px">'+wamThumb(t,34)+'<b style="font-size:15px">'+wamE(t.name)+'</b></div><span class="wm-kb"><i class="'+KL[kind][0]+'"></i> '+KL[kind][1]+'</span></div>'
+    +(t.status!=='approved'?'<div class="wm-help warn"><i class="fa-solid fa-triangle-exclamation"></i> This template is not approved by Meta yet, so it cannot be sent.</div>':'')
+    +(ctm?'<div class="wm-help"><i class="fa-solid fa-user"></i> For <b>'+wamE(wamCpName(wamContact(ctm))||'this CP')+'</b></div>':'')
+    +'<div class="wsp'+(ctm?' ct':'')+'"><div class="wm-box wsp-l"><div class="wsp-in"><div class="wsp-lh"><b><i class="fa-solid fa-users"></i> Who gets it</b><span id="wspCnt"></span></div>'
+    +'<div class="wsp-tb"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input id="wspQ" placeholder="Search CP, firm or number" oninput="WAM_SP.q=this.value;wamSpList()"></div></div>'
+    +'<div class="wsp-bks" id="wspBk"></div><div class="wsp-sa" id="wspSa"></div><div class="wsp-list" id="wspList"></div></div></div>'
+    +'<div class="wsp-r"><div class="wm-box" id="wspWhenBox"><div class="wm-sec" id="wspWhen"></div></div><div id="wspVars"></div>'
+    +'<div class="wsp-go"><div class="wsp-n" id="wspN"></div><button class="cpm-btn wam-pri" id="wspBtn" onclick="wamSpGo()">'+(kind==='adhoc'?'<i class="fa-solid fa-paper-plane"></i> Send':kind==='scheduled'?'<i class="fa-regular fa-calendar-check"></i> Schedule':'<i class="fa-regular fa-floppy-disk"></i> Save')+'</button></div><div class="wm-phone sm">'+wamBubble(t)+'</div></div></div>';
+  wamSpBkDraw(); wamSpList(); wamSpVars(); wamSpWhen(); wamSpCount();
+}
+// tabs, one row, scrolling sideways: All CPs, then one per bucket. A tab opens that bucket's CPs.
+function wamSpBkDraw(){ const E=$('wspBk'); if(!E) return; if(!WAM.buckets||!WAM.board){ E.style.display='none'; WAM_SP.tab=-1; return; }
+  const cnt={}, sel={}; WAM.contacts.forEach(c=>{ const k=wamBucketOf(c), id=k?k.id:0; cnt[id]=(cnt[id]||0)+1; if(WAM_SP.sel.has(c.id)&&wamEligible(c)) sel[id]=(sel[id]||0)+1; });
+  const tot=WAM.contacts.length, st=Object.values(sel).reduce((a,b)=>a+b,0);
+  const L=[[-1,'All CPs','#0f766e',tot,st]].concat(WAM.buckets.map(k=>[k.id,k.name,k.color,cnt[k.id]||0,sel[k.id]||0])).concat(cnt[0]?[[0,'Not placed','#94a3b8',cnt[0],sel[0]||0]]:[]);
+  E.innerHTML=L.map(x=>'<button class="'+(WAM_SP.tab===x[0]?'on':'')+'" style="--bc:'+wamE(x[2])+'" onclick="wamSpBkT('+x[0]+')" title="'+wamE(x[1])+'">'+wamE(x[1])+' <b>'+(x[4]?x[4]+'/':'')+x[3]+'</b></button>').join('');
+  const on=E.querySelector('button.on'); if(on&&on.scrollIntoView) on.scrollIntoView({block:'nearest',inline:'nearest'}); }
+window.wamSpBkT=function(id){ WAM_SP.tab=id; wamSpBkDraw(); wamSpList(); };
+function wamSpRows(){ const q=WAM_SP.q.toLowerCase(), tb=WAM_SP.tab;
+  return WAM.contacts.map(c=>({c,k:wamBucketOf(c)})).filter(x=>(tb<0||tb===(x.k?x.k.id:0))&&(!q||(wamCpName(x.c)+' '+(x.c.person||'')+' '+x.c.wa_number+' '+wamFirm(x.c)).toLowerCase().includes(q))); }
+window.wamSpList=function(){ const E=$('wspList'); if(!E) return; const R=wamSpRows(); wamSpSa(R);
+  E.innerHTML=R.length?R.map(x=>{ const c=x.c, ok=wamEligible(c);
+    return '<label class="wsp-row'+(ok?'':' off')+'"><input type="checkbox"'+(ok?'':' disabled')+(WAM_SP.sel.has(c.id)?' checked':'')+' onchange="wamSpTick('+c.id+',this.checked)">'+wamAv(wamCpName(c),32)
+      +'<div class="n"><b>'+wamE(wamCpName(c))+'</b><span>'+wamE((c.person&&c.person!==wamCpName(c)?c.person+' · ':'')+wamNum(c.wa_number))+'</span></div>'
+      +(ok?(x.k?'<em class="wsp-bk" style="--bc:'+wamE(x.k.color)+'">'+wamE(x.k.name)+'</em>':''):'<em class="wsp-no">'+(!wamCanSend(c)?'Sending off':c.opted_out_at?'Opted out':'Has not agreed to messages')+'</em>')+'</label>'; }).join('')
+    :'<div class="wm-empty">'+(WAM.contacts.length?'No CP matches':'No CP numbers yet. Add them in Settings.')+'</div>'; };
+// the row above the list: one box selects (or clears) every CP shown - the whole open group, or all CPs on the All tab
+function wamSpSa(R){ const E=$('wspSa'); if(!E) return; R=R||wamSpRows(); const el=R.filter(x=>wamEligible(x.c)), k=el.filter(x=>WAM_SP.sel.has(x.c.id)).length;
+  const nm=WAM_SP.tab<0?'all CPs shown':'the whole '+((WAM.buckets||[]).find(b=>b.id===WAM_SP.tab)||{name:'Not placed'}).name+' group';
+  E.style.display=R.length?'':'none';
+  E.innerHTML='<label><input type="checkbox" id="wspSaB"'+(el.length&&k===el.length?' checked':'')+(el.length?'':' disabled')+' onchange="wamSpAll(this.checked)"> <b>Select '+wamE(nm)+'</b> <span>'+k+' of '+el.length+'</span></label>'+(WAM_SP.sel.size?'<a onclick="WAM_SP.sel.clear();wamSpList();wamSpBkDraw();wamSpCount()">Clear all</a>':'');
+  const b=$('wspSaB'); if(b) b.indeterminate=k>0&&k<el.length; }
+window.wamSpTick=function(id,on){ if(on) WAM_SP.sel.add(id); else WAM_SP.sel.delete(id); wamSpSa(); wamSpBkDraw(); wamSpCount(); };
+window.wamSpAll=function(on){ wamSpRows().forEach(x=>{ if(!wamEligible(x.c)) return; if(on) WAM_SP.sel.add(x.c.id); else WAM_SP.sel.delete(x.c.id); }); wamSpList(); wamSpBkDraw(); wamSpCount(); };
+function wamSpIds(){ return [...WAM_SP.sel].filter(id=>wamEligible(wamContact(id))); }
+window.wamSpCount=function(){ const n=wamSpIds().length, a=$('wspCnt'), b=$('wspN');
+  if(a) a.innerHTML='<b>'+n+'</b> selected'; if(b) b.innerHTML='<i class="fa-solid fa-users"></i> '+n+' CP number'+(n===1?'':'s')+(WAM_SP.kind==='recurring'?' each time':''); };
+window.wamSpVars=function(){ const V=$('wspVars'); if(!V) return; const t=WAM.templates.find(x=>x.id===WAM_SP.template_id), cus=t?(t.variables||[]).filter(v=>v.field==='custom'):[];
+  V.innerHTML=cus.length?'<div class="wm-box"><div class="wm-sec">'+cus.map((v,i)=>'<label class="wam-l"'+(i?'':' style="margin-top:0"')+'>Text for {{'+v.n+'}}</label><input class="wam-in" value="'+wamE(WAM_SP.var_values[v.n]||'')+'" oninput="WAM_SP.var_values[\''+v.n+'\']=this.value">').join('')+'</div></div>':''; };
+// date and time of the send (scheduled) or of the first send and the end (repeat)
+window.wamSpWhen=function(){ const E=$('wspWhen'), B=$('wspWhenBox'), f=WAM_SP; if(!E) return; B.style.display=f.kind==='adhoc'?'none':'';
+  const dbtn=(field,ph)=>'<button type="button" class="wdp-btn" onclick="wamDpOpen(this,\''+field+'\')"><i class="fa-regular fa-calendar"></i><span>'+(f[field]?wamE(wamDmy(f[field])):ph)+'</span><i class="fa-solid fa-chevron-down c"></i></button>';
+  const tm=field=>'<div class="wtm"><input type="time" class="wam-in" value="'+wamE(f[field]||'')+'" onchange="WAM_SP.'+field+'=this.value;wamSpWhen()">'+['09:00','11:00','14:00','17:00'].map(x=>'<button type="button" class="'+(f[field]===x?'on':'')+'" onclick="WAM_SP.'+field+'=\''+x+'\';wamSpWhen()">'+wamTm(x)+'</button>').join('')+'</div>';
+  E.innerHTML=f.kind==='scheduled'?'<label class="wam-l" style="margin-top:0">Date</label>'+dbtn('sdate','Choose the date')+'<label class="wam-l">Time <span>India time</span></label>'+tm('stime')
+    :f.kind==='recurring'?'<label class="wam-l" style="margin-top:0">How often</label><div class="wsp-fr">'+WAM_FREQ.map(x=>'<button type="button" class="'+(f.frequency===x[0]?'on':'')+'" onclick="WAM_SP.frequency=\''+x[0]+'\';wamSpWhen()">'+x[1]+'</button>').join('')+'</div>'
+      +'<label class="wam-l">First send</label>'+dbtn('start_date','Choose the date')+'<label class="wam-l">Time <span>India time</span></label>'+tm('send_time')
+      +'<label class="wam-l">Stop after <span>optional</span></label>'+dbtn('end_date','No end date')+(f.end_date?'<button type="button" class="wdp-x" onclick="WAM_SP.end_date=null;wamSpWhen()">Remove the end date</button>':''):''; };
+/* the calendar: month arrows, today marked, Today / Tomorrow / Next week - the same look as the one in Accountability */
+window.wamDpOpen=function(btn,field){ if(CPM_POP&&CPM_POP.btn===btn){ cpmPopClose(); return; }
+  const d=new Date((WAM_SP[field]||wamIso(new Date()))+'T00:00:00'); WDP={field,y:d.getFullYear(),m:d.getMonth(),btn}; CPM_POP={btn}; wamDpDraw(); };
+function wamDpDraw(){ const s=WDP, today=wamIso(new Date()), min=s.field==='end_date'&&WAM_SP.start_date&&WAM_SP.start_date>today?WAM_SP.start_date:today, sel=WAM_SP[s.field]||'';
+  const first=new Date(s.y,s.m,1).getDay(), n=new Date(s.y,s.m+1,0).getDate(), pn=new Date(s.y,s.m,0).getDate(), p2=x=>String(x).padStart(2,'0'); let i, h='<div class="wdp"><div class="wdp-h"><button type="button" onclick="wamDpMv(-1)"><i class="fa-solid fa-chevron-left"></i></button><b>'+WAM_MONL[s.m]+' '+s.y+'</b><button type="button" onclick="wamDpMv(1)"><i class="fa-solid fa-chevron-right"></i></button></div>'
+    +'<div class="wdp-dow">'+['S','M','T','W','T','F','S'].map(x=>'<span>'+x+'</span>').join('')+'</div><div class="wdp-g">';
+  for(i=0;i<first;i++) h+='<button type="button" class="pad" disabled>'+(pn-first+i+1)+'</button>';
+  for(let d=1;d<=n;d++){ const iso=s.y+'-'+p2(s.m+1)+'-'+p2(d); h+='<button type="button" class="'+(iso===sel?'on':'')+(iso===today?' today':'')+'"'+(iso<min?' disabled':' onclick="wamDpPick(\''+iso+'\')"')+'>'+d+'</button>'; }
+  const tail=(first+n)%7; if(tail) for(i=1;i<=7-tail;i++) h+='<button type="button" class="pad" disabled>'+i+'</button>';
+  const q=(l,k)=>{ const iso=wamIso(new Date(Date.now()+k*864e5)); return '<button type="button"'+(iso<min?' disabled':' onclick="wamDpPick(\''+iso+'\')"')+'>'+l+'</button>'; };
+  cpmPopShow(s.btn,h+'</div><div class="wdp-q">'+q('Today',0)+q('Tomorrow',1)+q('Next week',7)+'</div></div>',272); }
+window.wamDpMv=function(d){ let m=WDP.m+d, y=WDP.y; if(m<0){ m=11; y--; } if(m>11){ m=0; y++; } WDP.m=m; WDP.y=y; wamDpDraw(); };
+window.wamDpPick=function(iso){ WAM_SP[WDP.field]=iso; if(WDP.field==='start_date'&&WAM_SP.end_date&&WAM_SP.end_date<iso) WAM_SP.end_date=null; cpmPopClose(); wamSpWhen(); };
+// Send / Schedule / Save: the send goes live at once (a one-off send within a minute, a schedule or repeat on its date)
+window.wamSpGo=async function(){
+  const f=WAM_SP, t=WAM.templates.find(x=>x.id===f.template_id);
+  if(!t||t.status!=='approved') return toast('The template must be approved by Meta first','warn');
+  if(!wamLive()) return toast('The WhatsApp number is not connected yet','warn');
+  const ids=wamSpIds(); if(!ids.length) return toast('Choose at least one CP','warn');
+  if((t.variables||[]).some(v=>v.field==='custom'&&!String(f.var_values[v.n]||'').trim())) return toast('Fill the text for every field','warn');
+  const row={name:f.name||(t.name.replace(/_/g,' ')+' - '+new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short'})),template_id:t.id,kind:f.kind,audience:{mode:'contacts',ids},var_values:f.var_values,send_at:null,frequency:null,start_date:null,send_time:null,end_date:null,updated_by:state.email,updated_at:new Date().toISOString()};
+  let nx=null;
+  if(f.kind==='scheduled'){ if(!f.sdate||!f.stime) return toast('Choose the date and the time','warn'); nx=new Date(f.sdate+'T'+f.stime+':00+05:30'); if(nx<new Date()) return toast('Choose a time that is still to come','warn'); row.send_at=nx.toISOString(); }
+  else if(f.kind==='recurring'){ if(!f.start_date||!f.send_time) return toast('Choose the first date and the time','warn'); if(f.end_date&&f.end_date<f.start_date) return toast('The stop date is before the first date','warn');
+    Object.assign(row,{frequency:f.frequency,start_date:f.start_date,send_time:f.send_time,end_date:f.end_date||null}); nx=wamNext(row,new Date()); if(!nx) return toast('No date is left before the end date','warn'); }
+  else { if(!confirm('Send "'+t.name+'" now to '+ids.length+' CP number'+(ids.length===1?'':'s')+'?')) return; nx=new Date(); }
+  const btn=$('wspBtn'); if(btn) btn.disabled=true;
+  if(f.id&&f.status==='paused') row.next_run_at=nx.toISOString();
+  let r=f.id?await W().from('campaigns').update(row).eq('id',f.id).select().single():await W().from('campaigns').insert(Object.assign(row,{status:'draft'})).select().single();
+  if(!r.error&&r.data.status==='draft') r=await W().from('campaigns').update({status:'active',next_run_at:nx.toISOString(),skip_next:false,updated_by:state.email,updated_at:new Date().toISOString()}).eq('id',r.data.id).select().single();
+  if(r.error){ if(btn) btn.disabled=false; return toast(r.error.message,'err'); }
   const i=WAM.campaigns.findIndex(x=>x.id===r.data.id); if(i>=0) WAM.campaigns[i]=r.data; else WAM.campaigns.unshift(r.data);
-  wamModalClose(); toast('Saved - press Start to send','ok'); renderPage(); };
+  WAM.cstat=null; toast(f.kind==='adhoc'?'Sending - it goes out within a minute':f.kind==='scheduled'?'Scheduled':'Saved','ok'); wcSpBack(); };
 async function wamCampDetail(b,id){
   const c=WAM.campaigns.find(x=>x.id===id); if(!c){ b.innerHTML='<div class="card card-pad">Not found</div>'; return; }
   b.innerHTML=WAM_LOAD;
@@ -590,7 +540,7 @@ async function wamCampDetail(b,id){
     wamAll(()=>W().from('messages').select('id,contact_id,run_id,status,error,sent_at,delivered_at,read_at,clicked_at,replied_at').eq('campaign_id',id).order('id'))]);
   const t=WAM.templates.find(x=>x.id===c.template_id), S=wamStats(msgs);
   const tk=d=>d?'<i class="fa-solid fa-check" style="color:#16a34a"></i> <span class="wam-sub">'+wamE(wamTime(d))+'</span>':'<span class="wam-sub">—</span>';
-  b.innerHTML='<div class="wm-bar"><button class="cpm-btn" onclick="navTo(\'cp_monitor/w/'+WT.send+'\')"><i class="fa-solid fa-arrow-left"></i> Send & Schedule</button><b style="font-size:16px">'+wamE(c.name)+'</b>'+wamChip(WAM_CST,c.status)+(c.is_sample?WAM_SAMPLE:'')+'<span class="cpm-sp"></span>'+(c.is_sample?'':wamCampActs(c))+'</div>'
+  b.innerHTML='<div class="wm-bar"><button class="cpm-btn" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'\')"><i class="fa-solid fa-arrow-left"></i> Templates</button><b style="font-size:16px">'+wamE(c.name)+'</b>'+wamChip(WAM_CST,c.status)+(c.is_sample?WAM_SAMPLE:'')+'<span class="cpm-sp"></span>'+(c.is_sample?'':wamCampActs(c))+'</div>'
     +'<div class="wm-cd"><div>'+wamStatCards(S)
     +'<div class="wm-box"><div class="wm-bh"><i class="fa-solid fa-clock-rotate-left"></i> Each send</div>'+(runs.length?'<div class="cpm-tw" style="border:0"><table class="cpm-t"><thead><tr><th>When</th><th class="n">CPs</th><th class="n">Delivered</th><th class="n">Read</th><th class="n">Replied</th><th>Note</th></tr></thead><tbody>'
       +runs.map(r=>{ const m=msgs.filter(x=>x.run_id===r.id), s=wamStats(m); return '<tr><td>'+wamE(wamTime(r.run_at))+'</td><td class="n">'+(r.total||m.length)+'</td><td class="n">'+s.del+'</td><td class="n">'+s.read+'</td><td class="n">'+s.rep+'</td><td class="wam-sub">'+wamE(r.status==='done'?'':r.status)+' '+wamE(r.note||'')+'</td></tr>'; }).join('')+'</tbody></table></div>':'<div class="wm-empty">Not sent yet</div>')+'</div>'
@@ -603,13 +553,16 @@ async function wamCampDetail(b,id){
 
 /* ================================================================ REPORTS - laid out like WhatsApp Templates > Deliveries */
 function wamIso(d){ return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); }
-function wamRange(){ const r=WAM.rr, t=new Date(), iso=wamIso(t);
+function wamRange(r0){ const r=r0||WAM.rr, t=new Date(), iso=wamIso(t);
   if(r.day) return {s:r.day,e:r.day};
   if(r.q==='custom'&&r.from) return {s:r.from,e:r.to||r.from};
   if(r.q==='today') return {s:iso,e:iso};
   if(r.q==='yest'){ const y=wamIso(new Date(t.getTime()-864e5)); return {s:y,e:y}; }
   const n=+r.q||30; return {s:wamIso(new Date(t.getTime()-(n-1)*864e5)),e:iso}; }
-const WAM_RV=['Templates','Send & Schedule','CPs','Team'];
+const WAM_RV=['Templates','Sends','CPs'];
+// 7 Dec 2026 (Ayush): Reports show TEMPLATE data only - never the genuine texts typed to CPs (nor the free_text_message wrapper they travel in)
+function wamFtId(){ const t=WAM.templates.find(x=>x.name==='free_text_message'); return t?t.id:null; }
+function wamTplMsg(m){ return m.direction==='out'&&m.kind==='template'&&!!m.template_id&&m.template_id!==wamFtId(); }
 async function wamReports(b){
   const R=wamRange(), r=WAM.rr, sh=iso=>new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
   b.innerHTML='<div class="wm-bar"><div class="wm-seg">'+[['today','Today'],['yest','Yesterday'],['7','Last 7 days'],['14','Last 14 days'],['30','Last 30 days'],['90','Last 90 days']].map(x=>'<button class="'+(r.q===x[0]&&!r.day?'on':'')+'" onclick="WAM.rr.q=\''+x[0]+'\';WAM.rr.day=null;wamReports($(\'wamBody\'))">'+x[1]+'</button>').join('')
@@ -617,9 +570,9 @@ async function wamReports(b){
     +(r.day?'<button class="wm-clr" onclick="WAM.rr.day=null;wamReports($(\'wamBody\'))">'+sh(r.day)+' <i class="fa-solid fa-xmark"></i></button>':'')
     +'<span class="cpm-sp"></span><button class="cpm-btn" onclick="wamRepXls()"><i class="fa-solid fa-file-arrow-down"></i> Download report</button></div><div id="wamRep">'+WAM_LOAD+'</div>';
   const from=new Date(R.s+'T00:00:00').toISOString(), to=new Date(R.e+'T23:59:59.999').toISOString();
-  const msgs=await wamAll(()=>W().from('messages').select('id,contact_id,conversation_id,direction,sender_kind,sent_by,campaign_id,template_id,status,created_at,read_at,delivered_at,clicked_at,replied_at').gte('created_at',from).lte('created_at',to).order('id'));
+  const msgs=await wamAll(()=>W().from('messages').select('id,contact_id,conversation_id,direction,kind,sender_kind,sent_by,campaign_id,template_id,status,created_at,read_at,delivered_at,clicked_at,replied_at').gte('created_at',from).lte('created_at',to).order('id'));
   const E=$('wamRep'); if(!E) return; WAM.rmsgs=msgs;
-  const out=msgs.filter(m=>m.direction==='out'), S=wamStats(out);
+  const out=msgs.filter(wamTplMsg), S=wamStats(out);
   // by day
   const days=[]; for(let d=new Date(R.s+'T00:00:00');wamIso(d)<=R.e;d=new Date(d.getTime()+864e5)) days.push(wamIso(d));
   const byD={}; out.forEach(m=>{ const k=wamIso(new Date(m.created_at)); (byD[k]=byD[k]||[]).push(m); });
@@ -640,20 +593,13 @@ function wamChart(days,byD){
       +[[v.sent,WAM_C.sent],[v.del,WAM_C.del],[v.read,WAM_C.read]].map((b,j)=>'<rect x="'+(x0+j*(bw+1))+'" y="'+y(b[0])+'" width="'+bw+'" height="'+Math.max(0,H-pb-y(b[0]))+'" rx="1.5" fill="'+b[1]+'"/>').join('')+'</g>';
     if(i%every===0) s+='<text x="'+(pl+i*gw+gw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+lbl+'</text>'; });
   return s+'</svg>'; }
-function wamRepRows(){ const msgs=WAM.rmsgs||[], out=msgs.filter(m=>m.direction==='out'), v=WAM.rr.view;
+function wamRepRows(){ const msgs=WAM.rmsgs||[], out=msgs.filter(wamTplMsg), v=WAM.rr.view;
   if(v===0){ const g={}; out.forEach(m=>{ if(m.template_id) (g[m.template_id]=g[m.template_id]||[]).push(m); });
     return Object.keys(g).map(id=>({t:WAM.templates.find(x=>x.id===+id)||{id:+id,name:'(deleted template)'},s:wamStats(g[id])})).sort((a,c)=>c.s.sent-a.s.sent); }
   if(v===1){ const g={}; out.forEach(m=>{ if(m.campaign_id) (g[m.campaign_id]=g[m.campaign_id]||[]).push(m); });
     return Object.keys(g).map(id=>({c:WAM.campaigns.find(x=>x.id===+id)||{id:+id,name:'(deleted)'},s:wamStats(g[id])})).sort((a,c)=>c.s.sent-a.s.sent); }
-  if(v===2){ const per={}; msgs.forEach(m=>{ const p=per[m.contact_id]||(per[m.contact_id]={ct:wamContact(m.contact_id),o:[],inn:0,last:null}); if(m.direction==='out') p.o.push(m); else { p.inn++; if(!p.last||m.created_at>p.last) p.last=m.created_at; } });
-    return Object.values(per).filter(p=>p.ct).map(p=>Object.assign(p,{s:wamStats(p.o)})).sort((a,c)=>(c.inn+c.s.click)-(a.inn+a.s.click)||c.s.read-a.s.read); }
-  const by={}, conv={}; msgs.forEach(m=>{ (conv[m.conversation_id]=conv[m.conversation_id]||[]).push(m); });
-  Object.values(conv).forEach(L=>{ L.sort((a,c)=>a.id-c.id); let waitFrom=null; L.forEach(m=>{ if(m.direction==='in'){ if(!waitFrom) waitFrom=m.created_at; return; }
-    if(m.sender_kind!=='human'||!m.sent_by) return; const e=by[m.sent_by]||(by[m.sent_by]={who:m.sent_by,n:0,convs:new Set(),rt:[]}); e.n++; e.convs.add(m.conversation_id);
-    if(waitFrom){ e.rt.push((new Date(m.created_at)-new Date(waitFrom))/60000); waitFrom=null; } }); });
-  WAM.convs.forEach(c=>{ if(c.assigned_to&&wamWaiting(c)){ const e=by[c.assigned_to]||(by[c.assigned_to]={who:c.assigned_to,n:0,convs:new Set(),rt:[]}); e.pend=(e.pend||0)+1; } });
-  return Object.values(by).sort((a,c)=>c.n-a.n); }
-function wamFmtMin(x){ return x<60?Math.round(x)+' min':x<1440?Math.round(x/6)/10+' h':Math.round(x/144)/10+' days'; }
+  const per={}; out.forEach(m=>{ const p=per[m.contact_id]||(per[m.contact_id]={ct:wamContact(m.contact_id),o:[]}); p.o.push(m); });
+  return Object.values(per).filter(p=>p.ct).map(p=>Object.assign(p,{s:wamStats(p.o)})).sort((a,c)=>(c.s.rep+c.s.click)-(a.s.rep+a.s.click)||c.s.read-a.s.read); }
 window.wamRepTable=function(){ const T=$('wamRepT'); if(!T) return; const v=WAM.rr.view, rows=wamRepRows();
   document.querySelectorAll('#wamRep .wm-chips button').forEach((b,i)=>b.classList.toggle('on',i===v));
   const pc=(a,b,red)=>'<b'+(red&&a?' style="color:#dc2626"':'')+'>'+wamN(a)+'</b><span>'+(b?wamPct(a,b):'')+'</span>';
@@ -663,53 +609,62 @@ window.wamRepTable=function(){ const T=$('wamRepT'); if(!T) return; const v=WAM.
       return '<tr><td><div class="wm-tn">'+wamThumb(t,44)+'<div><b class="one">'+wamE(String(t.body||t.name).split('\n')[0].replace(/[*_~]/g,'').slice(0,70))+'</b><span>'+wamE(t.name)+(t.is_sample?' · sample':'')+'</span>'
         +(btn.length?'<div class="wm-bchips">'+btn.map(b=>b.type==='url'?'<em class="u">'+wamE(b.text)+' · '+s.click+'</em>':b.type==='phone'?'<em class="off" title="WhatsApp does not report call taps">'+wamE(b.text)+' · not counted</em>':'<em>'+wamE(b.text)+'</em>').join('')+'</div>':'')+'</div></div></td>'
         +'<td class="n">'+pc(s.sent)+'</td><td class="n">'+pc(s.del,s.sent)+'</td><td class="n">'+pc(s.read,s.del)+'</td><td class="n">'+pc(s.click,s.read)+'</td><td class="n">'+pc(s.rep,s.read)+'</td><td class="n">'+pc(s.nd,0,1)+'</td></tr>'; }).join('')+'</tbody></table></div>'; return; }
-  if(v===1){ T.innerHTML=head(['Send & Schedule','Sent','Delivered','Read','Clicked','Replied','Not delivered'])+rows.map(x=>{ const c=x.c, s=x.s, t=WAM.templates.find(y=>y.id===c.template_id);
-      return '<tr style="cursor:pointer" onclick="navTo(\'cp_monitor/w/'+WT.send+'/'+c.id+'\')"><td><div class="wm-tn">'+wamThumb(t,40)+'<div><b>'+wamE(c.name)+'</b><span>'+wamE(wamWhen(c))+'</span></div></div></td><td class="n">'+pc(s.sent)+'</td><td class="n">'+pc(s.del,s.sent)+'</td><td class="n">'+pc(s.read,s.del)+'</td><td class="n">'+pc(s.click,s.read)+'</td><td class="n">'+pc(s.rep,s.read)+'</td><td class="n">'+pc(s.nd,0,1)+'</td></tr>'; }).join('')+'</tbody></table></div>'; return; }
-  if(v===2){ T.innerHTML=head(['CP','Got','Read','Tapped','Replied to','Wrote to us','Last message','How engaged'])+rows.map(p=>{ const s=p.s, eng=!s.sent&&!p.inn?'—':p.inn>=2||s.click>=2?'<span class="wm-eng hi">Very engaged</span>':p.inn||s.click?'<span class="wm-eng md">Engaged</span>':s.read?'<span class="wm-eng lo">Reads only</span>':'<span class="wm-eng no">Not engaging</span>';
-      return '<tr><td><div class="wm-tn">'+wamAv(wamCpName(p.ct),32)+'<div><b>'+wamE(wamCpName(p.ct))+'</b><span>'+wamE((p.ct.person&&p.ct.person!==wamCpName(p.ct)?p.ct.person+' · ':'')+wamNum(p.ct.wa_number))+'</span></div></div></td><td class="n">'+wamN(s.sent)+'</td><td class="n">'+pc(s.read,s.del)+'</td><td class="n">'+pc(s.click,s.read)+'</td><td class="n">'+pc(s.rep,s.read)+'</td><td class="n"><b>'+p.inn+'</b></td><td class="n">'+wamE(p.last?wamTime(p.last):'—')+'</td><td class="n">'+eng+'</td></tr>'; }).join('')+'</tbody></table></div>'; return; }
-  T.innerHTML=head(['Team member','Replies sent','CPs handled','Average reply time','Waiting now'])+rows.map(e=>'<tr><td><div class="wm-tn">'+wamAv(e.who,30)+'<b>'+wamE(String(e.who).split('@')[0])+'</b></div></td><td class="n"><b>'+e.n+'</b></td><td class="n">'+e.convs.size+'</td><td class="n">'+(e.rt.length?wamFmtMin(e.rt.reduce((a,b)=>a+b,0)/e.rt.length):'—')+'</td><td class="n">'+(e.pend?'<b style="color:#b45309">'+e.pend+'</b>':'0')+'</td></tr>').join('')+'</tbody></table></div><div class="wam-note">Reply time = from the CP\'s first unanswered message to the team member\'s reply.</div>';
+  if(v===1){ T.innerHTML=head(['Send','Sent','Delivered','Read','Clicked','Replied','Not delivered'])+rows.map(x=>{ const c=x.c, s=x.s, t=WAM.templates.find(y=>y.id===c.template_id);
+      return '<tr style="cursor:pointer" onclick="navTo(\'cp_monitor/w/'+WT.tpl+'/run/'+c.id+'\')"><td><div class="wm-tn">'+wamThumb(t,40)+'<div><b>'+wamE(c.name)+'</b><span>'+wamE(wamWhen(c))+'</span></div></div></td><td class="n">'+pc(s.sent)+'</td><td class="n">'+pc(s.del,s.sent)+'</td><td class="n">'+pc(s.read,s.del)+'</td><td class="n">'+pc(s.click,s.read)+'</td><td class="n">'+pc(s.rep,s.read)+'</td><td class="n">'+pc(s.nd,0,1)+'</td></tr>'; }).join('')+'</tbody></table></div>'; return; }
+  T.innerHTML=head(['CP','Templates got','Read','Tapped','Replied','How engaged'])+rows.map(p=>{ const s=p.s, eng=!s.sent?'—':s.rep>=2||s.click>=2?'<span class="wm-eng hi">Very engaged</span>':s.rep||s.click?'<span class="wm-eng md">Engaged</span>':s.read?'<span class="wm-eng lo">Reads only</span>':'<span class="wm-eng no">Not engaging</span>';
+      return '<tr><td><div class="wm-tn">'+wamAv(wamCpName(p.ct),32)+'<div><b>'+wamE(wamCpName(p.ct))+'</b><span>'+wamE((p.ct.person&&p.ct.person!==wamCpName(p.ct)?p.ct.person+' · ':'')+wamNum(p.ct.wa_number))+'</span></div></div></td><td class="n">'+wamN(s.sent)+'</td><td class="n">'+pc(s.read,s.del)+'</td><td class="n">'+pc(s.click,s.read)+'</td><td class="n">'+pc(s.rep,s.read)+'</td><td class="n">'+eng+'</td></tr>'; }).join('')+'</tbody></table></div>';
 };
+/* ---------------------------------------------------------------- Replies: every CP reply to a template (7 Dec 2026, Ayush) */
+async function wamReplies(b){
+  const r=WAM.rp, R=wamRange(r), ft=wamFtId(), sh=iso=>new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  const tp=WAM.templates.filter(t=>t.id!==ft&&t.status!=='draft').sort((a,c)=>String(a.name).localeCompare(c.name));
+  b.innerHTML='<div class="wm-bar"><div class="wm-seg">'+[['today','Today'],['yest','Yesterday'],['7','Last 7 days'],['14','Last 14 days'],['30','Last 30 days'],['90','Last 90 days']].map(x=>'<button class="'+(r.q===x[0]?'on':'')+'" onclick="WAM.rp.q=\''+x[0]+'\';wamReplies($(\'wamBody\'))">'+x[1]+'</button>').join('')+'</div>'
+    +'<span class="wam-sub" style="margin-left:6px">'+sh(R.s)+(R.e!==R.s?' – '+sh(R.e):'')+'</span><span class="cpm-sp"></span>'
+    +'<select class="wam-in" style="width:210px" onchange="WAM.rp.tpl=this.value;wamRplTable()"><option value="all">All templates</option>'+tp.map(t=>'<option value="'+t.id+'"'+(String(r.tpl)===String(t.id)?' selected':'')+'>'+wamE(t.name)+'</option>').join('')+'</select>'
+    +'<input class="wam-in" style="width:220px" placeholder="Search a CP, number or reply" value="'+wamE(r.s)+'" oninput="WAM.rp.s=this.value;wamRplTable()"></div><div id="wamRpl">'+WAM_LOAD+'</div>';
+  const from=new Date(R.s+'T00:00:00').toISOString(), to=new Date(R.e+'T23:59:59.999').toISOString();
+  const [sent,inn]=await Promise.all([
+    wamAll(()=>W().from('messages').select('id,contact_id,conversation_id,template_id,campaign_id,created_at,replied_at').eq('direction','out').eq('kind','template').not('replied_at','is',null).gte('replied_at',from).lte('replied_at',to).order('replied_at',{ascending:false}).order('id')),
+    wamAll(()=>W().from('messages').select('id,contact_id,kind,body,media_name,created_at').eq('direction','in').gte('created_at',from).lte('created_at',to).order('id'))]);
+  if(!$('wamRpl')) return;
+  const byC={}; inn.forEach(m=>{ (byC[m.contact_id]=byC[m.contact_id]||[]).push(m); });
+  WAM.rpData=sent.filter(m=>m.template_id!==ft).map(m=>{ const at=new Date(m.replied_at).getTime(), L=byC[m.contact_id]||[];
+    let rep=L.find(x=>new Date(x.created_at).getTime()===at); if(!rep) rep=L.filter(x=>Math.abs(new Date(x.created_at).getTime()-at)<6e4)[0];
+    return {m,ct:wamContact(m.contact_id),t:WAM.templates.find(x=>x.id===m.template_id),rep}; });
+  wamRplTable();
+}
+window.wamRplTable=function(){ const E=$('wamRpl'); if(!E||!WAM.rpData) return; const r=WAM.rp, q=String(r.s||'').trim().toLowerCase();
+  const txt=x=>x.rep?(x.rep.body||('['+x.rep.kind+']'+(x.rep.media_name?' '+x.rep.media_name:''))):'(reply)';
+  const rows=WAM.rpData.filter(x=>(r.tpl==='all'||String(x.m.template_id)===String(r.tpl))&&(!q||(x.ct?(wamCpName(x.ct)+' '+x.ct.wa_number+' '+(x.ct.person||'')):'').toLowerCase().indexOf(q)>=0||txt(x).toLowerCase().indexOf(q)>=0||(x.t?x.t.name:'').toLowerCase().indexOf(q)>=0));
+  const dur=ms=>{ const m=Math.max(0,ms/6e4); return m<1?'under a minute':m<60?Math.round(m)+' min':m<1440?Math.round(m/6)/10+' h':Math.round(m/144)/10+' days'; };
+  if(!rows.length){ E.innerHTML='<div class="card card-pad wm-empty">No replies to a template in this period'+(WAM.rpData.length?' for this search':'')+'</div>'; return; }
+  E.innerHTML='<div class="wam-sub" style="margin:2px 0 8px">'+wamN(rows.length)+' repl'+(rows.length===1?'y':'ies')+' to templates</div><div class="wm-rt"><table><thead><tr><th>CP</th><th>Template</th><th>Reply</th><th class="n">Replied</th><th class="n">After</th></tr></thead><tbody>'
+    +rows.map(x=>{ const ct=x.ct, t=x.t;
+      return '<tr style="cursor:pointer" onclick="navTo(\'cp_monitor/w/'+WT.inbox+'/'+x.m.conversation_id+'\')"><td><div class="wm-tn">'+wamAv(ct?wamCpName(ct):'?',32)+'<div><b>'+wamE(ct?wamCpName(ct):'Unknown')+'</b><span>'+wamE(ct?((ct.person&&ct.person!==wamCpName(ct)?ct.person+' · ':'')+wamNum(ct.wa_number)):'')+'</span></div></div></td>'
+        +'<td><div class="wm-tn">'+(t?wamThumb(t,36):'')+'<div><b class="one">'+wamE(t?t.name:'(deleted template)')+'</b></div></div></td>'
+        +'<td style="max-width:420px"><div class="one" title="'+wamE(txt(x))+'">'+wamE(txt(x).slice(0,240))+'</div></td><td class="n">'+wamE(wamTime(x.m.replied_at))+'</td><td class="n">'+wamE(dur(new Date(x.m.replied_at)-new Date(x.m.created_at)))+'</td></tr>'; }).join('')+'</tbody></table></div>'; };
 window.wamRepXls=async function(){
   try{ if(typeof XLSX==='undefined'){ await new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); } }
   catch(e){ toast('Could not load the Excel maker - check the internet connection','err'); return; }
   const R=wamRange(), rows=wamRepRows(), v=WAM.rr.view, st=s=>[s.sent,s.del,s.read,s.click,s.rep,s.nd];
   const H=['Sent','Delivered','Read','Clicked','Replied','Not delivered'];
   const aoa=v===0?[['Template','First line'].concat(H)].concat(rows.map(x=>[x.t.name,String(x.t.body||'').split('\n')[0]].concat(st(x.s))))
-    :v===1?[['Send & Schedule','When'].concat(H)].concat(rows.map(x=>[x.c.name,wamWhen(x.c)].concat(st(x.s))))
-    :v===2?[['CP','Number','Got','Read','Tapped','Replied to','Wrote to us','Last message']].concat(rows.map(p=>[wamCpName(p.ct),wamNum(p.ct.wa_number),p.s.sent,p.s.read,p.s.click,p.s.rep,p.inn,p.last?wamTime(p.last):'']))
-    :[['Team member','Replies sent','CPs handled','Average reply (minutes)','Waiting now']].concat(rows.map(e=>[e.who,e.n,e.convs.size,e.rt.length?Math.round(e.rt.reduce((a,b)=>a+b,0)/e.rt.length):'',e.pend||0]));
+    :v===1?[['Send','When'].concat(H)].concat(rows.map(x=>[x.c.name,wamWhen(x.c)].concat(st(x.s))))
+    :[['CP','Number','Templates got','Read','Tapped','Replied']].concat(rows.map(p=>[wamCpName(p.ct),wamNum(p.ct.wa_number),p.s.sent,p.s.read,p.s.click,p.s.rep]));
   const ws=XLSX.utils.aoa_to_sheet([['WhatsApp Monitoring - '+WAM_RV[v]+' - '+R.s+(R.e!==R.s?' to '+R.e:'')],[]].concat(aoa));
   ws['!cols']=aoa[0].map((h,i)=>({wch:i===0?34:i===1&&v<2?50:14}));
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,WAM_RV[v].replace(/[^A-Za-z ]/g,'').slice(0,28));
   XLSX.writeFile(wb,'WhatsApp Monitoring - '+WAM_RV[v].replace(/&/g,'and')+' - '+R.s+(R.e!==R.s?' to '+R.e:'')+'.xlsx'); };
 
-/* ================================================================ SETTINGS: number, contacts, groups, rules, sample data */
-const WAM_SET=['Number','Contacts','Groups','Rules','Sample data'];
-async function wamSettings(b){
-  b.innerHTML='<div class="wm-bar"><div class="wm-seg">'+WAM_SET.map((r,i)=>'<button class="'+(WAM.set===i?'on':'')+'" onclick="WAM.set='+i+';wamSettings($(\'wamBody\'))">'+r+'</button>').join('')+'</div></div><div id="wamSet"></div>';
-  await [wamSetNumber,wamSetContacts,wamSetGroups,wamSetRules,wamSetSamples][WAM.set]($('wamSet'));
-}
-async function wamSetNumber(E){
-  const s=WAM.settings; let phones=[];
-  try{ const a=await sb.schema('camp').from('wa_accounts').select('id,name,phones').order('name'); (a.data||[]).forEach(x=>(x.phones||[]).forEach(p=>phones.push({waba:x.id,acc:x.name,id:p.id,name:p.verified_name,num:p.display_phone_number,q:p.quality_rating,st:p.status}))); }catch(_e){}
-  E.innerHTML='<div class="wm-box" style="max-width:720px"><div class="wm-bh"><i class="fa-brands fa-whatsapp"></i> The official Jain Group number</div><div class="wm-sec">'
-    +(s.phone_number_id?'<div class="wam-cur"><i class="fa-brands fa-whatsapp"></i><div><b>'+wamE(s.display_name||'')+'</b> · '+wamE(s.display_number||'')+'<div class="wam-sub">WhatsApp account '+wamE(s.waba_id)+' · number id '+wamE(s.phone_number_id)+'</div></div></div>':'<div class="wam-sub">No number chosen yet.</div>')
-    +(phones.length?'<label class="wam-l">Choose from Jain Group\'s WhatsApp numbers</label><select id="wsNum" class="wam-in"><option value="">Choose…</option>'+phones.map((p,i)=>'<option value="'+i+'"'+(p.id===s.phone_number_id?' selected':'')+'>'+wamE(p.name+' - '+p.num+' ('+p.acc+', quality '+(p.q||'?')+(p.st&&p.st!=='CONNECTED'?', '+p.st:'')+')')+'</option>').join('')+'</select>'
-      :'<div class="wam-note">The list of Jain Group numbers could not be read with your access. Ask an administrator to choose the number.</div>')
-    +'<button class="cpm-btn wam-pri" style="margin-top:10px" onclick="wamNumSave()">Save</button></div></div>';
-  window.WAM_PH=phones;
-}
-window.wamNumSave=async function(){ const i=wamVal('wsNum'); if(i==='') return toast('Choose a number','warn'); const p=WAM_PH[+i];
-  const row={id:1,waba_id:p.waba,phone_number_id:p.id,display_number:p.num,display_name:p.name,updated_by:state.email,updated_at:new Date().toISOString()};
-  const r=await W().from('settings').upsert(row).select().single(); if(r.error) return toast(r.error.message,'err'); WAM.settings=r.data; toast('Saved','ok'); renderPage(); };
-async function wamSetContacts(E){
+/* ================================================================ SETTINGS: one page - the CP WhatsApp numbers */
+async function wamSettings(E){
   const q=(WAM.cq||'').toLowerCase();
   const L=WAM.contacts.filter(c=>!q||(wamCpName(c)+' '+(c.person||'')+' '+c.wa_number).toLowerCase().includes(q));
-  E.innerHTML='<div class="wm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search" value="'+wamE(WAM.cq||'')+'" oninput="WAM.cq=this.value;wamSetContacts($(\'wamSet\'));const i=document.querySelector(\'#wamSet .cpm-search input\');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div><span class="wam-sub">'+WAM.contacts.length+' numbers · '+WAM.contacts.filter(wamEligible).length+' can be messaged · '+WAM.contacts.filter(c=>c.opted_out_at).length+' opted out</span><span class="cpm-sp"></span>'
+  E.innerHTML='<div class="wm-bar"><div class="cpm-search"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search" value="'+wamE(WAM.cq||'')+'" oninput="WAM.cq=this.value;wamSettings($(\'wamBody\'));const i=document.querySelector(\'#wamBody .cpm-search input\');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div><span class="wam-sub">'+WAM.contacts.length+' numbers · '+WAM.contacts.filter(wamEligible).length+' can be messaged · '+WAM.contacts.filter(c=>c.opted_out_at).length+' opted out</span><span class="cpm-sp"></span>'
     +'<button class="cpm-btn" onclick="wamCtBulk()"><i class="fa-solid fa-file-import"></i> Add many</button><button class="cpm-btn wam-pri" onclick="wamCtForm()"><i class="fa-solid fa-plus"></i> Add number</button></div>'
-    +(L.length?'<div class="cpm-tw"><table class="cpm-t"><thead><tr><th>CP</th><th>Person</th><th>WhatsApp</th><th>Agreed to messages</th><th>Status</th><th></th></tr></thead><tbody>'
-      +L.map(c=>'<tr><td><div class="wm-tn">'+wamAv(wamCpName(c),30)+'<div><b>'+wamE(wamCpName(c))+'</b>'+(c.is_sample?' '+WAM_SAMPLE:'')+'<span>'+wamE(c.partner_id?'CP ID '+c.partner_id:'Not a CP record')+'</span></div></div></td><td>'+wamE(c.person||'—')+(c.role?' <span class="wam-sub">'+wamE(c.role)+'</span>':'')+'</td><td>'+wamE(wamNum(c.wa_number))+'</td><td>'+(c.consent?'<span style="color:#15803d"><i class="fa-solid fa-check"></i> Yes</span> <span class="wam-sub">'+wamE(c.consent_source||'')+'</span>':'<span style="color:#b45309">No</span>')+'</td>'
-        +'<td>'+(c.opted_out_at?'<span style="color:#b91c1c">Opted out '+wamE(fmtDate(c.opted_out_at))+'</span>':'Active')+'</td><td style="text-align:right"><button class="wm-ib" onclick="wamCtForm('+c.id+')"><i class="fa-regular fa-pen-to-square"></i></button></td></tr>').join('')+'</tbody></table></div>'
+    +(L.length?'<div class="cpm-tw"><table class="cpm-t"><thead><tr><th>CP</th><th>Person</th><th>WhatsApp</th><th>Bucket</th><th>Agreed to messages</th><th>Status</th><th></th></tr></thead><tbody>'
+      +L.slice(0,300).map(c=>'<tr><td><div class="wm-tn">'+wamAv(wamCpName(c),30)+'<div><b>'+wamE(wamCpName(c))+'</b>'+(c.is_sample?' '+WAM_SAMPLE:'')+'<span>'+wamE(c.partner_id?'CP ID '+c.partner_id:'Not a CP record')+'</span></div></div></td><td>'+wamE(c.person||'—')+(c.role?' <span class="wam-sub">'+wamE(c.role)+'</span>':'')+'</td><td>'+wamE(wamNum(c.wa_number))+'</td><td>'+(()=>{ const k=wamBucketOf(c); return k?'<span class="wm-bkp" style="--bc:'+wamE(k.color)+'">'+wamE(k.name)+'</span>':'<span class="wam-sub">—</span>'; })()+'</td><td>'+(c.consent?'<span style="color:#15803d"><i class="fa-solid fa-check"></i> Yes</span> <span class="wam-sub">'+wamE(c.consent_source||'')+'</span>':'<span style="color:#b45309">No</span>')+'</td>'
+        +'<td>'+(c.opted_out_at?'<span style="color:#b91c1c">Opted out '+wamE(fmtDate(c.opted_out_at))+'</span>':'Active')+'</td><td style="text-align:right"><button class="wm-ib" onclick="wamCtForm('+c.id+')"><i class="fa-regular fa-pen-to-square"></i></button></td></tr>').join('')+'</tbody></table></div>'+(L.length>300?'<div class="wam-sub" style="padding:10px 4px">Showing the first 300 of '+L.length+' - search to find the rest.</div>':'')
       :'<div class="card card-pad wm-empty">No CP numbers yet. Add them one by one, or many at once.</div>');
 }
 function wamNorm(n){ let d=String(n||'').replace(/\D/g,''); if(d.length===10) d='91'+d; if(d.length===11&&d[0]==='0') d='91'+d.slice(1); return /^[0-9]{11,15}$/.test(d)?d:''; }
@@ -731,9 +686,9 @@ window.wamCtSave=async function(id){ const num=wamNorm(wamVal('wfN')); if(!num) 
   const row={partner_id:pid,person:wamVal('wfPe')||null,role:wamVal('wfR')||null,wa_number:num,consent:cons,consent_source:cons?src:null,consent_at:cons?(old&&old.consent_at||new Date().toISOString()):null,opted_out_at:oo?(old&&old.opted_out_at||new Date().toISOString()):null,notes:wamVal('wfNo')||null,updated_at:new Date().toISOString()};
   const r=id?await W().from('contacts').update(row).eq('id',id).select().single():await W().from('contacts').insert(row).select().single();
   if(r.error) return toast(/duplicate|unique/i.test(r.error.message)?'This number is already added':r.error.message,'err');
-  const i=WAM.contacts.findIndex(x=>x.id===r.data.id); if(i>=0) WAM.contacts[i]=r.data; else WAM.contacts.push(r.data); wamModalClose(); toast('Saved','ok'); wamSetContacts($('wamSet')); };
+  const i=WAM.contacts.findIndex(x=>x.id===r.data.id); if(i>=0) WAM.contacts[i]=r.data; else WAM.contacts.push(r.data); wamModalClose(); toast('Saved','ok'); wamSettings($('wamBody')); };
 window.wamCtDel=async function(id){ if(!confirm('Delete this number? Its conversation and messages are deleted too.')) return; const r=await W().from('contacts').delete().eq('id',id); if(r.error) return toast(r.error.message,'err');
-  WAM.contacts=WAM.contacts.filter(x=>x.id!==id); WAM.convs=WAM.convs.filter(x=>x.contact_id!==id); wamModalClose(); wamSetContacts($('wamSet')); };
+  WAM.contacts=WAM.contacts.filter(x=>x.id!==id); WAM.convs=WAM.convs.filter(x=>x.contact_id!==id); wamModalClose(); wamSettings($('wamBody')); };
 window.wamCtBulk=function(){ wamModal('Add many numbers','<div class="wam-sub">Paste from Excel - one line per number: <b>CP ID or CP name</b>, <b>person</b>, <b>WhatsApp number</b>. Separate with a tab or comma.</div>'
   +'<textarea id="wbT" class="wam-in" rows="8" placeholder="12, Rahul Sen, 9830012345&#10;Skyline Realty, Priya, +91 98300 54321"></textarea>'
   +'<label class="wam-ck" style="margin-top:8px"><input type="checkbox" id="wbC"> All of these CPs have agreed to get WhatsApp messages</label><label class="wam-l">How they agreed</label><select id="wbS" class="wam-in">'+['','CP onboarding form','CP portal','Written / email','Verbal (recorded)'].map(o=>'<option>'+o+'</option>').join('')+'</select>'
@@ -750,41 +705,7 @@ window.wamCtBulkCheck=function(){
 window.wamCtBulkSave=async function(){ const cons=$('wbC').checked, src=wamVal('wbS'); if(cons&&!src) return toast('Say how they agreed','warn');
   const rows=(WAM_BULK||[]).filter(r=>r.cp&&r.num&&!r.dup), seen=new Set(); const ins=rows.filter(r=>!seen.has(r.num)&&seen.add(r.num)).map(r=>({partner_id:r.cp.id,person:r.person||null,wa_number:r.num,consent:cons,consent_source:cons?src:null,consent_at:cons?new Date().toISOString():null}));
   if(!ins.length) return toast('Nothing to add','warn'); const r=await W().from('contacts').insert(ins).select(); if(r.error) return toast(r.error.message,'err');
-  WAM.contacts=WAM.contacts.concat(r.data); wamModalClose(); toast(r.data.length+' numbers added','ok'); wamSetContacts($('wamSet')); };
-async function wamSetGroups(E){
-  E.innerHTML='<div class="wm-bar"><span class="wam-sub">A group is a saved list of CP numbers, e.g. "Top 20 CPs" or "Gurukul CPs" - pick it when you send.</span><span class="cpm-sp"></span><button class="cpm-btn wam-pri" onclick="wamGrForm()"><i class="fa-solid fa-plus"></i> New group</button></div>'
-    +(WAM.groups.length?'<div class="cpm-tw"><table class="cpm-t"><thead><tr><th>Group</th><th>About</th><th class="n">Numbers</th><th></th></tr></thead><tbody>'+WAM.groups.map(g=>'<tr><td class="b">'+wamE(g.name)+'</td><td>'+wamE(g.description||'')+'</td><td class="n">'+WAM.members.filter(m=>m.group_id===g.id).length+'</td><td style="text-align:right"><button class="wm-ib" onclick="wamGrForm('+g.id+')"><i class="fa-regular fa-pen-to-square"></i></button></td></tr>').join('')+'</tbody></table></div>'
-      :'<div class="card card-pad wm-empty">No groups yet.</div>');
-}
-window.wamGrForm=function(id){ const g=id?WAM.groups.find(x=>x.id===id):{}; const mem=new Set(WAM.members.filter(m=>m.group_id===id).map(m=>m.contact_id));
-  wamModal(id?'Edit group':'New group','<label class="wam-l">Name</label><input id="wgN" class="wam-in" value="'+wamE(g.name||'')+'"><label class="wam-l">About</label><input id="wgD" class="wam-in" value="'+wamE(g.description||'')+'">'
-    +'<label class="wam-l">Numbers in the group</label><div class="wam-list">'+(WAM.contacts.filter(c=>!c.is_sample).map(c=>'<label class="wam-ck"><input type="checkbox" class="wgM" value="'+c.id+'" '+(mem.has(c.id)?'checked':'')+'> '+wamE(wamCpName(c)+(c.person?' - '+c.person:'')+' ('+wamNum(c.wa_number)+')')+(wamEligible(c)?'':' <span class="wam-sub">not agreed / opted out</span>')+'</label>').join('')||'<div class="wam-sub">Add CP numbers first</div>')+'</div>'
-    +'<div style="display:flex;gap:8px;margin-top:12px"><button class="cpm-btn wam-pri" onclick="wamGrSave('+(id||0)+')">Save</button>'+(id?'<button class="cpm-btn" style="color:#b91c1c" onclick="wamGrDel('+id+')">Delete group</button>':'')+'</div>',600); };
-window.wamGrSave=async function(id){ const n=wamVal('wgN'); if(!n) return toast('Name the group','warn'); const row={name:n,description:wamVal('wgD')||null};
-  const r=id?await W().from('groups').update(row).eq('id',id).select().single():await W().from('groups').insert(row).select().single(); if(r.error) return toast(/unique|duplicate/i.test(r.error.message)?'A group with this name exists':r.error.message,'err');
-  const gid=r.data.id, want=[...document.querySelectorAll('.wgM:checked')].map(x=>+x.value);
-  const d=await W().from('group_members').delete().eq('group_id',gid); if(d.error) return toast(d.error.message,'err');
-  if(want.length){ const a=await W().from('group_members').insert(want.map(c=>({group_id:gid,contact_id:c}))); if(a.error) return toast(a.error.message,'err'); }
-  const i=WAM.groups.findIndex(x=>x.id===gid); if(i>=0) WAM.groups[i]=r.data; else WAM.groups.push(r.data);
-  WAM.members=WAM.members.filter(m=>m.group_id!==gid).concat(want.map(c=>({group_id:gid,contact_id:c}))); wamModalClose(); toast('Saved','ok'); wamSetGroups($('wamSet')); };
-window.wamGrDel=async function(id){ if(!confirm('Delete this group? The numbers stay.')) return; const r=await W().from('groups').delete().eq('id',id); if(r.error) return toast(r.error.message,'err');
-  WAM.groups=WAM.groups.filter(g=>g.id!==id); WAM.members=WAM.members.filter(m=>m.group_id!==id); wamModalClose(); wamSetGroups($('wamSet')); };
-async function wamSetRules(E){ const s=WAM.settings;
-  E.innerHTML='<div class="wm-box" style="max-width:640px"><div class="wm-sec"><label class="wam-l" style="margin-top:0">Opt-out words <span>a CP who sends one of these gets no more sends</span></label><input id="wrO" class="wam-in" value="'+wamE((s.optout_words||[]).join(', '))+'">'
-    +'<div class="wam-2"><div><label class="wam-l">Office hours start</label><input type="time" id="wrS" class="wam-in" value="'+wamE(String(s.office_start||'10:00').slice(0,5))+'"></div><div><label class="wam-l">Office hours end</label><input type="time" id="wrE" class="wam-in" value="'+wamE(String(s.office_end||'21:00').slice(0,5))+'"></div></div>'
-    +'<label class="wam-l">Sending speed <span>messages per minute</span></label><input type="number" min="1" max="1000" id="wrP" class="wam-in" value="'+wamE(s.send_per_minute||60)+'">'
-    +'<button class="cpm-btn wam-pri" style="margin-top:12px" onclick="wamRulesSave()">Save</button></div></div>'; }
-window.wamRulesSave=async function(){ const w=wamVal('wrO').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean), p=Math.max(1,Math.min(1000,+wamVal('wrP')||60));
-  const r=await W().from('settings').upsert({id:1,optout_words:w,office_start:wamVal('wrS')||'10:00',office_end:wamVal('wrE')||'21:00',send_per_minute:p,updated_by:state.email,updated_at:new Date().toISOString()}).select().single();
-  if(r.error) return toast(r.error.message,'err'); WAM.settings=r.data; toast('Saved','ok'); };
-async function wamSetSamples(E){ const t=WAM.templates.filter(x=>x.is_sample).length, c=WAM.contacts.filter(x=>x.is_sample).length, k=WAM.campaigns.filter(x=>x.is_sample).length;
-  E.innerHTML='<div class="wm-box" style="max-width:640px"><div class="wm-bh"><i class="fa-solid fa-flask"></i> Sample data</div><div class="wm-sec">'
-    +(t||c||k?'<div style="font-size:13.5px;line-height:1.6">Showing <b>'+t+'</b> sample templates, <b>'+c+'</b> sample CPs (fictional names, numbers in the unused +91 90000 range) and <b>'+k+'</b> sample sends with their delivered / read figures, so every screen can be seen filled in.<br><br>Nothing is ever sent to them: the sample numbers have no consent, sample sends are never switched on, and sample templates are never offered for sending.</div>'
-      +'<button class="cpm-btn" style="margin-top:14px;color:#b91c1c" onclick="wamSamplesDel(this)"><i class="fa-regular fa-trash-can"></i> Remove all sample data</button>'
-      :'<div class="wam-sub">No sample data. Every figure here is real.</div>')+'</div></div>'; }
-window.wamSamplesDel=async function(btn){ if(!confirm('Remove all sample templates, CPs, chats and sends? Real data is not touched.')) return; btn.disabled=true;
-  const r=await W().rpc('remove_samples'); if(r.error){ btn.disabled=false; return toast(r.error.message,'err'); } toast('Sample data removed','ok'); WAM=null; renderPage(); };
-
+  WAM.contacts=WAM.contacts.concat(r.data); wamModalClose(); toast(r.data.length+' numbers added','ok'); wamSettings($('wamBody')); };
 const WAM_CSS='<style>'
 +'.wm-ban{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 14px;margin:10px 0 2px;font-size:13px}.wm-ban>i{font-size:20px;color:#16a34a}.wm-ban.off>i{color:#94a3b8}'
 +'.wm-live{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#15803d;background:#f0fdf4;border-radius:999px;padding:3px 10px}.wm-live i{width:7px;height:7px;border-radius:50%;background:#16a34a}.wm-ban.off .wm-live{color:#b45309;background:#fffbeb}.wm-ban.off .wm-live i{background:#f59e0b}'
@@ -807,7 +728,8 @@ const WAM_CSS='<style>'
 +'.wm-th{border-radius:8px;object-fit:cover;flex:none;display:block}.wm-th.ic{background:#f1f5f9;color:#64748b;display:flex;align-items:center;justify-content:center;font-size:15px}'
 +'.wm-help{display:flex;gap:9px;align-items:flex-start;background:#f0f9ff;border:1px solid #e0f2fe;color:#075985;border-radius:10px;padding:9px 13px;font-size:12.5px;line-height:1.5;margin:0 0 12px}.wm-help.warn{background:#faf5ff;border-color:#ede9fe;color:#5b21b6}.wm-help>i{margin-top:3px}'
 /* inbox */
-+'.wm-inbox{display:grid;grid-template-columns:340px minmax(0,1fr) 290px;height:calc(100vh - 235px);min-height:520px;margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}'
++'.wm-inbox{display:grid;grid-template-columns:350px minmax(0,1fr);height:calc(100vh - 235px);min-height:520px;margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}.wm-inbox.fs{position:fixed;inset:0;z-index:9000;height:100vh;margin:0;border-radius:0;border:0}'
++'.wm-pill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}.wm-pill.nr{background:#fff7ed;color:#c2410c}.wm-pill.fl{background:#fef2f2;color:#b91c1c}'
 +'.wm-il{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}.wm-ilh{display:flex;gap:8px;padding:12px 12px 8px}.wm-ilh .cpm-search{flex:1;max-width:none}.wm-il .wm-chips{padding:0 12px 10px;border-bottom:1px solid var(--line)}.wm-il .wm-chips button{padding:4px 11px;font-size:12px}#wamList{overflow:auto;flex:1}'
 +'.wm-ib{width:34px;height:34px;flex:none;border:1px solid var(--line);background:#fff;border-radius:9px;color:#475569;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:4px}.wm-ib:hover{background:#f1f5f9;color:#0f766e}'
 +'.wm-ci{display:flex;gap:11px;padding:11px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9}.wm-ci:hover{background:#f8fafc}.wm-ci.on{background:#f0fdf4;box-shadow:inset 3px 0 #16a34a}'
@@ -819,8 +741,12 @@ const WAM_CSS='<style>'
 +'.wam-msgs{flex:1;overflow:auto;padding:16px 7%;display:flex;flex-direction:column;gap:5px}'
 +'.wm-dsep{align-self:center;margin:8px 0}.wm-dsep span{background:#fff;border-radius:8px;font-size:11.5px;color:#54656f;padding:4px 12px;box-shadow:0 1px 1px rgba(0,0,0,.06)}'
 +'.wam-b{max-width:62%;padding:6px 9px 5px;border-radius:9px;font-size:13.5px;box-shadow:0 1px 1px rgba(0,0,0,.08);background:#fff;align-self:flex-start}.wam-b.out{background:#d9fdd3;align-self:flex-end}'
++'.wam-b{position:relative}.wm-rp{position:absolute;top:4px;right:4px;width:24px;height:24px;border:0;border-radius:50%;background:rgba(255,255,255,.92);color:#54656f;cursor:pointer;display:none;align-items:center;justify-content:center;font-size:11px;box-shadow:0 1px 2px rgba(0,0,0,.2);z-index:2}.wam-b:hover .wm-rp{display:flex}.wm-rp:hover{color:#0f766e}'
++'.wm-q{border-left:4px solid #0f766e;background:rgba(0,0,0,.06);border-radius:6px;padding:4px 8px;margin-bottom:4px;cursor:pointer;min-width:0}.wm-q b{display:block;font-size:11.5px;color:#0f766e}.wm-q span{display:block;font-size:12px;color:#54656f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:360px}'
++'.wm-qbar{display:flex;align-items:center;gap:8px;padding:8px 14px 0;background:#f0f2f5}.wm-qbar .wm-q{flex:1;background:#fff;cursor:default}.wm-qbar button{border:0;background:none;font-size:16px;color:#54656f;cursor:pointer}.wm-hl{outline:2px solid #0f766e;outline-offset:2px}'
 +'.wam-b .tx{white-space:normal;word-wrap:break-word;line-height:1.42}.wam-b .mt{font-size:10.5px;color:#667781;text-align:right;margin-top:2px}.wam-b .mt span{margin-right:6px;font-weight:600}.wm-tt{font-size:10.5px;font-weight:700;color:#0f766e;margin-bottom:3px}.wm-bimg{display:block;width:100%;max-width:300px;border-radius:7px;margin-bottom:4px}'
 +'.wam-file{display:block;cursor:pointer;color:#0f766e;font-weight:600;margin-bottom:4px}'
++'.wm-win.tpl{color:#92400e!important;background:#fffbeb!important}.wm-win.tpl i{font-size:11px!important;vertical-align:0!important}'
 +'.wm-win{font-size:11.5px;color:#15803d;padding:6px 16px;background:#f0fdf4;border-top:1px solid var(--line)}.wm-win i{font-size:7px;vertical-align:2px;margin-right:4px}.wm-win.shut{color:#92400e;background:#fffbeb}.wm-win.shut i{font-size:11px;vertical-align:0}.wm-win.smp{color:#6d28d9;background:#f5f3ff}.wm-win.smp i{font-size:11px;vertical-align:0}'
 +'.wam-rep{display:flex;gap:8px;align-items:flex-end;padding:10px 14px;background:#f0f2f5}.wam-rep textarea{flex:1;border:1px solid var(--line);border-radius:20px;padding:10px 16px;font:inherit;font-size:13.5px;resize:none;max-height:120px;line-height:1.35}.wam-rep .wm-ib{border-radius:50%;width:40px;height:40px;margin:0}'
 +'.wam-send{width:42px;height:42px;flex:none;border-radius:50%;border:0;background:#16a34a;color:#fff;cursor:pointer;font-size:15px}.wam-send:hover{background:#15803d}'
@@ -829,14 +755,13 @@ const WAM_CSS='<style>'
 +'.wm-tag{display:inline-block;font-size:11px;background:#f1f5f9;color:#334155;border-radius:6px;padding:2px 7px;margin:1px 0;white-space:nowrap}.wm-tag.g{background:#f0fdf4;color:#15803d;font-weight:600}.wm-tag.wa{background:#ecfdf5;color:#047857}'
 +'.wm-sel{display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}'
 /* buckets board */
-+'.wm-board{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 14px;align-items:flex-start;min-height:60vh}'
-+'.wm-col{flex:0 0 268px;background:#f1f5f9;border-radius:14px;display:flex;flex-direction:column;max-height:calc(100vh - 260px);transition:background .12s,box-shadow .12s}.wm-col.over{background:#e0f2fe;box-shadow:inset 0 0 0 2px #38bdf8}'
-+'.wm-colh{display:flex;gap:8px;align-items:flex-start;padding:12px 12px 10px;border-top:4px solid #64748b;border-radius:14px 14px 0 0}.wm-colh>div{flex:1;min-width:0}.wm-colh b{display:block;font-size:13.5px;color:#0f172a}.wm-colh span{display:block;font-size:11.5px;color:#64748b;line-height:1.35;margin-top:2px}'
-+'.wm-colh>i{font-style:normal;font-weight:700;font-size:12px;border-radius:999px;padding:2px 9px}.wm-cards{overflow:auto;padding:0 10px 10px;display:flex;flex-direction:column;gap:8px;min-height:80px}'
-+'.wm-kc{background:#fff;border:1px solid #e2e8f0;border-radius:11px;padding:10px 11px;cursor:grab;box-shadow:0 1px 2px rgba(15,23,42,.05);transition:box-shadow .12s,transform .12s}.wm-kc:hover{box-shadow:0 4px 12px rgba(15,23,42,.1)}.wm-kc.drag{opacity:.45;transform:rotate(1.5deg)}'
-+'.wm-kc .h{display:flex;gap:8px;align-items:center}.wm-kc .h>div{flex:1;min-width:0}.wm-kc .h b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wm-kc .h span{display:block;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
-+'.wm-kc .f{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.wm-kc .p{font-size:11px;color:#64748b;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
-+'.wm-drop{border:2px dashed #cbd5e1;border-radius:10px;padding:18px;text-align:center;font-size:12px;color:#94a3b8}.wm-dotc{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:4px}'
++'.wm-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(180px,1fr);gap:12px;overflow-x:auto;padding:2px 2px 12px;align-items:stretch}'   /* 7 Dec 2026: the columns grow with their cards - the page scrolls, not each column */
++'.wm-col{--bc:#64748b;background:#f1f5f9;border-radius:14px;display:flex;flex-direction:column;min-height:0;border-top:4px solid var(--bc);transition:background .12s,box-shadow .12s}.wm-col.over{background:#e0f2fe;box-shadow:inset 0 0 0 2px #38bdf8}'
++'.wm-colh{padding:12px 14px 10px}.wm-colh .r1{display:flex;align-items:center;gap:8px}.wm-colh b{flex:1;min-width:0;font-size:13.5px;color:#0f172a;line-height:1.25}.wm-colh .r1>i{font-style:normal;font-weight:700;font-size:12px;border-radius:999px;padding:2px 10px;background:#fff;color:var(--bc);box-shadow:0 0 0 1px var(--bc) inset}.wm-colh span{display:block;font-size:11.5px;color:#64748b;line-height:1.35;margin-top:4px}'
++'.wm-cards{padding:0 10px 10px;display:flex;flex-direction:column;gap:7px;flex:1;min-height:80px}'
++'.wm-kc{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;cursor:grab;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:box-shadow .12s,transform .12s}.wm-kc:hover{box-shadow:0 4px 12px rgba(15,23,42,.1)}.wm-kc.drag{opacity:.45;transform:rotate(1.5deg)}'
++'.wm-kc .b{flex:1;min-width:0}.wm-kc .b b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wm-kc .b span{display:block;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wm-kc>em{font-style:normal;font-size:11px;font-weight:700;color:#15803d;background:#f0fdf4;border-radius:6px;padding:1px 7px}'
++'.wm-drop{border:2px dashed #cbd5e1;border-radius:10px;padding:18px;text-align:center;font-size:12px;color:#94a3b8}.wm-dotc{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:4px}.wm-bkp{display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;background:#f8fafc;color:var(--bc);box-shadow:0 0 0 1px var(--bc) inset;white-space:nowrap}'
 /* templates */
 +'.wm-tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}'
 +'.wm-tc{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;transition:box-shadow .12s,transform .12s}.wm-tc:hover{box-shadow:0 8px 22px rgba(15,23,42,.1);transform:translateY(-1px)}'
@@ -844,6 +769,7 @@ const WAM_CSS='<style>'
 +'.wm-tcp .ph-b{max-width:none;font-size:12px}.wm-tcp .ph-tx{font-size:12px;line-height:1.35}.wm-tcp .ph-b img{max-height:120px;object-fit:cover}.wm-tcp .ph-media{height:100px}.wm-tcp .ph-btn{max-width:none;font-size:12px;padding:6px}'
 +'.wm-tcb{padding:11px 13px}.wm-tcb .n{display:flex;justify-content:space-between;gap:8px;align-items:center}.wm-tcb .n b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
 +'.wm-tcb .m{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:#64748b;margin-top:5px}.wm-tcb .m .st{margin-left:auto}.wm-tcb .r{font-size:11.5px;color:#b91c1c;margin-top:5px}'
++'.wm-tact{display:flex;gap:6px;margin-top:10px}.wm-tact button{flex:1;border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 4px;font:inherit;font-size:12px;font-weight:700;color:#0f766e;cursor:pointer}.wm-tact button:hover{background:#0f766e;border-color:#0f766e;color:#fff}.wm-tact button i{margin-right:3px}.wm-tact.off{display:block;font-size:11.5px;color:#94a3b8;margin-top:8px}'
 +'.wm-form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 0 10px}.wm-form.ro{pointer-events:none;opacity:.72}'
 +'.wm-step{display:flex;gap:11px;align-items:center;padding:16px 20px 4px}.wm-step>i{font-style:normal;width:26px;height:26px;flex:none;border-radius:50%;background:#0f766e;color:#fff;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center}'
 +'.wm-step b{display:block;font-size:14.5px;color:#0f172a}.wm-step span{display:block;font-size:12px;color:#64748b}.wm-step.sm{padding:14px 0 6px}.wm-step.sm>i{width:22px;height:22px;font-size:11.5px}.wm-step.sm b{font-size:13.5px}'
@@ -858,7 +784,8 @@ const WAM_CSS='<style>'
 +'.wm-ta{border-radius:0 0 10px 10px!important;min-height:150px;line-height:1.5}.wm-cnt{text-align:right;font-size:11px;color:#94a3b8;margin-top:3px}.wm-var{background:#e0e7ff;color:#3730a3;border-radius:4px;padding:0 3px;font-weight:600}'
 +'.wm-vars{border:1px solid #e0e7ff;background:#f8faff;border-radius:10px;padding:8px 10px;margin-top:6px}.wm-vars>div{display:grid;grid-template-columns:48px 1fr 1fr;gap:8px;align-items:center;margin-top:6px}.wm-vars>.h{margin:0;font-size:11px;color:#64748b;font-weight:600}.wm-vars b{color:#4338ca;font-size:12.5px}'
 +'.wm-addb{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.wm-addb button{border:1.5px dashed #cbd5e1;background:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-size:12.5px;font-weight:600;color:#334155;cursor:pointer}.wm-addb button:hover{border-color:#0f766e;color:#0f766e;background:#f0fdfa}'
-+'.wm-btnr{display:grid;grid-template-columns:110px 1fr 1fr 36px;gap:8px;align-items:center;margin-bottom:8px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px}.wm-btnr .k{font-size:12px;font-weight:700;color:#0f766e}'
++'.wm-btnr{display:grid;grid-template-columns:28px 128px minmax(0,1fr) minmax(0,1.2fr) 72px;gap:8px;align-items:center;margin-bottom:8px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px}.wm-btnr .mv{display:flex;flex-direction:column;gap:2px}.wm-btnr .mv button,.wm-btnr .act button{border:0;background:#fff;border:1px solid var(--line);border-radius:6px;width:26px;height:20px;font-size:9px;color:#64748b;cursor:pointer}.wm-btnr .mv button:disabled{opacity:.35;cursor:default}.wm-btnr .act{display:flex;gap:4px}.wm-btnr .act button{width:30px;height:30px;font-size:12px}.wm-btnr .act button:hover,.wm-btnr .mv button:not(:disabled):hover{color:#0f766e;border-color:#0f766e}'
++'.wm-bwarn{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:8px 12px;font-size:12.5px;margin-bottom:8px}.wm-bwarn button{border:0;background:#0f766e;color:#fff;border-radius:7px;padding:4px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:6px}'
 +'.wam-tpl{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;margin-top:4px}.wam-prevw{position:sticky;top:76px;align-self:start}.wm-ptitle{font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;text-align:center}'
 +'.wm-phone{background:#efeae2;border-radius:26px;padding:0 12px 18px;min-height:380px;border:9px solid #111827;overflow:hidden}.wm-phone.sm{border-width:6px;border-radius:20px;padding:14px 12px;min-height:0}'
 +'.wm-phh{display:flex;gap:8px;align-items:center;background:#075e54;color:#fff;margin:0 -12px 14px;padding:10px 12px}.wm-phh b{display:block;font-size:13px}.wm-phh span{display:block;font-size:10.5px;opacity:.8}.wm-phh>i{font-size:13px}'
@@ -895,5 +822,22 @@ const WAM_CSS='<style>'
 +'.wam-nt{background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:8px 10px;margin-bottom:8px;font-size:12.5px}.wam-nt span{display:block;font-size:11px;color:#92400e;margin-top:4px}'
 +'.wam-cur{display:flex;gap:12px;align-items:center;background:#f0fdf4;border-radius:10px;padding:10px 12px;margin-bottom:6px}.wam-cur>i{font-size:22px;color:#16a34a}'
 +'@media(max-width:1300px){.wm-inbox{grid-template-columns:300px minmax(0,1fr)}.wm-id{display:none}.wm-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}'
-+'@media(max-width:900px){.wm-inbox{grid-template-columns:1fr;height:auto}.wm-ic{min-height:480px}.wam-tpl,.wm-grid2,.wm-cfg,.wm-cd{grid-template-columns:1fr}.wam-prevw{position:static}.wm-kinds{grid-template-columns:1fr}.wm-ht{grid-template-columns:repeat(3,1fr)}.wm-fb{padding-left:20px}.wam-mb:has(.wm-pkr){grid-template-columns:1fr}}'
++'@media(max-width:900px){.wm-inbox{grid-template-columns:1fr;height:auto}.wm-ic{min-height:480px}.wam-tpl,.wm-grid2,.wm-cfg,.wm-cd{grid-template-columns:1fr}.wam-prevw{position:static}.wsp{grid-template-columns:1fr}.wsp-r{position:static}.wsp-l{height:520px}.wm-btnr{grid-template-columns:1fr}.wm-board{height:auto}.wm-ht{grid-template-columns:repeat(3,1fr)}.wm-fb{padding-left:20px}.wam-mb:has(.wm-pkr){grid-template-columns:1fr}}'
+/* send page */
++'.wm-kb{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;border-radius:999px;padding:4px 12px}'
++'.wsp{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:stretch}.wsp-l{margin:0;position:relative;min-height:480px}.wsp-in{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}.wsp-r{display:flex;flex-direction:column;gap:12px}.wsp-r .wm-box{margin:0}.wsp-r .wm-phone.sm{min-height:0;max-height:none;overflow:visible}'
++'.wsp-lh{display:flex;align-items:center;gap:8px;padding:13px 16px 6px;font-size:14px}.wsp-lh b i{color:#0f766e;margin-right:5px}.wsp-lh span{margin-left:auto;font-size:12.5px;color:#0f766e;background:#f0fdfa;border-radius:999px;padding:2px 11px}'
++'.wsp-tb{display:flex;gap:8px;align-items:center;padding:6px 16px 8px;flex-wrap:wrap}.wsp-tb .cpm-search{flex:1 1 220px;max-width:340px}'
++'.wsp-bks{display:flex;flex-wrap:nowrap;gap:0;overflow-x:auto;overflow-y:hidden;padding:0 16px;border-bottom:1px solid #e2e8f0;scrollbar-width:thin}.wsp-bks button{--bc:#64748b;flex:none;display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:3px solid transparent;background:none;padding:10px 14px 9px;margin-bottom:-1px;font:inherit;font-size:13px;font-weight:600;color:#64748b;cursor:pointer;white-space:nowrap}.wsp-bks button:hover{color:#0f172a}.wsp-bks button b{font-size:11px;font-weight:700;color:#94a3b8;background:#f1f5f9;border-radius:999px;padding:1px 7px}.wsp-bks button.on{color:#0f172a;border-bottom-color:var(--bc)}.wsp-bks button.on b{background:var(--bc);color:#fff}'
++'.wsp-sa{display:flex;align-items:center;gap:10px;padding:9px 16px;background:#f8fafc;border-bottom:1px solid #f1f5f9;font-size:12.5px}.wsp-sa label{display:flex;align-items:center;gap:9px;cursor:pointer;flex:1;min-width:0}.wsp-sa input{width:16px;height:16px;accent-color:#0f766e;flex:none}.wsp-sa span{color:#64748b}.wsp-sa a{color:#0f766e;font-weight:600;cursor:pointer;white-space:nowrap}'
++'.wsp-list{flex:1;overflow:auto;min-height:0}.wsp-row{display:flex;align-items:center;gap:11px;padding:9px 16px;border-bottom:1px solid #f8fafc;cursor:pointer}.wsp-row:hover{background:#f8fafc}.wsp-row.off{opacity:.55;cursor:default}.wsp-row input{width:16px;height:16px;accent-color:#0f766e;flex:none}'
++'.wsp-row .n{flex:1;min-width:0}.wsp-row .n b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wsp-row .n span{display:block;font-size:11.5px;color:#64748b}.wsp-bk{--bc:#64748b;font-style:normal;font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;color:var(--bc);box-shadow:0 0 0 1px var(--bc) inset;white-space:nowrap}.wsp-no{font-style:normal;font-size:11px;color:#b45309;white-space:nowrap}'
++'.wsp-go{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}.wsp-n{font-size:13px;font-weight:600;color:#0f766e;margin-bottom:10px}.wsp-go .cpm-btn{width:100%;justify-content:center;height:44px;font-size:14px}'
++'.wsp-fr{display:flex;flex-wrap:wrap;gap:6px}.wsp-fr button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 11px;font:inherit;font-size:12px;font-weight:600;color:#334155;cursor:pointer}.wsp-fr button.on{background:#0f766e;border-color:#0f766e;color:#fff}'
++'.wtm{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.wtm .wam-in{width:128px}.wtm button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;font-weight:600;color:#334155;cursor:pointer}.wtm button.on{background:#f0fdfa;border-color:#0f766e;color:#0f766e}'
++'.wdp-btn{display:flex;align-items:center;gap:9px;width:100%;box-sizing:border-box;border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 12px;font:inherit;font-size:13px;font-weight:600;color:#0f172a;cursor:pointer;text-align:left}.wdp-btn:hover{border-color:#0f766e}.wdp-btn>i:first-child{color:#0f766e}.wdp-btn span{flex:1}.wdp-btn .c{font-size:10px;color:#94a3b8}.wdp-x{border:0;background:none;color:#b91c1c;font:inherit;font-size:12px;cursor:pointer;padding:6px 0 0}'
++'.wdp{padding:4px}.wdp-h{display:flex;align-items:center;gap:2px;margin-bottom:4px}.wdp-h b{flex:1;text-align:center;font-size:12.5px}.wdp-h button{width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:#64748b;cursor:pointer;font-size:11px}.wdp-h button:hover{background:#f0fdfa;color:#0f766e}'
++'.wdp-dow,.wdp-g{display:grid;grid-template-columns:repeat(7,1fr)}.wdp-dow span{text-align:center;font-size:10px;font-weight:700;color:#94a3b8;padding-bottom:3px}.wdp-g{gap:1px}.wdp-g button{height:31px;border:0;border-radius:7px;background:transparent;font:inherit;font-size:12.5px;color:#0f172a;cursor:pointer;position:relative;padding:0}'
++'.wdp-g button:hover:not([disabled]):not(.on){background:#f0fdfa}.wdp-g button.pad{color:#94a3b8;opacity:.4}.wdp-g button[disabled]{color:#94a3b8;opacity:.3;cursor:default}.wdp-g button.on{background:#0f766e;color:#fff;font-weight:700}.wdp-g button.today:not(.on)::after{content:"";position:absolute;left:50%;bottom:4px;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#0f766e}'
++'.wdp-q{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #f1f5f9}.wdp-q button{flex:1;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 4px;font:inherit;font-size:12px;font-weight:600;color:#334155;cursor:pointer}.wdp-q button:hover:not([disabled]){border-color:#0f766e;color:#0f766e}.wdp-q button[disabled]{opacity:.4;cursor:default}'
 +'</style>';

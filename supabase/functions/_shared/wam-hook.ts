@@ -49,6 +49,19 @@ export async function wamHook(db: any, body: any) {
     const names: Record<string, string> = {}; for (const c of v.contacts || []) names[String(c.wa_id || "")] = c.profile?.name || "";
     for (const m of v.messages || []) {
       const from = String(m.from || "").replace(/\D/g, ""); if (!from) continue;
+      // 7 Dec 2026: a CP's reaction (thumbs up on one of our messages) sits on that message, like in WhatsApp - it is not a message of its own
+      if (m.type === "reaction") {
+        const target = String(m.reaction?.message_id || ""), emoji = String(m.reaction?.emoji || "");
+        if (target) {
+          const { data: tm } = await W.from("messages").select("id,reactions").eq("meta_id", target).maybeSingle();
+          if (tm) {
+            const rest = (Array.isArray(tm.reactions) ? tm.reactions : []).filter((x: any) => x.by !== "cp");
+            if (emoji) rest.push({ by: "cp", emoji, at: new Date(Number(m.timestamp) * 1000 || Date.now()).toISOString() });
+            await W.from("messages").update({ reactions: rest }).eq("id", tm.id);
+          }
+        }
+        continue;
+      }
       const dup = await W.from("messages").select("id").eq("meta_id", String(m.id)).maybeSingle(); if (dup.data) continue;
       let { data: ct } = await W.from("contacts").select("*").eq("wa_number", from).maybeSingle();
       if (!ct) {   // someone not on the CP list yet: kept, no consent (cannot get campaigns until someone confirms)
@@ -65,11 +78,14 @@ export async function wamHook(db: any, body: any) {
         try { media = await saveIncoming(db, m[kind].id, m.document?.filename || ""); } catch (err) { media = { path: null, name: "(file could not be saved: " + String((err as Error).message).slice(0, 80) + ")" }; }
       }
       const text = textOf(m);
-      await W.from("messages").insert({ conversation_id: conv.id, contact_id: ct.id, direction: "in", sender_kind: "cp", kind, body: text || null,
-        media_path: media?.path || null, media_name: media?.name || null, meta_id: String(m.id), status: "received", created_at: at });
+      const ctxId = m.context?.id ? String(m.context.id) : null;
+      const row: any = { conversation_id: conv.id, contact_id: ct.id, direction: "in", sender_kind: "cp", kind, body: text || null,
+        media_path: media?.path || null, media_name: media?.name || null, meta_id: String(m.id), status: "received", created_at: at };
+      if (ctxId) { const q = await W.from("messages").select("id").eq("conversation_id", conv.id).eq("meta_id", ctxId).maybeSingle(); if (q.data) row.reply_to = q.data.id; }   // the message the CP quoted (shown as a quote in the Inbox)
+      const ins = await W.from("messages").insert(row);
+      if (ins.error && row.reply_to && /reply_to/.test(ins.error.message)) { delete row.reply_to; await W.from("messages").insert(row); }   // column not added yet
       await W.from("conversations").update({ last_in_at: at, last_at: at, last_text: (text || "[" + kind + "]").slice(0, 120), unread: (conv.unread || 0) + 1 }).eq("id", conv.id);
       // reply to which message? the quoted one, else the latest campaign / template message in the last 7 days
-      const ctxId = m.context?.id ? String(m.context.id) : null;
       if (ctxId) await W.from("messages").update({ replied_at: at }).eq("meta_id", ctxId).is("replied_at", null);
       else { const { data: last } = await W.from("messages").select("id").eq("contact_id", ct.id).eq("direction", "out").eq("kind", "template").is("replied_at", null)
           .gte("created_at", new Date(Date.now() - 7 * 864e5).toISOString()).order("id", { ascending: false }).limit(1);

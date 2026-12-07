@@ -129,7 +129,9 @@ function pdfCanGenerate(){
   const me=String(state.email||'').trim().toLowerCase(), d=state.profile&&state.profile.department, depts=Array.isArray(d)?d:(d?[d]:[]);
   // 13 Nov 2026, on the Administrator's word: Sales is switched off for now. To give Sales back, change this line to
   //   return me==='ayushruia1@gmail.com'||depts.indexOf('Sales')!==-1;   (and see supabase/functions/booking-form-public staffUser + acc.can_generate_booking_form)
-  return me==='ayushruia1@gmail.com';
+  // 7 Dec 2026, on the Administrator's word: Arijit Sarkar (Manager, Sales) also gets Generate Form
+  // 7 Dec 2026, on the Administrator's word: the Sales department (Sales Executives, Arijit Sarkar the Manager) gets Generate Form again, with the Administrator
+  return me==='ayushruia1@gmail.com'||me==='agm.sales@thejaingroup.com'||depts.indexOf('Sales')!==-1;
 }
 const PDF_LINKS={rows:[],ok:false};
 const PDF_COUNTRIES=[['India','+91'],['United Arab Emirates','+971'],['United States','+1'],['United Kingdom','+44'],['Canada','+1'],['Australia','+61'],['Singapore','+65'],
@@ -309,7 +311,7 @@ function pgFloorPlain(p){
 /* FLATS FROM THE STOCK LIST (20 Nov 2026, Ayush: "if the Sales people get to choose the flat as a dropdown - I select a block and the Flat shows all the flats
    inside the block; if I choose 3A the Floor becomes 3 by itself; if Floor is 4 only the flats on that floor come"). The flats of postsales.flats
    (the Farvision stock: block, floor, flat, available / booked) are read once. For a project and block that have flats there, Flat number is a dropdown
-   (booked flats shown but not selectable; "Other" at the end lets a flat that is not in the list be typed) and Floor gets an "All" choice first: All = every
+   (every flat selectable, booked or not - 7 Dec 2026, Administrator's word; "Other" at the end lets a flat that is not in the list be typed) and Floor gets an "All" choice first: All = every
    flat of the block, a floor = only that floor's flats; picking a flat sets the Floor. Projects / blocks without stock (Dream World City) keep the plain boxes. */
 const PG_INV_PROJ={ananta:[2],dreamgurukul:[1],dreamone:[3,8],dreamvalley:[5],dreamecocity:[6,7],dreamexotica:[4],dreamworldcity:[9,10]};   // booking-form project -> cust.projects ids
 // Dream World City is Pailan: two stock projects (Dream Jain-Pailan, Dream Gateway Pailan Projects), each with a Block-1, 2, 3 - its blocks carry the stock project's name
@@ -364,23 +366,23 @@ function pgInvRefresh(keep){
   dd.style.display=''; inp.style.display='none'; pgDDDraw();
 }
 /* THE FLAT MENU (20 Nov 2026, Ayush: "remove the Other option in Flats and make the dropdown menu better"): a button that opens a panel - a search box, then the
-   flats as tiles under their floor (booked ones greyed, not selectable). No "Other": only flats of the stock list can be chosen. */
+   flats as tiles under their floor (every flat can be chosen). No "Other": only flats of the stock list can be chosen. */
 function pgDDDraw(){
   const dd=$('pgFlatDD'), x=pgInvFor(); if(!dd||!x) return;
   const inp=$('pgFlat'), code=String(inp.value||'').trim().toUpperCase(), fl=PG.flFilter, q=String(PG.ddQ||'').trim().toUpperCase();
   const list=x.flats.filter(function(f){ return (fl==null||f.floor===fl)&&(!q||f.code.indexOf(q)>=0); });
   const cur=x.flats.filter(function(f){ return f.code===code; })[0];
-  const shown=code?code+(cur&&cur.floor!=null?' · Floor '+cur.floor:'')+(cur&&cur.st!=='available'?' · booked':''):'';
-  const n=x.flats.filter(function(f){ return f.st==='available'&&(fl==null||f.floor===fl); }).length;
+  const shown=code?code+(cur&&cur.floor!=null?' · Floor '+cur.floor:''):'';
+  const n=x.flats.filter(function(f){ return fl==null||f.floor===fl; }).length;
   let body='';
   if(!list.length) body='<div class="pg-dd-e">'+(q?'No flat matches "'+esc(PG.ddQ)+'"':'No flat on this floor')+'</div>';
   else { const by={}; list.forEach(function(f){ const k=f.floor==null?'-':f.floor; (by[k]=by[k]||[]).push(f); });
     Object.keys(by).sort(function(a,b){ return a-b; }).forEach(function(k){
-      body+=(fl==null?'<div class="pg-dd-fl">Floor '+esc(k)+'</div>':'')+'<div class="pg-dd-t">'+by[k].map(function(f){ const on=f.st==='available'||f.code===code;
-        return '<button type="button"'+(on?'':' disabled title="Booked"')+(f.code===code?' class="on"':'')+' onclick="pgInvPick(\''+esc(f.code)+'\')">'+esc(f.code)+'</button>'; }).join('')+'</div>'; }); }
+      body+=(fl==null?'<div class="pg-dd-fl">Floor '+esc(k)+'</div>':'')+'<div class="pg-dd-t">'+by[k].map(function(f){
+        return '<button type="button"'+(f.code===code?' class="on"':'')+' onclick="pgInvPick(\''+esc(f.code)+'\')">'+esc(f.code)+'</button>'; }).join('')+'</div>'; }); }
   const open=!!PG.ddOpen;
   dd.innerHTML='<button type="button" class="pg-in pg-dd-b'+(code?'':' ph')+'" onclick="pgDDToggle(event)"><span>'+(code?esc(shown):'Select the flat')+'</span><i class="fa-solid fa-chevron-'+(open?'up':'down')+'"></i></button>'
-    +(open?'<div class="pg-dd-p" onclick="event.stopPropagation()"><input class="pg-in pg-dd-s" id="pgDDQ" placeholder="Search a flat, e.g. 3C" value="'+esc(PG.ddQ||'')+'" oninput="pgDDSearch(this.value)" autocomplete="off"><div class="pg-dd-m">'+n+' available'+(fl==null?' in this block':' on floor '+fl)+' · booked flats are greyed</div><div class="pg-dd-l">'+body+'</div></div>':'');
+    +(open?'<div class="pg-dd-p" onclick="event.stopPropagation()"><input class="pg-in pg-dd-s" id="pgDDQ" placeholder="Search a flat, e.g. 3C" value="'+esc(PG.ddQ||'')+'" oninput="pgDDSearch(this.value)" autocomplete="off"><div class="pg-dd-m">'+n+' flats'+(fl==null?' in this block':' on floor '+fl)+'</div><div class="pg-dd-l">'+body+'</div></div>':'');
 }
 window.pgDDToggle=function(ev){ if(ev) ev.stopPropagation(); PG.ddOpen=!PG.ddOpen; PG.ddQ=''; pgDDDraw(); if(PG.ddOpen){ const i=$('pgDDQ'); if(i) i.focus(); } };
 window.pgDDSearch=function(v){ PG.ddQ=v; pgDDDraw(); const i=$('pgDDQ'); if(i){ i.focus(); try{ i.setSelectionRange(v.length,v.length); }catch(e){} } };

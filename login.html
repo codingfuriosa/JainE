@@ -119,10 +119,11 @@ window.togglePwd=togglePwd;
 function msg(t,type){const m=$('msg');m.className='msg show '+type;m.innerHTML='<i class="fa-solid fa-'+(type==='ok'?'circle-check':'circle-exclamation')+'"></i>'+t;}
 function hideMsg(){$('msg').className='msg';}
 function qp(k){ try{ return new URLSearchParams(location.search).get(k); }catch(e){ return null; } }
+const NEXT=(qp('next')==='cpchat.html')?'cpchat.html':'index.html';
 (async()=>{
   try{
     const {data}=await sb.auth.getSession();
-    if(data.session){ location.replace('index.html'); return; }
+    if(data.session){ location.replace(NEXT); return; }
   }catch(e){}
   // Only reveal the sign-in form once we're sure there's really no session —
   // otherwise an already-logged-in visitor would see it flash before redirecting.
@@ -164,7 +165,7 @@ $('form').addEventListener('submit',async function(e){
     else if(/invalid login credentials/i.test(m))m='That password is not right for '+email+'. Check it, or use “Forgot password” below.';
     msg(m,'err');btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-right-to-bracket"></i> Sign In';return;
   }
-  location.replace('index.html');
+  location.replace(NEXT);
 });
 
 $('forgot').addEventListener('click',async function(){

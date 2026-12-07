@@ -8,7 +8,7 @@
    20261123201000_crm_performance_report.sql for where each figure comes from. Lead (and so CPL and QL%) is shown
    for every channel since 23 Nov 2026 (the CRM source report now carries leads; before that only Facebook / Google). A channel with
    nothing in the month is not shown (Facebook and Google always are). */
-const CP_DIG=['Facebook','Google','Social Media','ChatGPT','Others'], CP_NON=['Agent','Hoarding','Walk In','Newspaper','Others'];
+const CP_DIG=['Facebook','Google','Others'], CP_NON=['Agent','Hoarding','Walk In','Newspaper','Others'];
 const CP_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 let CP={month:null,bu:'all',rows:null,spend:null,open:{},range:null,rangeRows:null,rangeSpend:null};
 /* ADD SWITCH (28 Nov 2026, Ayush: "a switch button which when off the Add button won't show ... a proper report which can be shown
@@ -17,6 +17,11 @@ CP.edit=(function(){ try{ return localStorage.getItem('cp_edit')!=='0'; }catch(_
 window.cpEdit=function(on){ CP.edit=!!on; try{ localStorage.setItem('cp_edit',on?'1':'0'); }catch(_e){} cpPaint(); };
 // 25 Nov 2026 (Ayush): "make a -, NA instead" - every empty figure reads NA
 const CP_NA='NA';
+/* 7 Dec 2026 (Ayush): "Add Social Media and ChatGPT inside Others" - they are no longer channels of their own; each is a source inside Digital Others
+   (own Spent box, own row when Others is opened). The stored report still calls them channels, so the page folds them in as it reads. */
+const CP_FOLD={'Social Media':1,'ChatGPT':1};
+function cpFoldRow(r){ if(r.grp==='digital'&&CP_FOLD[r.channel]){ const o=Object.assign({},r); o.sub=r.channel+(r.sub?' - '+r.sub:''); o.channel='Others'; return o; } return r; }
+function cpFoldSpend(s){ if(/^D:(Social Media|ChatGPT)$/.test(s.channel)) return Object.assign({},s,{channel:'D:Others:'+s.channel.slice(2)}); return s; }
 function cpMonLabel(m){ if(m==='custom') return cpRangeLabel(); const p=String(m).split('-'); return CP_MON[+p[1]-1]+" '"+p[0].slice(2); }
 function cpInr(n){ return '₹'+Math.round(Number(n)||0).toLocaleString('en-IN'); }
 function cpPct(a,b){ return (b>0)?(Math.round(a/b*1000)/10)+'%':CP_NA; }
@@ -35,7 +40,7 @@ async function cpLoad(){
       ?'<div class="card card-pad" style="color:var(--slate)"><i class="fa-solid fa-moon"></i> The Performance Report is being set up tonight - it shows here from 20:15 IST today.</div>'
       :'<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(err.message)+'</div>'; return; }
   const sp=await sb.schema('acc').from('crm_perf_spend').select('month,bu_id,channel,amount,updated_by,updated_at');
-  CP.rows=all; CP.spend=(sp&&sp.data)||[];
+  CP.rows=all.map(cpFoldRow); CP.spend=((sp&&sp.data)||[]).map(cpFoldSpend);
   const months=[...new Set(all.map(r=>r.month))].sort().reverse();
   if(!CP.month||months.indexOf(CP.month)===-1) CP.month=months[0]||null;
   cpPaint();
@@ -74,6 +79,8 @@ function cpPaint(){
       if(!o.subs[nm]) o.subs[nm]={l:0,ql:0,sv:0,bk:0}; });
     // EVERY CHANNEL IS ALWAYS LISTED (23 Nov 2026), so spend can be typed for one that had nothing yet this month and
     // Non Digital "Others" is never missing.
+    // Social Media and ChatGPT are always listed inside Digital Others, so an amount can be typed for them
+    if(grp==='digital'&&ch==='Others') Object.keys(CP_FOLD).forEach(function(n){ if(!o.subs[n]) o.subs[n]={l:0,ql:0,sv:0,bk:0}; });
     o.show=true;
     return o;
   };
@@ -168,7 +175,7 @@ async function cpRangeLoad(f,t){
     const m1=Date.UTC(y,mo,0), a=Math.max(F,m0), b=Math.min(Tt,m1); if(b<a) return null;
     const dim=new Date(Date.UTC(y,mo,0)).getUTCDate();
     return {month:'custom',bu_id:s.bu_id,channel:s.channel,amount:Number(s.amount)*(((b-a)/864e5)+1)/dim}; }).filter(Boolean);
-  CP.rangeRows=Object.values(acc);
+  CP.rangeRows=Object.values(acc).map(cpFoldRow);
 }
 function cpSubSpent(grp,src,sp,isRange,boxOk){
   const key=(grp==='digital'?'D:':'N:')+'Others:'+src;

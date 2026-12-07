@@ -57,3 +57,9 @@
 # freeze them for a year with no way to push a correction. This rule comes last so it wins.
 /tools/*
   Cache-Control: no-cache
+
+# 7 Dec 2026: the installable chat app (cpchat.html) - its service worker and manifest must always be re-checked
+/cpchat-sw.js
+  Cache-Control: no-cache
+/cpchat.webmanifest
+  Cache-Control: no-cache

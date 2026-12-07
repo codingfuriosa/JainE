@@ -91,7 +91,7 @@ let PAGE=window.PAGE||'dashboard';
 // the customer-detection block in boot() below and the isolation-retrofit migration. Computed once
 // here rather than read live off PAGE: a real customer session's own nav (renderCustomerShell(),
 // navTo('customer/'+i)) never leaves PAGE==='customer' via activateModule(), so this can't go stale.
-const LOGIN_PAGE=(PAGE==='customer')?'customer-login.html':'login.html';
+const LOGIN_PAGE=(PAGE==='customer')?'customer-login.html':(window.CPAPP?'login.html?next=cpchat.html':'login.html');
 function fileFor(id){if(id==='dashboard')return 'index.html';if(id==='tasks')return 'accountability.html';if(id==='custportal_admin')return 'custportal-admin.html';return id+'.html';}
 // Reverse of fileFor(): which module id does a given pathname's filename belong to. Used by
 // popstate (browser Back/Forward across modules) to recover PAGE from the URL alone.
@@ -100,6 +100,7 @@ function pageIdFromPath(pathname){
   if(file==='index.html'||file==='')return 'dashboard';
   if(file==='accountability.html')return 'tasks';
   if(file==='custportal-admin.html')return 'custportal_admin';
+  if(file==='cpchat.html')return 'cp_monitor';   // the phone chat app is the CP Monitoring page in app dress
   return file.replace(/\.html$/,'');
 }
 // Page-specific scripts that used to be a second <script> tag on that one .html file, loaded in

@@ -6,14 +6,14 @@
 //  2. Queued campaign messages are sent, at most wam.settings.send_per_minute per call; the rest wait for the next minute.
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { settings, sendTemplate, partnerInfo, nextRun, metaUpload, storageBytes, mimeOf, tok } from "../_shared/wam.ts";
+import { settings, sendTemplate, partnerInfo, nextRun, metaUpload, storageBytes, mimeOf, tok, sendOff } from "../_shared/wam.ts";
 
 const j = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json" } });
 
 async function audience(db: any, a: any) {
   const W = db.schema("wam");
   const { data: cs } = await W.from("contacts").select("*").eq("consent", true).is("opted_out_at", null);
-  let L = cs || []; a = a || { mode: "all" };
+  let L = (cs || []).filter((c: any) => !sendOff(c)); a = a || { mode: "all" };
   if (a.mode === "contacts") L = L.filter((c: any) => (a.ids || []).includes(c.id));
   else if (a.mode === "groups") { const { data: gm } = await W.from("group_members").select("contact_id").in("group_id", (a.ids || []).length ? a.ids : [-1]); const s = new Set((gm || []).map((x: any) => x.contact_id)); L = L.filter((c: any) => s.has(c.id)); }
   else if (a.mode === "project") { const P = await partnerInfo(db, L.map((c: any) => c.partner_id)); L = L.filter((c: any) => (P[c.partner_id]?.projects || []).includes(a.project)); }
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
         camps[m.campaign_id] ||= (await W.from("campaigns").select("*").eq("id", m.campaign_id).single()).data;
         tpls[m.template_id] ||= (await W.from("templates").select("*").eq("id", m.template_id).single()).data;
         const c = camps[m.campaign_id], t = tpls[m.template_id], ct = C[m.contact_id];
-        if (!ct || ct.opted_out_at || !ct.consent || c?.status === "cancelled") { await W.from("messages").update({ status: "failed", error: "Not sent: CP opted out / no consent / campaign cancelled", failed_at: new Date().toISOString() }).eq("id", m.id); rep.failed++; continue; }
+        if (!ct || sendOff(ct) || ct.opted_out_at || !ct.consent || c?.status === "cancelled") { await W.from("messages").update({ status: "failed", error: "Not sent: sending is off / CP opted out / no consent / campaign cancelled", failed_at: new Date().toISOString() }).eq("id", m.id); rep.failed++; continue; }
         if (["image", "video", "document"].includes(t.header_type) && !heads[t.id]) { const name = t.header_media_name || String(t.header_media).split("/").pop(); heads[t.id] = await metaUpload(st.phone_number_id, await storageBytes(db, t.header_media), mimeOf(name), name); }
         await sendTemplate(db, { st, t, contact: ct, partner: P[ct.partner_id], vals: c.var_values, project: c.audience?.mode === "project" ? c.audience.project : undefined,
           campaignId: c.id, runId: m.run_id, messageId: m.id, headerMediaId: heads[t.id] || null });

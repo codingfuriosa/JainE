@@ -2,7 +2,7 @@
 // properly formatted in a PDF ... the Terms & Conditions, Declaration, Special Conditions in pages; one will not continue on the same page
 // another ends"). Built here on the server from the answers that were saved (never from the customer's page), and attached to the thank-you
 // email next to the cost sheet. A4, the Jain Group and project logos at the top, the answers in labelled sections, then the Terms, the
-// Declaration and the Special Conditions each starting on a page of its own.
+// Declaration and the Special Conditions each starting on a page of their own.
 import { PDFDocument, StandardFonts, rgb, ParseSpeeds, type PDFFont, type PDFPage, type PDFImage } from "https://esm.sh/pdf-lib@1.17.1";
 import { TERMS, DECL, SPECIAL } from "./terms.ts";
 
