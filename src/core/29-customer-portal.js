@@ -512,10 +512,13 @@ window.cpaInviteModal=function(){
         <div><b>Subject:</b> <span id="cpaInvSubject">Your … home is now online – Jain Group Customer Portal</span></div>
         <div style="color:var(--slate);margin-top:4px">Each customer gets their own email with their name, their own project, the email address they sign in with, the four sections they can see, the three sign-in steps and a button to the portal.</div>
       </div>
+      <label style="margin-top:12px">Send the test to</label>
+      <input id="cpaInvTestTo" type="email" maxlength="120" value="${esc((()=>{try{return localStorage.getItem('cpa_invite_test_to')||'';}catch(e){return '';}})()||state.email||'')}" placeholder="${esc(state.email||'')}">
+      <div style="font-size:12px;color:var(--slate);margin-top:-6px">Only used by "Send a test"; leave empty to send it to your own email.</div>
       <div id="cpaInvProgress" style="margin-top:12px"></div>
     </div>
     <div class="modal-foot" id="cpaInvFoot"><button class="btn" onclick="closeModal()">Cancel</button>
-      <button class="btn" id="cpaInvTestBtn" onclick="cpaInviteTest()"><i class="fa-solid fa-flask"></i> Send a test to me</button>
+      <button class="btn" id="cpaInvTestBtn" onclick="cpaInviteTest()"><i class="fa-solid fa-flask"></i> Send a test</button>
       <button class="btn btn-primary" id="cpaInvSendBtn" onclick="cpaInviteSend()"><i class="fa-solid fa-paper-plane"></i> Send</button></div>`);
   cpaInviteRefresh();
 };
@@ -568,9 +571,11 @@ function cpaInviteHelp(){
 window.cpaInviteTest=async function(){
   const b=$('cpaInvTestBtn');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Sending…';
   const plan=cpaInvitePlan($('cpaInvResend').checked,$('cpaInvSigned').checked);
-  try{ const out=await cpaInviteCall({action:'invite_test',helpLine:cpaInviteHelp(),projects:cpaInviteProjects(plan).slice(0,1)}); toast('Test sent to '+(out.to||'you')+' — check your inbox','ok'); }
+  const testTo=(($('cpaInvTestTo')||{}).value||'').trim();
+  try{localStorage.setItem('cpa_invite_test_to',testTo);}catch(e){}
+  try{ const out=await cpaInviteCall({action:'invite_test',helpLine:cpaInviteHelp(),projects:cpaInviteProjects(plan).slice(0,1),testTo}); toast('Test sent to '+(out.to||'you')+' — check your inbox','ok'); }
   catch(e){ toast('Test not sent: '+e.message,'err'); }
-  b.disabled=false;b.innerHTML='<i class="fa-solid fa-flask"></i> Send a test to me';
+  b.disabled=false;b.innerHTML='<i class="fa-solid fa-flask"></i> Send a test';
 };
 window.cpaInviteSend=async function(){
   const plan=cpaInvitePlan($('cpaInvResend').checked,$('cpaInvSigned').checked);

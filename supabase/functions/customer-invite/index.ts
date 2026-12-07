@@ -291,11 +291,15 @@ Deno.serve(async (req: Request) => {
     const open = () => client || (client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: CU, password: CP } } }));
     try {
       if (action === "invite_test") {
+        // 7 Dec 2026: staff may send the test to another address of theirs (e.g. a shared team mailbox).
+        const testTo = String(body.testTo || "").trim().toLowerCase();
+        if (testTo && !/^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(testTo)) return j({ error: "That test address does not look like an email address." }, 400);
+        const toAddr = testTo || staffEmail;
         // the test names the project the staff member has filtered to (or the ones the send would cover)
-        const m = inviteEmail("Homeowner", staffEmail, helpLine, projectsLabel(
+        const m = inviteEmail("Homeowner", toAddr, helpLine, projectsLabel(
           (Array.isArray(body.projects) ? body.projects : []).map((x: any) => String(x || "")).slice(0, 5)));
-        await open().send({ from, to: staffEmail, subject: asciiSubject("[TEST] " + m.subject), ...mailBody(m.text, m.html) });
-        return j({ ok: true, to: staffEmail });
+        await open().send({ from, to: toAddr, subject: asciiSubject("[TEST] " + m.subject), ...mailBody(m.text, m.html) });
+        return j({ ok: true, to: toAddr });
       }
       const ids = [...new Set((Array.isArray(body.customerIds) ? body.customerIds : []).map(Number).filter(Boolean))].slice(0, 25);
       if (!ids.length) return j({ error: "No customers to invite." }, 400);
