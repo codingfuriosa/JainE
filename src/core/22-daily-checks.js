@@ -1064,6 +1064,25 @@ function usbRerenderDetail(){
 }
 VIEWS.usability=async function(v,seg){
   setCrumb(['Administration','Usability']);
+  /* ONE ADDRESS SEGMENT, TWO MEANINGS. The module drill-down came first and puts a NAME there
+     (#/crm); the tabs came later and put a NUMBER there (#/1). mTab() already reads anything
+     non-numeric as tab 0, so the two can share it: what does not parse as a number is a module,
+     everything else is a tab. Adding the tabs therefore breaks none of the existing links. */
+  const USB_TABS=['Usage','New Features'];
+  const seg0=seg&&seg[0]?decodeURIComponent(seg[0]):'';
+  const isModule=seg0!==''&&isNaN(parseInt(seg0,10));
+  const ti=isModule?0:mTab(seg,USB_TABS.length);
+
+  /* New Features asks a different question of a different table, so it does not wait for the main
+     report - which reads every usage event in the period and is the slow part of this page. */
+  if(ti===1){
+    v.innerHTML=mHead('fa-chart-simple','#7c3aed','Usability')+mTabs('usability',USB_TABS,1)
+      +'<div id="usbNfBody" style="margin-top:14px"></div>';
+    const nfHost=$('usbNfBody');
+    if(nfHost) await usbNewFeaturesHtml(nfHost);
+    return;
+  }
+
   loader(v);
   await usbLoad();
   if(USB.rows===null){
@@ -1072,7 +1091,7 @@ VIEWS.usability=async function(v,seg){
       +'<div>'+esc(USB.err||'Could not load usage')+'</div></div>';
     return;
   }
-  const moduleId=seg&&seg[0]?decodeURIComponent(seg[0]):null;
+  const moduleId=isModule?seg0:null;
   USB.moduleId=moduleId;
   if(moduleId){ v.innerHTML=mHead('fa-chart-simple','#7c3aed','Usability')+'<div id="usbDetailWrap">'+usbModuleDetailHtml(moduleId)+'</div>'; return; }
   const rows=USB.rows;
@@ -1088,6 +1107,7 @@ VIEWS.usability=async function(v,seg){
       +'The catalogue below is complete and the counts will fill in once the portal starts reporting what people open.</div>'
     : '';
   v.innerHTML=mHead('fa-chart-simple','#7c3aed','Usability')
+    +mTabs('usability',USB_TABS,0)
     +'<div class="card card-pad" style="margin-top:14px;background:#faf5ff;border-color:#e9d5ff;font-size:13.5px">'
       +'<i class="fa-solid fa-chart-simple" style="color:#7c3aed"></i> Which parts of the portal are actually being used. '
       +'<b>'+used+'</b> of <b>'+rows.length+'</b> features used in this period · <b>'+totalUses.toLocaleString('en-IN')+'</b> total uses.</div>'
