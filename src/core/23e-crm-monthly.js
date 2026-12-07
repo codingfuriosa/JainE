@@ -38,10 +38,16 @@ async function cmrLoad(){
   const wrap=$('cmrWrap'); if(!wrap) return;
   if(!CMR.month) CMR.month=cmrMonthNow();
   if(!CMR.cache[CMR.month]) loader(wrap);
-  try{ await Promise.all([cmrGet(CMR.month),cmrGet(cmrShift(CMR.month,-1))]); }
-  catch(e){ wrap.innerHTML=/crm_monthly_report|does not exist|schema cache|function/i.test(e.message||'')
-      ?'<div class="card card-pad" style="color:var(--slate)"><i class="fa-solid fa-moon"></i> The Monthly Report is being set up tonight - it shows here from 8:05 pm today.</div>'
-      :'<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(e.message||String(e))+'</div>'; return; }
+  // 7 Dec 2026 ("Data did not come??"): one load failed - most likely before the sign-in had finished - and the old
+  // "being set up" note (meant for the night the function was created) showed instead. Now it tries once more after a
+  // second, and if it still fails it says what went wrong.
+  const both=function(){ return Promise.all([cmrGet(CMR.month),cmrGet(cmrShift(CMR.month,-1))]); };
+  try{ await both(); }
+  catch(e1){
+    await new Promise(function(r){ setTimeout(r,1200); });
+    try{ await both(); }
+    catch(e){ wrap.innerHTML='<div class="card card-pad" style="color:#b91c1c">Could not load the Monthly Report: '+esc(e.message||String(e))
+      +' <button class="btn btn-sm" style="margin-left:8px" onclick="cmrLoad()">Try again</button></div>'; return; } }
   cmrPaint();
 }
 // the rows of the open sub-tab, in one shape: {date, client, sub, phone, project, flat, exec, lead, check, extra}
