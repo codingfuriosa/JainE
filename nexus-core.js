@@ -32132,7 +32132,7 @@ window.cpaSupPaint=function(){
     :'<div class="card card-pad empty">No tickets match.</div>';
 };
 function cpaBuildBubbles(t,threads,comments){
-  const msgs=(t.source==='zoho'?[]:[{time:t.created_at,author:'Customer',content:t.description||t.subject}])
+  const msgs=((t.source==='zoho'||t.source==='call')?[]:[{time:t.created_at,author:'Customer',content:t.description||t.subject}])
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,out:m.direction==='out',author:m.direction==='out'?((m.author_name||'Agent')+' (agent)'):((m.author_name||'Customer')+' (customer)'),content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,out:!m.posted_by_customer,author:m.posted_by_customer?((m.commenter_name||'Customer')+' (customer, via portal)'):((m.commenter_name||'Agent')+' (agent comment)'),content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
@@ -32683,13 +32683,14 @@ window.cpaCallText = async function(callId){
    The explanation is on the page itself (cciHow). A call leaves the default list ONLY when we are sure it is not
    a customer call; anything not worked out yet stays in.
 
-   NO TICKETS. Nothing here creates a ticket, in the portal or in Zoho Desk. Turning calls into tickets is a later
-   step and has not been started. */
+   TICKETS FROM CALLS (second view, "Tickets from calls"): the AI drafts, a person publishes. Nothing here creates
+   a ticket in the portal or Zoho Desk except the Publish button on a draft, after a confirmation. */
 const CALL_INTEL_PEOPLE = ['businessanalyst@thejaingroup.com', 'ayushruia1@gmail.com'];
 function cciCanSee(){ return CALL_INTEL_PEOPLE.indexOf(String((state && state.email) || '').trim().toLowerCase()) !== -1; }
 
 const CCI = { rows:null, cust:{}, units:{}, agent:'', kind:'', who:'cust', q:'', days:7, status:null,
-              deep:new Set(), deepFor:'', deepTimer:null };
+              deep:new Set(), deepFor:'', deepTimer:null,
+              view:'calls', tstate:'pending', trows:[], tauto:false, tbusy:false };
 
 /* A week of calls is around 1,500 rows and PostgREST stops at 1,000 without a word about it, so the pages are
    asked for explicitly. The rows come through postsales.call_intel_rows(), which answers only the two people
@@ -32707,6 +32708,8 @@ async function cciLoad(days){
 }
 
 async function cciRender(host){
+  if (CCI.view === 'tickets') return cciTickets(host);
+  const pending = await cciPendingCount();
   let rows;
   try { rows = await cciLoad(CCI.days); }
   catch(e){
@@ -32747,7 +32750,8 @@ async function cciRender(host){
   const nOf = k => rows.filter(r => cciKind(r)===k).length;
 
   host.innerHTML =
-     cciHow(rows)
+     cciNav(pending)
+    +cciHow(rows)
     +'<div class="cph-filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">'
       +'<div class="frm" style="min-width:230px"><label>Callers</label><select onchange="CCI.who=this.value;cciPaint()">'
         + opt('cust','Customer calls ('+nOf('cust')+')',CCI.who)
@@ -32772,7 +32776,7 @@ async function cciRender(host){
      +'</div>'
     +'<div id="cciSummary"></div>'
     +'<div id="cciList"></div>'
-    +'<div style="font-size:12px;color:var(--slate);margin-top:10px">This tab is for you and the Administrator only. Nothing here creates a ticket. Calls come from the Call Recordings feed; hover a coloured tag to see why a call was identified the way it was, and use the <i class="fa-solid fa-user-check"></i> button to correct it. '
+    +'<div style="font-size:12px;color:var(--slate);margin-top:10px">This tab is for you and the Administrator only. Calls come from the Call Recordings feed; hover a coloured tag to see why a call was identified the way it was, and use the <i class="fa-solid fa-user-check"></i> button to correct it. '
       +'Play opens a link that works for five minutes and for you alone.</div>';
   cciPaint();
 }
@@ -33093,6 +33097,185 @@ window.cciWhoUnmark = async function(callId){
   const { data, error } = await sb.schema('postsales').rpc('unmark_internal', { p_number: r.number || r.phone_e164 });
   if (error) return toast(error.message, 'err');
   cciWhoDone('No longer treated as our number - '+(data||0)+' call'+(data===1?'':'s')+' will be worked out afresh');
+};
+
+/* ===================== TICKETS FROM CALLS (7 Dec 2026) =====================
+   The AI reads each new customer call (identified as a portal customer, from the last four days) and, if it is a
+   real issue or request, writes a DRAFT here. A draft is not a ticket: nothing reaches the customer's portal or
+   Zoho Desk until the person using this tab presses Publish on it - and Publish asks first. Publish makes the
+   portal ticket (postsales.publish_call_ticket) and then asks the zoho-desk function to make the Zoho Desk one;
+   if Zoho Desk refuses, the portal ticket stands and "Send to Zoho Desk" tries again. The switch at the top
+   (starts OFF) decides whether new calls are read at all. */
+function cciNav(pending){
+  const b = (k, label, n) => '<button class="btn btn-sm '+(CCI.view===k?'btn-primary':'')+'" onclick="cciView(\''+k+'\')">'+label
+    +(n ? ' <span class="tag t-amber" style="margin-left:4px">'+n+'</span>' : '')+'</button>';
+  return '<div style="display:flex;gap:8px;margin:0 0 12px">'+b('calls','Calls')+b('tickets','Tickets from calls',pending)+'</div>';
+}
+window.cciView = function(v){
+  CCI.view = v;
+  const host = $('cpaBody'); if (host) cciRender(host);
+};
+async function cciPendingCount(){
+  try {
+    const { data } = await sb.schema('postsales').rpc('call_ticket_rows', { p_state:'pending' });
+    return (data||[]).length;
+  } catch(_e){ return 0; }
+}
+
+async function cciTickets(host){
+  host.innerHTML = '<div class="loader"><div class="spin"></div></div>';
+  let rows, auto = false, pend = 0;
+  try {
+    const [r, s, p] = await Promise.all([
+      sb.schema('postsales').rpc('call_ticket_rows', { p_state: CCI.tstate }),
+      sb.schema('postsales').from('call_intel_settings').select('value').eq('key','tickets_auto').maybeSingle(),
+      CCI.tstate === 'pending' ? Promise.resolve(null) : sb.schema('postsales').rpc('call_ticket_rows', { p_state:'pending' })
+    ]);
+    if (r.error) throw new Error(r.error.message);
+    rows = r.data || [];
+    auto = !!(s.data && s.data.value === 'on');
+    pend = CCI.tstate === 'pending' ? rows.length : ((p && p.data) || []).length;
+  } catch(e){
+    host.innerHTML = cciNav(0)+'<div class="card card-pad empty"><i class="fa-solid fa-triangle-exclamation"></i><div>Could not load the tickets: '+esc(String(e.message||e))+'</div></div>';
+    return;
+  }
+  CCI.trows = rows; CCI.tauto = auto;
+  const pill = (k, label) => '<button class="btn btn-sm '+(CCI.tstate===k?'btn-primary':'')+'" onclick="CCI.tstate=\''+k+'\';cciTickets($(\'cpaBody\'))">'+label+'</button>';
+  host.innerHTML = cciNav(pend)
+    +'<div class="card card-pad" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 12px">'
+      +'<div style="flex:1 1 360px;font-size:12.5px;line-height:1.55"><b>'+(auto?'Drafting is ON':'Drafting is OFF')+'.</b> '
+      + (auto ? 'Every few minutes the AI reads new customer calls from the last four days and writes a draft for each real issue or request.'
+              : 'Nothing is being read or drafted. Turn it on and the AI reads new customer calls from the last four days and writes a draft for each real issue or request.')
+      +' <b>A draft is not a ticket</b> - nothing reaches the customer or Zoho Desk until you press Publish on it.</div>'
+      +'<button class="btn btn-sm '+(auto?'':'btn-primary')+'" onclick="cciTkAuto('+(auto?'false':'true')+')">'+(auto?'Turn drafting off':'Turn drafting on')+'</button></div>'
+    +'<div style="display:flex;gap:8px;margin:0 0 12px">'+pill('pending','Waiting for you')+pill('published','Published')+pill('hidden','Hidden')+'</div>'
+    +(rows.length ? rows.map(cciTkCard).join('')
+      : '<div class="card card-pad empty">'+(CCI.tstate==='pending'
+          ? 'No drafts waiting.'+(auto ? '' : ' Drafting is off, so none are being made.')
+          : CCI.tstate==='published' ? 'Nothing published yet.' : 'Nothing hidden.')+'</div>');
+}
+
+function cciTkCard(t){
+  const tag = (txt, cls, title) => '<span class="tag '+cls+'"'+(title?' title="'+esc(title)+'"':'')+'>'+esc(txt)+'</span>';
+  const urg = { high:['High','t-red'], normal:['Normal','t-gray'], low:['Low','t-gray'] }[t.urgency] || ['Normal','t-gray'];
+  const how = t.identity_method === 'phone' ? 'By phone number' : t.identity_method === 'conversation' ? 'From the call' : t.identity_method === 'manual' ? 'Confirmed' : '';
+  const open = Array.isArray(t.open_tickets) ? t.open_tickets : [];
+  const call = esc(cpaCallWhen(t.start_time))+' · '+(t.inbound?'Incoming':'Outgoing')+' · '+esc(t.agent_name||'—')+' · '+esc(cpaCallDur(t.duration_sec));
+  const head = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">'+esc(t.customer_name||'Customer')+'</b>'
+    +(t.flat ? '<span style="color:var(--slate);font-size:12.5px">'+esc(t.flat)+'</span>' : '')
+    +(t.category ? tag(t.category,'t-blue') : '')+tag(urg[0]+' urgency',urg[1])
+    +(how ? tag(how,'t-green','How the customer was identified') : '')+'</div>'
+    +'<div style="font-size:11.5px;color:var(--slate);margin:3px 0 8px">'+call+'</div>';
+  const readBtn = '<button class="btn btn-sm" onclick="cciTkRead(\''+escJs(t.call_id)+'\')"><i class="fa-solid fa-align-left"></i> Read the call</button>';
+  let body = '';
+  if (t.state === 'pending'){
+    body = '<div class="frm"><label>Subject</label><input id="cciTkS_'+t.id+'" value="'+esc(t.subject)+'" style="width:100%;box-sizing:border-box"></div>'
+      +'<div class="frm" style="margin-top:8px"><label>What the customer will see</label><textarea id="cciTkD_'+t.id+'" rows="6" style="width:100%;box-sizing:border-box">'+esc(t.description)+'</textarea></div>'
+      +(t.reason ? '<div style="font-size:12px;color:var(--slate);margin-top:8px"><b>Why the AI proposed it</b> (for you only, never shown to the customer): '+esc(t.reason)+'</div>' : '')
+      +(open.length ? '<div style="font-size:12px;margin-top:8px;padding:8px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;color:#92400e"><b>Already open for this customer:</b> '
+          +open.map(o => esc(o.subject)+' ('+esc(String(o.status||'').replace('_',' '))+')').join(' · ')+'</div>' : '')
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">'+readBtn
+        +'<span style="flex:1"></span>'
+        +'<button class="btn btn-sm" onclick="cciTkHide('+t.id+')">Not a ticket - hide</button>'
+        +'<button class="btn btn-sm btn-primary" onclick="cciTkPublish('+t.id+')"><i class="fa-solid fa-paper-plane"></i> Publish to portal and Zoho Desk</button></div>';
+  } else if (t.state === 'published'){
+    const zoho = t.zoho_synced
+      ? '<span class="tag t-green">Zoho Desk '+(t.zoho_ticket_number?'#'+esc(t.zoho_ticket_number):'created')+(t.zoho_status?' · '+esc(t.zoho_status):'')+'</span>'
+      : '<span class="tag t-amber">In the portal, not in Zoho Desk yet</span> <button class="btn btn-sm" onclick="cciTkZoho('+t.id+')">Send to Zoho Desk</button>';
+    body = '<div style="font-weight:600;margin-bottom:4px">'+esc(t.subject)+'</div><div style="white-space:pre-wrap;font-size:12.5px;color:var(--slate)">'+esc(t.description)+'</div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">'+zoho+'<span style="flex:1"></span>'
+      +'<span style="font-size:11.5px;color:var(--slate)">Published by '+esc(t.decided_by||'')+' · '+esc(t.decided_at?cpaCallWhen(t.decided_at):'')+'</span>'+readBtn+'</div>';
+  } else {
+    body = '<div style="font-weight:600;margin-bottom:4px">'+esc(t.subject)+'</div><div style="white-space:pre-wrap;font-size:12.5px;color:var(--slate)">'+esc(t.description)+'</div>'
+      +'<div style="display:flex;gap:8px;margin-top:10px;align-items:center"><span style="font-size:11.5px;color:var(--slate)">Hidden by '+esc(t.decided_by||'')+'</span><span style="flex:1"></span>'+readBtn
+      +'<button class="btn btn-sm" onclick="cciTkRestore('+t.id+')">Put back in the queue</button></div>';
+  }
+  return '<div class="card card-pad" id="cciTk_'+t.id+'" style="margin:0 0 12px">'+head+body+'</div>';
+}
+
+async function cciTkRun(label, fn){
+  if (CCI.tbusy) return;
+  CCI.tbusy = true;
+  try { await fn(); }
+  catch(e){ toast(String((e && e.message) || e), 'err'); }
+  CCI.tbusy = false;
+  const host = $('cpaBody'); if (host) await cciTickets(host);
+}
+async function cciZohoCreate(ticketId){
+  const { data:{ session } } = await sb.auth.getSession();
+  const res = await fetch(SUPABASE_URL+'/functions/v1/zoho-desk', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+(session&&session.access_token), 'apikey':SUPABASE_KEY },
+    body: JSON.stringify({ action:'create', ticketId: ticketId })
+  });
+  const out = await res.json().catch(()=>({}));
+  if (!res.ok || out.error) return { ok:false, error: out.error || ('Zoho Desk answered '+res.status) };
+  return { ok:true, number: out.zoho_ticket_number };
+}
+window.cciTkPublish = async function(id){
+  const t = (CCI.trows||[]).find(x => x.id === id); if (!t || CCI.tbusy) return;
+  const subject = ($('cciTkS_'+id)||{}).value || '', desc = ($('cciTkD_'+id)||{}).value || '';
+  if (!subject.trim() || !desc.trim()) return toast('A ticket needs a subject and a description.', 'err');
+  if (!await confirmDialog('This creates a ticket in '+(t.customer_name||'the customer')+'\'s portal and in Zoho Desk, and they will see it. It cannot be taken back from here.',
+        { title:'Publish this ticket?', okLabel:'Publish' })) return;
+  await cciTkRun('publish', async function(){
+    const { data:tid, error } = await sb.schema('postsales').rpc('publish_call_ticket', { p_id:id, p_subject:subject, p_description:desc });
+    if (error) throw new Error(error.message);
+    const z = await cciZohoCreate(tid);
+    if (z.ok) toast('Published. Zoho Desk ticket '+(z.number ? '#'+z.number : 'created')+'.', 'ok');
+    else toast('Published in the portal, but Zoho Desk said: '+z.error+'. Use "Send to Zoho Desk" to try again.', 'warn');
+  });
+};
+window.cciTkZoho = async function(id){
+  const t = (CCI.trows||[]).find(x => x.id === id); if (!t || !t.ticket_id) return;
+  await cciTkRun('zoho', async function(){
+    const z = await cciZohoCreate(t.ticket_id);
+    if (z.ok) toast('Zoho Desk ticket '+(z.number ? '#'+z.number : 'created')+'.', 'ok');
+    else toast('Zoho Desk said: '+z.error, 'warn');
+  });
+};
+window.cciTkHide = async function(id){
+  await cciTkRun('hide', async function(){
+    const { error } = await sb.schema('postsales').rpc('hide_call_ticket', { p_id:id });
+    if (error) throw new Error(error.message);
+    toast('Hidden - no ticket was made.', 'ok');
+  });
+};
+window.cciTkRestore = async function(id){
+  await cciTkRun('restore', async function(){
+    const { error } = await sb.schema('postsales').rpc('restore_call_ticket', { p_id:id });
+    if (error) throw new Error(error.message);
+    toast('Back in the queue.', 'ok');
+  });
+};
+window.cciTkAuto = async function(on){
+  await cciTkRun('auto', async function(){
+    const { error } = await sb.schema('postsales').rpc('set_tickets_auto', { p_on:!!on });
+    if (error) throw new Error(error.message);
+    toast(on ? 'Drafting is on. Nothing reaches a customer until you publish.' : 'Drafting is off.', 'ok');
+  });
+};
+/* the call behind a draft: what was said, and the recording */
+window.cciTkRead = async function(callId){
+  const { data, error } = await sb.schema('postsales').from('agent_calls')
+    .select('transcript,transcript_turns,transcript_lang,transcript_summary,storage_path,agent_name,start_time,duration_sec,number').eq('call_id', callId).maybeSingle();
+  if (error || !data) return toast('That call could not be opened just now.', 'err');
+  const turns = Array.isArray(data.transcript_turns) ? data.transcript_turns : [];
+  const body = turns.length ? turns.map(t => {
+      const mine = String(t && t.speaker) === 'Agent';
+      return '<div style="margin:0 0 8px;display:flex;gap:8px"><span style="flex:0 0 72px;font-size:11.5px;color:'+(mine?'#0f766e':'var(--slate)')+';font-weight:600">'+esc(mine?'Agent':'Customer')+'</span>'
+        +'<span style="font-size:13px;line-height:1.55">'+esc(String((t&&t.text)||''))+'</span></div>';
+    }).join('') : '<div style="font-size:13px;white-space:pre-wrap;line-height:1.55">'+esc(data.transcript||'')+'</div>';
+  let audio = '';
+  if (data.storage_path){
+    const { data:sig } = await s3Sign('get', String(data.storage_path).replace(/^s3:/,''));
+    if (sig && sig.url) audio = '<audio controls style="width:100%;margin:10px 0" src="'+esc(sig.url)+'"></audio>';
+  }
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-align-left"></i> The call</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+    +'<div class="modal-body"><div style="font-size:12px;color:var(--slate);margin-bottom:6px">'+esc(data.agent_name||'—')+' · '+esc(data.number||'')+' · '+esc(cpaCallWhen(data.start_time))+' · '+esc(cpaCallDur(data.duration_sec))+(data.transcript_lang?' · '+esc(data.transcript_lang):'')+'</div>'
+    +(data.transcript_summary?'<div style="font-size:12.5px;margin-bottom:8px">'+esc(data.transcript_summary)+'</div>':'')+audio
+    +'<div style="max-height:46vh;overflow:auto;border-top:1px solid var(--line,#e5e7eb);padding-top:10px">'+body+'</div>'
+    +'<div style="font-size:11px;color:var(--slate);margin-top:8px">Written down automatically from the recording. Check it against the audio before publishing.</div></div>', 'lg');
 };
 /* ============================ CUSTOMER-FACING PORTAL ============================ */
 let CUST_DATA=null,CUST_SELECTED_UNIT=null;
@@ -35126,6 +35309,7 @@ async function custTabVideos(){
 const CUST_TICKET_VIA={email:['Email','fa-envelope'],web:['Portal','fa-globe'],phone:['Phone','fa-phone'],chat:['Chat','fa-comments'],
   whatsapp:['WhatsApp','fa-brands fa-whatsapp'],forums:['Forum','fa-users'],facebook:['Facebook','fa-brands fa-facebook'],twitter:['X','fa-brands fa-x-twitter']};
 function custTicketVia(t){
+  if(t.source==='call') return CUST_TICKET_VIA.phone;   // a ticket customer care logged from your phone call (7 Dec 2026)
   if(t.source!=='zoho') return CUST_TICKET_VIA.web;
   const k=String(t.zoho_channel||'').toLowerCase();
   return CUST_TICKET_VIA[k]||[t.zoho_channel||'Zoho','fa-headset'];
@@ -35160,7 +35344,9 @@ async function custTabSupport(unit){
   }catch(_e){}
   const {data:tickets}=await sb.schema('cust').from('support_tickets').select('*')
     .or('unit_id.eq.'+Number(unit.id)+',unit_id.is.null').is('deleted_at',null);
-  const list=(tickets||[]).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
+  // A ticket customer care logged from a phone call is shown once it is in Zoho Desk (7 Dec 2026): until then it is not
+  // yours to "send again" - staff do that - and it would only show as an empty shell.
+  const list=(tickets||[]).filter(t=>!(t.source==='call'&&!t.zoho_ticket_id)).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
   const ticketIds=list.map(t=>t.id);
   const {data:atts}=ticketIds.length?await sb.schema('cust').from('support_ticket_attachments').select('*').in('ticket_id',ticketIds).is('deleted_at',null):{data:[]};
   const attsByTicket={};(atts||[]).forEach(a=>{(attsByTicket[a.ticket_id]=attsByTicket[a.ticket_id]||[]).push(a);});
@@ -35187,7 +35373,7 @@ async function custTabSupport(unit){
 function custBuildBubbles(t,threads,comments){
   // A ticket raised here opens with what the customer typed; one that came in by email opens with
   // the email itself, which is already its first thread.
-  const msgs=(t.source==='zoho'?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
+  const msgs=((t.source==='zoho'||t.source==='call')?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,mine:m.direction!=='out',author:m.direction==='out'?((m.author_name?String(m.author_name).split(' ')[0]+' · ':'')+'Customer care'):'You',content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,mine:m.posted_by_customer,author:m.posted_by_customer?'You':'Support team',content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
