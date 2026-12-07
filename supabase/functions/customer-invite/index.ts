@@ -121,11 +121,26 @@ function codeEmail(name: string, code: string) {
 const PORTAL_URL = (Deno.env.get("PORTAL_URL") || "https://jaingroupe.netlify.app").replace(/\/$/, "");
 const LOGIN_URL = PORTAL_URL + "/customer-login.html";
 
-function inviteEmail(name: string, email: string, helpLine: string) {
+// The invitation names the customer's own project (7 Dec 2026: it said "Dream Gurukul" to everyone, so
+// Dream Ananta could not be invited). Farvision names -> readable: "DREAM GURUKUL(DOLTALA MADHYAMGRAM)"
+// -> "Dream Gurukul", "DREAM ONE BLK 1 \ 2" -> "Dream One", "DREAM JAIN-PAILAN" -> "Dream Jain-Pailan".
+function projectTitle(name: string) {
+  const s = String(name || "").split("(")[0].replace(/\s+BLK\b.*$/i, "").replace(/[\s-]+PROJECTS?\s*$/i, "")
+    .replace(/[.\s]+$/, "").trim();
+  return s.replace(/[A-Za-z]+/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
+}
+function projectsLabel(names: string[]) {
+  const u = [...new Set(names.map(projectTitle).filter(Boolean))];
+  return u.length <= 1 ? (u[0] || "") : u.slice(0, -1).join(", ") + " & " + u[u.length - 1];
+}
+
+function inviteEmail(name: string, email: string, helpLine: string, project = "") {
+  const proj = project || "Jain Group", many = project.includes(" & ");
+  const subject = `Your ${proj} ${many ? "homes are" : "home is"} now online – Jain Group Customer Portal`;
   const hello = name ? `Dear ${esc(name)},` : "Dear Homeowner,";
   const help = helpLine ? esc(helpLine) : "simply reply to this email";
   const text = `${name ? "Dear " + name + "," : "Dear Homeowner,"}\n\n` +
-    `We're happy to share that the Jain Group Customer Portal is now open for Dream Gurukul homeowners.\n\n` +
+    `We're happy to share that the Jain Group Customer Portal is now open for ${proj} homeowners.\n\n` +
     `In one place, on your phone or computer, you can now see:\n` +
     `- Construction progress: latest photos of your block and your own flat\n` +
     `- Your statement: total cost, amount paid and balance\n- Ledger: every demand and receipt\n` +
@@ -140,11 +155,11 @@ function inviteEmail(name: string, email: string, helpLine: string) {
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e5e9f0">
     <div style="background:#0f1e3d;padding:22px 28px">
       <div style="color:#ffffff;font-size:17px;font-weight:700;letter-spacing:.3px">Jain Group</div>
-      <div style="color:#dcb451;font-size:12.5px;margin-top:3px;letter-spacing:.4px">CUSTOMER PORTAL &middot; DREAM GURUKUL</div>
+      <div style="color:#dcb451;font-size:12.5px;margin-top:3px;letter-spacing:.4px">CUSTOMER PORTAL${project ? " &middot; " + esc(project.toUpperCase()) : ""}</div>
     </div>
     <div style="padding:28px">
       <p style="margin:0 0 12px;color:#0b1220;font-size:15.5px">${hello}</p>
-      <p style="margin:0 0 18px;color:#334155;font-size:14.5px;line-height:1.6">We're happy to share that the <b>Jain Group Customer Portal</b> is now open for Dream Gurukul homeowners. In one place, on your phone or computer, you can now see:</p>
+      <p style="margin:0 0 18px;color:#334155;font-size:14.5px;line-height:1.6">We're happy to share that the <b>Jain Group Customer Portal</b> is now open for ${esc(proj)} homeowners. In one place, on your phone or computer, you can now see:</p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px">
         ${li("Construction progress", "latest photos of your block and your own flat")}
         ${li("Your statement", "total cost, amount paid and balance")}
@@ -171,7 +186,7 @@ function inviteEmail(name: string, email: string, helpLine: string) {
     </div>
   </div>
 </div>`;
-  return { subject: "Your Dream Gurukul home is now online – Jain Group Customer Portal", text, html };
+  return { subject, text, html };
 }
 
 Deno.serve(async (req: Request) => {
@@ -276,15 +291,34 @@ Deno.serve(async (req: Request) => {
     const open = () => client || (client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: CU, password: CP } } }));
     try {
       if (action === "invite_test") {
-        const m = inviteEmail("Homeowner", staffEmail, helpLine);
-        await open().send({ from, to: staffEmail, subject: asciiSubject("[TEST] " + m.subject), ...mailBody(m.text, m.html) });
-        return j({ ok: true, to: staffEmail });
+        // 7 Dec 2026: staff may send the test to another address of theirs (e.g. a shared team mailbox).
+        const testTo = String(body.testTo || "").trim().toLowerCase();
+        if (testTo && !/^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(testTo)) return j({ error: "That test address does not look like an email address." }, 400);
+        const toAddr = testTo || staffEmail;
+        // the test names the project the staff member has filtered to (or the ones the send would cover)
+        const m = inviteEmail("Homeowner", toAddr, helpLine, projectsLabel(
+          (Array.isArray(body.projects) ? body.projects : []).map((x: any) => String(x || "")).slice(0, 5)));
+        await open().send({ from, to: toAddr, subject: asciiSubject("[TEST] " + m.subject), ...mailBody(m.text, m.html) });
+        return j({ ok: true, to: toAddr });
       }
       const ids = [...new Set((Array.isArray(body.customerIds) ? body.customerIds : []).map(Number).filter(Boolean))].slice(0, 25);
       if (!ids.length) return j({ error: "No customers to invite." }, 400);
       const { data: people } = await cust.from("customers").select("id,email,full_name").in("id", ids).is("deleted_at", null);
       const { data: before } = await cust.from("portal_invites").select("customer_id").in("customer_id", ids).eq("status", "sent");
       const invited = new Set((before || []).map((r: any) => r.customer_id));
+      const { data: projRows } = await cust.from("projects").select("id,name");
+      const projName = new Map((projRows || []).map((r: any) => [r.id, r.name]));
+      const { data: unitRows } = await cust.from("units").select("customer_id,project_id,tower")
+        .in("customer_id", ids).is("deleted_at", null).neq("status", "cancelled");
+      // The projects each customer can sign in for - the ones their invitation names.
+      const projectsOf = async (cid: number) => {
+        const names: string[] = [];
+        for (const u of (unitRows || []).filter((r: any) => r.customer_id === cid)) {
+          const { data: on } = await cust.rpc("feature_on", { p_feature: "login", p_project: u.project_id, p_tower: u.tower });
+          if (on) names.push(String(projName.get(u.project_id) || ""));
+        }
+        return projectsLabel(names);
+      };
       const results: any[] = [];
       for (const p of (people || []) as any[]) {
         const email = String(p.email || "").trim().toLowerCase();
@@ -292,7 +326,7 @@ Deno.serve(async (req: Request) => {
         const { data: ok } = await cust.rpc("login_customer_for_email", { p_email: email });
         if (!ok || !ok.length) { results.push({ id: p.id, status: "skipped", reason: "sign-in is off for their flat" }); continue; }
         if (invited.has(p.id) && !body.resend) { results.push({ id: p.id, status: "skipped", reason: "already invited" }); continue; }
-        const m = inviteEmail(niceName(p.full_name), email, helpLine);
+        const m = inviteEmail(niceName(p.full_name), email, helpLine, await projectsOf(p.id));
         try {
           await open().send({ from, to: email, subject: asciiSubject(m.subject), ...mailBody(m.text, m.html) });
           await cust.from("portal_invites").insert({ customer_id: p.id, email, status: "sent", sent_by: staffEmail });

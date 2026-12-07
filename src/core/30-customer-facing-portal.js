@@ -1886,16 +1886,155 @@ async function custTabInspection(unit){
     ((updates&&updates.length)?await custMediaGrid(updates):'<div class="card card-pad empty">No updates yet — photo or video updates against your checklist will appear here.</div>');
   return checklistSection+updatesSection;
 }
+/* PROCESS VIDEOS, MADE FOR THE PHONE (5 Dec 2026). Most customers open the portal on a phone, and the
+   explainer videos were a table of titles with a "Watch" button that opened a raw file in a new tab.
+   Now: a short intro, topic chips (All / Agreement / Registry / Nomination - scrolls sideways on a
+   phone), and big video cards - a frame of the video itself over the topic's colour, a play button
+   and the running time. Tapping a card plays it inside the portal in a full-screen player with
+   "More videos" underneath, so one video leads to the next without going back. A topic with nothing
+   yet says "Coming soon". */
+const CUST_VID_CATS=[
+  {k:'agreement',icon:'fa-file-signature',grad:'linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%)',blurb:'Signing your Agreement for Sale'},
+  {k:'registry',icon:'fa-building-columns',grad:'linear-gradient(135deg,#9a3412 0%,#ea580c 100%)',blurb:'Registering your home'},
+  {k:'nomination',icon:'fa-user-plus',grad:'linear-gradient(135deg,#065f46 0%,#10b981 100%)',blurb:'Adding a nominee'}];
+const CUST_VID={list:[],cat:'all',dur:{}};
+function custVidCat(k){ return CUST_VID_CATS.find(c=>c.k===k)||{k,icon:'fa-circle-play',grad:'linear-gradient(135deg,#334155,#64748b)',blurb:''}; }
+/* 7 Dec 2026: a video uploaded without a title showed its phone file name to customers ("WhatsApp Video
+   2026-12-07 at 12.19.21"). The file name is never shown now: an untitled video is named after its topic
+   ("Registering your home"), with "Part 2", "Part 3" when a topic has more than one untitled video.
+   Staff can give any video its own name with "Title" when uploading. */
+function custVidTitle(v){
+  if(v.title&&v.title.trim()) return v.title.trim();
+  const c=custVidCat(v.category), base=c.blurb||CPA_VIDEO_CATEGORIES[v.category]||'Explainer video';
+  const same=CUST_VID.list.filter(x=>x.category===v.category&&!(x.title&&x.title.trim()))
+    .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  return same.length>1?base+' - Part '+(same.indexOf(v)+1):base;
+}
+function custVidDur(s){ s=Number(s); if(!isFinite(s)) return ''; s=Math.round(s); return s>0?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):''; }
+window.custVidMeta=function(el,i){
+  CUST_VID.dur[i]=el.duration;
+  const t=custVidDur(el.duration);
+  if(t) document.querySelectorAll('[data-cviddur="'+i+'"]').forEach(b=>{ b.textContent=t; b.style.display=''; });
+};
+function custVidCard(v,i){
+  const c=custVidCat(v.category), d=custVidDur(CUST_VID.dur[i]);
+  return `<div class="cvid-card" role="button" tabindex="0" onclick="custVidPlay(${i})" onkeydown="if(event.key==='Enter')custVidPlay(${i})">
+    <div class="cvid-thumb" style="background:${c.grad}"><i class="fa-solid ${c.icon} cvid-bgic"></i>
+      ${v._url?`<video src="${esc(v._url)}#t=0.8" preload="metadata" muted playsinline tabindex="-1" onloadedmetadata="custVidMeta(this,${i})"></video>`:''}
+      <span class="cvid-shade"></span><span class="cvid-play"><i class="fa-solid fa-play"></i></span>
+      <span class="cvid-dur" data-cviddur="${i}" style="${d?'':'display:none'}">${d}</span></div>
+    <div class="cvid-info"><div class="cvid-title">${esc(custVidTitle(v))}</div>
+      <div class="cvid-meta"><span class="cvid-tag" style="background:${c.grad}"><i class="fa-solid ${c.icon}"></i> ${esc(CPA_VIDEO_CATEGORIES[v.category]||v.category)}</span><span>${fmtDate(v.created_at)}</span></div></div></div>`;
+}
+function custVidGridHtml(){
+  const cat=CUST_VID.cat, idx=CUST_VID.list.map((v,i)=>i).filter(i=>cat==='all'||CUST_VID.list[i].category===cat);
+  if(!idx.length){ const c=custVidCat(cat);
+    return `<div class="cvid-soon"><span class="cvid-soonic" style="background:${c.grad}"><i class="fa-solid ${c.icon}"></i></span><div><b>Coming soon</b><div>${esc(c.blurb||'This topic')} - a short video is on its way.</div></div></div>`; }
+  return '<div class="cvid-grid">'+idx.map(i=>custVidCard(CUST_VID.list[i],i)).join('')+'</div>';
+}
+// Only topics that have a video get a chip (7 Dec 2026: no empty Agreement / Nomination chips); with one
+// topic or none there is nothing to choose between, so no chips at all.
+function custVidChips(){
+  const n=k=>CUST_VID.list.filter(v=>k==='all'||v.category===k).length;
+  const cats=CUST_VID_CATS.filter(c=>n(c.k)>0);
+  if(cats.length<2) return '';
+  return '<div class="cvid-chips">'+[{k:'all',icon:'fa-border-all'}].concat(cats).map(c=>
+    `<button type="button" class="cvid-chip${CUST_VID.cat===c.k?' on':''}" onclick="custVidFilter('${c.k}')"><i class="fa-solid ${c.icon}"></i> ${c.k==='all'?'All':esc((CPA_VIDEO_CATEGORIES[c.k]||c.k).replace(/ Process$/,''))}<span>${n(c.k)}</span></button>`).join('')+'</div>';
+}
+window.custVidFilter=function(k){
+  CUST_VID.cat=k;
+  const ch=$('cvidChips'), g=$('cvidGrid');
+  if(ch) ch.innerHTML=custVidChips();
+  if(g) g.innerHTML=custVidGridHtml();
+  // on a phone the chip row scrolls sideways - keep the chosen chip in sight
+  const on=ch&&ch.querySelector('.cvid-chip.on'), row=on&&on.parentNode;
+  if(row) row.scrollLeft=Math.max(0,on.offsetLeft-row.offsetLeft-(row.clientWidth-on.offsetWidth)/2);
+};
+// Plays inside the portal: a dark full-screen sheet, the video on top, "More videos" below.
+window.custVidPlay=async function(i){
+  const v=CUST_VID.list[i]; if(!v) return;
+  let box=document.querySelector('.cvid-lb');
+  if(!box){
+    box=document.createElement('div'); box.className='cvid-lb';
+    box.onclick=function(e){ if(e.target===box) custVidClose(); };
+    document.body.appendChild(box); document.body.style.overflow='hidden';
+    document.addEventListener('keydown',custVidKey);
+  }
+  const c=custVidCat(v.category);
+  const more=CUST_VID.list.map((x,j)=>j).filter(j=>j!==i).sort((a,b)=>(CUST_VID.list[b].category===v.category)-(CUST_VID.list[a].category===v.category));
+  box.innerHTML=`<div class="cvid-sheet">
+    <div class="cvid-bar"><button type="button" class="cvid-x" onclick="custVidClose()" aria-label="Close"><i class="fa-solid fa-arrow-left"></i></button>
+      <span class="cvid-bart">${esc(custVidTitle(v))}</span><button type="button" class="cvid-x cvid-xr" onclick="custVidClose()" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="cvid-stage" id="cvidStage"><div class="cvid-load"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+    <div class="cvid-about"><div class="cvid-atitle">${esc(custVidTitle(v))}</div>
+      <div class="cvid-meta"><span class="cvid-tag" style="background:${c.grad}"><i class="fa-solid ${c.icon}"></i> ${esc(CPA_VIDEO_CATEGORIES[v.category]||v.category)}</span><span>${fmtDate(v.created_at)}</span></div></div>
+    ${more.length?'<div class="cvid-moreh">More videos</div><div class="cvid-more">'+more.map(j=>{ const x=CUST_VID.list[j], xc=custVidCat(x.category), d=custVidDur(CUST_VID.dur[j]);
+      return `<div class="cvid-mrow" role="button" tabindex="0" onclick="custVidPlay(${j})"><span class="cvid-mth" style="background:${xc.grad}"><i class="fa-solid fa-play"></i>${d?'<em>'+d+'</em>':''}</span>
+        <span class="cvid-mtx"><b>${esc(custVidTitle(x))}</b><small>${esc(CPA_VIDEO_CATEGORIES[x.category]||x.category)}</small></span></div>`; }).join('')+'</div>':''}
+  </div>`;
+  box.scrollTop=0; const sh=box.querySelector('.cvid-sheet'); if(sh) sh.scrollTop=0;
+  // a fresh link each time - the one behind the card's preview frame may have run out
+  const url=await s3SignedUrl(v.storage_path).catch(()=>null);
+  const st=$('cvidStage'); if(!st||!document.body.contains(box)) return;
+  st.innerHTML=url?`<video src="${esc(url)}" controls autoplay playsinline controlslist="nodownload"></video>`
+    :'<div class="cvid-load">This video could not be loaded. Please try again.</div>';
+};
+function custVidKey(e){ if(e.key==='Escape') custVidClose(); }
+window.custVidClose=function(){
+  const box=document.querySelector('.cvid-lb');
+  if(box){ const vid=box.querySelector('video'); if(vid) try{ vid.pause(); }catch(_e){} box.remove(); }
+  document.body.style.overflow=''; document.removeEventListener('keydown',custVidKey);
+};
 async function custTabVideos(){
-  const {data}=await sb.schema('cust').from('process_videos').select('*').is('deleted_at',null).order('category').order('created_at',{ascending:false});
-  const byCat={};(data||[]).forEach(v=>{(byCat[v.category]=byCat[v.category]||[]).push(v);});
-  return Object.keys(CPA_VIDEO_CATEGORIES).map(cat=>{
-    const vids=byCat[cat]||[];
-    return '<div class="sec-title" style="margin:0 0 10px">'+esc(CPA_VIDEO_CATEGORIES[cat])+'</div>'+
-      (vids.length?cpaTable(['Video','Added','Watch'],vids.map(v=>[esc(v.title||v.file_name||'Video'),fmtDate(v.created_at),
-        `<button class="btn btn-sm btn-primary" onclick="s3OpenSigned('${v.storage_path.replace(/'/g,"\\'")}')"><i class="fa-solid fa-circle-play"></i> Watch</button>`]))
-      :'<div class="card card-pad empty">Not available yet.</div>')+'<div style="margin-bottom:20px"></div>';
-  }).join('');
+  const {data}=await sb.schema('cust').from('process_videos').select('*').is('deleted_at',null).order('created_at',{ascending:false});
+  const order=CUST_VID_CATS.map(c=>c.k);
+  const list=(data||[]).slice().sort((a,b)=>(order.indexOf(a.category)-order.indexOf(b.category))||(new Date(a.created_at)-new Date(b.created_at))); // a topic's videos in upload order: Part 1 before Part 2
+  // signed links for the preview frames (a handful of company-wide videos)
+  const urls=await Promise.all(list.map(v=>s3SignedUrl(v.storage_path).catch(()=>null)));
+  list.forEach((v,i)=>{ v._url=urls[i]; });
+  CUST_VID.list=list; CUST_VID.cat='all'; CUST_VID.dur={};
+  const css=`<style>
+    .cvid-hero{display:flex;align-items:center;gap:14px;padding:18px;border-radius:18px;background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#2563eb 100%);color:#fff;margin:0 0 14px}
+    .cvid-hero h3{margin:0;font-size:18px;font-weight:800;color:#fff}.cvid-hero p{margin:4px 0 0;font-size:13px;opacity:.85;line-height:1.45}
+    .cvid-hero .big{font-size:44px;opacity:.9;flex-shrink:0}
+    .cvid-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 0 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.cvid-chips::-webkit-scrollbar{display:none}
+    .cvid-chip{flex-shrink:0;display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;white-space:nowrap}
+    .cvid-chip span{font-size:11.5px;font-weight:700;background:var(--line-2,#f1f5f9);color:var(--slate);border-radius:999px;padding:1px 7px}
+    .cvid-chip.on{background:#0f172a;border-color:#0f172a;color:#fff}.cvid-chip.on span{background:rgba(255,255,255,.18);color:#fff}
+    .cvid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+    .cvid-card{border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);cursor:pointer;transition:transform .15s,box-shadow .15s;outline:none}
+    .cvid-card:hover,.cvid-card:focus-visible{transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,23,42,.12)}
+    .cvid-thumb{position:relative;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .cvid-bgic{font-size:46px;color:rgba(255,255,255,.28)}
+    .cvid-thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;background:transparent}
+    .cvid-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.45) 100%)}
+    .cvid-play{position:absolute;width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.95);color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 6px 20px rgba(0,0,0,.3);padding-left:4px;box-sizing:border-box}
+    .cvid-dur{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px}
+    .cvid-info{padding:12px 14px 14px}.cvid-title{font-weight:700;font-size:15px;color:var(--ink);line-height:1.35}
+    .cvid-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:12px;color:var(--slate)}
+    .cvid-tag{color:#fff;font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+    .cvid-soon{display:flex;align-items:center;gap:14px;padding:18px;border:1px dashed var(--line);border-radius:16px;background:var(--card);font-size:13px;color:var(--slate)}.cvid-soon b{color:var(--ink);font-size:14.5px}
+    .cvid-soonic{width:46px;height:46px;border-radius:12px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+    .cvid-lb{position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.92);display:flex;justify-content:center;align-items:flex-start;overflow-y:auto}
+    .cvid-sheet{width:100%;max-width:900px;min-height:100%;background:#0b1120;color:#e2e8f0}
+    .cvid-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px;background:#0b1120}
+    .cvid-bart{flex:1;min-width:0;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .cvid-x{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:16px;cursor:pointer;flex-shrink:0}.cvid-xr{display:none}
+    .cvid-stage{background:#000;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}.cvid-stage video{width:100%;height:100%;background:#000}
+    .cvid-load{color:#94a3b8;font-size:14px;padding:20px;text-align:center}.cvid-load .fa-spinner{font-size:26px}
+    .cvid-about{padding:14px 16px 6px}.cvid-atitle{font-size:17px;font-weight:800;color:#fff;line-height:1.35}.cvid-about .cvid-meta{color:#94a3b8}
+    .cvid-moreh{padding:14px 16px 8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8}
+    .cvid-more{padding:0 10px 24px}.cvid-mrow{display:flex;align-items:center;gap:12px;padding:8px 6px;border-radius:12px;cursor:pointer}.cvid-mrow:hover{background:rgba(255,255,255,.06)}
+    .cvid-mth{position:relative;width:116px;aspect-ratio:16/9;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;flex-shrink:0}
+    .cvid-mth em{position:absolute;right:5px;bottom:5px;font-style:normal;font-size:10.5px;font-weight:700;background:rgba(0,0,0,.7);padding:1px 5px;border-radius:5px}
+    .cvid-mtx{min-width:0;display:flex;flex-direction:column;gap:3px}.cvid-mtx b{font-size:14px;color:#fff;line-height:1.3}.cvid-mtx small{font-size:12px;color:#94a3b8}
+    @media(min-width:900px){.cvid-lb{align-items:center;padding:24px}.cvid-sheet{min-height:0;border-radius:18px;max-height:calc(100vh - 48px);overflow-y:auto}.cvid-xr{display:block}.cvid-bar .cvid-x:first-child{display:none}}
+    @media(max-width:600px){.cvid-grid{grid-template-columns:1fr;gap:14px}.cvid-hero{padding:16px}.cvid-hero h3{font-size:16.5px}.cvid-hero .big{font-size:36px}.cvid-play{width:64px;height:64px;font-size:22px}.cvid-title{font-size:15.5px}}
+  </style>`;
+  const hero=`<div class="cvid-hero"><div style="flex:1;min-width:0"><h3>Watch &amp; understand</h3><p>Short videos that walk you through the key steps of owning your home.</p></div><i class="fa-solid fa-circle-play big"></i></div>`;
+  return css+hero+'<div id="cvidChips">'+custVidChips()+'</div><div id="cvidGrid">'
+    +(list.length?custVidGridHtml():`<div class="cvid-soon"><span class="cvid-soonic" style="background:linear-gradient(135deg,#1e3a8a,#2563eb)"><i class="fa-solid fa-clapperboard"></i></span><div><b>Videos are on their way</b><div>Short guides on the key steps of owning your home will appear here.</div></div></div>`)
+    +'</div>';
 }
 /* SUPPORT: every ticket the customer has with us, wherever it started - raised here, or an email to
    customer care that Zoho Desk turned into a ticket (6 Oct 2026). Opening the tab asks zoho-desk to
@@ -1905,6 +2044,7 @@ async function custTabVideos(){
 const CUST_TICKET_VIA={email:['Email','fa-envelope'],web:['Portal','fa-globe'],phone:['Phone','fa-phone'],chat:['Chat','fa-comments'],
   whatsapp:['WhatsApp','fa-brands fa-whatsapp'],forums:['Forum','fa-users'],facebook:['Facebook','fa-brands fa-facebook'],twitter:['X','fa-brands fa-x-twitter']};
 function custTicketVia(t){
+  if(t.source==='call') return CUST_TICKET_VIA.phone;   // a ticket customer care logged from your phone call (7 Dec 2026)
   if(t.source!=='zoho') return CUST_TICKET_VIA.web;
   const k=String(t.zoho_channel||'').toLowerCase();
   return CUST_TICKET_VIA[k]||[t.zoho_channel||'Zoho','fa-headset'];
@@ -1939,7 +2079,9 @@ async function custTabSupport(unit){
   }catch(_e){}
   const {data:tickets}=await sb.schema('cust').from('support_tickets').select('*')
     .or('unit_id.eq.'+Number(unit.id)+',unit_id.is.null').is('deleted_at',null);
-  const list=(tickets||[]).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
+  // A ticket customer care logged from a phone call is shown once it is in Zoho Desk (7 Dec 2026): until then it is not
+  // yours to "send again" - staff do that - and it would only show as an empty shell.
+  const list=(tickets||[]).filter(t=>!(t.source==='call'&&!t.zoho_ticket_id)).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
   const ticketIds=list.map(t=>t.id);
   const {data:atts}=ticketIds.length?await sb.schema('cust').from('support_ticket_attachments').select('*').in('ticket_id',ticketIds).is('deleted_at',null):{data:[]};
   const attsByTicket={};(atts||[]).forEach(a=>{(attsByTicket[a.ticket_id]=attsByTicket[a.ticket_id]||[]).push(a);});
@@ -1966,7 +2108,7 @@ async function custTabSupport(unit){
 function custBuildBubbles(t,threads,comments){
   // A ticket raised here opens with what the customer typed; one that came in by email opens with
   // the email itself, which is already its first thread.
-  const msgs=(t.source==='zoho'?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
+  const msgs=((t.source==='zoho'||t.source==='call')?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,mine:m.direction!=='out',author:m.direction==='out'?((m.author_name?String(m.author_name).split(' ')[0]+' · ':'')+'Customer care'):'You',content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,mine:m.posted_by_customer,author:m.posted_by_customer?'You':'Support team',content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));

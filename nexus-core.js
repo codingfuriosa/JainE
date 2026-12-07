@@ -434,7 +434,7 @@ const PAGE_EXTRA_SCRIPT={tasks:'accountability.js',inspection:'insp-items.js',po
    postsales.js?v=20261214 from its own script tag - a DIFFERENT url, a different cached file.
    Two people on the same build could see two different apps, which is exactly what "for some
    it is still the same" was. Both spellings are bumped together from now on. */
-const PAGE_SCRIPT_VERSION={'accountability.js':'423066bbb7','insp-items.js':'7b022b36bf','postsales.js':'751e4040e1','scheduling.js':'724e365b36','accounts.js':'c69fd87dca','accounts-bank.js':'d127977980','accounts-books.js':'9a7060ae47','purchase.js':'de3d9e4107','purchase-indent.js':'c9c138b6fd','purchase-rfq.js':'3e159eff0a','purchase-po.js':'7896a91708','purchase-stores.js':'7ed802f801','purchase-reports.js':'7636d57fc8','engineering.js':'5e87aed3fd','engineering-boq.js':'87be928a08','engineering-wo.js':'3e075d95c5','engineering-amend.js':'2de7a60e3a','engineering-ra.js':'4b0d9a0c71','engineering-ret.js':'f956c58ac6'};
+const PAGE_SCRIPT_VERSION={'accountability.js':'c3482c2ad7','insp-items.js':'7b022b36bf','postsales.js':'751e4040e1','scheduling.js':'724e365b36','accounts.js':'c69fd87dca','accounts-bank.js':'d127977980','accounts-books.js':'9a7060ae47','purchase.js':'de3d9e4107','purchase-indent.js':'c9c138b6fd','purchase-rfq.js':'3e159eff0a','purchase-po.js':'7896a91708','purchase-stores.js':'7ed802f801','purchase-reports.js':'7636d57fc8','engineering.js':'5e87aed3fd','engineering-boq.js':'87be928a08','engineering-wo.js':'3e075d95c5','engineering-amend.js':'2de7a60e3a','engineering-ra.js':'4b0d9a0c71','engineering-ret.js':'f956c58ac6'};
 /* Where module scripts are loaded from. '' in the readable nexus-core.js; the build sets it to 'min/'
    in the copy the pages actually load (min/nexus-core.js), so that copy pulls in the shrunk module
    files beside it. See tools/build.mjs. */
@@ -11595,13 +11595,18 @@ window.wmRecStop=async function(){
    it says it is going away) and the sound moves over to it. If streaming cannot work here (no 16 kHz audio,
    no pass, the connection keeps dropping), it falls back to the earlier way: a short clip every 20 seconds
    to meeting-live, written by Gemini, a clip with nobody speaking left out (Gemini makes up words for hiss).
-   The panel shows until the full transcript of that recording (speakers, sessions, suggestions) is ready. */
-const WM_LIVE_MS=20000;
+   The panel shows until the full transcript of that recording (speakers, sessions, suggestions) is ready.
+   Later on 4 Dec the user found the stream not accurate. Eight speech-to-text engines were compared on four of
+   our own recordings (stt-comparison-2026-12-04.html): Gemini 3.8 Flash wrote nearly the most complete and
+   right text, in each language's own letters, in seconds. So the clips are now the main way (WM_LIVE_STREAM
+   off): a clip of about 10 seconds, cut at a pause between WM_LIVE_MIN and WM_LIVE_MAX seconds so words are
+   not split, written by Gemini 3.8 Flash in meeting-live. The English shows about 10 seconds after the words. */
+const WM_LIVE_STREAM=false, WM_LIVE_MIN=7, WM_LIVE_MAX=13;
 const WM_LS_WS='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const WM_LS_MODEL='models/gemini-3.5-live-translate-preview';
 const WM_LS_SYS='People in this office meeting of the Jain Group, a real-estate company in Kolkata, speak Hindi, Bengali and English, often mixed. Translate everything they say into English as they speak.';
 function wmLiveStart(R){
-  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:'',mode:'stream',pend:[],ln:null,fails:0};
+  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:'',mode:WM_LIVE_STREAM?'stream':'clips',pend:[],ln:null,fails:0};
   try{ const C=window.AudioContext||window.webkitAudioContext; L.ac=new C();
     const an=L.ac.createAnalyser(); an.fftSize=2048; L.ac.createMediaStreamSource(R.stream).connect(an);
     const b=new Float32Array(an.fftSize);
@@ -11609,7 +11614,7 @@ function wmLiveStart(R){
       const v=Math.sqrt(s/b.length); L.frames.push(v); L.hist.push(v); if(L.hist.length>3000) L.hist.shift(); },100);
     if(L.ac.state==='suspended') L.ac.resume().catch(()=>{});
   }catch(e){ L.ac=null; }
-  wmLsStart(R).catch(e=>wmLsFallback(R,e));
+  if(WM_LIVE_STREAM) wmLsStart(R).catch(e=>wmLsFallback(R,e)); else wmLiveClips(R);
 }
 // ---- streaming ----
 async function wmLsStart(R){
@@ -11701,16 +11706,34 @@ async function wmLsStop(R){
 }
 function wmLsFallback(R,e){
   const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return;
-  L.mode='clips'; L.note='The English stream is not working here ('+String(e&&e.message||e)+') - lines come about every 20 seconds instead.';
+  L.mode='clips'; L.note='The English stream is not working here ('+String(e&&e.message||e)+') - lines come about every 10 seconds instead.';
   clearInterval(L.lineT); clearInterval(L.renewT); wmLsEndLine(R);
   try{ if(L.ws) L.ws.close(); }catch(_){} L.ws=null; try{ if(L.sac) L.sac.close(); }catch(_){}
-  wmLiveClip(R); L.cutT=setInterval(()=>wmLiveCut(R),WM_LIVE_MS); wmLivePaint();
+  wmLiveClips(R);
 }
-// ---- the fallback: a clip every 20 seconds ----
+// ---- clips: about 10 seconds each, cut at a pause ----
+function wmLiveClips(R){
+  const L=R.live; L.mode='clips'; wmLiveClip(R);
+  L.cutT=setInterval(()=>wmLivePause(R),200); wmLivePaint();
+}
+// Cut the clip once it is WM_LIVE_MIN seconds old and nobody has spoken for the last 0.4 s; at WM_LIVE_MAX cut anyway.
+function wmLivePause(R){
+  const L=R.live; if(!L||L.stopping) return;
+  if(!L.cur){ wmLiveClip(R); return; }
+  const age=(Date.now()-L.cur.t)/1000; if(age<WM_LIVE_MIN) return;
+  if(age>=WM_LIVE_MAX||!L.ac) return wmLiveCut(R);
+  const f=L.frames.slice(-4); if(f.length<4) return;
+  // quiet = well under this clip's talking level (its median) and near the room's quietest; a room that is
+  // never quiet has a "quietest" as loud as the talk, so the talking level caps it
+  const h=L.hist.slice().sort((a,b)=>a-b), floor=h[Math.floor(h.length*0.2)]||0;
+  const c=L.frames.slice().sort((a,b)=>a-b), talk=c[Math.floor(c.length/2)]||0;
+  const thr=Math.max(0.006,Math.min(floor*3,talk*0.35));
+  if(f.every(v=>v<thr)) wmLiveCut(R);
+}
 function wmLiveClip(R){
   const L=R.live; let rec;
   try{ rec=R.opts?new MediaRecorder(R.stream,R.opts):new MediaRecorder(R.stream); }catch(e){ try{ rec=new MediaRecorder(R.stream); }catch(_){ L.cur=null; return; } }
-  const c={rec,buf:[],s0:(Date.now()-R.t0)/1000};
+  const c={rec,buf:[],s0:(Date.now()-R.t0)/1000,t:Date.now()};
   rec.ondataavailable=e=>{ if(e.data&&e.data.size) c.buf.push(e.data); };
   L.cur=c; L.frames=[]; try{ rec.start(); }catch(e){ L.cur=null; }
 }
@@ -11743,7 +11766,7 @@ async function wmLiveSend(R,n,s0,blob){
 // At Stop: the last line / clip is sent too, before the recording is closed (lines are taken only while it is open).
 async function wmLiveStop(R){
   const L=R.live; if(!L) return;
-  if(L.mode==='stream') await wmLsStop(R); else { clearInterval(L.cutT); wmLiveCut(R,true); }
+  if(L.mode==='stream') await wmLsStop(R); else { L.stopping=true; clearInterval(L.cutT); wmLiveCut(R,true); }
   clearInterval(L.lvT);
   await Promise.race([Promise.all(L.sends),new Promise(r=>setTimeout(r,15000))]);
   try{ if(L.ac) L.ac.close(); }catch(e){}
@@ -11805,7 +11828,7 @@ function wmLivePaint(){
     +pend.map(p=>`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(p.s)}</span><span class="wm-ltx-x">${txt(p)}</span></div>`).join('')
     +(now?`<div class="wm-ltx-l wm-ltx-now"><span class="wm-ltx-t">${wmRecFmt(now.s)}</span><span class="wm-ltx-x">${nowTxt}</span></div>`:'');
   const sub=!live?'recording stopped - the full transcript, with who said what, is being written'
-    :streamed?(R?'in English about a second after it is said':'new lines a few seconds after they are said'):'new lines about every 20 seconds';
+    :streamed?(R?'in English about a second after it is said':'new lines a few seconds after they are said'):'in English about 10 seconds after it is said';
   box.innerHTML=`<div class="wm-ltx ${live?'on':''}"><div class="wm-ltx-hd"><i class="dot"></i><b>Live transcript</b>
       <small>${sub}</small>
       <span class="sw"><button type="button" class="${en?'on':''}" onclick="wmLiveLang('en')">English</button><button type="button" class="${en?'':'on'}" onclick="wmLiveLang('t')">As spoken</button></span>
@@ -17408,6 +17431,130 @@ function usbModuleDetailHtml(moduleId){
   }).join('');
   return head+usbControlsHtml()+body;
 }
+/* ---------- Usability, tab 2: New Features ----------
+   What has reached the business lately, and whether it stuck.
+
+   A FEATURE IS "RELEASED" THE FIRST TIME SOMEBODY OUTSIDE SYSTEMS USES IT. Nobody presses a button
+   to hand a feature over, so there is nothing to record; the first click by someone who is not us
+   is the closest honest moment, and it is the one public.erp_feature_release keeps. The same row
+   is what sends the Systems department its email, so the page and the alert can never disagree
+   about what went out or when.
+
+   WHY PEOPLE AND LAST SEVEN DAYS SIT BESIDE THE USE COUNT. Every feature's first week looks busy:
+   it gets announced, people open it once, the number goes up. The question worth asking a
+   fortnight later is whether anyone is still using it, and whether it reached further than the one
+   person standing next to whoever built it. Ten uses by one person is a habit of one, not an
+   adopted feature - so the count of PEOPLE is given equal weight to the count of uses, and
+   "Died off" is called out as its own state rather than being left to look like low activity. */
+
+const USBNF={days:30,rows:null,err:null,q:''};
+
+/* "Died off" is not in USB_BANDS - that list describes how busy something is, and this describes
+   something else: it was used after release and then stopped. Kept separate so neither meaning
+   has to bend to fit the other. */
+function usbNfBandStyle(b){
+  if(b==='Died off') return {ink:'#b91c1c',bg:'#fee2e2'};
+  return usbBandStyle(b);
+}
+
+async function usbNfLoad(){
+  USBNF.rows=null; USBNF.err=null;
+  try{
+    const {data,error}=await sb.rpc('erp_new_features_report',{p_days:USBNF.days});
+    if(error) throw error;
+    USBNF.rows=data||[];
+  }catch(e){
+    USBNF.err=(e&&e.message)||String(e);
+  }
+}
+
+function usbNfWhen(t){
+  if(!t) return '—';
+  try{ return new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short'}); }
+  catch(e){ return '—'; }
+}
+
+async function usbNewFeaturesHtml(host){
+  host.innerHTML='<div class="loader"><div class="spin"></div></div>';
+  await usbNfLoad();
+  if(USBNF.rows===null){
+    host.innerHTML='<div class="card card-pad empty" style="padding:40px"><i class="fa-solid fa-lock"></i>'
+      +'<div>'+esc(USBNF.err||'Could not load the new features')+'</div></div>';
+    return;
+  }
+  const rows=USBNF.rows;
+  const live=rows.filter(function(r){ return Number(r.uses_7d||0)>0; }).length;
+  const died=rows.filter(function(r){ return Number(r.uses_since||0)>0 && Number(r.uses_7d||0)===0; }).length;
+  const never=rows.filter(function(r){ return Number(r.uses_since||0)===0; }).length;
+  const onePerson=rows.filter(function(r){ return Number(r.users_since||0)===1; }).length;
+
+  const chip=function(d,label){
+    return '<button class="btn btn-sm'+(USBNF.days===d?' btn-primary':'')+'" onclick="usbNfDays('+d+')">'+esc(label)+'</button>';
+  };
+
+  host.innerHTML=
+     '<div class="card card-pad" style="background:#f0f9ff;border-color:#bae6fd;font-size:13.5px;margin-bottom:12px">'
+      +'<i class="fa-solid fa-rocket" style="color:#0369a1"></i> Features that reached somebody outside Systems in this period. '
+      +'Systems is emailed the moment each one does. '
+      +'<b>'+rows.length+'</b> released · <b>'+live+'</b> still used this week · <b>'+died+'</b> died off · <b>'+onePerson+'</b> reached only one person.'
+     +'</div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'
+      +'<span style="font-size:12.5px;color:var(--slate)">Released in the last</span>'
+      +chip(7,'7 days')+chip(30,'30 days')+chip(90,'90 days')+chip(365,'year')
+      +'<input class="sel" id="usbNfQ" placeholder="Search a feature" value="'+esc(USBNF.q)+'" '
+        +'oninput="USBNF.q=this.value;usbNfPaint()" style="flex:1 1 200px;max-width:280px;height:34px">'
+      +'<span id="usbNfCount" style="font-size:12.5px;color:var(--slate);margin-left:auto"></span>'
+    +'</div>'
+    +'<div id="usbNfList"></div>';
+  usbNfPaint();
+}
+
+window.usbNfDays=async function(d){
+  USBNF.days=Number(d)||30;
+  const host=$('usbNfBody'); if(host) await usbNewFeaturesHtml(host);
+};
+
+window.usbNfPaint=function(){
+  const host=$('usbNfList'); if(!host||!USBNF.rows) return;
+  const q=String(USBNF.q||'').trim().toLowerCase();
+  const list=USBNF.rows.filter(function(r){
+    if(!q) return true;
+    return [r.feature,r.module_label,r.tab,r.first_user,r.feature_key]
+      .some(function(x){ return String(x||'').toLowerCase().indexOf(q)!==-1; });
+  });
+  const c=$('usbNfCount'); if(c) c.textContent=list.length+' of '+USBNF.rows.length;
+
+  if(!list.length){
+    host.innerHTML='<div class="card card-pad empty">Nothing was released to anyone outside Systems in this period.</div>';
+    return;
+  }
+  const rows=list.map(function(r){
+    const st=usbNfBandStyle(r.band);
+    const people=Number(r.users_since||0), uses=Number(r.uses_since||0);
+    const p7=Number(r.users_7d||0), u7=Number(r.uses_7d||0);
+    /* One person is the thing worth noticing, so it is said in words rather than left as a 1 in a
+       column of numbers that all look alike. */
+    const reach=people===0 ? '<span style="color:var(--slate)">nobody yet</span>'
+      : people===1 ? '<b>1</b> <span style="color:#b45309">person only</span>'
+      : '<b>'+people+'</b> people';
+    return [
+      '<b>'+esc(r.feature||r.feature_key)+'</b><div style="font-size:11.5px;color:var(--slate)">'
+        +esc(r.module_label||'—')+' › '+esc(r.tab||'—')+'</div>',
+      esc(usbNfWhen(r.released_at))+'<div style="font-size:11.5px;color:var(--slate)">'
+        +esc(String(r.days_live||0))+' day'+(Number(r.days_live)===1?'':'s')+' live</div>',
+      '<span style="font-size:12px">'+esc(r.first_user||'—')+'</span>'
+        +(r.first_dept?'<div style="font-size:11.5px;color:var(--slate)">'+esc(r.first_dept)+'</div>':''),
+      reach,
+      String(uses),
+      u7? ('<b>'+u7+'</b> use'+(u7===1?'':'s')+'<div style="font-size:11.5px;color:var(--slate)">by '+p7+'</div>')
+        : '<span style="color:var(--slate)">none</span>',
+      esc(usbNfWhen(r.last_used)),
+      '<span class="pill" style="background:'+st.bg+';color:'+st.ink+'">'+esc(r.band||'—')+'</span>'
+    ];
+  });
+  host.innerHTML=mTable(
+    ['Feature','Released','First used by','Reached','Uses','Last 7 days','Last used','How it is going'], rows);
+};
 /* ===== DAILY CHECKS — its own module =====
 
    The handful of things somebody looks at every morning, lifted out of Usability so that routine
@@ -18474,6 +18621,25 @@ function usbRerenderDetail(){
 }
 VIEWS.usability=async function(v,seg){
   setCrumb(['Administration','Usability']);
+  /* ONE ADDRESS SEGMENT, TWO MEANINGS. The module drill-down came first and puts a NAME there
+     (#/crm); the tabs came later and put a NUMBER there (#/1). mTab() already reads anything
+     non-numeric as tab 0, so the two can share it: what does not parse as a number is a module,
+     everything else is a tab. Adding the tabs therefore breaks none of the existing links. */
+  const USB_TABS=['Usage','New Features'];
+  const seg0=seg&&seg[0]?decodeURIComponent(seg[0]):'';
+  const isModule=seg0!==''&&isNaN(parseInt(seg0,10));
+  const ti=isModule?0:mTab(seg,USB_TABS.length);
+
+  /* New Features asks a different question of a different table, so it does not wait for the main
+     report - which reads every usage event in the period and is the slow part of this page. */
+  if(ti===1){
+    v.innerHTML=mHead('fa-chart-simple','#7c3aed','Usability')+mTabs('usability',USB_TABS,1)
+      +'<div id="usbNfBody" style="margin-top:14px"></div>';
+    const nfHost=$('usbNfBody');
+    if(nfHost) await usbNewFeaturesHtml(nfHost);
+    return;
+  }
+
   loader(v);
   await usbLoad();
   if(USB.rows===null){
@@ -18482,7 +18648,7 @@ VIEWS.usability=async function(v,seg){
       +'<div>'+esc(USB.err||'Could not load usage')+'</div></div>';
     return;
   }
-  const moduleId=seg&&seg[0]?decodeURIComponent(seg[0]):null;
+  const moduleId=isModule?seg0:null;
   USB.moduleId=moduleId;
   if(moduleId){ v.innerHTML=mHead('fa-chart-simple','#7c3aed','Usability')+'<div id="usbDetailWrap">'+usbModuleDetailHtml(moduleId)+'</div>'; return; }
   const rows=USB.rows;
@@ -18498,6 +18664,7 @@ VIEWS.usability=async function(v,seg){
       +'The catalogue below is complete and the counts will fill in once the portal starts reporting what people open.</div>'
     : '';
   v.innerHTML=mHead('fa-chart-simple','#7c3aed','Usability')
+    +mTabs('usability',USB_TABS,0)
     +'<div class="card card-pad" style="margin-top:14px;background:#faf5ff;border-color:#e9d5ff;font-size:13.5px">'
       +'<i class="fa-solid fa-chart-simple" style="color:#7c3aed"></i> Which parts of the portal are actually being used. '
       +'<b>'+used+'</b> of <b>'+rows.length+'</b> features used in this period · <b>'+totalUses.toLocaleString('en-IN')+'</b> total uses.</div>'
@@ -19044,10 +19211,14 @@ function cmrPaint(){
     if(!fv&&CMR.exec!=='all'&&(r.exec||'NA')!==CMR.exec) return false;
     if(!q) return true;
     return [r.client,r.sub,r.phone,r.project,r.flat,r.exec,r.lead,r.booking_no].join(' ').toLowerCase().indexOf(q)>=0; });
-  const n=inProj.length, np=allPrev.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; }).length, diff=n-np;
-  const pk=Object.keys(projs).sort(function(a,b){ return (projs[b].n-projs[a].n)||(projs[b].crm-projs[a].crm)||projs[a].name.localeCompare(projs[b].name); });
+  /* 7 Dec 2026: on the CRM tab the headline is the CRM's own Booked count (the Source Wise Leads Expandable report for the
+     whole month, camp.crm_source_monthly) - the number the CRM report shows; the Booking Form entries are listed below it. */
+  const crmOf=function(x){ return (x.crm||[]).reduce(function(a,c){ return a+(CMR.proj==='all'||cmrKey(c.project)===CMR.proj?c.bk:0); },0); };
+  const nf=inProj.length, nfp=allPrev.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; }).length;
+  const n=fv?nf:crmOf(d), np=fv?nfp:crmOf(prev), diff=n-np;
+  const pk=Object.keys(projs).sort(function(a,b){ return (fv?0:projs[b].crm-projs[a].crm)||(projs[b].n-projs[a].n)||(projs[b].crm-projs[a].crm)||projs[a].name.localeCompare(projs[b].name); });
   const chip=function(k,num,label,crm){ return '<button type="button" class="cmr-chip'+(CMR.proj===k?' on':'')+'" onclick="cmrProj(\''+k+'\')"><b>'+num+'</b><span>'+esc(label)+'</span>'
-    +(crm!=null?'<em>CRM '+crm+'</em>':'')+'</button>'; };
+    +(crm!=null?'<em>'+crm+'</em>':'')+'</button>'; };
   const ek=Object.keys(execs).sort(function(a,b){ return execs[b]-execs[a]||(a==='NA')-(b==='NA')||a.localeCompare(b); }), emax=Math.max.apply(null,ek.map(function(k){ return execs[k]; }).concat([1]));
   const badge=function(r){ if(!r.read) return '<span class="cmr-b wait">Not read yet</span>';
     if(r.check==='Good') return '<span class="cmr-b ok">All OK</span>'; if(r.check) return '<span class="cmr-b chk">Needs check</span>'; return CMR_NA; };
@@ -19065,21 +19236,21 @@ function cmrPaint(){
     +'<div class="card cmr-sum'+(fv?' fv':'')+'">'
       +'<div class="cmr-tot"><div class="cmr-l">Booked Leads</div><div class="cmr-big">'+n+'</div>'
         +'<div class="cmr-vs '+(diff>0?'up':diff<0?'dn':'')+'">'+(diff>0?'+':'')+diff+' vs '+esc(cmrMonLabel(cmrShift(CMR.month,-1),true))+'</div>'
-        +(fv?'<div class="cmr-src">As booked in FarVision</div>':'<div class="cmr-src">Booking Form entries · CRM count '+(CMR.proj==='all'?crmTotal:(projs[CMR.proj]||{}).crm||0)+'</div>')+'</div>'
+        +(fv?'<div class="cmr-src">As booked in FarVision</div>':'<div class="cmr-src">As per CRM (Source Wise report) · Booking Forms received '+nf+'</div>')+'</div>'
       +'<div class="cmr-proj"><div class="cmr-l">By project (tap to filter)</div><div class="cmr-chips">'
-        +chip('all',all.length,'All projects',fv?null:crmTotal)
-        +pk.map(function(k){ return chip(k,projs[k].n,projs[k].name,fv?null:projs[k].crm); }).join('')+'</div></div>'
+        +(fv?chip('all',all.length,'All projects',null):chip('all',crmTotal,'All projects','Forms '+all.length))
+        +pk.map(function(k){ return fv?chip(k,projs[k].n,projs[k].name,null):chip(k,projs[k].crm,projs[k].name,'Forms '+projs[k].n); }).join('')+'</div></div>'
       +(fv?'':'<div class="cmr-ex"><div class="cmr-l">By site executive (tap to filter)</div>'
         +(ek.length?ek.map(function(k){ return '<div class="cmr-er'+(CMR.exec===k?' on':'')+'" onclick="cmrExec(\''+esc(k).replace(/'/g,"\\'")+'\')"><span title="'+esc(k)+'">'+esc(k)+'</span>'
           +'<i style="width:'+Math.round(execs[k]/emax*100)+'%"></i><b>'+execs[k]+'</b></div>'; }).join(''):'<div class="cmr-s">Nothing this month</div>')+'</div>')
     +'</div>'
     +'<div class="card" style="padding:0;margin-top:14px"><div class="cmr-bar"><input id="cmrQ" class="input" placeholder="Search client, flat, phone'+(fv?', booking no.':', lead ID')+'" value="'+esc(CMR.q)+'" oninput="cmrSearch(this.value)">'
-      +'<span class="cmr-s">'+rows.length+' of '+n+'</span></div>'
+      +'<span class="cmr-s">'+rows.length+' of '+nf+'</span></div>'
       +'<div style="overflow:auto"><table class="cmr-t"><thead><tr>'+head.map(function(h){ return '<th>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
       +(body||'<tr><td colspan="'+head.length+'" style="text-align:center;color:var(--slate);padding:24px">No Booked Leads'+(q?' match the search':' this month')+'</td></tr>')+'</tbody></table></div></div>'
     +'<div style="font-size:12px;color:var(--slate);margin-top:10px;line-height:1.5">'
       +(fv?'Every booking FarVision holds, by its booking date (FarVision is read every night). FarVision does not record the site executive.'
-          :'Every Booking Form entry, by the booking date on the form. Phone and Lead ID come from the matching CRM lead; site executive is the CRM\'s Sales Executive on that lead where the CRM records one - otherwise NA. "CRM" on each project is the CRM\'s own Booked count for the month, all sources.')+'</div>';
+          :'Every Booking Form entry, by the booking date on the form. Phone and Lead ID come from the matching CRM lead; site executive is the CRM\'s Sales Executive on that lead where the CRM records one - otherwise NA. The big number and each project\'s number are the CRM\'s own Booked count for the month, all sources (the Source Wise Leads Expandable report, re-read every night); "Forms" is how many Booking Forms came in.')+'</div>';
 }
 window.cmrSub=function(s){ CMR.sub=s; CMR.proj='all'; CMR.exec='all'; CMR.q=''; cmrPaint(); };
 window.cmrMonth=function(n){ const m=cmrShift(CMR.month,n); if(m>cmrMonthNow()) return; CMR.month=m; CMR.exec='all'; cmrLoad(); };
@@ -28239,6 +28410,8 @@ VIEWS.custportal_admin=async function(v,seg){
   }
   // Customer Features is last so every older tab keeps its number - the index is the route.
   const tabs=['Projects & Units','Customers','Farvision Import','Photos & Videos','Inspection','Documents','Amenities','Sub-meter','Support','Referrals','Maintenance','Modification Requests','Customer Features','Call Recordings'];
+  // Call Intelligence (7 Dec 2026) is for Prerna and the Administrator only; everyone else gets the strip without it.
+  if(cciCanSee()) tabs.push('Call Intelligence');
   const ti=mTab(seg,tabs.length);
   // The tab strip stays in view under the top bar while a long list scrolls (6 Oct 2026).
   v.innerHTML=mHead('fa-address-card','#0f766e','Customer Portal Admin')
@@ -28258,6 +28431,7 @@ VIEWS.custportal_admin=async function(v,seg){
   else if(ti===10) await cpaRenderMaintenance(host,seg);
   else if(ti===11) await cpaRenderModificationRequests(host);
   else if(ti===12) await cpaRenderFeatures(host);
+  else if(ti===14&&cciCanSee()) await cciRender(host);   // 14: Call Intelligence (src/core/29c-post-sales-call-intel.js)
   else await cpaRenderCalls(host);   // 13: Post Sales call recordings (src/core/29b-post-sales-calls.js)
 };
 
@@ -28620,6 +28794,23 @@ function cpaInvitePlan(resend,includeSignedIn){
   });
   return {list,send,skip};
 }
+/* The invitation names the customer's own project (7 Dec 2026: every invitation said "Dream Gurukul", so
+   one meant for Dream Ananta would have been wrong). Same rule as the customer-invite function:
+   "DREAM GURUKUL(DOLTALA MADHYAMGRAM)" -> "Dream Gurukul", "DREAM ONE BLK 1 \ 2" -> "Dream One". */
+function cpaInviteProjTitle(name){
+  const s=String(name||'').split('(')[0].replace(/\s+BLK\b.*$/i,'').replace(/[\s-]+PROJECTS?\s*$/i,'').replace(/[.\s]+$/,'').trim();
+  return s.replace(/[A-Za-z]+/g,w=>w[0].toUpperCase()+w.slice(1).toLowerCase());
+}
+// The projects this send covers (the filtered project when nobody can be sent to yet).
+function cpaInviteProjects(plan){
+  const byCust=cpaCustUnitsByCustomer(),names=new Set();
+  plan.send.forEach(c=>(byCust[c.id]||[]).forEach(u=>{
+    if(u.status!=='cancelled'&&custFeatureOn(CPA.featureRules,'login',u.project_id,u.tower))
+      names.add(((CPA.projects||[]).find(p=>p.id===u.project_id)||{}).name||'');
+  }));
+  if(!names.size){ const p=(CPA.projects||[]).find(x=>String(x.id)===CPA_CUST_FILTER.proj); if(p) names.add(p.name); }
+  return [...names].filter(Boolean);
+}
 function cpaInviteScope(){
   const {proj,block,q}=CPA_CUST_FILTER;
   const p=(CPA.projects||[]).find(x=>String(x.id)===proj);
@@ -28642,13 +28833,16 @@ window.cpaInviteModal=function(){
       <div style="font-size:12px;color:var(--slate);margin-top:-6px">Finishes that sentence in the email. Leave empty to use: ${esc(CPA_INVITE_HELP_DEFAULT)}.</div>
       <div style="margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#f8fafc;font-size:13px;line-height:1.55">
         <div><b>From:</b> Jain Group Customer Care &lt;customercare1@thejaingroup.com&gt;</div>
-        <div><b>Subject:</b> Your Dream Gurukul home is now online – Jain Group Customer Portal</div>
-        <div style="color:var(--slate);margin-top:4px">Each customer gets their own email with their name and the email address they sign in with, the four sections they can see, the three sign-in steps and a button to the portal.</div>
+        <div><b>Subject:</b> <span id="cpaInvSubject">Your … home is now online – Jain Group Customer Portal</span></div>
+        <div style="color:var(--slate);margin-top:4px">Each customer gets their own email with their name, their own project, the email address they sign in with, the four sections they can see, the three sign-in steps and a button to the portal.</div>
       </div>
+      <label style="margin-top:12px">Send the test to</label>
+      <input id="cpaInvTestTo" type="email" maxlength="120" value="${esc((()=>{try{return localStorage.getItem('cpa_invite_test_to')||'';}catch(e){return '';}})()||state.email||'')}" placeholder="${esc(state.email||'')}">
+      <div style="font-size:12px;color:var(--slate);margin-top:-6px">Only used by "Send a test"; leave empty to send it to your own email.</div>
       <div id="cpaInvProgress" style="margin-top:12px"></div>
     </div>
     <div class="modal-foot" id="cpaInvFoot"><button class="btn" onclick="closeModal()">Cancel</button>
-      <button class="btn" id="cpaInvTestBtn" onclick="cpaInviteTest()"><i class="fa-solid fa-flask"></i> Send a test to me</button>
+      <button class="btn" id="cpaInvTestBtn" onclick="cpaInviteTest()"><i class="fa-solid fa-flask"></i> Send a test</button>
       <button class="btn btn-primary" id="cpaInvSendBtn" onclick="cpaInviteSend()"><i class="fa-solid fa-paper-plane"></i> Send</button></div>`);
   cpaInviteRefresh();
 };
@@ -28675,6 +28869,11 @@ window.cpaInviteRefresh=function(){
     line(plan.skip.signed.length,'left out — already signed in',names(plan.skip.signed))+
     line(plan.skip.off.length,'left out — sign-in is off for their flat (Customer Features)','')+
     `</ul>`;
+  const titles=[...new Set(cpaInviteProjects(plan).map(cpaInviteProjTitle))];
+  const subj=$('cpaInvSubject');
+  if(subj) subj.textContent=titles.length>1
+    ?'Your <project> home is now online – Jain Group Customer Portal (each customer gets their own: '+titles.join(', ')+')'
+    :'Your '+(titles[0]||'Jain Group')+' home is now online – Jain Group Customer Portal';
   const b=$('cpaInvSendBtn');b.disabled=!plan.send.length;
   b.dataset.armed='';b.classList.remove('btn-danger-solid');b.classList.add('btn-primary');
   b.innerHTML='<i class="fa-solid fa-paper-plane"></i> Send to '+plan.send.length;
@@ -28695,9 +28894,12 @@ function cpaInviteHelp(){
 }
 window.cpaInviteTest=async function(){
   const b=$('cpaInvTestBtn');b.disabled=true;b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Sending…';
-  try{ const out=await cpaInviteCall({action:'invite_test',helpLine:cpaInviteHelp()}); toast('Test sent to '+(out.to||'you')+' — check your inbox','ok'); }
+  const plan=cpaInvitePlan($('cpaInvResend').checked,$('cpaInvSigned').checked);
+  const testTo=(($('cpaInvTestTo')||{}).value||'').trim();
+  try{localStorage.setItem('cpa_invite_test_to',testTo);}catch(e){}
+  try{ const out=await cpaInviteCall({action:'invite_test',helpLine:cpaInviteHelp(),projects:cpaInviteProjects(plan).slice(0,1),testTo}); toast('Test sent to '+(out.to||'you')+' — check your inbox','ok'); }
   catch(e){ toast('Test not sent: '+e.message,'err'); }
-  b.disabled=false;b.innerHTML='<i class="fa-solid fa-flask"></i> Send a test to me';
+  b.disabled=false;b.innerHTML='<i class="fa-solid fa-flask"></i> Send a test';
 };
 window.cpaInviteSend=async function(){
   const plan=cpaInvitePlan($('cpaInvResend').checked,$('cpaInvSigned').checked);
@@ -31950,7 +32152,7 @@ window.cpaSupPaint=function(){
     :'<div class="card card-pad empty">No tickets match.</div>';
 };
 function cpaBuildBubbles(t,threads,comments){
-  const msgs=(t.source==='zoho'?[]:[{time:t.created_at,author:'Customer',content:t.description||t.subject}])
+  const msgs=((t.source==='zoho'||t.source==='call')?[]:[{time:t.created_at,author:'Customer',content:t.description||t.subject}])
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,out:m.direction==='out',author:m.direction==='out'?((m.author_name||'Agent')+' (agent)'):((m.author_name||'Customer')+' (customer)'),content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,out:!m.posted_by_customer,author:m.posted_by_customer?((m.commenter_name||'Customer')+' (customer, via portal)'):((m.commenter_name||'Agent')+' (agent comment)'),content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
@@ -32485,6 +32687,615 @@ window.cpaCallText = async function(callId){
     +'<div style="max-height:46vh;overflow:auto;border-top:1px solid var(--line,#e5e7eb);padding-top:10px">'+body+'</div>'
     +'<div style="font-size:11px;color:var(--slate);margin-top:8px">Written down automatically from the recording. Worth checking against the audio before it is relied on.</div>'
     +'</div>';
+};
+/* ---------- Customer Portal Admin, tab 15: Call Intelligence (7 Dec 2026) ----------
+   FOR TWO PEOPLE ONLY: Prerna Gupta and the Administrator (CALL_INTEL_PEOPLE below). It is a tab of its own, not
+   part of Call Recordings, and the database holds the same line (postsales.can_see_call_intel()): the columns it
+   shows - who each caller is, which numbers are ours - are not readable by anyone else, and its changes are
+   refused to anyone else.
+
+   WHAT IT IS. The Post Sales calls, sorted into real customer calls and everything else, with the customer
+   behind each call identified and the reason for each identification on record:
+     1. our own numbers (the organisation's directory + the staff records) - kept out of Customer calls;
+     2. the phone number against every record of a buyer;
+     3. what was said on the call, read by the AI and scored against the buyer records;
+     4. a person, who always has the last word.
+   The explanation is on the page itself (cciHow). A call leaves the default list ONLY when we are sure it is not
+   a customer call; anything not worked out yet stays in.
+
+   TICKETS FROM CALLS (second view, "Tickets from calls"): the AI drafts, a person publishes. Nothing here creates
+   a ticket in the portal or Zoho Desk except the Publish button on a draft, after a confirmation. */
+const CALL_INTEL_PEOPLE = ['businessanalyst@thejaingroup.com', 'ayushruia1@gmail.com'];
+function cciCanSee(){ return CALL_INTEL_PEOPLE.indexOf(String((state && state.email) || '').trim().toLowerCase()) !== -1; }
+
+const CCI = { rows:null, cust:{}, units:{}, agent:'', kind:'', who:'cust', q:'', days:7, status:null,
+              deep:new Set(), deepFor:'', deepTimer:null,
+              view:'calls', tstate:'pending', trows:[], tauto:false, tbusy:false };
+
+/* A week of calls is around 1,500 rows and PostgREST stops at 1,000 without a word about it, so the pages are
+   asked for explicitly. The rows come through postsales.call_intel_rows(), which answers only the two people
+   above; the transcript itself is fetched only when somebody opens a call. */
+async function cciLoad(days){
+  const since = new Date(Date.now() - days*86400e3).toISOString();
+  const out = [];
+  for (let from = 0; from < 20000; from += 1000){
+    const { data, error } = await sb.schema('postsales').rpc('call_intel_rows', { p_since: since }).range(from, from+999);
+    if (error) throw new Error(error.message);
+    out.push(...(data||[]));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+async function cciRender(host){
+  if (CCI.view === 'tickets') return cciTickets(host);
+  const pending = await cciPendingCount();
+  let rows;
+  try { rows = await cciLoad(CCI.days); }
+  catch(e){
+    host.innerHTML = '<div class="card card-pad empty"><i class="fa-solid fa-triangle-exclamation"></i>'
+      + '<div>Could not load the calls: '+esc(String(e.message||e))+'</div></div>';
+    return;
+  }
+  CCI.rows = rows;
+
+  /* The customer behind a number, where there is one. Only about one call in five is to somebody
+     we hold - the rest are prospects, vendors and wrong numbers - so this decorates the list and
+     never filters it. */
+  const ids = [...new Set(rows.map(r=>r.customer_id).filter(Boolean))];
+  CCI.cust = {};
+  for (let i=0; i<ids.length; i+=500){
+    const { data } = await sb.schema('cust').from('customers')
+      .select('id,full_name').in('id', ids.slice(i, i+500));
+    (data||[]).forEach(c => { CCI.cust[c.id] = c.full_name; });
+  }
+
+  /* The flat behind an identified call, as "Project · Tower · Unit". */
+  CCI.units = {};
+  const uids = [...new Set(rows.map(r=>r.unit_id).filter(Boolean))];
+  for (let i=0; i<uids.length; i+=500){
+    const { data:us } = await sb.schema('cust').from('units').select('id,tower,unit_code,project_id').in('id', uids.slice(i, i+500));
+    (us||[]).forEach(u => { CCI.units[u.id] = { tower:u.tower, code:u.unit_code, pid:u.project_id }; });
+  }
+  const pids = [...new Set(Object.values(CCI.units).map(u=>u.pid).filter(Boolean))];
+  if (pids.length){
+    const { data:ps } = await sb.schema('cust').from('projects').select('id,name').in('id', pids);
+    const pn = {}; (ps||[]).forEach(p => { pn[p.id] = p.name; });
+    Object.values(CCI.units).forEach(u => { u.project = pn[u.pid]||''; });
+  }
+
+  const agents = {};
+  rows.forEach(r => { const k = r.agent_name||'—'; agents[k] = (agents[k]||0)+1; });
+  const opt = (v,l,cur) => '<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(l)+'</option>';
+  const nOf = k => rows.filter(r => cciKind(r)===k).length;
+
+  host.innerHTML =
+     cciNav(pending)
+    +cciHow(rows)
+    +'<div class="cph-filters" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">'
+      +'<div class="frm" style="min-width:230px"><label>Callers</label><select onchange="CCI.who=this.value;cciPaint()">'
+        + opt('cust','Customer calls ('+nOf('cust')+')',CCI.who)
+        + opt('other','Colleagues, banks, prospects ('+nOf('other')+')',CCI.who)
+        + opt('own','Our own numbers ('+nOf('own')+')',CCI.who)
+        + opt('all','Every call ('+rows.length+')',CCI.who)
+      +'</select></div>'
+      +'<div class="frm" style="min-width:140px"><label>Period</label><select onchange="cciDays(this.value)">'
+        + [1,3,7,14,30].map(d=>opt(String(d), d===1?'Today and yesterday':'Last '+d+' days', String(CCI.days))).join('')
+      +'</select></div>'
+      +'<div class="frm" style="min-width:160px"><label>Caller</label><select onchange="CCI.agent=this.value;cciPaint()">'
+        + opt('','All callers ('+rows.length+')',CCI.agent)
+        + Object.keys(agents).sort((a,b)=>agents[b]-agents[a]).map(k=>opt(k,k+' ('+agents[k]+')',CCI.agent)).join('')
+      +'</select></div>'
+      +'<div class="frm" style="min-width:170px"><label>Show</label><select onchange="CCI.kind=this.value;cciPaint()">'
+        + opt('','Every call',CCI.kind) + opt('rec','With a recording',CCI.kind)
+        + opt('txt','With a transcript',CCI.kind)
+        + opt('ans','Answered only',CCI.kind) + opt('miss','Not answered',CCI.kind)
+      +'</select></div>'
+      +'<div class="frm" style="flex:1 1 200px"><label>Search</label>'
+        +'<input placeholder="Number, customer, or a word that was said" value="'+esc(CCI.q)+'" oninput="cciSearch(this.value)"></div>'
+     +'</div>'
+    +'<div id="cciSummary"></div>'
+    +'<div id="cciList"></div>'
+    +'<div style="font-size:12px;color:var(--slate);margin-top:10px">This tab is for you and the Administrator only. Calls come from the Call Recordings feed; hover a coloured tag to see why a call was identified the way it was, and use the <i class="fa-solid fa-user-check"></i> button to correct it. '
+      +'Play opens a link that works for five minutes and for you alone.</div>';
+  cciPaint();
+}
+
+window.cciDays = async function(v){
+  CCI.days = Number(v)||7;
+  const host = $('cpaBody'); if(!host) return;
+  host.innerHTML = '<div class="loader"><div class="spin"></div></div>';
+  await cciRender(host);
+};
+
+window.cciPaint = function(){
+  const host = $('cciList'); if(!host || !CCI.rows) return;
+  const q = CCI.q.trim().toLowerCase();
+  const list = CCI.rows.filter(r =>
+       (CCI.who === 'all' || cciKind(r) === CCI.who)
+    && (!CCI.agent || (r.agent_name||'—') === CCI.agent)
+    && (CCI.kind !== 'rec'  || !!r.storage_path)
+    && (CCI.kind !== 'txt'  || !!r.has_transcript)
+    && (CCI.kind !== 'ans'  || r.answered)
+    && (CCI.kind !== 'miss' || !r.answered)
+    /* what is on the row, matched here and at once; what is only in the transcript, matched by
+       the database and arriving a moment later as CCI.deep. */
+    && (!q || CCI.deep.has(r.call_id)
+           || [r.number, r.phone_e164, r.phonebook_name, r.transcript_summary, CCI.cust[r.customer_id],
+               r.contact_name, r.internal_label, cciUnitText(r)]
+                .some(x => String(x||'').toLowerCase().indexOf(q) !== -1)));
+
+  const mins = Math.round(list.reduce((s,r)=>s+(r.duration_sec||0),0)/60);
+  const recs = list.filter(r=>r.storage_path).length;
+  const sum = $('cciSummary');
+  if (sum) sum.innerHTML =
+     '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--slate);margin-bottom:10px">'
+    +'<span><b style="color:var(--ink,#111)">'+list.length+'</b> calls</span>'
+    +'<span><b style="color:var(--ink,#111)">'+list.filter(r=>r.answered).length+'</b> answered</span>'
+    +'<span><b style="color:var(--ink,#111)">'+recs+'</b> recorded</span>'
+    +'<span><b style="color:var(--ink,#111)">'+mins+'</b> minutes</span>'
+    +(CCI.status?'<span style="margin-left:auto">'+esc(CCI.status)+'</span>':'')
+    +'</div>';
+
+  const rows = list.map(r => {
+    const num = r.number || r.phone_e164 || '—';
+    /* escJs, not esc, for the handler argument: esc leaves a single quote alone, and the id goes
+       inside onclick="cciPlay('...')". FasterQ's ids are call_<hex> today, but the row is
+       their data, not ours, and the day it is not hex is not the day to find this out. */
+    const play = r.storage_path
+      ? '<button class="btn btn-sm" id="cciPlay_'+esc(r.call_id)+'" onclick="cciPlay(\''+escJs(r.call_id)+'\')">'
+          +'<i class="fa-solid fa-play"></i> Play</button>'
+      : (r.mirror_error
+          ? '<span title="'+esc(r.mirror_error)+'" style="color:var(--slate);font-size:11.5px">not saved</span>'
+          : (r.answered ? '<span style="color:var(--slate);font-size:11.5px">no recording</span>' : '—'));
+    return [
+      cpaCallWhen(r.start_time),
+      esc(r.agent_name||'—'),
+      cciWho(r, num)
+        + (r.transcript_summary
+            ? '<div style="font-size:11.5px;color:var(--slate);max-width:420px;margin-top:2px">'+esc(r.transcript_summary)+'</div>'
+            : ''),
+      r.inbound ? 'Incoming' : 'Outgoing',
+      r.answered ? cpaCallDur(r.duration_sec)
+                 : '<span style="color:var(--slate)">not answered</span>',
+      play + (r.has_transcript
+        ? ' <button class="btn btn-sm" title="Read the call" onclick="cciText(\''+escJs(r.call_id)+'\')"><i class="fa-solid fa-align-left"></i></button>'
+        : '')
+        + ' <button class="btn btn-sm" title="Who is this?" onclick="cciWhoOpen(\''+escJs(r.call_id)+'\')"><i class="fa-solid fa-user-check"></i></button>'
+    ];
+  });
+
+  host.innerHTML = rows.length
+    ? cpaTable(['When','Caller','Number','Direction','Length','Recording'], rows)
+      + '<div id="cciAudio"></div>'
+    : '<div class="card card-pad empty">No calls match.</div><div id="cciAudio"></div>';
+};
+
+/* The audio element is built when Play is pressed, not with the row: a signed link lasts five
+   minutes, and a page of 200 of them would be 200 expired links by the time anybody used one. */
+window.cciPlay = async function(callId){
+  const row = (CCI.rows||[]).find(r => r.call_id === callId);
+  if (!row || !row.storage_path) return;
+  const btn = $('cciPlay_'+callId);
+  if (btn){ btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
+  const key = String(row.storage_path).replace(/^s3:/,'');
+  const { data, error } = await s3Sign('get', key);
+  if (btn){ btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-play"></i> Play'; }
+  if (error || !data || !data.url){
+    toast((error && error.message) || 'That recording could not be opened just now.', 'err');
+    return;
+  }
+  const host = $('cciAudio'); if (!host) return;
+  host.innerHTML = '<div class="card card-pad" style="margin-top:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">'
+    +'<div style="font-size:13px"><b>'+esc(row.agent_name||'—')+'</b> &middot; '+esc(row.number||row.phone_e164||'')
+      +'<div style="font-size:11.5px;color:var(--slate)">'+esc(cpaCallWhen(row.start_time))+' &middot; '+esc(cpaCallDur(row.duration_sec))+'</div></div>'
+    +'<audio controls autoplay style="flex:1 1 320px" src="'+esc(data.url)+'"></audio>'
+    +'<button class="btn btn-sm" onclick="document.getElementById(\'cciAudio\').innerHTML=\'\'">Close</button></div>';
+  try { host.scrollIntoView({ behavior:'smooth', block:'nearest' }); } catch(_e){}
+};
+
+/* Typing searches the rows at once and the TRANSCRIPTS a moment later. The words of a call are not
+   on the row - carrying 1,500 transcripts into the page to search them there would cost megabytes
+   to find one sentence - so the database is asked instead, and what it finds joins the filter when
+   it arrives. A reply for a search the person has already typed past is dropped. */
+window.cciSearch = function(v){
+  CCI.q = v;
+  cciPaint();
+  if (CCI.deepTimer) clearTimeout(CCI.deepTimer);
+  const q = String(v||'').trim();
+  if (q.length < 3){
+    if (CCI.deep.size){ CCI.deep = new Set(); CCI.deepFor=''; cciPaint(); }
+    return;
+  }
+  if (q === CCI.deepFor) return;
+  CCI.deepTimer = setTimeout(async function(){
+    const since = new Date(Date.now() - CCI.days*86400e3).toISOString();
+    // % and _ are wildcards to ilike; a person searching for "50%" means the characters.
+    const safe = q.replace(/[\\%_]/g, function(m){ return '\\' + m; });
+    const { data, error } = await sb.schema('postsales').from('agent_calls')
+      .select('call_id').gte('start_time', since).ilike('transcript', '%'+safe+'%').limit(1000);
+    if (error) return;                       // the row search still stands; no need to shout
+    if (String(CCI.q||'').trim() !== q) return;   // they have typed on since
+    CCI.deep = new Set((data||[]).map(r => r.call_id));
+    CCI.deepFor = q;
+    cciPaint();
+  }, 400);
+};
+
+/* The call itself: what was said, and the recording beside it. The transcript is fetched for this
+   one call only - see the select in cciLoad for why it is not already here. */
+window.cciText = async function(callId){
+  const row = (CCI.rows||[]).find(r => r.call_id === callId);
+  const host = $('cciAudio'); if (!host) return;
+  host.innerHTML = '<div class="card card-pad" style="margin-top:12px"><div class="loader"><div class="spin"></div></div></div>';
+  try { host.scrollIntoView({ behavior:'smooth', block:'nearest' }); } catch(_e){}
+
+  const { data, error } = await sb.schema('postsales').from('agent_calls')
+    .select('transcript,transcript_turns,transcript_lang,transcript_summary')
+    .eq('call_id', callId).maybeSingle();
+  if (error || !data){
+    host.innerHTML = '<div class="card card-pad empty" style="margin-top:12px">That call could not be opened just now.</div>';
+    return;
+  }
+
+  const turns = Array.isArray(data.transcript_turns) ? data.transcript_turns : [];
+  const body = turns.length
+    ? turns.map(t => {
+        const mine = String(t && t.speaker) === 'Agent';
+        return '<div style="margin:0 0 8px;display:flex;gap:8px">'
+          +'<span style="flex:0 0 72px;font-size:11.5px;color:'+(mine?'#0f766e':'var(--slate)')+';font-weight:600">'
+            +esc(mine?'Agent':'Customer')+'</span>'
+          +'<span style="font-size:13px;line-height:1.55">'+esc(String((t&&t.text)||''))+'</span></div>';
+      }).join('')
+    : '<div style="font-size:13px;white-space:pre-wrap;line-height:1.55">'+esc(data.transcript||'')+'</div>';
+
+  let audio = '';
+  if (row && row.storage_path){
+    const { data:sig } = await s3Sign('get', String(row.storage_path).replace(/^s3:/,''));
+    if (sig && sig.url) audio = '<audio controls style="width:100%;margin:10px 0" src="'+esc(sig.url)+'"></audio>';
+  }
+
+  host.innerHTML = '<div class="card card-pad" style="margin-top:12px">'
+    +'<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:6px">'
+      +'<div style="flex:1 1 240px"><b>'+esc((row&&row.agent_name)||'—')+'</b> &middot; '+esc((row&&(row.number||row.phone_e164))||'')
+        +'<div style="font-size:11.5px;color:var(--slate)">'+esc(row?cpaCallWhen(row.start_time):'')
+          +(row?' &middot; '+esc(cpaCallDur(row.duration_sec)):'')
+          +(data.transcript_lang?' &middot; '+esc(data.transcript_lang):'')+'</div></div>'
+      +'<button class="btn btn-sm" onclick="document.getElementById(\'cciAudio\').innerHTML=\'\'">Close</button></div>'
+    +(data.transcript_summary?'<div style="font-size:12.5px;color:var(--slate);margin-bottom:8px">'+esc(data.transcript_summary)+'</div>':'')
+    +audio
+    +'<div style="max-height:46vh;overflow:auto;border-top:1px solid var(--line,#e5e7eb);padding-top:10px">'+body+'</div>'
+    +'<div style="font-size:11px;color:var(--slate);margin-top:8px">Written down automatically from the recording. Worth checking against the audio before it is relied on.</div>'
+    +'</div>';
+};
+
+/* ===================== WHO IS ON THE LINE (7 Dec 2026) =====================
+   Sir: filter out the organisation's own numbers so this tab holds real customer calls, and identify the
+   customer behind each call, with the logic explained. The work is done in the database and the transcribe
+   function; this is how it is shown and how a person corrects it. */
+
+// which list a call belongs to: our own numbers / people we know are not customers / customer calls
+function cciKind(r){
+  if (r.is_internal) return 'own';
+  if (r.party && r.party !== 'customer') return 'other';
+  return 'cust';
+}
+function cciUnitText(r){
+  const u = CCI.units[r.unit_id];
+  return u ? [u.project, u.tower, u.code].filter(Boolean).join(' · ') : '';
+}
+const CCI_PARTY = { customer:'Customer', staff:'Colleague', vendor:'Bank / vendor', prospect:'Prospect', other:'Other' };
+const cciDigitsOnly = s => /^[0-9+ ]*$/.test(String(s||''));
+
+/* The caller cell: who it is and HOW we know, in one place. The coloured tag says how it was settled and
+   its hover text is the sentence the system wrote down at the time. */
+function cciWho(r, num){
+  const sub = t => t ? '<div style="font-size:11.5px;color:var(--slate);margin-top:2px">'+t+'</div>' : '';
+  const saved = (r.phonebook_name && !cciDigitsOnly(r.phonebook_name)) ? 'saved as '+esc(r.phonebook_name) : '';
+  if (r.is_internal)
+    return esc(num)+' <span class="tag t-gray" title="One of our own numbers - a call inside the organisation">Our number</span>'+sub(esc(r.internal_label||''));
+  if (r.identity_method){
+    const nm = r.contact_name || CCI.cust[r.customer_id] || 'Customer';
+    const how = r.identity_method === 'phone' ? ['By phone number','t-green']
+              : r.identity_method === 'conversation' ? ['From the call','t-blue'] : ['Confirmed','t-green'];
+    return '<b>'+esc(nm)+'</b> <span class="tag '+how[1]+'" title="'+esc(r.identity_reason||'')+'">'+how[0]+'</span>'
+      + sub(esc([cciUnitText(r), num].filter(Boolean).join(' · ')));
+  }
+  if (r.party && r.party !== 'customer')
+    return esc(num)+' <span class="tag t-gray" title="'+esc(r.party_reason||'')+'">'+esc(CCI_PARTY[r.party]||r.party)+'</span>'+sub(saved);
+  const cands = Array.isArray(r.identity_candidates) ? r.identity_candidates : [];
+  const c = cands[0];
+  const maybe = c ? 'Maybe '+esc(c.name)+(c.unit ? ' ('+esc([c.project, c.unit].filter(Boolean).join(' · '))+')' : '') : '';
+  if (r.party === 'customer')
+    return esc(num)+' <span class="tag t-amber" title="'+esc(r.identity_reason||'')+'">Customer - which one?</span>'+sub(maybe || saved);
+  return esc(num)+(c ? ' <span class="tag t-amber" title="'+esc(r.identity_reason||'')+'">Shared number</span>' : '')+sub(saved);
+}
+
+/* The explanation, on the page, with this period's numbers. Closed by default. */
+function cciHow(rows){
+  const n = f => rows.filter(f).length;
+  const own = n(r => r.is_internal), phone = n(r => !r.is_internal && r.identity_method === 'phone'),
+        conv = n(r => !r.is_internal && r.identity_method === 'conversation'), man = n(r => !r.is_internal && r.identity_method === 'manual'),
+        oth = n(r => !r.is_internal && r.party && r.party !== 'customer'),
+        which = n(r => !r.is_internal && r.party === 'customer' && !r.identity_method),
+        open = n(r => !r.is_internal && !r.party && !r.identity_method);
+  const li = (a,b) => '<li style="margin:5px 0"><b>'+a+'</b> '+b+'</li>';
+  return '<details style="margin:0 0 12px;border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:9px 14px;background:var(--card,#fff)">'
+    +'<summary style="cursor:pointer;font-size:13px;font-weight:600">How callers are identified'
+      +'<span style="font-weight:400;color:var(--slate);margin-left:8px">'+own+' on our own numbers · '+(phone+conv+man)+' customer calls identified · '+which+' to match · '+oth+' colleagues, banks and others · '+open+' not worked out yet</span></summary>'
+    +'<ol style="font-size:12.5px;line-height:1.55;margin:10px 0 4px 18px;padding:0">'
+    + li('Our own numbers first.','The directory of staff, WhatsApp-marketing, OTP and spare SIMs is matched on the last ten digits of the number. A match is an internal call and is kept out of <i>Customer calls</i> ('+own+' here).')
+    + li('Then the phone number against every record of a buyer.','Farvision contacts (the master list), portal customers and booking applicants. One person behind the number identifies the call and, where the number belongs to one flat, the flat too ('+phone+' here). If several different people share the number (a family, a broker) nothing is guessed.')
+    + li('Then what was said.','Where the number settles nothing, the call is read: is the other person a customer, a colleague, a bank or vendor, a prospect, or someone else? And what name, project and flat did they give? Those are scored against the buyer records - 0.6 for the name, 0.25 for the flat, 0.15 for the project. Only a score of 0.80 or more, clearly ahead of the next, links the call by itself ('+conv+' here); anything weaker is offered as a suggestion for a person to confirm ('+which+' waiting).')
+    + li('A person has the last word.','The <i class="fa-solid fa-user-check"></i> button on a call lets you pick the customer, change the type of caller, or mark a number as ours. What a person decides is never overwritten ('+man+' so far).')
+    +'</ol>'
+    +'<div style="font-size:12px;color:var(--slate);margin:6px 0 2px">A call is hidden from <i>Customer calls</i> only when we are sure it is not one. Anything not yet worked out stays in the list. Hover a coloured tag to see the reason recorded for that call.</div>'
+    +'</details>';
+}
+
+/* ---- the "Who is this?" window ---- */
+window.cciWhoOpen = function(callId){
+  const r = (CCI.rows||[]).find(x => x.call_id === callId); if (!r) return;
+  const num = r.number || r.phone_e164 || '';
+  const cands = Array.isArray(r.identity_candidates) ? r.identity_candidates : [];
+  const btn = (label, fn, cls) => '<button class="btn btn-sm '+(cls||'')+'" onclick="'+fn+'">'+label+'</button>';
+  const pick = (c) => '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line,#e5e7eb)">'
+    +'<div style="flex:1;min-width:0"><b>'+esc(c.name||c.contact_name||'')+'</b>'
+    +'<div style="font-size:11.5px;color:var(--slate)">'+esc([c.project, c.tower, c.unit||c.unit_code].filter(Boolean).join(' · '))
+      +(c.phone_tail?' · phone ends '+esc(c.phone_tail):'')+(c.why?' · '+esc(c.why):'')+'</div></div>'
+    +btn('This one','cciWhoLink(\''+escJs(callId)+'\','+(Number(c.unit_id)||'null')+','+(Number(c.customer_id)||'null')+',\''+escJs(c.name||c.contact_name||'')+'\')','btn-primary')+'</div>';
+  let body = '';
+  if (r.is_internal){
+    body = '<div style="font-size:13px;margin-bottom:10px">This is one of our own numbers'+(r.internal_label?' - <b>'+esc(r.internal_label)+'</b>':'')+', so the call counts as internal.</div>'
+      + btn('This is not one of our numbers','cciWhoUnmark(\''+escJs(callId)+'\')');
+  } else {
+    body = (r.identity_reason ? '<div style="font-size:12.5px;color:var(--slate);margin-bottom:10px"><b>How this was worked out:</b> '+esc(r.identity_reason)+'</div>' : '')
+      + (cands.length ? '<div style="font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--slate);margin-top:6px">Suggestions</div>'+cands.map(pick).join('') : '')
+      + '<div style="font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--slate);margin:12px 0 4px">Find the customer</div>'
+      + '<input id="cciWhoQ" placeholder="Name, phone digits or flat number" oninput="cciWhoSearch(\''+escJs(callId)+'\',this.value)" style="width:100%;box-sizing:border-box">'
+      + '<div id="cciWhoRes" style="margin-top:4px"></div>'
+      + '<div style="font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--slate);margin:14px 0 6px">Or say what kind of caller this was</div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
+        + Object.keys(CCI_PARTY).map(k => btn(esc(CCI_PARTY[k]),'cciWhoParty(\''+escJs(callId)+'\',\''+k+'\')', r.party===k?'btn-primary':'')).join('')
+        + (r.party||r.identity_method ? btn('Work it out again','cciWhoParty(\''+escJs(callId)+'\',null)') : '')
+      + '</div>'
+      + '<div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line,#e5e7eb)">'
+      +   '<div style="font-size:12.5px;margin-bottom:6px">Is <b>'+esc(num)+'</b> one of our own numbers (staff, a spare SIM)? Every call on it will be kept out of <i>Customer calls</i>.</div>'
+      +   '<div style="display:flex;gap:6px"><input id="cciWhoLabel" placeholder="Whose number is it?" style="flex:1" value="'+esc(r.phonebook_name && !cciDigitsOnly(r.phonebook_name) ? r.phonebook_name : '')+'">'
+      +   btn('Mark as our number','cciWhoInternal(\''+escJs(callId)+'\')')+'</div></div>';
+  }
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-user-check"></i> Who is this?</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+    +'<div class="modal-body">'
+    +'<div style="margin-bottom:12px"><b>'+esc(num)+'</b>'+(r.phonebook_name && !cciDigitsOnly(r.phonebook_name) ? ' <span style="color:var(--slate)">saved as '+esc(r.phonebook_name)+'</span>' : '')
+      +'<div style="font-size:11.5px;color:var(--slate)">'+esc(cpaCallWhen(r.start_time))+' · '+esc(r.agent_name||'—')+' · '+(r.inbound?'Incoming':'Outgoing')+' · '+esc(cpaCallDur(r.duration_sec))+'</div>'
+      +(r.transcript_summary?'<div style="font-size:12.5px;margin-top:6px">'+esc(r.transcript_summary)+'</div>':'')+'</div>'
+    +body+'</div>', 'lg');
+};
+
+let CCI_WHO_TIMER = null;
+window.cciWhoSearch = function(callId, v){
+  if (CCI_WHO_TIMER) clearTimeout(CCI_WHO_TIMER);
+  const q = String(v||'').trim();
+  const host = $('cciWhoRes'); if (!host) return;
+  if (q.length < 3){ host.innerHTML = ''; return; }
+  CCI_WHO_TIMER = setTimeout(async function(){
+    const { data, error } = await sb.schema('postsales').rpc('search_buyers', { p_q: q });
+    const h = $('cciWhoRes'); if (!h) return;
+    if (error){ h.innerHTML = '<div style="color:var(--err)">'+esc(error.message)+'</div>'; return; }
+    h.innerHTML = (data||[]).length
+      ? data.map(c => '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line,#e5e7eb)">'
+          +'<div style="flex:1;min-width:0"><b>'+esc(c.contact_name)+'</b><div style="font-size:11.5px;color:var(--slate)">'
+          +esc([c.project, c.tower, c.unit_code].filter(Boolean).join(' · '))+(c.phone_tail?' · phone ends '+esc(c.phone_tail):'')+'</div></div>'
+          +'<button class="btn btn-sm btn-primary" onclick="cciWhoLink(\''+escJs(callId)+'\','+(Number(c.unit_id)||'null')+','+(Number(c.customer_id)||'null')+',\''+escJs(c.contact_name||'')+'\')">This one</button></div>').join('')
+      : '<div style="font-size:12.5px;color:var(--slate);padding:8px 0">No buyer matches that.</div>';
+  }, 300);
+};
+
+async function cciWhoDone(msg){
+  closeModal(); toast(msg, 'ok');
+  const host = $('cpaBody'); if (host) await cciRender(host);
+}
+window.cciWhoLink = async function(callId, unitId, customerId, name){
+  const { error } = await sb.schema('postsales').rpc('link_call_buyer', { p_call_id: callId, p_unit_id: unitId, p_customer_id: customerId, p_name: name });
+  if (error) return toast(error.message, 'err');
+  cciWhoDone('Linked to '+name);
+};
+window.cciWhoParty = async function(callId, party){
+  const { error } = await sb.schema('postsales').rpc('set_call_party', { p_call_id: callId, p_party: party });
+  if (error) return toast(error.message, 'err');
+  cciWhoDone(party ? 'Marked as '+CCI_PARTY[party].toLowerCase() : 'Will be worked out again');
+};
+window.cciWhoInternal = async function(callId){
+  const r = (CCI.rows||[]).find(x => x.call_id === callId); if (!r) return;
+  const lab = ($('cciWhoLabel')||{}).value || '';
+  const { data, error } = await sb.schema('postsales').rpc('mark_internal', { p_number: r.number || r.phone_e164, p_label: lab });
+  if (error) return toast(error.message, 'err');
+  cciWhoDone('Marked as our number - '+(data||0)+' call'+(data===1?'':'s')+' moved out of Customer calls');
+};
+window.cciWhoUnmark = async function(callId){
+  const r = (CCI.rows||[]).find(x => x.call_id === callId); if (!r) return;
+  const { data, error } = await sb.schema('postsales').rpc('unmark_internal', { p_number: r.number || r.phone_e164 });
+  if (error) return toast(error.message, 'err');
+  cciWhoDone('No longer treated as our number - '+(data||0)+' call'+(data===1?'':'s')+' will be worked out afresh');
+};
+
+/* ===================== TICKETS FROM CALLS (7 Dec 2026) =====================
+   The AI reads each new customer call (identified as a portal customer, from the last four days) and, if it is a
+   real issue or request, writes a DRAFT here. A draft is not a ticket: nothing reaches the customer's portal or
+   Zoho Desk until the person using this tab presses Publish on it - and Publish asks first. Publish makes the
+   portal ticket (postsales.publish_call_ticket) and then asks the zoho-desk function to make the Zoho Desk one;
+   if Zoho Desk refuses, the portal ticket stands and "Send to Zoho Desk" tries again. The switch at the top
+   (starts OFF) decides whether new calls are read at all. */
+function cciNav(pending){
+  const b = (k, label, n) => '<button class="btn btn-sm '+(CCI.view===k?'btn-primary':'')+'" onclick="cciView(\''+k+'\')">'+label
+    +(n ? ' <span class="tag t-amber" style="margin-left:4px">'+n+'</span>' : '')+'</button>';
+  return '<div style="display:flex;gap:8px;margin:0 0 12px">'+b('calls','Calls')+b('tickets','Tickets from calls',pending)+'</div>';
+}
+window.cciView = function(v){
+  CCI.view = v;
+  const host = $('cpaBody'); if (host) cciRender(host);
+};
+async function cciPendingCount(){
+  try {
+    const { data } = await sb.schema('postsales').rpc('call_ticket_rows', { p_state:'pending' });
+    return (data||[]).length;
+  } catch(_e){ return 0; }
+}
+
+async function cciTickets(host){
+  host.innerHTML = '<div class="loader"><div class="spin"></div></div>';
+  let rows, auto = false, pend = 0;
+  try {
+    const [r, s, p] = await Promise.all([
+      sb.schema('postsales').rpc('call_ticket_rows', { p_state: CCI.tstate }),
+      sb.schema('postsales').from('call_intel_settings').select('value').eq('key','tickets_auto').maybeSingle(),
+      CCI.tstate === 'pending' ? Promise.resolve(null) : sb.schema('postsales').rpc('call_ticket_rows', { p_state:'pending' })
+    ]);
+    if (r.error) throw new Error(r.error.message);
+    rows = r.data || [];
+    auto = !!(s.data && s.data.value === 'on');
+    pend = CCI.tstate === 'pending' ? rows.length : ((p && p.data) || []).length;
+  } catch(e){
+    host.innerHTML = cciNav(0)+'<div class="card card-pad empty"><i class="fa-solid fa-triangle-exclamation"></i><div>Could not load the tickets: '+esc(String(e.message||e))+'</div></div>';
+    return;
+  }
+  CCI.trows = rows; CCI.tauto = auto;
+  const pill = (k, label) => '<button class="btn btn-sm '+(CCI.tstate===k?'btn-primary':'')+'" onclick="CCI.tstate=\''+k+'\';cciTickets($(\'cpaBody\'))">'+label+'</button>';
+  host.innerHTML = cciNav(pend)
+    +'<div class="card card-pad" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 12px">'
+      +'<div style="flex:1 1 360px;font-size:12.5px;line-height:1.55"><b>'+(auto?'Drafting is ON':'Drafting is OFF')+'.</b> '
+      + (auto ? 'Every few minutes the AI reads new customer calls from the last four days and writes a draft for each real issue or request.'
+              : 'Nothing is being read or drafted. Turn it on and the AI reads new customer calls from the last four days and writes a draft for each real issue or request.')
+      +' <b>A draft is not a ticket</b> - nothing reaches the customer or Zoho Desk until you press Publish on it.</div>'
+      +'<button class="btn btn-sm '+(auto?'':'btn-primary')+'" onclick="cciTkAuto('+(auto?'false':'true')+')">'+(auto?'Turn drafting off':'Turn drafting on')+'</button></div>'
+    +'<div style="display:flex;gap:8px;margin:0 0 12px">'+pill('pending','Waiting for you')+pill('published','Published')+pill('hidden','Hidden')+'</div>'
+    +(rows.length ? rows.map(cciTkCard).join('')
+      : '<div class="card card-pad empty">'+(CCI.tstate==='pending'
+          ? 'No drafts waiting.'+(auto ? '' : ' Drafting is off, so none are being made.')
+          : CCI.tstate==='published' ? 'Nothing published yet.' : 'Nothing hidden.')+'</div>');
+}
+
+function cciTkCard(t){
+  const tag = (txt, cls, title) => '<span class="tag '+cls+'"'+(title?' title="'+esc(title)+'"':'')+'>'+esc(txt)+'</span>';
+  const urg = { high:['High','t-red'], normal:['Normal','t-gray'], low:['Low','t-gray'] }[t.urgency] || ['Normal','t-gray'];
+  const how = t.identity_method === 'phone' ? 'By phone number' : t.identity_method === 'conversation' ? 'From the call' : t.identity_method === 'manual' ? 'Confirmed' : '';
+  const open = Array.isArray(t.open_tickets) ? t.open_tickets : [];
+  const call = esc(cpaCallWhen(t.start_time))+' · '+(t.inbound?'Incoming':'Outgoing')+' · '+esc(t.agent_name||'—')+' · '+esc(cpaCallDur(t.duration_sec));
+  const head = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">'+esc(t.customer_name||'Customer')+'</b>'
+    +(t.flat ? '<span style="color:var(--slate);font-size:12.5px">'+esc(t.flat)+'</span>' : '')
+    +(t.category ? tag(t.category,'t-blue') : '')+tag(urg[0]+' urgency',urg[1])
+    +(how ? tag(how,'t-green','How the customer was identified') : '')+'</div>'
+    +'<div style="font-size:11.5px;color:var(--slate);margin:3px 0 8px">'+call+'</div>';
+  const readBtn = '<button class="btn btn-sm" onclick="cciTkRead(\''+escJs(t.call_id)+'\')"><i class="fa-solid fa-align-left"></i> Read the call</button>';
+  let body = '';
+  if (t.state === 'pending'){
+    body = '<div class="frm"><label>Subject</label><input id="cciTkS_'+t.id+'" value="'+esc(t.subject)+'" style="width:100%;box-sizing:border-box"></div>'
+      +'<div class="frm" style="margin-top:8px"><label>What the customer will see</label><textarea id="cciTkD_'+t.id+'" rows="6" style="width:100%;box-sizing:border-box">'+esc(t.description)+'</textarea></div>'
+      +(t.reason ? '<div style="font-size:12px;color:var(--slate);margin-top:8px"><b>Why the AI proposed it</b> (for you only, never shown to the customer): '+esc(t.reason)+'</div>' : '')
+      +(open.length ? '<div style="font-size:12px;margin-top:8px;padding:8px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;color:#92400e"><b>Already open for this customer:</b> '
+          +open.map(o => esc(o.subject)+' ('+esc(String(o.status||'').replace('_',' '))+')').join(' · ')+'</div>' : '')
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">'+readBtn
+        +'<span style="flex:1"></span>'
+        +'<button class="btn btn-sm" onclick="cciTkHide('+t.id+')">Not a ticket - hide</button>'
+        +'<button class="btn btn-sm btn-primary" onclick="cciTkPublish('+t.id+')"><i class="fa-solid fa-paper-plane"></i> Publish to portal and Zoho Desk</button></div>';
+  } else if (t.state === 'published'){
+    const zoho = t.zoho_synced
+      ? '<span class="tag t-green">Zoho Desk '+(t.zoho_ticket_number?'#'+esc(t.zoho_ticket_number):'created')+(t.zoho_status?' · '+esc(t.zoho_status):'')+'</span>'
+      : '<span class="tag t-amber">In the portal, not in Zoho Desk yet</span> <button class="btn btn-sm" onclick="cciTkZoho('+t.id+')">Send to Zoho Desk</button>';
+    body = '<div style="font-weight:600;margin-bottom:4px">'+esc(t.subject)+'</div><div style="white-space:pre-wrap;font-size:12.5px;color:var(--slate)">'+esc(t.description)+'</div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">'+zoho+'<span style="flex:1"></span>'
+      +'<span style="font-size:11.5px;color:var(--slate)">Published by '+esc(t.decided_by||'')+' · '+esc(t.decided_at?cpaCallWhen(t.decided_at):'')+'</span>'+readBtn+'</div>';
+  } else {
+    body = '<div style="font-weight:600;margin-bottom:4px">'+esc(t.subject)+'</div><div style="white-space:pre-wrap;font-size:12.5px;color:var(--slate)">'+esc(t.description)+'</div>'
+      +'<div style="display:flex;gap:8px;margin-top:10px;align-items:center"><span style="font-size:11.5px;color:var(--slate)">Hidden by '+esc(t.decided_by||'')+'</span><span style="flex:1"></span>'+readBtn
+      +'<button class="btn btn-sm" onclick="cciTkRestore('+t.id+')">Put back in the queue</button></div>';
+  }
+  return '<div class="card card-pad" id="cciTk_'+t.id+'" style="margin:0 0 12px">'+head+body+'</div>';
+}
+
+async function cciTkRun(label, fn){
+  if (CCI.tbusy) return;
+  CCI.tbusy = true;
+  try { await fn(); }
+  catch(e){ toast(String((e && e.message) || e), 'err'); }
+  CCI.tbusy = false;
+  const host = $('cpaBody'); if (host) await cciTickets(host);
+}
+async function cciZohoCreate(ticketId){
+  const { data:{ session } } = await sb.auth.getSession();
+  const res = await fetch(SUPABASE_URL+'/functions/v1/zoho-desk', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+(session&&session.access_token), 'apikey':SUPABASE_KEY },
+    body: JSON.stringify({ action:'create', ticketId: ticketId })
+  });
+  const out = await res.json().catch(()=>({}));
+  if (!res.ok || out.error) return { ok:false, error: out.error || ('Zoho Desk answered '+res.status) };
+  return { ok:true, number: out.zoho_ticket_number };
+}
+window.cciTkPublish = async function(id){
+  const t = (CCI.trows||[]).find(x => x.id === id); if (!t || CCI.tbusy) return;
+  const subject = ($('cciTkS_'+id)||{}).value || '', desc = ($('cciTkD_'+id)||{}).value || '';
+  if (!subject.trim() || !desc.trim()) return toast('A ticket needs a subject and a description.', 'err');
+  if (!await confirmDialog('This creates a ticket in '+(t.customer_name||'the customer')+'\'s portal and in Zoho Desk, and they will see it. It cannot be taken back from here.',
+        { title:'Publish this ticket?', okLabel:'Publish' })) return;
+  await cciTkRun('publish', async function(){
+    const { data:tid, error } = await sb.schema('postsales').rpc('publish_call_ticket', { p_id:id, p_subject:subject, p_description:desc });
+    if (error) throw new Error(error.message);
+    const z = await cciZohoCreate(tid);
+    if (z.ok) toast('Published. Zoho Desk ticket '+(z.number ? '#'+z.number : 'created')+'.', 'ok');
+    else toast('Published in the portal, but Zoho Desk said: '+z.error+'. Use "Send to Zoho Desk" to try again.', 'warn');
+  });
+};
+window.cciTkZoho = async function(id){
+  const t = (CCI.trows||[]).find(x => x.id === id); if (!t || !t.ticket_id) return;
+  await cciTkRun('zoho', async function(){
+    const z = await cciZohoCreate(t.ticket_id);
+    if (z.ok) toast('Zoho Desk ticket '+(z.number ? '#'+z.number : 'created')+'.', 'ok');
+    else toast('Zoho Desk said: '+z.error, 'warn');
+  });
+};
+window.cciTkHide = async function(id){
+  await cciTkRun('hide', async function(){
+    const { error } = await sb.schema('postsales').rpc('hide_call_ticket', { p_id:id });
+    if (error) throw new Error(error.message);
+    toast('Hidden - no ticket was made.', 'ok');
+  });
+};
+window.cciTkRestore = async function(id){
+  await cciTkRun('restore', async function(){
+    const { error } = await sb.schema('postsales').rpc('restore_call_ticket', { p_id:id });
+    if (error) throw new Error(error.message);
+    toast('Back in the queue.', 'ok');
+  });
+};
+window.cciTkAuto = async function(on){
+  await cciTkRun('auto', async function(){
+    const { error } = await sb.schema('postsales').rpc('set_tickets_auto', { p_on:!!on });
+    if (error) throw new Error(error.message);
+    toast(on ? 'Drafting is on. Nothing reaches a customer until you publish.' : 'Drafting is off.', 'ok');
+  });
+};
+/* the call behind a draft: what was said, and the recording */
+window.cciTkRead = async function(callId){
+  const { data, error } = await sb.schema('postsales').from('agent_calls')
+    .select('transcript,transcript_turns,transcript_lang,transcript_summary,storage_path,agent_name,start_time,duration_sec,number').eq('call_id', callId).maybeSingle();
+  if (error || !data) return toast('That call could not be opened just now.', 'err');
+  const turns = Array.isArray(data.transcript_turns) ? data.transcript_turns : [];
+  const body = turns.length ? turns.map(t => {
+      const mine = String(t && t.speaker) === 'Agent';
+      return '<div style="margin:0 0 8px;display:flex;gap:8px"><span style="flex:0 0 72px;font-size:11.5px;color:'+(mine?'#0f766e':'var(--slate)')+';font-weight:600">'+esc(mine?'Agent':'Customer')+'</span>'
+        +'<span style="font-size:13px;line-height:1.55">'+esc(String((t&&t.text)||''))+'</span></div>';
+    }).join('') : '<div style="font-size:13px;white-space:pre-wrap;line-height:1.55">'+esc(data.transcript||'')+'</div>';
+  let audio = '';
+  if (data.storage_path){
+    const { data:sig } = await s3Sign('get', String(data.storage_path).replace(/^s3:/,''));
+    if (sig && sig.url) audio = '<audio controls style="width:100%;margin:10px 0" src="'+esc(sig.url)+'"></audio>';
+  }
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-align-left"></i> The call</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+    +'<div class="modal-body"><div style="font-size:12px;color:var(--slate);margin-bottom:6px">'+esc(data.agent_name||'—')+' · '+esc(data.number||'')+' · '+esc(cpaCallWhen(data.start_time))+' · '+esc(cpaCallDur(data.duration_sec))+(data.transcript_lang?' · '+esc(data.transcript_lang):'')+'</div>'
+    +(data.transcript_summary?'<div style="font-size:12.5px;margin-bottom:8px">'+esc(data.transcript_summary)+'</div>':'')+audio
+    +'<div style="max-height:46vh;overflow:auto;border-top:1px solid var(--line,#e5e7eb);padding-top:10px">'+body+'</div>'
+    +'<div style="font-size:11px;color:var(--slate);margin-top:8px">Written down automatically from the recording. Check it against the audio before publishing.</div></div>', 'lg');
 };
 /* ============================ CUSTOMER-FACING PORTAL ============================ */
 let CUST_DATA=null,CUST_SELECTED_UNIT=null;
@@ -34374,16 +35185,155 @@ async function custTabInspection(unit){
     ((updates&&updates.length)?await custMediaGrid(updates):'<div class="card card-pad empty">No updates yet — photo or video updates against your checklist will appear here.</div>');
   return checklistSection+updatesSection;
 }
+/* PROCESS VIDEOS, MADE FOR THE PHONE (5 Dec 2026). Most customers open the portal on a phone, and the
+   explainer videos were a table of titles with a "Watch" button that opened a raw file in a new tab.
+   Now: a short intro, topic chips (All / Agreement / Registry / Nomination - scrolls sideways on a
+   phone), and big video cards - a frame of the video itself over the topic's colour, a play button
+   and the running time. Tapping a card plays it inside the portal in a full-screen player with
+   "More videos" underneath, so one video leads to the next without going back. A topic with nothing
+   yet says "Coming soon". */
+const CUST_VID_CATS=[
+  {k:'agreement',icon:'fa-file-signature',grad:'linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%)',blurb:'Signing your Agreement for Sale'},
+  {k:'registry',icon:'fa-building-columns',grad:'linear-gradient(135deg,#9a3412 0%,#ea580c 100%)',blurb:'Registering your home'},
+  {k:'nomination',icon:'fa-user-plus',grad:'linear-gradient(135deg,#065f46 0%,#10b981 100%)',blurb:'Adding a nominee'}];
+const CUST_VID={list:[],cat:'all',dur:{}};
+function custVidCat(k){ return CUST_VID_CATS.find(c=>c.k===k)||{k,icon:'fa-circle-play',grad:'linear-gradient(135deg,#334155,#64748b)',blurb:''}; }
+/* 7 Dec 2026: a video uploaded without a title showed its phone file name to customers ("WhatsApp Video
+   2026-12-07 at 12.19.21"). The file name is never shown now: an untitled video is named after its topic
+   ("Registering your home"), with "Part 2", "Part 3" when a topic has more than one untitled video.
+   Staff can give any video its own name with "Title" when uploading. */
+function custVidTitle(v){
+  if(v.title&&v.title.trim()) return v.title.trim();
+  const c=custVidCat(v.category), base=c.blurb||CPA_VIDEO_CATEGORIES[v.category]||'Explainer video';
+  const same=CUST_VID.list.filter(x=>x.category===v.category&&!(x.title&&x.title.trim()))
+    .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  return same.length>1?base+' - Part '+(same.indexOf(v)+1):base;
+}
+function custVidDur(s){ s=Number(s); if(!isFinite(s)) return ''; s=Math.round(s); return s>0?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):''; }
+window.custVidMeta=function(el,i){
+  CUST_VID.dur[i]=el.duration;
+  const t=custVidDur(el.duration);
+  if(t) document.querySelectorAll('[data-cviddur="'+i+'"]').forEach(b=>{ b.textContent=t; b.style.display=''; });
+};
+function custVidCard(v,i){
+  const c=custVidCat(v.category), d=custVidDur(CUST_VID.dur[i]);
+  return `<div class="cvid-card" role="button" tabindex="0" onclick="custVidPlay(${i})" onkeydown="if(event.key==='Enter')custVidPlay(${i})">
+    <div class="cvid-thumb" style="background:${c.grad}"><i class="fa-solid ${c.icon} cvid-bgic"></i>
+      ${v._url?`<video src="${esc(v._url)}#t=0.8" preload="metadata" muted playsinline tabindex="-1" onloadedmetadata="custVidMeta(this,${i})"></video>`:''}
+      <span class="cvid-shade"></span><span class="cvid-play"><i class="fa-solid fa-play"></i></span>
+      <span class="cvid-dur" data-cviddur="${i}" style="${d?'':'display:none'}">${d}</span></div>
+    <div class="cvid-info"><div class="cvid-title">${esc(custVidTitle(v))}</div>
+      <div class="cvid-meta"><span class="cvid-tag" style="background:${c.grad}"><i class="fa-solid ${c.icon}"></i> ${esc(CPA_VIDEO_CATEGORIES[v.category]||v.category)}</span><span>${fmtDate(v.created_at)}</span></div></div></div>`;
+}
+function custVidGridHtml(){
+  const cat=CUST_VID.cat, idx=CUST_VID.list.map((v,i)=>i).filter(i=>cat==='all'||CUST_VID.list[i].category===cat);
+  if(!idx.length){ const c=custVidCat(cat);
+    return `<div class="cvid-soon"><span class="cvid-soonic" style="background:${c.grad}"><i class="fa-solid ${c.icon}"></i></span><div><b>Coming soon</b><div>${esc(c.blurb||'This topic')} - a short video is on its way.</div></div></div>`; }
+  return '<div class="cvid-grid">'+idx.map(i=>custVidCard(CUST_VID.list[i],i)).join('')+'</div>';
+}
+// Only topics that have a video get a chip (7 Dec 2026: no empty Agreement / Nomination chips); with one
+// topic or none there is nothing to choose between, so no chips at all.
+function custVidChips(){
+  const n=k=>CUST_VID.list.filter(v=>k==='all'||v.category===k).length;
+  const cats=CUST_VID_CATS.filter(c=>n(c.k)>0);
+  if(cats.length<2) return '';
+  return '<div class="cvid-chips">'+[{k:'all',icon:'fa-border-all'}].concat(cats).map(c=>
+    `<button type="button" class="cvid-chip${CUST_VID.cat===c.k?' on':''}" onclick="custVidFilter('${c.k}')"><i class="fa-solid ${c.icon}"></i> ${c.k==='all'?'All':esc((CPA_VIDEO_CATEGORIES[c.k]||c.k).replace(/ Process$/,''))}<span>${n(c.k)}</span></button>`).join('')+'</div>';
+}
+window.custVidFilter=function(k){
+  CUST_VID.cat=k;
+  const ch=$('cvidChips'), g=$('cvidGrid');
+  if(ch) ch.innerHTML=custVidChips();
+  if(g) g.innerHTML=custVidGridHtml();
+  // on a phone the chip row scrolls sideways - keep the chosen chip in sight
+  const on=ch&&ch.querySelector('.cvid-chip.on'), row=on&&on.parentNode;
+  if(row) row.scrollLeft=Math.max(0,on.offsetLeft-row.offsetLeft-(row.clientWidth-on.offsetWidth)/2);
+};
+// Plays inside the portal: a dark full-screen sheet, the video on top, "More videos" below.
+window.custVidPlay=async function(i){
+  const v=CUST_VID.list[i]; if(!v) return;
+  let box=document.querySelector('.cvid-lb');
+  if(!box){
+    box=document.createElement('div'); box.className='cvid-lb';
+    box.onclick=function(e){ if(e.target===box) custVidClose(); };
+    document.body.appendChild(box); document.body.style.overflow='hidden';
+    document.addEventListener('keydown',custVidKey);
+  }
+  const c=custVidCat(v.category);
+  const more=CUST_VID.list.map((x,j)=>j).filter(j=>j!==i).sort((a,b)=>(CUST_VID.list[b].category===v.category)-(CUST_VID.list[a].category===v.category));
+  box.innerHTML=`<div class="cvid-sheet">
+    <div class="cvid-bar"><button type="button" class="cvid-x" onclick="custVidClose()" aria-label="Close"><i class="fa-solid fa-arrow-left"></i></button>
+      <span class="cvid-bart">${esc(custVidTitle(v))}</span><button type="button" class="cvid-x cvid-xr" onclick="custVidClose()" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="cvid-stage" id="cvidStage"><div class="cvid-load"><i class="fa-solid fa-spinner fa-spin"></i></div></div>
+    <div class="cvid-about"><div class="cvid-atitle">${esc(custVidTitle(v))}</div>
+      <div class="cvid-meta"><span class="cvid-tag" style="background:${c.grad}"><i class="fa-solid ${c.icon}"></i> ${esc(CPA_VIDEO_CATEGORIES[v.category]||v.category)}</span><span>${fmtDate(v.created_at)}</span></div></div>
+    ${more.length?'<div class="cvid-moreh">More videos</div><div class="cvid-more">'+more.map(j=>{ const x=CUST_VID.list[j], xc=custVidCat(x.category), d=custVidDur(CUST_VID.dur[j]);
+      return `<div class="cvid-mrow" role="button" tabindex="0" onclick="custVidPlay(${j})"><span class="cvid-mth" style="background:${xc.grad}"><i class="fa-solid fa-play"></i>${d?'<em>'+d+'</em>':''}</span>
+        <span class="cvid-mtx"><b>${esc(custVidTitle(x))}</b><small>${esc(CPA_VIDEO_CATEGORIES[x.category]||x.category)}</small></span></div>`; }).join('')+'</div>':''}
+  </div>`;
+  box.scrollTop=0; const sh=box.querySelector('.cvid-sheet'); if(sh) sh.scrollTop=0;
+  // a fresh link each time - the one behind the card's preview frame may have run out
+  const url=await s3SignedUrl(v.storage_path).catch(()=>null);
+  const st=$('cvidStage'); if(!st||!document.body.contains(box)) return;
+  st.innerHTML=url?`<video src="${esc(url)}" controls autoplay playsinline controlslist="nodownload"></video>`
+    :'<div class="cvid-load">This video could not be loaded. Please try again.</div>';
+};
+function custVidKey(e){ if(e.key==='Escape') custVidClose(); }
+window.custVidClose=function(){
+  const box=document.querySelector('.cvid-lb');
+  if(box){ const vid=box.querySelector('video'); if(vid) try{ vid.pause(); }catch(_e){} box.remove(); }
+  document.body.style.overflow=''; document.removeEventListener('keydown',custVidKey);
+};
 async function custTabVideos(){
-  const {data}=await sb.schema('cust').from('process_videos').select('*').is('deleted_at',null).order('category').order('created_at',{ascending:false});
-  const byCat={};(data||[]).forEach(v=>{(byCat[v.category]=byCat[v.category]||[]).push(v);});
-  return Object.keys(CPA_VIDEO_CATEGORIES).map(cat=>{
-    const vids=byCat[cat]||[];
-    return '<div class="sec-title" style="margin:0 0 10px">'+esc(CPA_VIDEO_CATEGORIES[cat])+'</div>'+
-      (vids.length?cpaTable(['Video','Added','Watch'],vids.map(v=>[esc(v.title||v.file_name||'Video'),fmtDate(v.created_at),
-        `<button class="btn btn-sm btn-primary" onclick="s3OpenSigned('${v.storage_path.replace(/'/g,"\\'")}')"><i class="fa-solid fa-circle-play"></i> Watch</button>`]))
-      :'<div class="card card-pad empty">Not available yet.</div>')+'<div style="margin-bottom:20px"></div>';
-  }).join('');
+  const {data}=await sb.schema('cust').from('process_videos').select('*').is('deleted_at',null).order('created_at',{ascending:false});
+  const order=CUST_VID_CATS.map(c=>c.k);
+  const list=(data||[]).slice().sort((a,b)=>(order.indexOf(a.category)-order.indexOf(b.category))||(new Date(a.created_at)-new Date(b.created_at))); // a topic's videos in upload order: Part 1 before Part 2
+  // signed links for the preview frames (a handful of company-wide videos)
+  const urls=await Promise.all(list.map(v=>s3SignedUrl(v.storage_path).catch(()=>null)));
+  list.forEach((v,i)=>{ v._url=urls[i]; });
+  CUST_VID.list=list; CUST_VID.cat='all'; CUST_VID.dur={};
+  const css=`<style>
+    .cvid-hero{display:flex;align-items:center;gap:14px;padding:18px;border-radius:18px;background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#2563eb 100%);color:#fff;margin:0 0 14px}
+    .cvid-hero h3{margin:0;font-size:18px;font-weight:800;color:#fff}.cvid-hero p{margin:4px 0 0;font-size:13px;opacity:.85;line-height:1.45}
+    .cvid-hero .big{font-size:44px;opacity:.9;flex-shrink:0}
+    .cvid-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 0 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.cvid-chips::-webkit-scrollbar{display:none}
+    .cvid-chip{flex-shrink:0;display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;white-space:nowrap}
+    .cvid-chip span{font-size:11.5px;font-weight:700;background:var(--line-2,#f1f5f9);color:var(--slate);border-radius:999px;padding:1px 7px}
+    .cvid-chip.on{background:#0f172a;border-color:#0f172a;color:#fff}.cvid-chip.on span{background:rgba(255,255,255,.18);color:#fff}
+    .cvid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+    .cvid-card{border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line);cursor:pointer;transition:transform .15s,box-shadow .15s;outline:none}
+    .cvid-card:hover,.cvid-card:focus-visible{transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,23,42,.12)}
+    .cvid-thumb{position:relative;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .cvid-bgic{font-size:46px;color:rgba(255,255,255,.28)}
+    .cvid-thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;background:transparent}
+    .cvid-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.45) 100%)}
+    .cvid-play{position:absolute;width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.95);color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 6px 20px rgba(0,0,0,.3);padding-left:4px;box-sizing:border-box}
+    .cvid-dur{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px}
+    .cvid-info{padding:12px 14px 14px}.cvid-title{font-weight:700;font-size:15px;color:var(--ink);line-height:1.35}
+    .cvid-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:12px;color:var(--slate)}
+    .cvid-tag{color:#fff;font-weight:700;font-size:11px;padding:3px 9px;border-radius:999px}
+    .cvid-soon{display:flex;align-items:center;gap:14px;padding:18px;border:1px dashed var(--line);border-radius:16px;background:var(--card);font-size:13px;color:var(--slate)}.cvid-soon b{color:var(--ink);font-size:14.5px}
+    .cvid-soonic{width:46px;height:46px;border-radius:12px;color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+    .cvid-lb{position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.92);display:flex;justify-content:center;align-items:flex-start;overflow-y:auto}
+    .cvid-sheet{width:100%;max-width:900px;min-height:100%;background:#0b1120;color:#e2e8f0}
+    .cvid-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px;background:#0b1120}
+    .cvid-bart{flex:1;min-width:0;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .cvid-x{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:16px;cursor:pointer;flex-shrink:0}.cvid-xr{display:none}
+    .cvid-stage{background:#000;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}.cvid-stage video{width:100%;height:100%;background:#000}
+    .cvid-load{color:#94a3b8;font-size:14px;padding:20px;text-align:center}.cvid-load .fa-spinner{font-size:26px}
+    .cvid-about{padding:14px 16px 6px}.cvid-atitle{font-size:17px;font-weight:800;color:#fff;line-height:1.35}.cvid-about .cvid-meta{color:#94a3b8}
+    .cvid-moreh{padding:14px 16px 8px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8}
+    .cvid-more{padding:0 10px 24px}.cvid-mrow{display:flex;align-items:center;gap:12px;padding:8px 6px;border-radius:12px;cursor:pointer}.cvid-mrow:hover{background:rgba(255,255,255,.06)}
+    .cvid-mth{position:relative;width:116px;aspect-ratio:16/9;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;flex-shrink:0}
+    .cvid-mth em{position:absolute;right:5px;bottom:5px;font-style:normal;font-size:10.5px;font-weight:700;background:rgba(0,0,0,.7);padding:1px 5px;border-radius:5px}
+    .cvid-mtx{min-width:0;display:flex;flex-direction:column;gap:3px}.cvid-mtx b{font-size:14px;color:#fff;line-height:1.3}.cvid-mtx small{font-size:12px;color:#94a3b8}
+    @media(min-width:900px){.cvid-lb{align-items:center;padding:24px}.cvid-sheet{min-height:0;border-radius:18px;max-height:calc(100vh - 48px);overflow-y:auto}.cvid-xr{display:block}.cvid-bar .cvid-x:first-child{display:none}}
+    @media(max-width:600px){.cvid-grid{grid-template-columns:1fr;gap:14px}.cvid-hero{padding:16px}.cvid-hero h3{font-size:16.5px}.cvid-hero .big{font-size:36px}.cvid-play{width:64px;height:64px;font-size:22px}.cvid-title{font-size:15.5px}}
+  </style>`;
+  const hero=`<div class="cvid-hero"><div style="flex:1;min-width:0"><h3>Watch &amp; understand</h3><p>Short videos that walk you through the key steps of owning your home.</p></div><i class="fa-solid fa-circle-play big"></i></div>`;
+  return css+hero+'<div id="cvidChips">'+custVidChips()+'</div><div id="cvidGrid">'
+    +(list.length?custVidGridHtml():`<div class="cvid-soon"><span class="cvid-soonic" style="background:linear-gradient(135deg,#1e3a8a,#2563eb)"><i class="fa-solid fa-clapperboard"></i></span><div><b>Videos are on their way</b><div>Short guides on the key steps of owning your home will appear here.</div></div></div>`)
+    +'</div>';
 }
 /* SUPPORT: every ticket the customer has with us, wherever it started - raised here, or an email to
    customer care that Zoho Desk turned into a ticket (6 Oct 2026). Opening the tab asks zoho-desk to
@@ -34393,6 +35343,7 @@ async function custTabVideos(){
 const CUST_TICKET_VIA={email:['Email','fa-envelope'],web:['Portal','fa-globe'],phone:['Phone','fa-phone'],chat:['Chat','fa-comments'],
   whatsapp:['WhatsApp','fa-brands fa-whatsapp'],forums:['Forum','fa-users'],facebook:['Facebook','fa-brands fa-facebook'],twitter:['X','fa-brands fa-x-twitter']};
 function custTicketVia(t){
+  if(t.source==='call') return CUST_TICKET_VIA.phone;   // a ticket customer care logged from your phone call (7 Dec 2026)
   if(t.source!=='zoho') return CUST_TICKET_VIA.web;
   const k=String(t.zoho_channel||'').toLowerCase();
   return CUST_TICKET_VIA[k]||[t.zoho_channel||'Zoho','fa-headset'];
@@ -34427,7 +35378,9 @@ async function custTabSupport(unit){
   }catch(_e){}
   const {data:tickets}=await sb.schema('cust').from('support_tickets').select('*')
     .or('unit_id.eq.'+Number(unit.id)+',unit_id.is.null').is('deleted_at',null);
-  const list=(tickets||[]).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
+  // A ticket customer care logged from a phone call is shown once it is in Zoho Desk (7 Dec 2026): until then it is not
+  // yours to "send again" - staff do that - and it would only show as an empty shell.
+  const list=(tickets||[]).filter(t=>!(t.source==='call'&&!t.zoho_ticket_id)).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
   const ticketIds=list.map(t=>t.id);
   const {data:atts}=ticketIds.length?await sb.schema('cust').from('support_ticket_attachments').select('*').in('ticket_id',ticketIds).is('deleted_at',null):{data:[]};
   const attsByTicket={};(atts||[]).forEach(a=>{(attsByTicket[a.ticket_id]=attsByTicket[a.ticket_id]||[]).push(a);});
@@ -34454,7 +35407,7 @@ async function custTabSupport(unit){
 function custBuildBubbles(t,threads,comments){
   // A ticket raised here opens with what the customer typed; one that came in by email opens with
   // the email itself, which is already its first thread.
-  const msgs=(t.source==='zoho'?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
+  const msgs=((t.source==='zoho'||t.source==='call')?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,mine:m.direction!=='out',author:m.direction==='out'?((m.author_name?String(m.author_name).split(' ')[0]+' · ':'')+'Customer care'):'You',content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,mine:m.posted_by_customer,author:m.posted_by_customer?'You':'Support team',content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));

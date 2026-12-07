@@ -885,13 +885,18 @@ window.wmRecStop=async function(){
    it says it is going away) and the sound moves over to it. If streaming cannot work here (no 16 kHz audio,
    no pass, the connection keeps dropping), it falls back to the earlier way: a short clip every 20 seconds
    to meeting-live, written by Gemini, a clip with nobody speaking left out (Gemini makes up words for hiss).
-   The panel shows until the full transcript of that recording (speakers, sessions, suggestions) is ready. */
-const WM_LIVE_MS=20000;
+   The panel shows until the full transcript of that recording (speakers, sessions, suggestions) is ready.
+   Later on 4 Dec the user found the stream not accurate. Eight speech-to-text engines were compared on four of
+   our own recordings (stt-comparison-2026-12-04.html): Gemini 3.8 Flash wrote nearly the most complete and
+   right text, in each language's own letters, in seconds. So the clips are now the main way (WM_LIVE_STREAM
+   off): a clip of about 10 seconds, cut at a pause between WM_LIVE_MIN and WM_LIVE_MAX seconds so words are
+   not split, written by Gemini 3.8 Flash in meeting-live. The English shows about 10 seconds after the words. */
+const WM_LIVE_STREAM=false, WM_LIVE_MIN=7, WM_LIVE_MAX=13;
 const WM_LS_WS='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const WM_LS_MODEL='models/gemini-3.5-live-translate-preview';
 const WM_LS_SYS='People in this office meeting of the Jain Group, a real-estate company in Kolkata, speak Hindi, Bengali and English, often mixed. Translate everything they say into English as they speak.';
 function wmLiveStart(R){
-  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:'',mode:'stream',pend:[],ln:null,fails:0};
+  const L=R.live={n:0,prev:'',frames:[],hist:[],sends:[],err:'',mode:WM_LIVE_STREAM?'stream':'clips',pend:[],ln:null,fails:0};
   try{ const C=window.AudioContext||window.webkitAudioContext; L.ac=new C();
     const an=L.ac.createAnalyser(); an.fftSize=2048; L.ac.createMediaStreamSource(R.stream).connect(an);
     const b=new Float32Array(an.fftSize);
@@ -899,7 +904,7 @@ function wmLiveStart(R){
       const v=Math.sqrt(s/b.length); L.frames.push(v); L.hist.push(v); if(L.hist.length>3000) L.hist.shift(); },100);
     if(L.ac.state==='suspended') L.ac.resume().catch(()=>{});
   }catch(e){ L.ac=null; }
-  wmLsStart(R).catch(e=>wmLsFallback(R,e));
+  if(WM_LIVE_STREAM) wmLsStart(R).catch(e=>wmLsFallback(R,e)); else wmLiveClips(R);
 }
 // ---- streaming ----
 async function wmLsStart(R){
@@ -991,16 +996,34 @@ async function wmLsStop(R){
 }
 function wmLsFallback(R,e){
   const L=R.live; if(!L||L.mode!=='stream'||L.stopping) return;
-  L.mode='clips'; L.note='The English stream is not working here ('+String(e&&e.message||e)+') - lines come about every 20 seconds instead.';
+  L.mode='clips'; L.note='The English stream is not working here ('+String(e&&e.message||e)+') - lines come about every 10 seconds instead.';
   clearInterval(L.lineT); clearInterval(L.renewT); wmLsEndLine(R);
   try{ if(L.ws) L.ws.close(); }catch(_){} L.ws=null; try{ if(L.sac) L.sac.close(); }catch(_){}
-  wmLiveClip(R); L.cutT=setInterval(()=>wmLiveCut(R),WM_LIVE_MS); wmLivePaint();
+  wmLiveClips(R);
 }
-// ---- the fallback: a clip every 20 seconds ----
+// ---- clips: about 10 seconds each, cut at a pause ----
+function wmLiveClips(R){
+  const L=R.live; L.mode='clips'; wmLiveClip(R);
+  L.cutT=setInterval(()=>wmLivePause(R),200); wmLivePaint();
+}
+// Cut the clip once it is WM_LIVE_MIN seconds old and nobody has spoken for the last 0.4 s; at WM_LIVE_MAX cut anyway.
+function wmLivePause(R){
+  const L=R.live; if(!L||L.stopping) return;
+  if(!L.cur){ wmLiveClip(R); return; }
+  const age=(Date.now()-L.cur.t)/1000; if(age<WM_LIVE_MIN) return;
+  if(age>=WM_LIVE_MAX||!L.ac) return wmLiveCut(R);
+  const f=L.frames.slice(-4); if(f.length<4) return;
+  // quiet = well under this clip's talking level (its median) and near the room's quietest; a room that is
+  // never quiet has a "quietest" as loud as the talk, so the talking level caps it
+  const h=L.hist.slice().sort((a,b)=>a-b), floor=h[Math.floor(h.length*0.2)]||0;
+  const c=L.frames.slice().sort((a,b)=>a-b), talk=c[Math.floor(c.length/2)]||0;
+  const thr=Math.max(0.006,Math.min(floor*3,talk*0.35));
+  if(f.every(v=>v<thr)) wmLiveCut(R);
+}
 function wmLiveClip(R){
   const L=R.live; let rec;
   try{ rec=R.opts?new MediaRecorder(R.stream,R.opts):new MediaRecorder(R.stream); }catch(e){ try{ rec=new MediaRecorder(R.stream); }catch(_){ L.cur=null; return; } }
-  const c={rec,buf:[],s0:(Date.now()-R.t0)/1000};
+  const c={rec,buf:[],s0:(Date.now()-R.t0)/1000,t:Date.now()};
   rec.ondataavailable=e=>{ if(e.data&&e.data.size) c.buf.push(e.data); };
   L.cur=c; L.frames=[]; try{ rec.start(); }catch(e){ L.cur=null; }
 }
@@ -1033,7 +1056,7 @@ async function wmLiveSend(R,n,s0,blob){
 // At Stop: the last line / clip is sent too, before the recording is closed (lines are taken only while it is open).
 async function wmLiveStop(R){
   const L=R.live; if(!L) return;
-  if(L.mode==='stream') await wmLsStop(R); else { clearInterval(L.cutT); wmLiveCut(R,true); }
+  if(L.mode==='stream') await wmLsStop(R); else { L.stopping=true; clearInterval(L.cutT); wmLiveCut(R,true); }
   clearInterval(L.lvT);
   await Promise.race([Promise.all(L.sends),new Promise(r=>setTimeout(r,15000))]);
   try{ if(L.ac) L.ac.close(); }catch(e){}
@@ -1095,7 +1118,7 @@ function wmLivePaint(){
     +pend.map(p=>`<div class="wm-ltx-l"><span class="wm-ltx-t">${wmRecFmt(p.s)}</span><span class="wm-ltx-x">${txt(p)}</span></div>`).join('')
     +(now?`<div class="wm-ltx-l wm-ltx-now"><span class="wm-ltx-t">${wmRecFmt(now.s)}</span><span class="wm-ltx-x">${nowTxt}</span></div>`:'');
   const sub=!live?'recording stopped - the full transcript, with who said what, is being written'
-    :streamed?(R?'in English about a second after it is said':'new lines a few seconds after they are said'):'new lines about every 20 seconds';
+    :streamed?(R?'in English about a second after it is said':'new lines a few seconds after they are said'):'in English about 10 seconds after it is said';
   box.innerHTML=`<div class="wm-ltx ${live?'on':''}"><div class="wm-ltx-hd"><i class="dot"></i><b>Live transcript</b>
       <small>${sub}</small>
       <span class="sw"><button type="button" class="${en?'on':''}" onclick="wmLiveLang('en')">English</button><button type="button" class="${en?'':'on'}" onclick="wmLiveLang('t')">As spoken</button></span>
