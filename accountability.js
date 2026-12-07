@@ -3654,15 +3654,11 @@
         }
         const cs=byCase[c.id]&&byCase[c.id][s.seq];
         if(s.is_manual_date){
-          /* This step is a date somebody schedules, not one that gets forwarded on. Only the step's
-             own owner or Administration may set it; everyone else sees it read-only. */
+          /* A date step's date is only SHOWN here (7 Dec 2026). The owner enters it on the step itself:
+             Receive, then Done, and Done asks for the date (wfDateStepAsk). */
           const val=cs&&cs.manual_date?String(cs.manual_date).slice(0,10):'';
-          const mayEdit=!!cs && (wfInDept('Administration') || eq(s.owner_email||'', me()));
           if(!cs) return '<td class="wf-tk-gap" style="color:var(--slate)">·</td>';
-          if(!mayEdit) return '<td class="wf-tk-gap">'+esc2(val?wfTrackDT(val):'—')+'</td>';
-          return '<td class="wf-tk-gap" onclick="event.stopPropagation()">'
-            +'<input type="date" class="wf-tk-date" value="'+esc2(val)+'" onchange="wfSetManualDate('+cs.id+',this)">'
-          +'</td>';
+          return '<td class="wf-tk-gap">'+esc2(val?val.split('-').reverse().join('-'):'—')+'</td>';
         }
         const planned=cs&&cs.due_at, actual=cs&&cs.forwarded_at;
         const delay=wfTrackDelay(planned,actual);
@@ -11862,13 +11858,51 @@
 
   // The three look-ups only feed the label and the activity log, so they run side by side, and the
   // log entry is written after the page has moved on rather than holding it up.
+  /* DATE STEPS (7 Dec 2026): a step flagged is_manual_date - "Date of Agreement" on the Booking Form Flow
+     - is finished by entering a date. The owner presses Receive, then Done (or Forward), and that button
+     asks for the date first; the Tracker only shows it. The database refuses to finish such a step
+     without a date (trg_date_step_needs_date), so this is the friendly way in, not the only guard. */
+  async function wfDateStepNeeded(fcsId){
+    try{
+      const {data:s}=await ACC().from('flow_case_steps').select('case_id,seq,manual_date').eq('id',fcsId).maybeSingle();
+      if(!s||s.manual_date) return null;
+      const {data:c}=await ACC().from('flow_cases').select('flow_id').eq('id',s.case_id).maybeSingle();
+      if(!c) return null;
+      const {data:d}=await ACC().from('flow_steps').select('title,is_manual_date').eq('flow_id',c.flow_id).eq('seq',s.seq).maybeSingle();
+      return (d&&d.is_manual_date)?d:null;
+    }catch(_e){ return null; }
+  }
+  const WF_DS={fcsId:null,opts:null,kind:null};
+  function wfDateStepAsk(fcsId, opts, kind, step){
+    Object.assign(WF_DS,{fcsId:fcsId,opts:opts,kind:kind});
+    openModal('<div class="modal-head"><h3><i class="fa-solid fa-calendar-day"></i> '+esc2(step.title||'Date')+'</h3><span class="x" data-wfx>&times;</span></div>'
+      +'<div class="modal-body" style="min-width:min(94vw,380px)"><div style="font-size:13.5px;color:var(--slate);line-height:1.6;margin-bottom:10px">Select the date, then press Done to complete this step.</div>'
+      +'<input type="date" class="ac-in" id="wfDsDate" style="width:100%"></div>'
+      +'<div class="modal-foot"><button class="ac-btn" data-wfx>Cancel</button><button class="ac-btn ok" id="wfDsOk" onclick="wfDateStepSave()"><i class="fa-solid fa-check"></i> Done</button></div>','md');
+    wfChBind();
+  }
+  window.wfDateStepSave=async function(){
+    const el=document.getElementById('wfDsDate'), v=el?el.value:'';
+    if(!v){ toast('Pick the date first','err'); return; }
+    const btn=document.getElementById('wfDsOk'); if(btn) btn.disabled=true;
+    try{ const {error}=await ACC().rpc('wf_set_manual_date',{p_case_step_id:WF_DS.fcsId,p_date:v}); if(error) throw error; }
+    catch(e){ if(btn) btn.disabled=false; toast('Could not save the date: '+((e&&e.message)||e),'err'); return; }
+    closeModal();
+    if(WF_DS.kind==='forward') return wfForwardGo(WF_DS.fcsId,WF_DS.opts);
+    return wfDoneGo(WF_DS.fcsId,WF_DS.opts);
+  };
   window.wfForward=async function(fcsId, opts){
+    const ds=await wfDateStepNeeded(fcsId);
+    if(ds){ wfDateStepAsk(fcsId,opts,'forward',ds); return; }
+    return wfForwardGo(fcsId,opts);
+  };
+  async function wfForwardGo(fcsId, opts){
     const pre=await Promise.all([wfComputeForwardLabel(fcsId), wfStepUsageMeta(fcsId), wfCaseIdOfStep(fcsId)]);
     try{ const {error}=await ACC().rpc('wf_forward',{p_fcs_id:fcsId}); if(error)throw error; }
     catch(e){ toast('Could not forward: '+((e&&e.message)||e),'err'); return; }
     wfLogForward(fcsId, pre[1], pre[2]);
     toast(pre[0].replace(/^Forward to/,'Forwarded to'),'ok'); wfAfterAct(opts);
-  };
+  }
 
   window.wfForwardChequeChoice=async function(fcsId,cheque,opts){
     const pre=await Promise.all([wfStepUsageMeta(fcsId), wfCaseIdOfStep(fcsId)]);
@@ -11905,6 +11939,11 @@
      every workflow but one it is exactly what it always was; on Challan Processing's LAST step it
      first asks which bills the challan came with. */
   window.wfDone=async function(fcsId, opts){
+    const ds=await wfDateStepNeeded(fcsId);
+    if(ds){ wfDateStepAsk(fcsId,opts,'done',ds); return; }
+    return wfDoneGo(fcsId,opts);
+  };
+  async function wfDoneGo(fcsId, opts){
     const c=await wfChallanLastStep(fcsId);
     if(c){ await wfChallanDoneOpen(fcsId, opts, c); return; }
     return wfDoneNow(fcsId, opts, 0);
