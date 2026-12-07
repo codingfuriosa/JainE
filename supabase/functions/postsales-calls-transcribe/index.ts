@@ -33,6 +33,7 @@ import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { encodeBase64 } from "https://deno.land/std@0.224.0/encoding/base64.ts";
 import { buildIdentityPrompt, parseIdentity, decide, decidePick } from "./identify.ts";
 import type { Match } from "./identify.ts";
+import { buildTicketPrompt, parseAssessment, ticketDescription, istWhen } from "./assess.ts";
 
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
 const BATCH = 3;                   // per invocation; the cron comes back every minute
@@ -371,6 +372,83 @@ async function identifyPending(db: any, geminiKey: string, opts: { limit: number
   return { ok: true, identified: results.filter((r: any) => r.ok).length, failed: results.filter((r: any) => !r.ok).length, results };
 }
 
+/* ------------------------------------------------------------------ tickets from calls
+   The AI half (the rules are in assess.ts). For a call that is a real customer's - identified as a PORTAL
+   customer, not internal - read the transcript and, if it is a real issue or request, write a DRAFT ticket into
+   postsales.call_tickets. A draft is all it ever writes: nothing reaches the customer's portal or Zoho Desk until
+   a person presses Publish in Call Intelligence. The every-minute pass does this only while the switch
+   postsales.call_intel_settings 'tickets_auto' is 'on' (it starts 'off'), and only for calls from the last
+   TICKET_WINDOW_DAYS - an old call is not a ticket worth raising now. */
+const TICKET_BATCH = 3;
+const TICKET_WINDOW_DAYS = 4;
+
+async function ticketsAutoOn(db: any): Promise<boolean> {
+  const { data } = await db.schema("postsales").from("call_intel_settings").select("value").eq("key", "tickets_auto").maybeSingle();
+  return String(data?.value || "off") === "on";
+}
+
+async function assessOne(db: any, row: any, geminiKey: string, dry: boolean) {
+  const fail = async (why: string) => {
+    if (!dry) await db.schema("postsales").from("agent_calls").update({
+      ticket_error: why.slice(0, 400), ticket_tries: (row.ticket_tries || 0) + 1, updated_at: new Date().toISOString(),
+    }).eq("call_id", row.call_id);
+    return { call_id: row.call_id, ok: false, why };
+  };
+  const { data: cust } = await db.schema("cust").from("customers").select("full_name").eq("id", row.customer_id).maybeSingle();
+  const { data: units } = await db.schema("cust").from("units").select("tower,unit_code,project_id")
+    .eq("customer_id", row.customer_id).is("deleted_at", null).limit(5);
+  let flats = "";
+  if (units && units.length) {
+    const pids = [...new Set(units.map((u: any) => u.project_id).filter(Boolean))];
+    const { data: ps } = pids.length ? await db.schema("cust").from("projects").select("id,name").in("id", pids) : { data: [] };
+    const pn = new Map((ps || []).map((p: any) => [p.id, p.name]));
+    flats = units.map((u: any) => [pn.get(u.project_id), u.tower, u.unit_code].filter(Boolean).join(" ")).join("; ");
+  }
+  const whenText = istWhen(row.start_time);
+  let parsed;
+  try {
+    const raw = await geminiText(buildTicketPrompt({
+      customerName: cust?.full_name || "", flats, direction: row.inbound ? "Incoming" : "Outgoing", when: whenText,
+      seconds: row.duration_sec || 0, agent: row.agent_name || "", summary: String(row.transcript_summary || ""),
+      transcript: String(row.transcript || ""),
+    }), geminiKey);
+    parsed = parseAssessment(raw);
+  } catch (e) { return await fail(String((e as any)?.message || e)); }
+  if (!parsed.ok) return await fail(parsed.why);
+  const v = parsed.v;
+  const description = v.is_ticket ? ticketDescription(v, whenText) : "";
+  if (dry) return { call_id: row.call_id, ok: true, is_ticket: v.is_ticket, reason: v.reason, subject: v.subject, description, category: v.category, urgency: v.urgency };
+
+  if (v.is_ticket) {
+    const { error } = await db.schema("postsales").from("call_tickets").upsert({
+      call_id: row.call_id, customer_id: row.customer_id, unit_id: row.unit_id || null, state: "pending",
+      subject: v.subject, description, category: v.category, urgency: v.urgency, reason: v.reason || null,
+    }, { onConflict: "call_id", ignoreDuplicates: true });
+    if (error) return await fail("draft: " + error.message);
+  }
+  const { error } = await db.schema("postsales").from("agent_calls").update({
+    ticket_assessed_at: new Date().toISOString(), ticket_verdict: v.is_ticket ? "ticket" : "skip",
+    ticket_reason: v.reason || null, ticket_error: null, updated_at: new Date().toISOString(),
+  }).eq("call_id", row.call_id);
+  if (error) return await fail("save: " + error.message);
+  return { call_id: row.call_id, ok: true, is_ticket: v.is_ticket, reason: v.reason };
+}
+
+async function assessPending(db: any, geminiKey: string, opts: { limit: number; dry?: boolean; callId?: string }) {
+  let q = db.schema("postsales").from("agent_calls")
+    .select("call_id,start_time,inbound,duration_sec,agent_name,customer_id,unit_id,transcript,transcript_summary,ticket_tries");
+  if (opts.callId) q = q.eq("call_id", opts.callId).not("customer_id", "is", null).not("transcript", "is", null);
+  else q = q.eq("party", "customer").eq("is_internal", false).not("customer_id", "is", null).not("transcript", "is", null)
+    .is("ticket_assessed_at", null).lt("ticket_tries", MAX_TRIES)
+    .gte("start_time", new Date(Date.now() - TICKET_WINDOW_DAYS * 864e5).toISOString())
+    .order("start_time", { ascending: false }).limit(opts.limit);
+  const { data: todo, error } = await q;
+  if (error) return { ok: false, error: `ticket queue: ${error.message}` };
+  const results = [];
+  for (const row of todo || []) results.push(await assessOne(db, row, geminiKey, !!opts.dry));
+  return { ok: true, assessed: results.filter((r: any) => r.ok).length, failed: results.filter((r: any) => !r.ok).length, results };
+}
+
 /* ------------------------------------------------------------------ entry */
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -413,8 +491,13 @@ Deno.serve(async (req: Request) => {
         .select("call_id", { count: "exact", head: true })
         .not("transcript", "is", null).eq("is_internal", false).is("identity_method", null).is("party", null)
         .lt("identity_tries", MAX_TRIES);
+      const { count: toAssess } = await db.schema("postsales").from("agent_calls")
+        .select("call_id", { count: "exact", head: true })
+        .eq("party", "customer").eq("is_internal", false).not("customer_id", "is", null).not("transcript", "is", null)
+        .is("ticket_assessed_at", null).lt("ticket_tries", MAX_TRIES)
+        .gte("start_time", new Date(Date.now() - TICKET_WINDOW_DAYS * 864e5).toISOString());
       return j({ ok: true, model: GEMINI_MODEL, transcribed: done ?? 0, waiting: waiting ?? 0, given_up: givenUp ?? 0,
-        to_identify: toIdentify ?? 0 });
+        to_identify: toIdentify ?? 0, tickets_auto: await ticketsAutoOn(db), tickets_to_assess: toAssess ?? 0 });
     }
 
     const geminiKey = Deno.env.get("GEMINI_API_KEY") || "";
@@ -425,6 +508,13 @@ Deno.serve(async (req: Request) => {
     if (action === "identify") {
       return j(await identifyPending(db, geminiKey, {
         limit: Math.min(Number(body.limit) || IDENTIFY_BATCH, 20), dry: body.dry === true,
+        callId: body.call_id ? String(body.call_id) : undefined }));
+    }
+    // tickets: the AI half of tickets from calls. {dry:true} reads the calls and returns what it WOULD draft, saving
+    // nothing; without dry it writes drafts (never tickets). Works whether or not the automatic switch is on.
+    if (action === "tickets") {
+      return j(await assessPending(db, geminiKey, {
+        limit: Math.min(Number(body.limit) || TICKET_BATCH, 20), dry: body.dry === true,
         callId: body.call_id ? String(body.call_id) : undefined }));
     }
 
@@ -440,8 +530,10 @@ Deno.serve(async (req: Request) => {
     for (const row of todo || []) results.push(await transcribeOne(db, row, geminiKey));
     // then, with whatever time is left, a few calls' worth of "who was on the line"
     const identified = IDENTIFY_IN_WORK ? await identifyPending(db, geminiKey, { limit: IDENTIFY_BATCH }) : undefined;
+    // and, only while the switch in Call Intelligence is on, a few DRAFT tickets
+    const drafted = (await ticketsAutoOn(db)) ? await assessPending(db, geminiKey, { limit: TICKET_BATCH }) : undefined;
     return j({ ok: true, done: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length,
-      note: todo?.length ? undefined : "nothing waiting to transcribe", results, identified });
+      note: todo?.length ? undefined : "nothing waiting to transcribe", results, identified, drafted });
   } catch (e) {
     console.error("postsales-calls-transcribe", e);
     return j({ error: String(e) }, 500);

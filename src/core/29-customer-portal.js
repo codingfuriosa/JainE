@@ -3828,7 +3828,7 @@ window.cpaSupPaint=function(){
     :'<div class="card card-pad empty">No tickets match.</div>';
 };
 function cpaBuildBubbles(t,threads,comments){
-  const msgs=(t.source==='zoho'?[]:[{time:t.created_at,author:'Customer',content:t.description||t.subject}])
+  const msgs=((t.source==='zoho'||t.source==='call')?[]:[{time:t.created_at,author:'Customer',content:t.description||t.subject}])
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,out:m.direction==='out',author:m.direction==='out'?((m.author_name||'Agent')+' (agent)'):((m.author_name||'Customer')+' (customer)'),content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,out:!m.posted_by_customer,author:m.posted_by_customer?((m.commenter_name||'Customer')+' (customer, via portal)'):((m.commenter_name||'Agent')+' (agent comment)'),content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));

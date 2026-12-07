@@ -2030,6 +2030,7 @@ async function custTabVideos(){
 const CUST_TICKET_VIA={email:['Email','fa-envelope'],web:['Portal','fa-globe'],phone:['Phone','fa-phone'],chat:['Chat','fa-comments'],
   whatsapp:['WhatsApp','fa-brands fa-whatsapp'],forums:['Forum','fa-users'],facebook:['Facebook','fa-brands fa-facebook'],twitter:['X','fa-brands fa-x-twitter']};
 function custTicketVia(t){
+  if(t.source==='call') return CUST_TICKET_VIA.phone;   // a ticket customer care logged from your phone call (7 Dec 2026)
   if(t.source!=='zoho') return CUST_TICKET_VIA.web;
   const k=String(t.zoho_channel||'').toLowerCase();
   return CUST_TICKET_VIA[k]||[t.zoho_channel||'Zoho','fa-headset'];
@@ -2064,7 +2065,9 @@ async function custTabSupport(unit){
   }catch(_e){}
   const {data:tickets}=await sb.schema('cust').from('support_tickets').select('*')
     .or('unit_id.eq.'+Number(unit.id)+',unit_id.is.null').is('deleted_at',null);
-  const list=(tickets||[]).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
+  // A ticket customer care logged from a phone call is shown once it is in Zoho Desk (7 Dec 2026): until then it is not
+  // yours to "send again" - staff do that - and it would only show as an empty shell.
+  const list=(tickets||[]).filter(t=>!(t.source==='call'&&!t.zoho_ticket_id)).sort((a,b)=>String(b.zoho_created_time||b.created_at).localeCompare(String(a.zoho_created_time||a.created_at)));
   const ticketIds=list.map(t=>t.id);
   const {data:atts}=ticketIds.length?await sb.schema('cust').from('support_ticket_attachments').select('*').in('ticket_id',ticketIds).is('deleted_at',null):{data:[]};
   const attsByTicket={};(atts||[]).forEach(a=>{(attsByTicket[a.ticket_id]=attsByTicket[a.ticket_id]||[]).push(a);});
@@ -2091,7 +2094,7 @@ async function custTabSupport(unit){
 function custBuildBubbles(t,threads,comments){
   // A ticket raised here opens with what the customer typed; one that came in by email opens with
   // the email itself, which is already its first thread.
-  const msgs=(t.source==='zoho'?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
+  const msgs=((t.source==='zoho'||t.source==='call')?[]:[{time:t.created_at,mine:true,author:'You',content:t.description||t.subject}])
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,mine:m.direction!=='out',author:m.direction==='out'?((m.author_name?String(m.author_name).split(' ')[0]+' · ':'')+'Customer care'):'You',content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,mine:m.posted_by_customer,author:m.posted_by_customer?'You':'Support team',content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));

@@ -439,7 +439,7 @@ Deno.serve(async (req: Request) => {
   // flat or, for one that came in by email, their own customer record - or staff) - if this comes
   // back empty, they aren't authorised, full stop.
   const { data: ticket, error: ticketErr } = await asUser.schema("cust").from("support_tickets")
-    .select("id,unit_id,customer_id,subject,description,zoho_ticket_id").eq("id", ticketId).is("deleted_at", null).maybeSingle();
+    .select("id,unit_id,customer_id,subject,description,zoho_ticket_id,source").eq("id", ticketId).is("deleted_at", null).maybeSingle();
   if (ticketErr) return j({ error: ticketErr.message }, 500);
   if (!ticket) return j({ error: "Ticket not found or not accessible" }, 404);
 
@@ -465,23 +465,32 @@ Deno.serve(async (req: Request) => {
       const customer = await ticketCustomer("full_name,email,phone");
 
       const { firstName, lastName } = splitName(customer?.full_name || "Customer");
+      // A ticket a person published from a phone call (source 'call', made by postsales.publish_call_ticket) goes
+      // in with channel Phone; everything else is a Web ticket as before.
+      const fromCall = ticket.source === "call";
       const payload: any = {
         subject: ticket.subject,
         description: ticket.description || "",
-        channel: "Web",
+        channel: fromCall ? "Phone" : "Web",
         contact: { email: customer?.email, firstName, lastName, phone: customer?.phone || undefined },
       };
       if (ZOHO_DEPARTMENT_ID) payload.departmentId = ZOHO_DEPARTMENT_ID;
 
-      const res = await fetch(`https://desk.zoho.${ZOHO_DC}/api/v1/tickets`, { method: "POST", headers: zohoHeaders, body: JSON.stringify(payload) });
-      const out = await res.json().catch(() => ({}));
+      let res = await fetch(`https://desk.zoho.${ZOHO_DC}/api/v1/tickets`, { method: "POST", headers: zohoHeaders, body: JSON.stringify(payload) });
+      let out = await res.json().catch(() => ({}));
+      // If this Zoho organisation does not accept the Phone channel, the ticket is made as Web rather than lost.
+      if (!res.ok && fromCall && /channel/i.test(zohoErrorText(out, res.status))) {
+        payload.channel = "Web";
+        res = await fetch(`https://desk.zoho.${ZOHO_DC}/api/v1/tickets`, { method: "POST", headers: zohoHeaders, body: JSON.stringify(payload) });
+        out = await res.json().catch(() => ({}));
+      }
       if (!res.ok) return j({ error: "Zoho Desk create failed: " + zohoErrorText(out, res.status) }, 500);
 
       const zohoStatus = out.status || "Open";
       const { error: updErr } = await db.schema("cust").from("support_tickets").update({
         zoho_ticket_id: out.id, zoho_ticket_number: out.ticketNumber, zoho_status: zohoStatus,
         status: normaliseStatus(zohoStatus), last_synced_at: new Date().toISOString(),
-        zoho_channel: out.channel || "Web", zoho_created_time: out.createdTime || null,
+        zoho_channel: out.channel || payload.channel, zoho_created_time: out.createdTime || null,
       }).eq("id", ticketId);
       if (updErr) return j({ error: updErr.message }, 500);
 
