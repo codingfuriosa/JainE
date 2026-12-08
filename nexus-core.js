@@ -53219,17 +53219,17 @@ if(!window._monTrackWired){ window._monTrackWired=true;
    (#/desk/<item>), nothing reloads. It only READS tables the ERP already keeps; nothing is written.
      crm     Daily CRM Updates      acc.crm_daily_updates (the CRM & Sales -> Daily Updates tab)
      mkt     Marketing              camp.ads_daily / ads_entities / ads_accounts (spend, budget) + camp.crm_source_daily (leads, QL)
-     funnel  Funnel Report          camp.crm_source_daily (site visits, bookings by Digital / Agent / Others)
+     funnel  Sales Report           camp.crm_source_daily (site visits, bookings by Digital / Agent / Others)
      avail   Flat Availability      postsales.flats -> floors -> towers, project names from cust.projects
      rate    Booking Rate / sq ft   postsales.bookings, last 2 years
-     mis     MIS Report             Farvision outstanding file + receipts (same rules as Post Sales -> Reports -> MIS)
+     mis     Collection Report           Farvision outstanding file + receipts (same rules as Post Sales -> Reports -> MIS)
      tat     Agreement TAT          Farvision booking / agreement dates (same rules as Post Sales -> Reports)
      reck    Reckoner               rk.projects / configurations / charges
    ============================================================================================= */
 const DESK_ADMIN='ayushruia1@gmail.com';
 function canDesk(){ return String((state&&state.email)||'').toLowerCase()===DESK_ADMIN; }
 
-const DK={seq:0,range:null,cache:{},crm:{date:null,max:null},avail:{p:''},rate:{p:''},mis:{asOf:null},tat:{st:'all',p:'',q:'',n:50},reck:{p:''}};
+const DK={seq:0,range:null,cache:{},crm:{date:null,max:null},avail:{p:''},rate:{p:''},mis:{asOf:null},tat:{st:'all',p:'',q:'',n:50},reck:{p:''},social:{tab:'instagram'}};
 const DK_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dkToday=()=>new Date(Date.now()+330*6e4).toISOString().slice(0,10);
 const dkAdd=(d,n)=>{ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
@@ -53245,6 +53245,13 @@ function dkMonthLbl(s){ const p=String(s).split('-'); return DK_MON[+p[1]-1]+" '
 // the CRM and the ad accounts name projects a little differently (Durbaar Banquets, Ananta): matched without "Dream" / "Banquets"
 const dkPn=x=>String(x||'').toLowerCase().replace(/dream|banquets?/g,'').replace(/[^a-z0-9]/g,'');
 const dkPretty=n=>String(n||'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+/* PROJECT ORDER IN EVERY REPORT (8 Dec 2026, Ayush): DA, DWC, DG, DE, DEC, DO, DV, DEB = Dream Ananta, Dream World City (the Pailan
+   blocks too), Dream Gurukul, Dream Exotica, Dream Eco City, Dream One, Dream Valley, Dream Eco City Bungalows. Any other project
+   comes after these, by name. Works on every spelling the tables use ("Eco City", "DREAM ECOCITY", "World City", "One"). */
+function dkOrd(n){ const s=String(n||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(/ananta/.test(s)) return 0; if(/worldcity|pailan/.test(s)) return 1; if(/gurukul/.test(s)) return 2; if(/exotica/.test(s)) return 3;
+  if(/bungalow/.test(s)) return 7; if(/ecocity/.test(s)) return 4; if(/^(dream)?one/.test(s)) return 5; if(/valley/.test(s)) return 6; return 9; }
+const dkBy=f=>(a,b)=>dkOrd(f(a))-dkOrd(f(b))||String(f(a)).localeCompare(String(f(b)));
 async function dkPaged(mk){ const out=[]; for(let f=0;;f+=1000){ const q=await mk().range(f,f+999); if(q.error) throw q.error; out.push.apply(out,q.data||[]); if(!q.data||q.data.length<1000) return out; } }
 // a silent refresh (the automatic update) keeps what is open (BHK / month / "every booking" boxes) and the scroll position
 const dkBody=h=>{ const b=$('dkBody'); if(!b) return; const m=$('dkMain'), op=DK.silent?[].map.call(b.querySelectorAll('details'),d=>d.open):null, st=m?m.scrollTop:0;
@@ -53258,12 +53265,13 @@ const dkTr=(cells,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'>'+cells.map((c,i)=>'
 const DK_SECS=[
   {id:'crm',label:'Daily CRM Updates',icon:'fa-chart-column',fn:()=>dkCrm()},
   {id:'mkt',label:'Marketing',icon:'fa-bullhorn',fn:()=>dkMkt(),range:true},
-  {id:'funnel',label:'Funnel Report',icon:'fa-filter',fn:()=>dkFunnel(),range:true},
+  {id:'funnel',label:'Sales Report',icon:'fa-filter',fn:()=>dkFunnel(),range:true},
   {id:'avail',label:'Flat Availability',icon:'fa-building',fn:()=>dkAvail()},
   {id:'rate',label:'Booking Rate / sq ft',icon:'fa-indian-rupee-sign',fn:()=>dkRate()},
-  {id:'mis',label:'MIS Report',icon:'fa-table-list',fn:()=>dkMis()},
+  {id:'mis',label:'Collection Report',icon:'fa-table-list',fn:()=>dkMis()},
   {id:'tat',label:'Agreement TAT',icon:'fa-stopwatch',fn:()=>dkTat()},
-  {id:'reck',label:'Reckoner',icon:'fa-calculator',fn:()=>dkReck()}];
+  {id:'reck',label:'Reckoner',icon:'fa-calculator',fn:()=>dkReck()},
+  {id:'social',label:'Social Media Report',icon:'fa-share-nodes',fn:()=>dkSocial()}];
 
 /* ------------------------------------------------------------------ shell */
 const DK_CSS=`
@@ -53299,6 +53307,11 @@ const DK_CSS=`
 .dk-btn.ghost:hover{background:#eef2ff}
 .dk-btn:disabled{opacity:.4;cursor:default}
 .dk-ctl{display:flex;gap:8px;align-items:center;margin:12px 0 4px}
+.dk-tabs{display:flex;border-bottom:2px solid #cbd5e1;margin:8px 0 2px}
+.dk-tabs button{flex:1;height:44px;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;background:transparent;font-size:15px;font-weight:600;color:#64748b;cursor:pointer}
+.dk-tabs button:hover{background:transparent}
+.dk-tabs button.on{color:#1e3a8a;border-bottom-color:#1e3a8a}
+.dk-sub{display:block;font-size:11.5px;font-weight:400;color:#64748b;margin-top:1px}
 .dk-ctl input{flex:1}
 .dk-c{background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(15,23,42,.08);padding:12px 14px;margin:10px 0}
 .dk-c.hi{background:#1e3a8a;color:#fff}
@@ -53439,7 +53452,7 @@ async function dkCrm(){
   const {data,error}=await sb.schema('acc').from('crm_daily_updates').select('*').eq('report_date',d).order('sort_order');
   if(error) throw error; if(dkStale(seq)) return;
   const ctl='<div class="dk-ctl"><button class="dk-btn ghost" onclick="dkCrmStep(-1)" aria-label="Previous day"><i class="fa-solid fa-chevron-left"></i></button><input type="date" class="dk-sel" value="'+d+'" max="'+DK.crm.max+'" onchange="dkCrmSet(this.value)"><button class="dk-btn ghost" onclick="dkCrmStep(1)" aria-label="Next day"'+(d>=DK.crm.max?' disabled':'')+'><i class="fa-solid fa-chevron-right"></i></button></div>';
-  const rows=data||[], tot=rows.find(r=>r.is_total), props=rows.filter(r=>!r.is_total);
+  const rows=data||[], tot=rows.find(r=>r.is_total), props=rows.filter(r=>!r.is_total).sort(dkBy(r=>r.property_label));
   const nn=v=>v==null?dkDash:dkN(v);
   const tbl=r=>dkTbl(['','Month','Yesterday'],[dkTr(['Leads',nn(r.month_leads),nn(r.yesterday_leads)]),dkTr(['Qualified',nn(r.month_qualified),nn(r.yesterday_qualified)]),dkTr(['Site visits',nn(r.month_visits),nn(r.yesterday_visits)]),dkTr(['Agent visits',nn(r.agent_month_visits),nn(r.agent_yesterday_visits)])]);
   if(!rows.length){ dkBody(ctl+dkEmpty('No rows for '+dkD(d))); return; }
@@ -53471,7 +53484,7 @@ async function dkMkt(){
   ents.forEach(e=>{ const pj=A[e.platform+':'+e.account_id]; if(!pj||!(e.status==='ACTIVE'||e.status==='ENABLED')||e.daily_budget==null||(!sp3.error&&!spent[e.id])) return; const o=row(pj)[e.platform]; if(o) o.b+=dkNum(e.daily_budget); });
   crm.forEach(c=>{ const p=P[dkPn(c.business_unit)]; if(!p) return; const o=c.source==='FACEBOOK'?p.meta:p.google;
     if(c.day>=r.from&&c.day<=r.to){ o.l+=dkNum(c.tot_leads); o.q+=dkNum(c.tot_q); } if(c.day===y) o.lY+=dkNum(c.tot_leads); });
-  const list=Object.values(P).sort((a,b)=>(b.meta.sp+b.google.sp)-(a.meta.sp+a.google.sp)||a.name.localeCompare(b.name));
+  const list=Object.values(P).sort(dkBy(p=>p.name));
   const T={meta:mk(),google:mk()}; list.forEach(p=>['meta','google'].forEach(k=>{ for(const f in T[k]) T[k][f]+=p[k][f]; }));
   const card=(name,p,cls)=>{
     const rng=dkTbl(['',  'Meta','Google'],[dkTr(['Leads',dkN(p.meta.l),dkN(p.google.l)]),dkTr(['Spend',dkInr(p.meta.sp),dkInr(p.google.sp)]),dkTr(['Qualified (QL)',dkN(p.meta.q),dkN(p.google.q)])]);
@@ -53493,12 +53506,13 @@ async function dkFunnel(){
   const mk=()=>({d:{sv:0,bk:0},a:{sv:0,bk:0},o:{sv:0,bk:0}});
   const P={}, T=mk();
   rows.forEach(x=>{ const s=String(x.source||'').trim().toLowerCase(), g=DIG[s]?'d':(/^agent/.test(s)?'a':'o');
-    const p=P[x.bu_id]||(P[x.bu_id]={name:x.bu_id===171?'Dream Ananta':x.business_unit,v:mk()});
+    // Dream Ananta (CRM unit 171) and Dream Gurukul (70) are one line in the Sales Report (8 Dec 2026, Ayush)
+    const k=(x.bu_id===171||x.bu_id===70)?'AG':x.bu_id, p=P[k]||(P[k]={name:k==='AG'?'Dream Ananta + Gurukul':x.business_unit,v:mk()});
     const sv=dkNum(x.tot_sv), bk=dkNum(x.tot_bk); p.v[g].sv+=sv; p.v[g].bk+=bk; T[g].sv+=sv; T[g].bk+=bk; });
   const sum=v=>({sv:v.d.sv+v.a.sv+v.o.sv,bk:v.d.bk+v.a.bk+v.o.bk});
   const card=(name,v,cls)=>{ const t=sum(v), L=(lbl,o,c)=>dkTr([lbl,dkN(o.sv),dkN(o.bk),dkPct(o.bk,o.sv)],c);
     return '<div class="dk-c'+(cls?' '+cls:'')+'"><div class="dk-h">'+esc(name)+'</div>'+dkTbl(['','Site visits','Bookings','Conv.'],[L('Online / Digital',v.d),L('Agent',v.a),L('Others',v.o),L('Total',t,'tot')])+'</div>'; };
-  const list=Object.values(P).filter(p=>{ const t=sum(p.v); return t.sv||t.bk; }).sort((a,b)=>sum(b.v).bk-sum(a.v).bk||sum(b.v).sv-sum(a.v).sv||a.name.localeCompare(b.name));
+  const list=Object.values(P).filter(p=>{ const t=sum(p.v); return t.sv||t.bk; }).sort(dkBy(p=>p.name));
   dkBody(card('All projects',T,'hi')+(list.length?list.map(p=>card(p.name,p.v)).join(''):dkEmpty('No site visits or bookings in this period'))
     +'<div class="dk-hint">'+esc(dkD(r.from)+(r.from===r.to?'':' – '+dkD(r.to)))+'. Conv. = bookings ÷ site visits. Online / Digital = Online, ChatGPT, Social Media, Other Project Campaign and SMS; Others = Hoarding, Walk In, Newspaper and every other source. From the CRM\'s source report.</div>');
 }
@@ -53508,39 +53522,52 @@ const dkBhk=b=>{ const s=String(b||'').replace(/\s+/g,'').replace(/\.00/,'').toU
 async function dkAvailData(){
   if(DK.cache.avail) return DK.cache.avail;
   const live='archived.is.null,archived.eq.false', rkn=x=>dkPn(x).replace(/s$/,'');
-  const [fl,fo,tw,pj,rp,rc]=await Promise.all([
+  const [fl,fo,tw,pj,rp,rc,fv]=await Promise.all([
     dkPaged(()=>sb.schema('postsales').from('flats').select('id,tower_id,floor_id,flat_code,bhk,sba_sqft,status').is('deleted_at',null).order('id')),
     dkPaged(()=>sb.schema('postsales').from('floors').select('id,tower_id,floor_no,label').order('id')),
-    dkPaged(()=>sb.schema('postsales').from('towers').select('id,project_id,name,sort_order').is('deleted_at',null).order('id')),
+    dkPaged(()=>sb.schema('postsales').from('towers').select('id,project_id,name,portal_tower,sort_order').is('deleted_at',null).order('id')),
     sb.schema('cust').from('projects').select('id,name').is('deleted_at',null),
     sb.schema('rk').from('projects').select('id,name').or(live),
-    sb.schema('rk').from('configurations').select('project_id,name,sba_min,sba_max').or(live)]);
+    sb.schema('rk').from('configurations').select('project_id,name,sba_min,sba_max').or(live),
+    // Farvision's own list of booked units (project + block + flat number) - Post Sales misses some of them, see below
+    dkPaged(()=>sb.schema('cust').from('units').select('id,project_id,tower,unit_code').is('deleted_at',null).eq('status','booked').order('id'))]);
   if(pj.error) throw pj.error;
   const PN={}, PK={}; (pj.data||[]).forEach(p=>{ PN[p.id]=dkPretty(p.name); PK[p.id]=rkn(p.name); });
   // a flat with no BHK entered but an area inside a Reckoner configuration's area range gets that configuration's BHK
   const RK={}; ((rp&&rp.data)||[]).forEach(p=>{ RK[p.id]=rkn(p.name); });
-  const CF=((rc&&rc.data)||[]).filter(c=>dkNum(c.sba_min)||dkNum(c.sba_max));
+  const CFall=(rc&&rc.data)||[], CF=CFall.filter(c=>dkNum(c.sba_min)||dkNum(c.sba_max));
   const guess=(pid,sba)=>{ if(!sba) return null; const k=PK[pid]; const c=CF.find(x=>RK[x.project_id]===k&&sba>=dkNum(x.sba_min)&&sba<=(dkNum(x.sba_max)||dkNum(x.sba_min))); return c&&/bhk/i.test(c.name)?dkBhk(c.name):null; };
+  // the BHK types a project sells according to the Reckoner (Residency Manor: only 2 BHK; Eco City Bungalows: only 3 BHK)
+  const RKS={}; CFall.forEach(c=>{ const m=String(c.name||'').match(/(\d+(?:\.\d+)?)\s*BHK/i); if(m){ const k=RK[c.project_id]; (RKS[k]||(RKS[k]=new Set())).add(dkBhk(m[1]+'BHK')); } });
   const TW={}; tw.forEach(t=>TW[t.id]=t); const FO={}; fo.forEach(f=>FO[f.id]=f);
-  /* A FLAT WITH NO BHK IN POST SALES (the BHK column is empty for 345 of 1,056 flats; Farvision's unit type is empty for almost all of
-     the same ones) is read in this order, the first that gives ONE answer:
+  /* A FLAT WITH NO BHK IN POST SALES (the BHK column is empty for 345 of 1,056 flats; Farvision's unit type is empty for the same
+     ones, so there is no other table to copy it from) is read in this order, the first that gives ONE answer:
        1. the BHK of the other flats of the same project with exactly the same area (SBA);
        2. the Reckoner: the BHK whose area range holds the flat's area (Ananta, Gurukul);
-       3. the other flats on the same stack - same block and same letter on other floors (10A, 4A ...) - when they all agree.
-     What is still empty is shown as "BHK not recorded". Nearly all of those are booked flats of the older projects. */
-  const norm=b=>String(b||'').trim()?dkBhk(b):null, suf=c=>String(c||'').replace(/^[0-9\-]+/,'');
-  const bySba={}, bySuf={}, add=(m,k,v)=>{ (m[k]||(m[k]=new Set())).add(v); }, one=s=>s&&s.size===1?[...s][0]:null;
-  fl.forEach(f=>{ const b=norm(f.bhk), t=TW[f.tower_id]; if(!b||!t) return; if(dkNum(f.sba_sqft)) add(bySba,t.project_id+'|'+dkNum(f.sba_sqft),b); add(bySuf,f.tower_id+'|'+suf(f.flat_code),b); });
-  const bhkOf=(f,pid)=>norm(f.bhk)||one(bySba[pid+'|'+dkNum(f.sba_sqft)])||guess(pid,dkNum(f.sba_sqft))||one(bySuf[f.tower_id+'|'+suf(f.flat_code)])||'BHK not recorded';
+       3. the other flats on the same stack - same block and same letter on other floors (10A, 4A ...) - when they all agree;
+       4. the same letter in the OTHER blocks of the same project (Eco City's blocks share one layout) - when they all agree;
+       5. a project the Reckoner sells in ONE BHK type only (Residency Manor 2 BHK, Eco City Bungalows 3 BHK) gets that type.
+     What is still empty is shown as "BHK not on file": flats of the older projects whose BHK and area were never entered in Post Sales
+     (all of them booked). */
+  const norm=b=>String(b||'').trim()?dkBhk(b):null, suf=c=>String(c||'').replace(/^[0-9-]+/,'');
+  const bySba={}, bySuf={}, byPs={}, add=(m,k,v)=>{ (m[k]||(m[k]=new Set())).add(v); }, one=s=>s&&s.size===1?[...s][0]:null;
+  fl.forEach(f=>{ const b=norm(f.bhk), t=TW[f.tower_id]; if(!b||!t) return; if(dkNum(f.sba_sqft)) add(bySba,t.project_id+'|'+dkNum(f.sba_sqft),b); add(bySuf,f.tower_id+'|'+suf(f.flat_code),b); add(byPs,t.project_id+'|'+suf(f.flat_code),b); });
+  const bhkOf=(f,pid)=>norm(f.bhk)||one(bySba[pid+'|'+dkNum(f.sba_sqft)])||guess(pid,dkNum(f.sba_sqft))||one(bySuf[f.tower_id+'|'+suf(f.flat_code)])||one(byPs[pid+'|'+suf(f.flat_code)])||one(RKS[PK[pid]])||'BHK not on file';
+  /* A FLAT POST SALES STILL CALLS "AVAILABLE" THAT FARVISION HAS BOOKED (8 Dec 2026, Ayush: "check everything A-Z"): Post Sales marks a
+     flat booked only when it has a booking of its own, and some Farvision bookings - old ones (Pailan 2015-2023) and new ones (Pailan
+     4 Dec) - never reached it. 88 flats were counted available that Farvision shows booked. Farvision's booked units (project + block +
+     flat number) are matched to the flats and those flats are counted as booked here. Post Sales itself is not changed. */
+  const tn=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,''), FVB=new Set();
+  (fv||[]).forEach(u=>FVB.add(u.project_id+'|'+tn(u.tower)+'|'+String(u.unit_code||'').trim().toUpperCase()));
   const P={};
-  fl.forEach(f=>{ const t=TW[f.tower_id]; if(!t) return; const pid=t.project_id, p=P[pid]||(P[pid]={id:pid,name:PN[pid]||'Project',towers:{},bhk:{},av:0,n:0});
-    const fr=FO[f.floor_id]||{}, bh=bhkOf(f,pid), ok=f.status==='available';
-    p.n++; if(ok) p.av++;
+  fl.forEach(f=>{ const t=TW[f.tower_id]; if(!t) return; const pid=t.project_id, p=P[pid]||(P[pid]={id:pid,name:PN[pid]||'Project',towers:{},bhk:{},av:0,n:0,fvb:0});
+    const fr=FO[f.floor_id]||{}, bh=bhkOf(f,pid), fvHit=f.status==='available'&&FVB.has(pid+'|'+tn(t.portal_tower||t.name)+'|'+String(f.flat_code||'').trim().toUpperCase()), ok=f.status==='available'&&!fvHit;
+    p.n++; if(ok) p.av++; if(fvHit) p.fvb++;
     const b=p.bhk[bh]||(p.bhk[bh]={name:bh,av:0,n:0,towers:{}}); b.n++; if(ok) b.av++;
     const tt=b.towers[t.id]||(b.towers[t.id]={name:t.name,order:t.sort_order||0,floors:{}});
     const fk=fr.floor_no==null?'-':fr.floor_no, fx=tt.floors[fk]||(tt.floors[fk]={label:fr.label||('Floor '+fk),no:fr.floor_no,flats:[]});
-    fx.flats.push({code:f.flat_code,ok:ok,sba:f.sba_sqft,st:f.status}); p.towers[t.id]=1; });
-  return (DK.cache.avail=Object.values(P).sort((a,b)=>a.name.localeCompare(b.name)));
+    fx.flats.push({code:f.flat_code,ok:ok,sba:f.sba_sqft,st:fvHit?'booked in Farvision':f.status}); p.towers[t.id]=1; });
+  return (DK.cache.avail=Object.values(P).sort(dkBy(p=>p.name)));
 }
 async function dkAvail(){
   const seq=DK.seq, list=await dkAvailData(); if(dkStale(seq)) return;
@@ -53556,49 +53583,58 @@ async function dkAvail(){
           +Object.values(t.floors).sort((x,y)=>(x.no==null)-(y.no==null)||dkNum(x.no)-dkNum(y.no)).map(f=>'<div class="dk-fl"><b>'+esc(f.label)+'</b><div class="dk-fc">'
             +f.flats.sort((x,y)=>String(x.code).localeCompare(String(y.code),undefined,{numeric:true})).map(x=>'<span class="dk-f '+(x.ok?'a':'b')+'" title="'+esc((x.sba?x.sba+' sq ft · ':'')+x.st)+'">'+esc(x.code)+'</span>').join('')+'</div></div>').join('')).join('')+'</details>').join('')+'</div>'; };
   const ctl='<div class="dk-ctl"><select class="dk-sel" onchange="DK.avail.p=this.value;dkOpen(\'avail\',true)"><option value="">All projects</option>'+list.map(p=>'<option value="'+p.id+'"'+(String(p.id)===sel?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';
-  const tot=pick.reduce((a,p)=>({av:a.av+p.av,n:a.n+p.n}),{av:0,n:0});
+  const tot=pick.reduce((a,p)=>({av:a.av+p.av,n:a.n+p.n}),{av:0,n:0}), fvb=pick.reduce((a,p)=>a+p.fvb,0);
   dkBody(ctl+'<div class="dk-c hi"><div class="dk-g"><div class="dk-m"><small>Available</small><b>'+dkN(tot.av)+'</b></div><div class="dk-m"><small>Booked</small><b>'+dkN(tot.n-tot.av)+'</b></div></div></div>'
     +'<div class="dk-lg"><span><span class="dk-f a">101</span> available</span><span><span class="dk-f b">101</span> booked</span><span>Tap a BHK to open its floors</span></div>'+pick.map(card).join('')
-    +'<div class="dk-hint">From Post Sales. Post Sales has no BHK for some flats, so it is read from flats of the same project with the same area, then from the Reckoner\'s area ranges, then from the same stack on other floors. "BHK not recorded" = none of these gives an answer.</div>');
+    +'<div class="dk-hint">From Post Sales, checked against Farvision'+(fvb?': '+fvb+' flat'+(fvb===1?'':'s')+' Post Sales still shows as available but Farvision has booked '+(fvb===1?'is':'are')+' counted as booked here':'')+'. Post Sales has no BHK for some flats, so it is read from flats of the same project with the same area, then from the Reckoner\'s area ranges, then from the same stack on other floors or in the other blocks. "BHK not on file" = flats whose BHK and area were never entered in Post Sales; none of them is available.</div>');
 }
 
-/* ================================================================== 5. BOOKING RATE PER SQ FT (last 2 years) */
+/* ================================================================== 5. BOOKING RATE PER SQ FT (last 2 years; lowest - highest = last 3 months) */
+async function dkRateData(){
+  if(DK.cache.rate) return DK.cache.rate;
+  const t=dkToday(), from=(+t.slice(0,4)-2)+t.slice(4);
+  const [bk,pj]=await Promise.all([
+    dkPaged(()=>sb.schema('postsales').from('bookings').select('id,project_id,booking_no,booking_date,status,sba_sqft,rate,flats(flat_code,bhk),towers(name)').gte('booking_date',from).not('status','ilike','%cancel%').order('booking_date',{ascending:false}).order('id')),
+    sb.schema('cust').from('projects').select('id,name').is('deleted_at',null)]);
+  if(pj.error) throw pj.error;
+  const PN={}; (pj.data||[]).forEach(p=>PN[p.id]=dkPretty(p.name));
+  return (DK.cache.rate={bk:bk,PN:PN,from:from});
+}
+// bookings with a rate, area-weighted average and the lowest / highest rate
+const dkRateStat=rows=>{ const w=rows.filter(b=>dkNum(b.rate)>0); let a=0,s=0,mn=null,mx=null; w.forEach(b=>{ const r=dkNum(b.rate),q=dkNum(b.sba_sqft); a+=r*(q||1); s+=(q||1); mn=mn==null?r:Math.min(mn,r); mx=mx==null?r:Math.max(mx,r); });
+  return {n:rows.length,w:w.length,avg:s?a/s:null,mn:mn,mx:mx}; };
+const dkMonthsAgo=(d,n)=>{ const t=new Date(d+'T00:00:00Z'); t.setUTCMonth(t.getUTCMonth()-n); return t.toISOString().slice(0,10); };
 async function dkRate(){
-  const seq=DK.seq, t=dkToday(), from=(+t.slice(0,4)-2)+t.slice(4);
-  if(!DK.cache.rate){
-    const [bk,pj]=await Promise.all([
-      dkPaged(()=>sb.schema('postsales').from('bookings').select('id,project_id,booking_no,booking_date,status,sba_sqft,rate,flats(flat_code,bhk),towers(name)').gte('booking_date',from).not('status','ilike','%cancel%').order('booking_date',{ascending:false}).order('id')),
-      sb.schema('cust').from('projects').select('id,name').is('deleted_at',null)]);
-    if(pj.error) throw pj.error;
-    const PN={}; (pj.data||[]).forEach(p=>PN[p.id]=dkPretty(p.name));
-    DK.cache.rate={bk:bk,PN:PN};
-  }
-  if(dkStale(seq)) return;
-  const {bk,PN}=DK.cache.rate, P={};
+  const seq=DK.seq, t=dkToday(), r3=dkMonthsAgo(t,3), D=await dkRateData(); if(dkStale(seq)) return;
+  const {bk,PN,from}=D, P={};
   bk.forEach(b=>{ const p=P[b.project_id]||(P[b.project_id]={id:b.project_id,name:PN[b.project_id]||'Project',rows:[]}); p.rows.push(b); });
-  const stat=rows=>{ const w=rows.filter(b=>dkNum(b.rate)>0); let a=0,s=0,mn=null,mx=null; w.forEach(b=>{ const r=dkNum(b.rate),q=dkNum(b.sba_sqft); a+=r*(q||1); s+=(q||1); mn=mn==null?r:Math.min(mn,r); mx=mx==null?r:Math.max(mx,r); });
-    return {n:rows.length,w:w.length,avg:s?a/s:null,mn:mn,mx:mx}; };
-  const list=Object.values(P).sort((a,b)=>b.rows.length-a.rows.length||a.name.localeCompare(b.name));
+  const stat=dkRateStat, last3=rows=>stat(rows.filter(b=>String(b.booking_date)>=r3));
+  const list=Object.values(P).sort(dkBy(p=>p.name));
   const sel=DK.rate.p, pick=list.filter(p=>!sel||String(p.id)===sel);
-  const tiles=(s)=>'<div class="dk-g dk-g3"><div class="dk-m"><small>Bookings</small><b>'+s.n+'</b></div><div class="dk-m"><small>Avg ₹ / sq ft</small><b>'+(s.avg?dkR(s.avg):dkDash)+'</b></div><div class="dk-m"><small>Lowest – highest</small><b style="font-size:14px">'+(s.mn!=null?dkR(s.mn)+' – '+dkR(s.mx):dkDash)+'</b></div></div>'
+  // Lowest - highest is for the last 3 months only (Ayush, 8 Dec 2026); the average and the month table stay on the 2 years
+  const tiles=(s,s3)=>'<div class="dk-g dk-g3"><div class="dk-m"><small>Bookings</small><b>'+s.n+'</b></div><div class="dk-m"><small>Avg ₹ / sq ft</small><b>'+(s.avg?dkR(s.avg):dkDash)+'</b></div><div class="dk-m"><small>Lowest – highest · 3 months</small><b style="font-size:14px">'+(s3.mn!=null?dkR(s3.mn)+' – '+dkR(s3.mx):dkDash)+'</b></div></div>'
     +(s.w<s.n?'<div class="dk-hint" style="margin-top:6px">Rate entered for '+s.w+' of '+s.n+' bookings</div>':'');
   const card=p=>{ const s=stat(p.rows), M={};
     p.rows.forEach(b=>{ const k=String(b.booking_date).slice(0,7); (M[k]||(M[k]=[])).push(b); });
     const months=Object.keys(M).sort().reverse().map(k=>{ const q=stat(M[k]); return dkTr([dkMonthLbl(k),String(q.n),q.avg?dkR(q.avg):dkDash,q.mn!=null?dkR(q.mn)+' – '+dkR(q.mx):dkDash]); });
     const all=p.rows.map(b=>dkTr([dkD(b.booking_date),esc([b.towers&&b.towers.name,b.flats&&b.flats.flat_code].filter(Boolean).join(' - ')||b.booking_no||''),b.sba_sqft?dkR(b.sba_sqft):dkDash,dkNum(b.rate)>0?dkR(b.rate):'<span style="color:#b45309">not entered</span>']));
-    return '<div class="dk-c"><div class="dk-h">'+esc(p.name)+'</div>'+tiles(s)
+    return '<div class="dk-c"><div class="dk-h">'+esc(p.name)+'</div>'+tiles(s,last3(p.rows))
       +'<details class="dk-det"><summary>Month by month<span>'+months.length+' months</span></summary><div class="dk-sc">'+dkTbl(['Month','Bookings','Avg ₹/sq ft','Lowest – highest'],months)+'</div></details>'
       +'<details class="dk-det"><summary>Every booking<span>'+p.rows.length+'</span></summary><div class="dk-sc">'+dkTbl(['Date','Flat','Sq ft','₹ / sq ft'],all)+'</div></details></div>'; };
   const ctl='<div class="dk-ctl"><select class="dk-sel" onchange="DK.rate.p=this.value;dkOpen(\'rate\',true)"><option value="">All projects</option>'+list.map(p=>'<option value="'+p.id+'"'+(String(p.id)===sel?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';
   const allRows=[].concat.apply([],pick.map(p=>p.rows));
-  dkBody(ctl+'<div class="dk-c hi"><div class="dk-h">'+(sel?esc((pick[0]||{}).name||''):'All projects')+'<em>since '+dkD(from)+'</em></div>'+tiles(stat(allRows))+'</div>'+pick.map(card).join('')
-    +'<div class="dk-hint">Bookings of the last 2 years (cancelled ones left out), from Post Sales. Average = rate weighted by flat area. A booking without a rate in Post Sales is counted but has no rate.</div>');
+  dkBody(ctl+'<div class="dk-c hi"><div class="dk-h">'+(sel?esc((pick[0]||{}).name||''):'All projects')+'<em>since '+dkD(from)+'</em></div>'+tiles(stat(allRows),last3(allRows))+'</div>'+pick.map(card).join('')
+    +'<div class="dk-hint">Bookings of the last 2 years (cancelled ones left out), from Post Sales. Average = rate weighted by flat area, over the 2 years. Lowest – highest = only the bookings from '+dkD(r3)+' on (last 3 months). A booking without a rate in Post Sales is counted but has no rate.</div>');
 }
 
-/* ================================================================== 6. MIS REPORT (Post Sales -> Reports -> MIS, same rules) */
+/* ================================================================== 6. COLLECTION REPORT = the MIS (Post Sales -> Reports -> MIS, same rules) + REMINDERS tab */
 const DK_MIS=[['DREAM GURUKUL','DREAM GURUKUL(DOLTALA MADHYAMGRAM)'],['DREAM WORLD CITY','DREAM JAIN-PAILAN'],['DREAM WORLD CITY','DREAM GATEWAY PAILAN PROJECTS'],['DREAM ONE','DREAM ONE BLK 3 \\ 4'],['DREAM VALLEY','DREAM VALLEY'],['DREAM ECOCITY','DREAM ECOCITY'],['DREAM ONE','DREAM ONE BLK 1 \\ 2'],['DREAM RESIDENCY MANOR','DREAM RESIDENCY MANOR'],['DREAM EXOTICA','DREAM EXOTICA'],['DREAM ECOCITY','DREAM ECOCITY BUNGALOW'],['DREAM ANANTA','DREAM ANANTA'],['DREAM DIAMOND','DREAM DIAMOND.']];
 const dkMisKey=s=>String(s||'').toUpperCase().replace(/[\\\/]/g,' ').replace(/[^A-Z0-9 ]/g,'').replace(/\s+/g,' ').trim();
-async function dkMis(){
+// two tabs (8 Dec 2026, Ayush): Collection = outstanding vs collection per business unit; Reminders = when a reminder last went out per business unit
+const dkMisTabs=()=>'<div class="dk-tabs"><button class="'+(DK.mis.tab==='rem'?'':'on')+'" onclick="dkMisTab(\'col\')">Collection</button><button class="'+(DK.mis.tab==='rem'?'on':'')+'" onclick="dkMisTab(\'rem\')">Reminders</button></div>';
+window.dkMisTab=function(t){ DK.mis.tab=t; dkOpen('mis',true); };
+async function dkMis(){ return DK.mis.tab==='rem'?dkMisRem():dkMisCol(); }
+async function dkMisCol(){
   const seq=DK.seq; if(!DK.mis.asOf||DK.mis.auto!==false){ DK.mis.asOf=dkToday(); DK.mis.auto=true; } const asOf=DK.mis.asOf;   // follows today until a date is picked
   const y=+asOf.slice(0,4), m=+asOf.slice(5,7)-1, iso=(yy,mm,dd)=>new Date(Date.UTC(yy,mm,dd)).toISOString().slice(0,10);
   const curFrom=iso(y,m,1), prevFrom=iso(y,m-1,1), prevTo=iso(y,m,0), curL=DK_MON[m]+"'"+String(y).slice(2), pd=new Date(Date.UTC(y,m-1,1)), prevL=DK_MON[pd.getUTCMonth()]+"'"+String(pd.getUTCFullYear()).slice(2);
@@ -53612,15 +53648,41 @@ async function dkMis(){
   const acc={}; DK_MIS.forEach(o=>acc[dkMisKey(o[1])]={o:0,c:0,p:0,n:0});
   ((ob.data&&ob.data.raw_rows)||[]).forEach(r=>{ const a=acc[dkMisKey(r.businessUnit)]; if(!a||r.status!=='Active') return; const net=dkNum(r.netOutstanding); if(net>=5000){ a.o+=net; a.n++; } });
   rcs.forEach(r=>{ const a=acc[buOf[r.units&&r.units.project_id]]; if(!a) return; if(r.receipt_date>=curFrom) a.c+=dkNum(r.total_amount); else if(r.receipt_date<=prevTo) a.p+=dkNum(r.total_amount); });
-  const rows=DK_MIS.map(o=>{ const a=acc[dkMisKey(o[1])]; return {project:o[0],bu:o[1],o:Math.round(a.o),c:Math.round(a.c),p:Math.round(a.p),n:a.n}; });
+  const rows=DK_MIS.map(o=>{ const a=acc[dkMisKey(o[1])]; return {project:o[0],bu:o[1],o:Math.round(a.o),c:Math.round(a.c),p:Math.round(a.p),n:a.n}; }).sort(dkBy(r=>r.bu));
   const T=k=>rows.reduce((s,r)=>s+r[k],0), cnt=rows.reduce((s,r)=>s+r.n,0);
   const tiles=r=>'<div class="dk-g"><div class="dk-m" style="grid-column:1/-1"><small>Outstanding till '+dd+(r.n?' · '+r.n+' customers':'')+'</small><b>'+(r.o?dkInr(r.o):dkDash)+'</b></div><div class="dk-m"><small>Collection '+curL+'</small><b>'+(r.c?dkInr(r.c):dkDash)+'</b></div><div class="dk-m"><small>Collection '+prevL+'</small><b>'+(r.p?dkInr(r.p):dkDash)+'</b></div></div>';
   const ctl='<div class="dk-ctl"><span style="font-size:13px;color:#475569">As on</span><input type="date" class="dk-sel" value="'+asOf+'" max="'+dkToday()+'" onchange="dkMisSet(this.value)"></div>';
   const file=ob.data?dkD(String(ob.data.imported_at).slice(0,10)):null;
-  dkBody(ctl+(file?'':'<div class="dk-c dk-err">No Farvision outstanding file was imported on or before '+dd+'.</div>')
+  dkBody(dkMisTabs()+ctl+(file?'':'<div class="dk-c dk-err">No Farvision outstanding file was imported on or before '+dd+'.</div>')
     +'<div class="dk-c hi"><div class="dk-h">Total</div>'+tiles({o:T('o'),c:T('c'),p:T('p'),n:cnt})+'</div>'
     +rows.map(r=>'<div class="dk-c"><div class="dk-h">'+esc(r.project)+'<em>'+esc(r.bu)+'</em></div>'+tiles(r)+'</div>').join('')
     +'<div class="dk-hint">Project Wise Outstanding Status vs Collection Status as per ERP. Outstanding: active customers owing ₹5,000 or more, from Farvision\'s Customer Outstanding Summary'+(file?' imported '+file:'')+'. Collection: receipts on active units, not reversed, '+dkD(curFrom)+' to '+dkD(asOf)+' (current month) and '+dkD(prevFrom)+' to '+dkD(prevTo)+' (previous month). Flat transfers are not counted as collection.</div>');
+}
+/* REMINDERS TAB: for each business unit, when a reminder email last went to ANY customer (however many went out). postsales.reminder_send_log
+   = the Post Sales sent log: JainE's own sends and Farvision's reminders read back from the mailboxes' Sent folders; test sends and failed
+   sends left out. A log line with no project (Farvision's) is placed through its booking number. */
+async function dkMisRem(){
+  const seq=DK.seq, P=()=>sb.schema('postsales');
+  const [rows,pj]=await Promise.all([
+    dkPaged(()=>P().from('reminder_send_log').select('id,sent_at,customer_name,booking_no,project,source').eq('test',false).eq('ok',true).order('sent_at',{ascending:false}).order('id')),
+    sb.schema('cust').from('projects').select('id,name').is('deleted_at',null)]);
+  if(dkStale(seq)) return; if(pj.error) throw pj.error;
+  const PN={}; (pj.data||[]).forEach(p=>PN[p.id]=p.name);
+  const need=[...new Set(rows.filter(r=>!r.project&&r.booking_no).map(r=>r.booking_no))], BP={};
+  for(let k=0;k<need.length;k+=200){ const {data}=await P().from('bookings').select('booking_no,project_id').in('booking_no',need.slice(k,k+200)); (data||[]).forEach(b=>{ BP[b.booking_no]=PN[b.project_id]; }); }
+  if(dkStale(seq)) return;
+  const BU=DK_MIS.map(o=>({project:o[0],bu:o[1],k:dkPn(o[1])})).sort(dkBy(b=>b.bu)), last={};
+  const place=n=>{ const k=dkPn(n); if(!k) return null; return BU.find(b=>b.k===k)||(k.length>3?BU.find(b=>b.k.indexOf(k)===0):null); };
+  let lost=0;
+  rows.forEach(r=>{ const b=place(r.project||BP[r.booking_no]); if(!b){ lost++; return; } if(!last[b.bu]) last[b.bu]=r; });   // newest first
+  const day=r=>new Date(new Date(r.sent_at).getTime()+330*6e4).toISOString().slice(0,10), td=dkToday();
+  const src=r=>/farvision/i.test(r.source||'')?'Farvision':'JainE';
+  const body=BU.map(b=>{ const r=last[b.bu]; const nm='<b>'+esc(dkPretty(b.bu))+'</b>';
+    if(!r) return dkTr([nm,'<span style="color:#94a3b8">No reminder sent</span>',dkDash]);
+    const d=day(r), ago=dkDays(d,td);
+    return dkTr([nm+'<small class="dk-sub">'+esc((r.customer_name?r.customer_name+' · ':'')+src(r))+'</small>',dkD(d),ago===0?'Today':String(ago)+' d']); });
+  dkBody(dkMisTabs()+'<div class="dk-c" style="padding:6px 10px">'+dkTbl(['Business unit','Last reminder','Ago'],body,'dk-rem')+'</div>'
+    +'<div class="dk-hint">The last reminder email sent to any customer of the unit, however many went out. From the Post Sales sent log: reminders sent from JainE and the reminders Farvision sends, read from the mailboxes (that read runs on Mondays, so a Farvision reminder can show a few days late). Test sends and failed sends are left out.'+(lost?' '+lost+' logged reminder'+(lost===1?'':'s')+' could not be matched to a business unit.':'')+'</div>');
 }
 window.dkMisSet=function(v){ if(v){ DK.mis.asOf=v; DK.mis.auto=false; dkOpen('mis',true); } };
 
@@ -53649,14 +53711,14 @@ async function dkTat(){
   const rows=scope.filter(r=>(S.st==='all'||(S.st==='done')===r.done)&&(!q||[r.no,r.flat,r.cust].join(' ').toLowerCase().includes(q)))
     .sort((a,b)=>(a.done-b.done)||(a.done?String(b.adate).localeCompare(String(a.adate)):b.days-a.days)||String(b.bdate).localeCompare(String(a.bdate)));
   const byP={}; all.forEach(r=>{ const o=byP[r.project]||(byP[r.project]={project:r.project,n:0,done:0,pend:0,d:[]}); o.n++; if(r.done){ o.done++; o.d.push(r.days); } else o.pend++; });
-  const prow=Object.values(byP).sort((a,b)=>b.n-a.n).map(o=>dkTr([esc(o.project),String(o.n),String(o.done),String(o.pend),avg(o.d)==null?dkDash:String(avg(o.d))]));
+  const prow=Object.values(byP).sort(dkBy(o=>o.project)).map(o=>dkTr([esc(o.project),String(o.n),String(o.done),String(o.pend),avg(o.d)==null?dkDash:String(avg(o.d))]));
   /* COMPACT (8 Dec 2026, Ayush: "too much text, hard to spot the Booking Date and Agreement Date ... not long in height"): one line per
      booking in a small table - customer (flat under it), Booked, Agreement, Days - the two dates each in their own column. */
   const m=(l,v)=>'<div><small>'+l+'</small><b>'+v+'</b></div>';
-  const pl=[...new Set(all.map(r=>r.project))].sort(), sel=(on,v,t)=>'<option value="'+esc(v)+'"'+(on?' selected':'')+'>'+esc(t)+'</option>';
+  const pl=[...new Set(all.map(r=>r.project))].sort(dkBy(x=>x)), sel=(on,v,t)=>'<option value="'+esc(v)+'"'+(on?' selected':'')+'>'+esc(t)+'</option>';
   const item=r=>'<div class="dk-li"><div class="gr"><b>'+esc(r.cust||r.no)+'</b><small>'+esc([r.project,r.flat].filter(Boolean).join(' · '))+'</small></div>'
     +'<span>'+dkDm(r.bdate)+'</span><span'+(r.adate?'':' class="pn"')+'>'+(r.adate?dkDm(r.adate):'Pending')+'</span>'
-    +'<span class="dy" style="color:'+(r.done?'#0f172a':(r.days>60?'#b91c1c':r.days>30?'#b45309':'#0f172a'))+'">'+r.days+'</span></div>';
+    +'<span class="dy" style="color:'+(r.done?(r.days===0?'#b45309':'#0f172a'):(r.days>60?'#b91c1c':r.days>30?'#b45309':'#0f172a'))+'"'+(r.done&&r.days===0?' title="Same date as the booking in Farvision"':'')+'>'+r.days+'</span></div>';
   dkBody('<div class="dk-c hi" style="padding:8px 10px"><div class="dk-sm">'+m('Bookings',scope.length)+m('Done',dn.length)+m('Pending',pd.length)+m('Avg days',avg(dd)==null?dkDash:avg(dd))+m('Median',med(dd)==null?dkDash:med(dd))+m('≤ 30 d',dn.length?Math.round(in30/dn.length*100)+'%':dkDash)+'</div></div>'
     +'<div class="dk-fr"><select class="dk-sel" onchange="DK.tat.st=this.value;DK.tat.n=50;dkOpen(\'tat\',true)">'+sel(S.st==='all','all','All ('+scope.length+')')+sel(S.st==='pending','pending','Pending ('+pd.length+')')+sel(S.st==='done','done','Done ('+dn.length+')')+'</select>'
     +'<select class="dk-sel" onchange="DK.tat.p=this.value;DK.tat.n=50;dkOpen(\'tat\',true)"><option value="">All projects</option>'+pl.map(p=>sel(p===S.p,p,p)).join('')+'</select></div>'
@@ -53664,7 +53726,7 @@ async function dkTat(){
     +'<div class="dk-c dk-tl"><div class="dk-lh"><span>Customer</span><span>Booked</span><span>Agreement</span><span>Days</span></div>'
       +(rows.length?rows.slice(0,S.n).map(item).join('')+(rows.length>S.n?'<div style="text-align:center;padding:8px 0 4px"><button class="dk-btn ghost" onclick="DK.tat.n+=50;dkOpen(\'tat\',true)">Show more ('+(rows.length-S.n)+' left)</button></div>':''):'<div class="dk-empty">No bookings for these filters</div>')+'</div>'
     +'<div class="dk-c" style="padding:4px 14px"><details class="dk-det" style="border:0;margin:0"><summary>By project<span>'+prow.length+'</span></summary><div class="dk-sc">'+dkTbl(['Project','Bkgs','Done','Pend.','Avg d'],prow)+'</div></details></div>'
-    +'<div class="dk-hint">Days = Agreement date − Booked date; a pending booking counts up daily (amber over 30, red over 60). Bookings before '+dkD(DK_AGR_FROM)+' without an agreement date are not listed; cancelled ones are left out.</div>');
+    +'<div class="dk-hint">'+(dn.filter(r=>r.days===0).length?'<b>'+dn.filter(r=>r.days===0).length+' of '+dn.length+' done bookings show 0 days</b> (amber) - Farvision itself holds the same date in Booking date and Agreement date for them, and every agreement date first reached JainE on 4-7 Dec. Worth checking in Farvision whether those were typed as the booking date by default. '+'':'')+'Days = Agreement date − Booked date; a pending booking counts up daily (amber over 30, red over 60). Bookings before '+dkD(DK_AGR_FROM)+' without an agreement date are not listed; cancelled ones are left out.</div>');
 }
 
 /* ================================================================== 8. RECKONER (project > BHK > sq ft and price) */
@@ -53680,15 +53742,66 @@ async function dkReck(){
     DK.cache.reck={pj:pj.data||[],cf:cf.data||[],ch:ch};
   }
   if(dkStale(seq)) return;
-  const {pj,cf,ch}=DK.cache.reck, sel=DK.reck.p;
+  /* RATE / SQ FT in the Reckoner (8 Dec 2026, Ayush: "is Rate / sq ft mentioned? if there add it or check some other source"):
+     1. the Reckoner's own Base rate (per sq ft) - entered for 8 of its 11 projects;
+     2. each unit size's quoted price is a lump sum (all-in, the notes say what it includes): price / area is shown beside it when the area is
+        known (in the unit's name, or the configuration has one area);
+     3. a project with no base rate (Ananta, Eco City Bungalows, Diamond) shows the average booking rate of the last 3 months from Post Sales. */
+  const D=await dkRateData(); if(dkStale(seq)) return;
+  const {pj,cf,ch}=DK.cache.reck, sel=DK.reck.p, r3=dkMonthsAgo(dkToday(),3), rkKey=x=>dkPn(x).replace(/s$/,''), PSR={};
+  D.bk.forEach(b=>{ if(String(b.booking_date)<r3||!(dkNum(b.rate)>0)) return; (PSR[rkKey(D.PN[b.project_id])]||(PSR[rkKey(D.PN[b.project_id])]=[])).push(b); });
   const rg=c=>{ const a=dkNum(c.sba_min), b=dkNum(c.sba_max); return !a&&!b?'':(a===b||!b?dkN(a):dkN(a)+' – '+dkN(b))+' sq ft'; };
-  const cards=pj.filter(p=>!sel||p.id===sel).map(p=>{
+  const areaOf=(x,c)=>{ const m=String(x.name||'').match(/(\d[\d,]{2,5})\s*sq\.?\s*ft/i); if(m) return +m[1].replace(/,/g,''); const a=dkNum(c.sba_min), b=dkNum(c.sba_max); return a&&(!b||a===b)?a:0; };
+  const cards=pj.filter(p=>!sel||p.id===sel).sort(dkBy(p=>p.name)).map(p=>{
     const cs=cf.filter(c=>c.project_id===p.id), base=ch.filter(c=>c.project_id===p.id&&c.kind==='base_rate'&&!c.configuration_id);
     if(!cs.length&&!base.length) return '';
+    const ps=!base.length&&PSR[rkKey(p.name)], pst=ps&&ps.length?dkRateStat(ps):null;
     return '<div class="dk-c"><div class="dk-h">'+esc(p.name)+'</div>'
-      +(base.length?'<div class="dk-g">'+base.map(b=>'<div class="dk-m"><small>'+esc(b.name||'Base rate')+'</small><b>'+dkInr(b.amount)+(b.unit==='per_sqft'?' / sq ft':'')+'</b></div>').join('')+'</div>':'')
-      +cs.map(c=>{ const pr=ch.filter(x=>x.configuration_id===c.id&&x.kind==='unit_price');
-        return '<div class="dk-st">'+esc(c.name)+(rg(c)?' · '+rg(c):'')+'</div>'+(pr.length?dkTbl(['Unit','Price'],pr.map(x=>dkTr([esc(x.name),'<b>'+dkShort(x.amount)+'</b> <span style="color:#94a3b8;font-size:12px">'+dkInr(x.amount)+'</span>'])) ):'<div class="dk-hint" style="margin:0">No price entered</div>'); }).join('')+'</div>'; }).join('');
-  const ctl='<div class="dk-ctl"><select class="dk-sel" onchange="DK.reck.p=this.value;dkOpen(\'reck\',true)"><option value="">All projects</option>'+pj.map(p=>'<option value="'+p.id+'"'+(p.id===sel?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';
-  dkBody(ctl+(cards||dkEmpty('Nothing entered in the Reckoner for this project'))+'<div class="dk-hint">From the Reckoner (Pre-Sales): each BHK with its area and the price of each unit size. Base rates are per sq ft.</div>');
+      +(base.length?'<div class="dk-g">'+base.map(b=>'<div class="dk-m"><small>'+esc(b.name||'Base rate')+'</small><b>'+dkInr(b.amount)+(b.unit==='per_sqft'?' / sq ft':'')+'</b></div>').join('')+'</div>'
+        :(pst&&pst.avg?'<div class="dk-g"><div class="dk-m"><small>Rate / sq ft (Post Sales bookings, last 3 months)</small><b>'+dkInr(pst.avg)+' / sq ft</b></div></div><div class="dk-hint" style="margin:4px 0 0">Not in the Reckoner - average of '+pst.w+' booking'+(pst.w===1?'':'s')+', '+dkInr(pst.mn)+' – '+dkInr(pst.mx)+'</div>'
+          :'<div class="dk-hint" style="margin:0">No rate per sq ft in the Reckoner and no recent booking rate in Post Sales</div>'))
+      +cs.map(c=>{ const pr=ch.filter(x=>x.configuration_id===c.id&&x.kind==='unit_price'), any=pr.some(x=>areaOf(x,c));
+        return '<div class="dk-st">'+esc(c.name)+(rg(c)?' · '+rg(c):'')+'</div>'+(pr.length?dkTbl(any?['Unit','Price','₹ / sq ft']:['Unit','Price'],pr.map(x=>{ const ar=areaOf(x,c); return dkTr([esc(x.name),'<b>'+dkShort(x.amount)+'</b> <span style="color:#94a3b8;font-size:12px">'+dkInr(x.amount)+'</span>']
+          .concat(any?[ar?dkR(dkNum(x.amount)/ar):dkDash]:[])); })):'<div class="dk-hint" style="margin:0">No price entered</div>'); }).join('')+'</div>'; }).join('');
+  const ctl='<div class="dk-ctl"><select class="dk-sel" onchange="DK.reck.p=this.value;dkOpen(\'reck\',true)"><option value="">All projects</option>'+pj.slice().sort(dkBy(p=>p.name)).map(p=>'<option value="'+p.id+'"'+(p.id===sel?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';
+  dkBody(ctl+(cards||dkEmpty('Nothing entered in the Reckoner for this project'))+'<div class="dk-hint">From the Reckoner (Pre-Sales): each BHK with its area and the price of each unit size. Base rates are per sq ft. The ₹ / sq ft beside a price is that all-in quoted price divided by the area, so it is higher than the base rate.</div>');
 }
+
+/* ================================================================== 9. SOCIAL MEDIA REPORT (Posts & Reels -> month by month; Facebook / Instagram tabs) */
+/* Asked 8 Dec 2026 (Ayush): 4 columns = the last 3 months and this month, 2 tabs (Instagram, Facebook), 11 rows. Same figures and rules as
+   Posts & Reels (src/core/43-posts-and-reels.js, camp.social_page_daily / camp.social_posts): Reach = Meta's daily Page Viewers added up,
+   Net follows = new follows minus unfollows, Plays / Watch time / Follows = reels only, Published = posts + reels created that month.
+   Instagram has no Page-level daily table (only posts are collected), so its Page figures show a dash and Reach / Views / Engagement
+   are added up from the posts and reels themselves. */
+const DK_SOC_ROWS=['Reach','Views','Net follows','Engagement','Page visits','Video views','Published','Plays','Watch time','Shares','Follows from reels'];
+function dkWatch(ms){ const s=dkNum(ms)/1000; if(s>=3600) return dkN(Math.floor(s/3600))+'h '+Math.round((s%3600)/60)+'m'; if(s>=60) return Math.floor(s/60)+'m '+Math.round(s%60)+'s'; return s>0?Math.round(s)+'s':dkDash; }
+async function dkSocial(){
+  const seq=DK.seq, t=dkToday(), y=+t.slice(0,4), m=+t.slice(5,7)-1, C=()=>sb.schema('camp');
+  const mons=[]; for(let i=3;i>=0;i--){ const d=new Date(Date.UTC(y,m-i,1)); mons.push({k:d.toISOString().slice(0,7),y:d.getUTCFullYear(),m:d.getUTCMonth()}); }
+  const from=mons[0].k+'-01', multi=mons[0].y!==mons[3].y;
+  const [pages,daily,posts]=await Promise.all([
+    C().from('social_pages').select('id,network'),
+    dkPaged(()=>C().from('social_page_daily').select('page_id,day,viewers,views,new_follows,unfollows,engagements,page_visits,video_views').gte('day',from).order('day').order('page_id')),
+    dkPaged(()=>C().from('social_posts').select('id,network,kind,created_time,views,plays,video_views,reach,interactions,shares,video_total_time_ms,follows').gte('created_time',from).order('created_time').order('id'))]);
+  if(pages.error) throw pages.error; if(dkStale(seq)) return;
+  const net={}; (pages.data||[]).forEach(p=>{ net[p.id]=p.network; });
+  const blank=()=>({days:0,reach:0,views:0,nf:0,uf:0,eng:0,pv:0,vv:0,pub:0,plays:0,watch:0,shares:0,fol:0,preach:0,pviews:0,pinter:0});
+  const A={facebook:{},instagram:{}}; mons.forEach(o=>{ A.facebook[o.k]=blank(); A.instagram[o.k]=blank(); });
+  daily.forEach(d=>{ const n=net[d.page_id], o=A[n]&&A[n][String(d.day).slice(0,7)]; if(!o) return;
+    o.days++; o.reach+=dkNum(d.viewers); o.views+=dkNum(d.views); o.nf+=dkNum(d.new_follows); o.uf+=dkNum(d.unfollows); o.eng+=dkNum(d.engagements); o.pv+=dkNum(d.page_visits); o.vv+=dkNum(d.video_views); });
+  posts.forEach(r=>{ const o=A[r.network]&&A[r.network][String(r.created_time).slice(0,7)]; if(!o) return;
+    o.pub++; o.shares+=dkNum(r.shares); o.preach+=dkNum(r.reach); o.pviews+=dkNum(r.views)||dkNum(r.plays)||dkNum(r.video_views); o.pinter+=dkNum(r.interactions);
+    if(r.kind==='reel'){ o.plays+=dkNum(r.views)||dkNum(r.plays)||dkNum(r.video_views); o.watch+=dkNum(r.video_total_time_ms); o.fol+=dkNum(r.follows); } });
+  const tab=DK.social.tab==='instagram'?'instagram':'facebook', fb=tab==='facebook';
+  const cell=(o,i)=>{ const pg=o.days>0, ig=!fb;
+    return [ fb?(pg?dkN(o.reach):dkDash):dkN(o.preach), fb?(pg?dkN(o.views):dkDash):dkN(o.pviews), fb&&pg?dkN(o.nf-o.uf):dkDash, fb?(pg?dkN(o.eng):dkDash):dkN(o.pinter),
+      fb&&pg?dkN(o.pv):dkDash, fb&&pg?dkN(o.vv):dkDash, dkN(o.pub), dkN(o.plays), dkWatch(o.watch), dkN(o.shares), fb?dkN(o.fol):dkDash ][i]; };
+  const head=['']; mons.forEach(o=>head.push(DK_MON[o.m]+(multi?" '"+String(o.y).slice(2):'')));
+  const rows=DK_SOC_ROWS.map((nm,i)=>dkTr([nm].concat(mons.map(o=>cell(A[tab][o.k],i)))));
+  const tabs='<div class="dk-tabs"><button class="'+(fb?'':'on')+'" onclick="dkSocTab(\'instagram\')">Instagram</button><button class="'+(fb?'on':'')+'" onclick="dkSocTab(\'facebook\')">Facebook</button></div>';
+  const hint=fb
+    ?'Facebook Page. Reach = Meta\'s daily Page Viewers added up day by day (a person seen on two days counts twice). Net follows = new follows minus unfollows. Published, Plays, Watch time, Shares and Follows from reels come from the posts and reels created in that month. '+DK_MON[mons[3].m]+' is the month so far.'
+    :'Instagram. Only posts and reels are collected for Instagram (no account-level daily figures), so Reach, Views and Engagement are added up from the posts and reels created in that month, and Net follows, Page visits and Video views show a dash. Instagram gives no watch time or follows for reels. '+DK_MON[mons[3].m]+' is the month so far.';
+  dkBody(tabs+'<div class="dk-c" style="padding:6px 8px">'+dkTbl(head,rows,'dk-soc')+'</div><div class="dk-hint">'+hint+' Source: Posts &amp; Reels.</div>');
+}
+window.dkSocTab=function(t){ DK.social.tab=t; dkOpen('social',true); };
