@@ -19191,8 +19191,47 @@ function cmrRows(d){
   if(CMR.sub==='fv') return (d.fv||[]).map(function(r){ return {date:r.date, client:cmrTitle(r.client), sub:r.co?cmrTitle(r.co):'', phone:r.phone,
     project:cmrTitle(r.project), flat:[r.tower?String(r.tower).replace(/^block\s*/i,''):'',r.unit].filter(Boolean).join('-'), booking_no:r.booking_no}; });
   return (d.form||[]).map(function(r){ return {date:r.date, client:r.client?cmrTitle(r.client):'', phone:r.phone, project:r.project||'',
-    flat:[r.block,r.flat].filter(Boolean).join('-'), exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read}; });
+    flat:[r.block,r.flat].filter(Boolean).join('-'), exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read, id:r.case_id, file:r.file||'', cs:r.cs||null}; });
 }
+/* COST SHEET BESIDE EACH LEAD (7 Dec 2026: "every lead er pase oi lead er cost sheet attach chai"). The Booking Form PDF
+   carries the cost sheet; the booking audit has already read it (line items, totals, which page). The cell shows the
+   cost sheet's grand total; a click opens the sheet as read, with a button that opens the form's own PDF at that page. */
+function cmrInr(v){ return v==null||v===''||isNaN(+v)?'':'\u20b9'+inrGroup(String(Math.round(+v))); }
+function cmrCsCell(r){
+  if(r.cs&&r.cs.total) return '<button type="button" class="cmr-cs" onclick="cmrCost('+(+r.id)+')" title="Open the cost sheet"><i class="fa-solid fa-file-invoice"></i> '+cmrInr(r.cs.total)+'</button>';
+  if(r.file) return '<button type="button" class="cmr-cs ghost" onclick="cmrCostPdf('+(+r.id)+')" title="The cost sheet has not been read - open the Booking Form"><i class="fa-solid fa-file-pdf"></i> Open form</button>';
+  return CMR_NA;
+}
+function cmrFormRow(id){ const d=CMR.cache[CMR.month]||{}; return (d.form||[]).find(function(f){ return +f.case_id===+id; }); }
+window.cmrCost=function(id){
+  const f=cmrFormRow(id); if(!f||!f.cs) return;
+  const cs=f.cs, items=cs.items||[];
+  const vd=String(cs.verdict||''), vcls=/^ok|good/i.test(vd)?'ok':vd?'chk':'wait';
+  const rowsH=items.map(function(it){ const k=String(it.k||'').toUpperCase(), strong=k==='SUBTOTAL'||k==='TOTAL';
+    return '<tr'+(strong?' class="cmr-cs-sub"':'')+'><td>'+esc(it.l||'')+'</td><td class="cmr-mono" style="text-align:right">'+(it.a==null?'':cmrInr(it.a))+'</td></tr>'; }).join('');
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-file-invoice"></i> Cost sheet - '+esc(f.client?cmrTitle(f.client):'NA')+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+    +'<div class="modal-body">'
+      +'<div class="cmr-s" style="margin-bottom:8px">'+esc([f.project,[f.block,f.flat].filter(Boolean).join('-'),f.lead_id?'Lead '+f.lead_id:''].filter(Boolean).join(' \u00b7 '))+'</div>'
+      +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><b style="font-size:20px">'+cmrInr(cs.total)+'</b>'
+        +'<span class="cmr-s">'+esc((cs.basis?cs.basis+' \u00b7 ':'')+(cs.which||''))+'</span>'
+        +(vd?'<span class="cmr-b '+vcls+'">'+esc(vd)+'</span>':'')+'</div>'
+      +(cs.reason?'<div class="cmr-s" style="margin-bottom:10px">'+esc(cs.reason)+'</div>':'')
+      +(rowsH?'<div style="overflow:auto;max-height:55vh"><table class="cmr-t"><thead><tr><th>Charge</th><th style="text-align:right">Amount</th></tr></thead><tbody>'+rowsH+'</tbody></table></div>'
+             :'<div class="cmr-s">No line items were read from this cost sheet.</div>')
+      +'<div class="cmr-s" style="margin-top:10px">As read from the Booking Form by the booking audit - open the form to see the signed sheet itself.</div>'
+    +'</div>'
+    +'<div class="modal-foot">'+(f.file?'<button class="btn btn-primary" onclick="cmrCostPdf('+(+id)+')"><i class="fa-solid fa-file-pdf"></i> Open cost sheet in form'+(cs.page?' (page '+cs.page+')':'')+'</button>':'')
+      +'<button class="btn" onclick="closeModal()">Close</button></div>','lg');
+};
+window.cmrCostPdf=async function(id){
+  const f=cmrFormRow(id); if(!f||!f.file) return;
+  const tab=openPendingTab();
+  const url=await s3SignedUrl(f.file);
+  if(!url){ try{ tab&&tab.close(); }catch(_e){} toast('Could not open the Booking Form just now','err'); return; }
+  const go=url+(f.cs&&f.cs.page?'#page='+f.cs.page:'');
+  if(tab&&!tab.closed){ try{ tab.location.href=go; return; }catch(_e){} }
+  window.open(go,'_blank');
+};
 function cmrPaint(){
   const wrap=$('cmrWrap'); const d=CMR.cache[CMR.month]; if(!wrap||!d) return;
   const prev=CMR.cache[cmrShift(CMR.month,-1)]||{};
@@ -19222,12 +19261,12 @@ function cmrPaint(){
   const ek=Object.keys(execs).sort(function(a,b){ return execs[b]-execs[a]||(a==='NA')-(b==='NA')||a.localeCompare(b); }), emax=Math.max.apply(null,ek.map(function(k){ return execs[k]; }).concat([1]));
   const badge=function(r){ if(!r.read) return '<span class="cmr-b wait">Not read yet</span>';
     if(r.check==='Good') return '<span class="cmr-b ok">All OK</span>'; if(r.check) return '<span class="cmr-b chk">Needs check</span>'; return CMR_NA; };
-  const head=fv?['Date','Client','Project','Flat','Booking No.']:['Date','Client','Project','Flat','Site executive','Lead ID','Form check'];
+  const head=fv?['Date','Client','Project','Flat','Booking No.']:['Date','Client','Project','Flat','Site executive','Lead ID','Cost sheet','Form check'];
   const body=rows.map(function(r){
     const client='<b>'+(r.client?esc(r.client):'NA')+'</b>'+(r.sub?'<div class="cmr-s">'+esc(r.sub)+'</div>':'')+(r.phone?'<div class="cmr-s">'+esc(r.phone)+'</div>':'');
     return '<tr><td class="cmr-d">'+esc(cmrDay(r.date))+'</td><td>'+client+'</td><td>'+(r.project?esc(r.project):CMR_NA)+'</td><td>'+(r.flat?esc(r.flat):CMR_NA)+'</td>'
       +(fv?'<td class="cmr-mono">'+(r.booking_no?esc(r.booking_no):CMR_NA)+'</td>'
-          :'<td>'+(r.exec?esc(r.exec):CMR_NA)+'</td><td class="cmr-mono">'+(r.lead?esc(r.lead):CMR_NA)+'</td><td>'+badge(r)+'</td>')+'</tr>'; }).join('');
+          :'<td>'+(r.exec?esc(r.exec):CMR_NA)+'</td><td class="cmr-mono">'+(r.lead?esc(r.lead):CMR_NA)+'</td><td>'+cmrCsCell(r)+'</td><td>'+badge(r)+'</td>')+'</tr>'; }).join('');
   wrap.innerHTML='<div class="cmr-top"><div class="cq-tabs" style="margin:0">'
       +[['crm','CRM'],['fv','FarVision']].map(function(x){ return '<button type="button" class="'+(x[0]===CMR.sub?'on':'')+'" onclick="cmrSub(\''+x[0]+'\')">'+x[1]+'</button>'; }).join('')+'</div>'
     +'<div class="cmr-nav"><button type="button" onclick="cmrMonth(-1)" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button><b>'+esc(cmrMonLabel(CMR.month))+'</b>'
@@ -19263,9 +19302,9 @@ window.cmrExcel=async function(){
   const fv=CMR.sub==='fv';
   const rows=cmrRows(d).filter(function(r){ return (CMR.proj==='all'||cmrKey(r.project)===CMR.proj)&&(fv||CMR.exec==='all'||(r.exec||'NA')===CMR.exec)
     &&(!CMR.q.trim()||[r.client,r.sub,r.phone,r.project,r.flat,r.exec,r.lead,r.booking_no].join(' ').toLowerCase().indexOf(CMR.q.trim().toLowerCase())>=0); });
-  const head=fv?['Date','Client','Co-applicant','Phone','Project','Flat','Booking No.']:['Date','Client','Phone','Project','Flat','Site executive','Lead ID','Form check'];
+  const head=fv?['Date','Client','Co-applicant','Phone','Project','Flat','Booking No.']:['Date','Client','Phone','Project','Flat','Site executive','Lead ID','Cost sheet total','Form check'];
   const data=rows.map(function(r){ return fv?[r.date,r.client,r.sub,r.phone||'',r.project,r.flat,r.booking_no||'']
-    :[r.date,r.client||'NA',r.phone||'',r.project||'NA',r.flat||'NA',r.exec||'NA',r.lead||'NA',!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
+    :[r.date,r.client||'NA',r.phone||'',r.project||'NA',r.flat||'NA',r.exec||'NA',r.lead||'NA',r.cs&&r.cs.total?Math.round(+r.cs.total):'NA',!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
   const name='Booked Leads - '+(fv?'FarVision':'CRM')+' - '+cmrMonLabel(CMR.month);
   if(await usbLoadXlsx()){
     const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Booked Leads');
@@ -19301,6 +19340,8 @@ const CMR_CSS='<style>'
   +'.cmr-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.cmr-bar input{max-width:320px}'
   +'.cmr-t{width:100%;border-collapse:collapse;font-size:13px}.cmr-t th{position:sticky;top:0;background:#f8fafc;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--slate);padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}'
   +'.cmr-t td{padding:10px 12px;border-bottom:1px solid #eef1f4;vertical-align:middle}.cmr-t tr:hover td{background:#f8fafc}'
+  +'.cmr-cs{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg-card,#fff);color:var(--brand);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}'
+  +'.cmr-cs:hover{background:#f1f5f9}.cmr-cs.ghost{color:var(--slate);font-weight:600}.cmr-cs-sub td{font-weight:700;background:#f8fafc}'
   +'.cmr-d{white-space:nowrap;font-weight:600}.cmr-s{font-size:11.5px;color:var(--slate)}.cmr-mono{font-variant-numeric:tabular-nums}'
   +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}'
   +'@media(max-width:1000px){.cmr-sum,.cmr-sum.fv{grid-template-columns:minmax(0,1fr)}.cmr-sum>div+div{border-left:0;border-top:1px solid var(--line)}}'
