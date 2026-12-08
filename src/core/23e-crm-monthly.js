@@ -54,16 +54,33 @@ async function cmrLoad(){
 function cmrRows(d){
   if(CMR.sub==='fv') return (d.fv||[]).map(function(r){ return {date:r.date, client:cmrTitle(r.client), sub:r.co?cmrTitle(r.co):'', phone:r.phone,
     project:cmrTitle(r.project), flat:[r.tower?String(r.tower).replace(/^block\s*/i,''):'',r.unit].filter(Boolean).join('-'), booking_no:r.booking_no}; });
-  /* 8 Dec 2026: a form for a client + project already filed earlier in the month is marked "Duplicate?" (the same booking
-     filed twice, Ids 57 and 58 on 7 Dec); a form the reader gave up on says "Read failed", not "Not read yet". */
-  const seen={};
-  return (d.form||[]).map(function(r){
-    const row={date:r.date, client:r.client?cmrTitle(r.client):'', phone:r.phone, project:r.project||'',
+  /* 8 Dec 2026: a form the reader gave up on says "Read failed", not "Not read yet". */
+  /* ONE BOOKING, ONE COUNT (8 Dec 2026: "kichu muchbena ... ami sudhu chai jno counting problem na hoi monthly report a").
+     Nothing is deleted: when the same booking was filed more than once (same client and project, and no two different
+     flats), the copy with the most in it - a cost sheet, then a flat, then a good reading, then the latest - is the one
+     counted and shown in full, any of its empty columns filled from the other copies; the other copies stay in the list,
+     faded, marked "Copy of Id N", and are not counted. */
+  const rows=(d.form||[]).map(function(r){
+    return {date:r.date, client:r.client?cmrTitle(r.client):'', phone:r.phone, project:r.project||'',
       flat:[r.block,r.flat].filter(Boolean).join('-'), exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read, audit:r.audit||'',
-      id:r.case_id, file:r.file||'', cs:r.cs||null};
-    const k=row.client?(cmrKey(row.client)+'|'+cmrKey(row.project)):'';
-    if(k){ if(seen[k]) row.dupOf=seen[k]; else seen[k]=r.case_no||r.case_id; }
-    return row; });
+      id:r.case_id, no:r.case_no||r.case_id, file:r.file||'', cs:r.cs||null}; });
+  const score=function(x){ return (x.cs&&x.cs.total?8:0)+(x.flat?4:0)+(x.read&&x.audit!=='failed'?2:0); };
+  const groups=[];
+  rows.forEach(function(x){
+    if(!x.client) return;
+    const k=cmrKey(x.client)+'|'+cmrKey(x.project);
+    const g=groups.find(function(g){ return g.k===k&&(!x.flat||!g.flat||cmrKey(g.flat)===cmrKey(x.flat)); });
+    if(g){ g.m.push(x); if(!g.flat&&x.flat) g.flat=x.flat; } else groups.push({k:k, flat:x.flat, m:[x]});
+  });
+  groups.forEach(function(g){
+    if(g.m.length<2) return;
+    const main=g.m.slice().sort(function(a,b){ return score(b)-score(a)||(+b.no)-(+a.no); })[0];
+    g.m.forEach(function(x){ if(x===main) return; x.dupOf=main.no;
+      ['phone','flat','exec','lead'].forEach(function(f){ if(!main[f]&&x[f]) main[f]=x[f]; });
+      if(!main.cs&&x.cs) main.cs=x.cs; });
+    main.copies=g.m.length-1;
+  });
+  return rows;
 }
 /* COST SHEET BESIDE EACH LEAD (7 Dec 2026: "every lead er pase oi lead er cost sheet attach chai"). The Booking Form PDF
    carries the cost sheet; the booking audit has already read it (line items, totals, which page). The cell shows the
@@ -108,17 +125,18 @@ function cmrPaint(){
   const wrap=$('cmrWrap'); const d=CMR.cache[CMR.month]; if(!wrap||!d) return;
   const prev=CMR.cache[cmrShift(CMR.month,-1)]||{};
   const fv=CMR.sub==='fv';
-  const all=cmrRows(d), allPrev=cmrRows(prev);
+  const allRows=cmrRows(d), all=allRows.filter(function(r){ return !r.dupOf; }), allPrev=cmrRows(prev).filter(function(r){ return !r.dupOf; });
   // projects of this month, with the CRM's own Booked count matched by name on the CRM tab
   const projs={}; all.forEach(function(r){ const k=cmrKey(r.project)||'na'; (projs[k]=projs[k]||{name:r.project||'NA',n:0,crm:0}).n++; });
   if(!fv) (d.crm||[]).forEach(function(c){ const k=cmrKey(c.project)||'na'; (projs[k]=projs[k]||{name:c.project,n:0,crm:0}).crm+=c.bk; });
   const crmTotal=(d.crm||[]).reduce(function(a,c){ return a+c.bk; },0);
   if(CMR.proj!=='all'&&!projs[CMR.proj]) CMR.proj='all';
   const inProj=all.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; });
+  const listed=allRows.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; });
   const execs={}; if(!fv) inProj.forEach(function(r){ const k=r.exec||'NA'; execs[k]=(execs[k]||0)+1; });
   if(CMR.exec!=='all'&&!execs[CMR.exec]) CMR.exec='all';
   const q=CMR.q.trim().toLowerCase();
-  const rows=inProj.filter(function(r){
+  const rows=(fv?inProj:listed).filter(function(r){
     if(!fv&&CMR.exec!=='all'&&(r.exec||'NA')!==CMR.exec) return false;
     if(!q) return true;
     return [r.client,r.sub,r.phone,r.project,r.flat,r.exec,r.lead,r.booking_no].join(' ').toLowerCase().indexOf(q)>=0; });
@@ -132,13 +150,14 @@ function cmrPaint(){
     +(crm!=null?'<em>'+crm+'</em>':'')+'</button>'; };
   const ek=Object.keys(execs).sort(function(a,b){ return execs[b]-execs[a]||(a==='NA')-(b==='NA')||a.localeCompare(b); }), emax=Math.max.apply(null,ek.map(function(k){ return execs[k]; }).concat([1]));
   const badge=function(r){
-    const dup=r.dupOf?' <span class="cmr-b chk" title="The same client and project were already filed this month (Id '+esc(String(r.dupOf))+')">Duplicate?</span>':'';
+    if(r.dupOf) return '<span class="cmr-b wait" title="The same booking filed again - not counted; Id '+esc(String(r.dupOf))+' is the one counted">Copy of Id '+esc(String(r.dupOf))+'</span>';
+    const dup=r.copies?' <span class="cmr-b wait" title="This booking was filed '+(r.copies+1)+' times; counted once, empty columns filled from the other filings">+'+r.copies+' cop'+(r.copies>1?'ies':'y')+'</span>':'';
     if(!r.read||r.audit==='failed') return (r.audit==='failed'?'<span class="cmr-b bad" title="The booking audit could not read this form">Read failed</span>':'<span class="cmr-b wait">Not read yet</span>')+dup;
     if(r.check==='Good') return '<span class="cmr-b ok">All OK</span>'+dup; if(r.check) return '<span class="cmr-b chk">Needs check</span>'+dup; return CMR_NA+dup; };
   const head=fv?['Date','Client','Project','Flat','Booking No.']:['Date','Client','Project','Flat','Site executive','Lead ID','Cost sheet','Form check'];
   const body=rows.map(function(r){
     const client='<b>'+(r.client?esc(r.client):'NA')+'</b>'+(r.sub?'<div class="cmr-s">'+esc(r.sub)+'</div>':'')+(r.phone?'<div class="cmr-s">'+esc(r.phone)+'</div>':'');
-    return '<tr><td class="cmr-d">'+esc(cmrDay(r.date))+'</td><td>'+client+'</td><td>'+(r.project?esc(r.project):CMR_NA)+'</td><td>'+(r.flat?esc(r.flat):CMR_NA)+'</td>'
+    return '<tr'+(r.dupOf?' class="cmr-copy"':'')+'><td class="cmr-d">'+esc(cmrDay(r.date))+'</td><td>'+client+'</td><td>'+(r.project?esc(r.project):CMR_NA)+'</td><td>'+(r.flat?esc(r.flat):CMR_NA)+'</td>'
       +(fv?'<td class="cmr-mono">'+(r.booking_no?esc(r.booking_no):CMR_NA)+'</td>'
           :'<td>'+(r.exec?esc(r.exec):CMR_NA)+'</td><td class="cmr-mono">'+(r.lead?esc(r.lead):CMR_NA)+'</td><td>'+cmrCsCell(r)+'</td><td>'+badge(r)+'</td>')+'</tr>'; }).join('');
   wrap.innerHTML='<div class="cmr-top"><div class="cq-tabs" style="margin:0">'
@@ -158,7 +177,7 @@ function cmrPaint(){
           +'<i style="width:'+Math.round(execs[k]/emax*100)+'%"></i><b>'+execs[k]+'</b></div>'; }).join(''):'<div class="cmr-s">Nothing this month</div>')+'</div>')
     +'</div>'
     +'<div class="card" style="padding:0;margin-top:14px"><div class="cmr-bar"><input id="cmrQ" class="input" placeholder="Search client, flat, phone'+(fv?', booking no.':', lead ID')+'" value="'+esc(CMR.q)+'" oninput="cmrSearch(this.value)">'
-      +'<span class="cmr-s">'+rows.length+' of '+nf+'</span></div>'
+      +'<span class="cmr-s">'+rows.filter(function(r){ return !r.dupOf; }).length+' of '+nf+(fv?'':(listed.length>all.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; }).length?' \u00b7 copies shown faded, not counted':''))+'</span></div>'
       +'<div style="overflow:auto"><table class="cmr-t"><thead><tr>'+head.map(function(h){ return '<th>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
       +(body||'<tr><td colspan="'+head.length+'" style="text-align:center;color:var(--slate);padding:24px">No Booked Leads'+(q?' match the search':' this month')+'</td></tr>')+'</tbody></table></div></div>'
     +'<div style="font-size:12px;color:var(--slate);margin-top:10px;line-height:1.5">'
@@ -174,11 +193,11 @@ window.cmrSearch=function(v){ CMR.q=v; clearTimeout(window._cmrT); window._cmrT=
 window.cmrExcel=async function(){
   const d=CMR.cache[CMR.month]; if(!d) return;
   const fv=CMR.sub==='fv';
-  const rows=cmrRows(d).filter(function(r){ return (CMR.proj==='all'||cmrKey(r.project)===CMR.proj)&&(fv||CMR.exec==='all'||(r.exec||'NA')===CMR.exec)
+  const rows=cmrRows(d).filter(function(r){ return !r.dupOf&&(CMR.proj==='all'||cmrKey(r.project)===CMR.proj)&&(fv||CMR.exec==='all'||(r.exec||'NA')===CMR.exec)
     &&(!CMR.q.trim()||[r.client,r.sub,r.phone,r.project,r.flat,r.exec,r.lead,r.booking_no].join(' ').toLowerCase().indexOf(CMR.q.trim().toLowerCase())>=0); });
   const head=fv?['Date','Client','Co-applicant','Phone','Project','Flat','Booking No.']:['Date','Client','Phone','Project','Flat','Site executive','Lead ID','Cost sheet total','Form check'];
   const data=rows.map(function(r){ return fv?[r.date,r.client,r.sub,r.phone||'',r.project,r.flat,r.booking_no||'']
-    :[r.date,r.client||'NA',r.phone||'',r.project||'NA',r.flat||'NA',r.exec||'NA',r.lead||'NA',r.cs&&r.cs.total?Math.round(+r.cs.total):'NA',!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
+    :[r.date,r.client||'NA',r.phone||'',r.project||'NA',r.flat||'NA',r.exec||'NA',r.lead||'NA',r.cs&&r.cs.total?Math.round(+r.cs.total):'NA',r.audit==='failed'?'Read failed':!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
   const name='Booked Leads - '+(fv?'FarVision':'CRM')+' - '+cmrMonLabel(CMR.month);
   if(await usbLoadXlsx()){
     const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Booked Leads');
@@ -217,6 +236,6 @@ const CMR_CSS='<style>'
   +'.cmr-cs{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg-card,#fff);color:var(--brand);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}'
   +'.cmr-cs:hover{background:#f1f5f9}.cmr-cs.ghost{color:var(--slate);font-weight:600}.cmr-cs-sub td{font-weight:700;background:#f8fafc}'
   +'.cmr-d{white-space:nowrap;font-weight:600}.cmr-s{font-size:11.5px;color:var(--slate)}.cmr-mono{font-variant-numeric:tabular-nums}'
-  +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}.cmr-b.bad{background:#fee2e2;color:#991b1b}'
+  +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}.cmr-b.bad{background:#fee2e2;color:#991b1b}.cmr-copy td{opacity:.5}'
   +'@media(max-width:1000px){.cmr-sum,.cmr-sum.fv{grid-template-columns:minmax(0,1fr)}.cmr-sum>div+div{border-left:0;border-top:1px solid var(--line)}}'
   +'</style>';
