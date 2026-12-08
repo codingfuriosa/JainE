@@ -977,12 +977,10 @@ async function launchOfferCheck(db: DB, followUpId: number, openaiKey: string, q
 }
 
 /* ------------------------------------------------- DREAM WORLD CITY SPOT-BOOKING OFFER CHECK
-   Dream World City only. The one call that is judged is the one in which a LEVEL 1 pre-sales caller
-   moved the lead from In Follow Up to Qualified: on that recording the caller MUST pitch the
-   spot-booking offer. "Moved" = this follow-up's CRM status is Qualified and the lead's previous
-   follow-up (same order as priorCallsFor / lead_level_progress_v: communication_time nulls first,
-   then follow_up_id) was In Follow Up. Read from acc.crm_followups directly, not the materialized
-   view, so a brand-new call is never missed. Level 1 = anyone on acc.crm_presales_personnel except
+   Dream World City only. A call is judged when it was made by a LEVEL 1 pre-sales caller AND the
+   CRM status of that follow-up is Qualified (whatever the status was before): on that recording the
+   caller MUST pitch the spot-booking offer. The previous follow-up's status is still recorded in the
+   check for reference only. Level 1 = anyone on acc.crm_presales_personnel except
    the Level 2 callers and mgr.presales (keep SPOT_LEVEL2_EMAILS in step with TRC_LEVEL2_EMAILS in
    src/core/35-transcription-lead-story.js). Every other DWC call is Not Applicable with no model
    call; other projects are left untouched (null). Runs after the main QA is saved, so it can never
@@ -993,8 +991,8 @@ const isDwc = (bu: unknown) => /world\s*city/i.test(String(bu ?? ""));
 const normStatus = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 const SPOT_BOOKING_PROMPT = `You review one sales call of Jain Group (real estate, Kolkata) for the project Dream World City
 (ready to move, Pailan / Joka, 1BHK / 2BHK / 3BHK flats). The Agent is a Level 1 pre-sales caller, and
-on THIS call the Agent moved the lead from "In Follow Up" to "Qualified". Company rule: on the call that
-qualifies a Dream World City lead, the Agent MUST pitch the SPOT BOOKING OFFER - a customer who books on
+this call is logged in the CRM as "Qualified". Company rule: on a Level 1 call where a Dream World City
+lead is Qualified, the Agent MUST pitch the SPOT BOOKING OFFER - a customer who books on
 the spot (for example on the day of the site visit) gets an extra benefit (free open car parking), and
 the offer is time-limited. It does NOT apply to 1BHK flats.
 Judge ONLY whether the Agent pitched this spot booking offer.
@@ -1007,7 +1005,7 @@ Reply with JSON only:
 - Fail: the spot booking offer was never mentioned, or it was misrepresented (for example offered on a
   1BHK or presented as a permanent benefit).
 - Not Applicable: ONLY when the customer is interested in a 1BHK and nothing else, where the offer does
-  not apply. Do not use it for any other reason - this call qualified the lead, so the pitch was due.
+  not apply. Do not use it for any other reason - the lead is Qualified on this call, so the pitch was due.
 Do NOT treat any specific figure or term the Agent quotes as verified or as a failure: judge the pitch,
 not the number. Base the status only on what the transcript shows was said. Do not give credit for
 anything not said.`;
@@ -1040,7 +1038,7 @@ async function spotBookingCheck(db: DB, followUpId: number, openaiKey: string, q
     .filter((r: any) => { const a = ms(r.communication_time); return a !== curT ? a < curT : Number(r.follow_up_id) < followUpId; })
     .sort((x: any, y: any) => (ms(y.communication_time) - ms(x.communication_time)) || (Number(y.follow_up_id) - Number(x.follow_up_id)))[0] as any;
   const prevStatus = prev?.status ?? null;
-  const qualifiedHere = normStatus(fu.status) === "qualified" && normStatus(prevStatus) === "in follow up";
+  const qualifiedHere = normStatus(fu.status) === "qualified";
 
   const base = { level: level || null, personnel_email: email || null,
                  prev_status: prevStatus, crm_status: fu.status ?? null, qualified_on_this_call: qualifiedHere };
@@ -1048,18 +1046,18 @@ async function spotBookingCheck(db: DB, followUpId: number, openaiKey: string, q
   if (level !== 1) {
     check = { ...base, status: "Not Applicable",
       notes: level === 2
-        ? `This call was made by a Level 2 caller (${fu.personnel_name || email}) - the spot-booking offer is only checked on Level 1 calls that qualify a lead.`
-        : `This call was not made by a Level 1 pre-sales caller (${fu.personnel_name || email || "no caller recorded"}) - the spot-booking offer is only checked on Level 1 calls that qualify a lead.` };
+        ? `This call was made by a Level 2 caller (${fu.personnel_name || email}) - the spot-booking offer is only checked on Level 1 calls where the lead is Qualified.`
+        : `This call was not made by a Level 1 pre-sales caller (${fu.personnel_name || email || "no caller recorded"}) - the spot-booking offer is only checked on Level 1 calls where the lead is Qualified.` };
   } else if (!qualifiedHere) {
     check = { ...base, status: "Not Applicable",
-      notes: `This call did not move the lead from In Follow Up to Qualified (CRM: ${prevStatus || "no earlier call"} -> ${fu.status || "-"}) - the spot-booking offer is only checked on the call that qualifies the lead.` };
+      notes: `The CRM status on this call is ${fu.status || "not recorded"}, not Qualified - the spot-booking offer is only checked on Level 1 calls where the lead is Qualified.` };
   } else {
     const { data: tr } = await db.schema("acc").from("call_transcripts")
       .select("status, transcript_text").eq("recording_url", fu.recording_url).maybeSingle();
     if (!tr || tr.status !== "completed" || !tr.transcript_text) return null; // judged once a transcript exists
     if (!openaiKey) throw new Error("CHATGPT_API_KEY is not set");
     const raw = await callOpenAiQa(openaiKey, qaModel, SPOT_BOOKING_PROMPT,
-      `Lead: ${fu.lead_id} - project Dream World City - Level 1 caller ${fu.personnel_name || email} - CRM status moved In Follow Up -> Qualified on this call\n\nTRANSCRIPT:\n${tr.transcript_text}`);
+      `Lead: ${fu.lead_id} - project Dream World City - Level 1 caller ${fu.personnel_name || email} - CRM status on this call: Qualified\n\nTRANSCRIPT:\n${tr.transcript_text}`);
     const p = parseModelJson(raw);
     const s = String(p?.status || "").trim().toLowerCase().replace(/[^a-z]/g, "");
     const label = s === "pass" ? "Pass" : s === "partial" ? "Partial" : s === "fail" ? "Fail"
