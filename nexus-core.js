@@ -19197,15 +19197,26 @@ function cmrRows(d){
      flats), the copy with the most in it - a cost sheet, then a flat, then a good reading, then the latest - is the one
      counted and shown in full, any of its empty columns filled from the other copies; the other copies stay in the list,
      faded, marked "Copy of Id N", and are not counted. */
+  /* CRM FIRST (8 Dec 2026: "sept oct nov er booking data CRM theke nao ... onno kothao theke keno niccho?"). Each row is
+     now one of the CRM's own booked leads for the month, dated by the CRM's booked-on day, named and placed as the CRM
+     has them; its Booking Form is attached by Lead ID (flat, cost sheet, check) and the form's own name shows under it
+     when it differs. A lead with no form says "No Booking Form". Forms of the month that no CRM booked lead points to
+     come last, marked "Not booked in CRM", and are not counted. */
   const rows=(d.form||[]).map(function(r){
-    return {date:r.date, client:r.client?cmrTitle(r.client):'', phone:r.phone, project:r.project||'',
-      flat:[r.block,r.flat].filter(Boolean).join('-'), exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read, audit:r.audit||'',
-      id:r.case_id, no:r.case_no||r.case_id, file:r.file||'', cs:r.cs||null}; });
+    const client=r.client?cmrTitle(r.client):'', fc=r.form_client?cmrTitle(r.form_client):'';
+    const bare=function(s){ return cmrKey(String(s).replace(/^\s*(mrs|mr|ms|miss|dr|smt|shri|sri|md)\b\.?\s*/i,'')); };
+    // CRM first, then the Booking Form, then FarVision (8 Dec 2026: "1st priority thakbe CRM data then booking form and then farvision")
+    const vc=r.fv_client?cmrTitle(r.fv_client):'';
+    const sub=fc&&bare(fc)!==bare(client)?'Form: '+fc:(!fc&&vc&&bare(vc)!==bare(client)?'FarVision: '+vc:'');
+    return {date:r.date, client:client, sub:sub, phone:r.phone, project:r.project||'',
+      flat:[r.block,r.flat].filter(Boolean).join('-'), flatFv:r.flat_from==='farvision', fv:r.fv||null, exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read, audit:r.audit||'',
+      id:r.case_id, no:r.case_no||r.case_id, file:r.file||'', cs:r.cs||null,
+      nocrm:r.in_crm===false, hasForm:r.has_form!==false, formClient:fc}; });
   const score=function(x){ return (x.cs&&x.cs.total?8:0)+(x.flat?4:0)+(x.read&&x.audit!=='failed'?2:0); };
   const groups=[];
   rows.forEach(function(x){
-    if(!x.client) return;
-    const k=cmrKey(x.client)+'|'+cmrKey(x.project);
+    if(!x.client||!x.hasForm) return;
+    const k=x.lead?'L'+x.lead:cmrKey(x.client)+'|'+cmrKey(x.project);
     const g=groups.find(function(g){ return g.k===k&&(!x.flat||!g.flat||cmrKey(g.flat)===cmrKey(x.flat)); });
     if(g){ g.m.push(x); if(!g.flat&&x.flat) g.flat=x.flat; } else groups.push({k:k, flat:x.flat, m:[x]});
   });
@@ -19225,6 +19236,8 @@ function cmrRows(d){
 function cmrInr(v){ return v==null||v===''||isNaN(+v)?'':'\u20b9'+inrGroup(String(Math.round(+v))); }
 function cmrCsCell(r){
   if(r.cs&&r.cs.total) return '<button type="button" class="cmr-cs" onclick="cmrCost('+(+r.id)+')" title="Open the cost sheet"><i class="fa-solid fa-file-invoice"></i> '+cmrInr(r.cs.total)+'</button>';
+  // no cost sheet read from a Booking Form: FarVision's agreement value, marked as such
+  if(r.fv&&r.fv.value&&!r.file) return '<span class="cmr-mono" title="No Booking Form cost sheet - agreement value from FarVision'+(r.fv.booking_no?' ('+esc(r.fv.booking_no)+')':'')+'">'+cmrInr(r.fv.value)+' <span class="cmr-fvt">FarVision</span></span>';
   if(r.file) return '<button type="button" class="cmr-cs ghost" onclick="cmrCostPdf('+(+r.id)+')" title="The cost sheet has not been read - open the Booking Form"><i class="fa-solid fa-file-pdf"></i> Open form</button>';
   return CMR_NA;
 }
@@ -19263,14 +19276,16 @@ function cmrPaint(){
   const prev=CMR.cache[cmrShift(CMR.month,-1)]||{};
   const fv=CMR.sub==='fv';
   const allRows=cmrRows(d), all=allRows.filter(function(r){ return !r.dupOf; }), allPrev=cmrRows(prev).filter(function(r){ return !r.dupOf; });
+  // on the CRM tab "Forms" counts Booking Forms (one per booking), including forms not booked in the CRM
+  const isForm=function(r){ return fv||r.hasForm!==false; };
   // projects of this month, with the CRM's own Booked count matched by name on the CRM tab
-  const projs={}; all.forEach(function(r){ const k=cmrKey(r.project)||'na'; (projs[k]=projs[k]||{name:r.project||'NA',n:0,crm:0}).n++; });
+  const projs={}; all.forEach(function(r){ const k=cmrKey(r.project)||'na'; const p=(projs[k]=projs[k]||{name:r.project||'NA',n:0,crm:0}); if(isForm(r)) p.n++; });
   if(!fv) (d.crm||[]).forEach(function(c){ const k=cmrKey(c.project)||'na'; (projs[k]=projs[k]||{name:c.project,n:0,crm:0}).crm+=c.bk; });
   const crmTotal=(d.crm||[]).reduce(function(a,c){ return a+c.bk; },0);
   if(CMR.proj!=='all'&&!projs[CMR.proj]) CMR.proj='all';
   const inProj=all.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; });
   const listed=allRows.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; });
-  const execs={}; if(!fv) inProj.forEach(function(r){ const k=r.exec||'NA'; execs[k]=(execs[k]||0)+1; });
+  const execs={}; if(!fv) inProj.forEach(function(r){ if(r.nocrm) return; const k=r.exec||'NA'; execs[k]=(execs[k]||0)+1; });
   if(CMR.exec!=='all'&&!execs[CMR.exec]) CMR.exec='all';
   const q=CMR.q.trim().toLowerCase();
   const rows=(fv?inProj:listed).filter(function(r){
@@ -19280,7 +19295,7 @@ function cmrPaint(){
   /* 7 Dec 2026: on the CRM tab the headline is the CRM's own Booked count (the Source Wise Leads Expandable report for the
      whole month, camp.crm_source_monthly) - the number the CRM report shows; the Booking Form entries are listed below it. */
   const crmOf=function(x){ return (x.crm||[]).reduce(function(a,c){ return a+(CMR.proj==='all'||cmrKey(c.project)===CMR.proj?c.bk:0); },0); };
-  const nf=inProj.length, nfp=allPrev.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; }).length;
+  const nf=inProj.filter(isForm).length, nfp=allPrev.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; }).length;
   const n=fv?nf:crmOf(d), np=fv?nfp:crmOf(prev), diff=n-np;
   const pk=Object.keys(projs).sort(function(a,b){ return (fv?0:projs[b].crm-projs[a].crm)||(projs[b].n-projs[a].n)||(projs[b].crm-projs[a].crm)||projs[a].name.localeCompare(projs[b].name); });
   const chip=function(k,num,label,crm){ return '<button type="button" class="cmr-chip'+(CMR.proj===k?' on':'')+'" onclick="cmrProj(\''+k+'\')"><b>'+num+'</b><span>'+esc(label)+'</span>'
@@ -19288,13 +19303,15 @@ function cmrPaint(){
   const ek=Object.keys(execs).sort(function(a,b){ return execs[b]-execs[a]||(a==='NA')-(b==='NA')||a.localeCompare(b); }), emax=Math.max.apply(null,ek.map(function(k){ return execs[k]; }).concat([1]));
   const badge=function(r){
     if(r.dupOf) return '<span class="cmr-b wait" title="The same booking filed again - not counted; Id '+esc(String(r.dupOf))+' is the one counted">Copy of Id '+esc(String(r.dupOf))+'</span>';
+    if(r.nocrm) return '<span class="cmr-b bad" title="No booked lead in the CRM points to this Booking Form - not counted. Mark it Booked in the CRM (or fix the name / phone there) and it joins the list.">Not booked in CRM</span>';
+    if(r.hasForm===false) return '<span class="cmr-b wait" title="Booked in the CRM, but no Booking Form carries this Lead ID yet">No Booking Form</span>';
     const dup=r.copies?' <span class="cmr-b wait" title="This booking was filed '+(r.copies+1)+' times; counted once, empty columns filled from the other filings">+'+r.copies+' cop'+(r.copies>1?'ies':'y')+'</span>':'';
     if(!r.read||r.audit==='failed') return (r.audit==='failed'?'<span class="cmr-b bad" title="The booking audit could not read this form">Read failed</span>':'<span class="cmr-b wait">Not read yet</span>')+dup;
     if(r.check==='Good') return '<span class="cmr-b ok">All OK</span>'+dup; if(r.check) return '<span class="cmr-b chk">Needs check</span>'+dup; return CMR_NA+dup; };
   const head=fv?['Date','Client','Project','Flat','Booking No.']:['Date','Client','Project','Flat','Site executive','Lead ID','Cost sheet','Form check'];
   const body=rows.map(function(r){
     const client='<b>'+(r.client?esc(r.client):'NA')+'</b>'+(r.sub?'<div class="cmr-s">'+esc(r.sub)+'</div>':'')+(r.phone?'<div class="cmr-s">'+esc(r.phone)+'</div>':'');
-    return '<tr'+(r.dupOf?' class="cmr-copy"':'')+'><td class="cmr-d">'+esc(cmrDay(r.date))+'</td><td>'+client+'</td><td>'+(r.project?esc(r.project):CMR_NA)+'</td><td>'+(r.flat?esc(r.flat):CMR_NA)+'</td>'
+    return '<tr'+(r.dupOf||r.nocrm?' class="cmr-copy"':'')+'><td class="cmr-d">'+esc(cmrDay(r.date))+'</td><td>'+client+'</td><td>'+(r.project?esc(r.project):CMR_NA)+'</td><td>'+(r.flat?esc(r.flat)+(r.flatFv?' <span class="cmr-fvt" title="Not on the Booking Form - from FarVision">FarVision</span>':''):CMR_NA)+'</td>'
       +(fv?'<td class="cmr-mono">'+(r.booking_no?esc(r.booking_no):CMR_NA)+'</td>'
           :'<td>'+(r.exec?esc(r.exec):CMR_NA)+'</td><td class="cmr-mono">'+(r.lead?esc(r.lead):CMR_NA)+'</td><td>'+cmrCsCell(r)+'</td><td>'+badge(r)+'</td>')+'</tr>'; }).join('');
   wrap.innerHTML='<div class="cmr-top"><div class="cq-tabs" style="margin:0">'
@@ -19307,19 +19324,25 @@ function cmrPaint(){
         +'<div class="cmr-vs '+(diff>0?'up':diff<0?'dn':'')+'">'+(diff>0?'+':'')+diff+' vs '+esc(cmrMonLabel(cmrShift(CMR.month,-1),true))+'</div>'
         +(fv?'<div class="cmr-src">As booked in FarVision</div>':'<div class="cmr-src">As per CRM (Source Wise report) · Booking Forms received '+nf+'</div>')+'</div>'
       +'<div class="cmr-proj"><div class="cmr-l">By project (tap to filter)</div><div class="cmr-chips">'
-        +(fv?chip('all',all.length,'All projects',null):chip('all',crmTotal,'All projects','Forms '+all.length))
+        +(fv?chip('all',all.length,'All projects',null):chip('all',crmTotal,'All projects','Forms '+all.filter(isForm).length))
         +pk.map(function(k){ return fv?chip(k,projs[k].n,projs[k].name,null):chip(k,projs[k].crm,projs[k].name,'Forms '+projs[k].n); }).join('')+'</div></div>'
       +(fv?'':'<div class="cmr-ex"><div class="cmr-l">By site executive (tap to filter)</div>'
         +(ek.length?ek.map(function(k){ return '<div class="cmr-er'+(CMR.exec===k?' on':'')+'" onclick="cmrExec(\''+esc(k).replace(/'/g,"\\'")+'\')"><span title="'+esc(k)+'">'+esc(k)+'</span>'
           +'<i style="width:'+Math.round(execs[k]/emax*100)+'%"></i><b>'+execs[k]+'</b></div>'; }).join(''):'<div class="cmr-s">Nothing this month</div>')+'</div>')
     +'</div>'
     +'<div class="card" style="padding:0;margin-top:14px"><div class="cmr-bar"><input id="cmrQ" class="input" placeholder="Search client, flat, phone'+(fv?', booking no.':', lead ID')+'" value="'+esc(CMR.q)+'" oninput="cmrSearch(this.value)">'
-      +'<span class="cmr-s">'+rows.filter(function(r){ return !r.dupOf; }).length+' of '+nf+(fv?'':(listed.length>all.filter(function(r){ return CMR.proj==='all'||cmrKey(r.project)===CMR.proj; }).length?' \u00b7 copies shown faded, not counted':''))+'</span></div>'
+      +'<span class="cmr-s">'+(fv?rows.length+' of '+nf
+        :rows.filter(function(r){ return !r.dupOf&&!r.nocrm; }).length+' CRM bookings'
+          +(rows.some(function(r){ return r.dupOf||r.nocrm; })?' \u00b7 faded rows are the same booking filed again, not counted':''))+'</span></div>'
       +'<div style="overflow:auto"><table class="cmr-t"><thead><tr>'+head.map(function(h){ return '<th>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
       +(body||'<tr><td colspan="'+head.length+'" style="text-align:center;color:var(--slate);padding:24px">No Booked Leads'+(q?' match the search':' this month')+'</td></tr>')+'</tbody></table></div></div>'
+    // Booking Forms of the month that no CRM booked lead points to: not in the list, not counted - named here so they get fixed in the CRM
+    +(fv?'':(function(){ const u=(d.unbooked||[]).filter(function(x){ return CMR.proj==='all'||cmrKey(x.project)===CMR.proj; });
+      return u.length?'<div class="card cmr-unb"><b>'+u.length+' Booking Form'+(u.length>1?'s':'')+' this month not booked in the CRM</b> - not in the list above, not counted. Mark '+(u.length>1?'them':'it')+' Booked in the CRM (or fix the Lead ID / name there) and '+(u.length>1?'they join':'it joins')+' the list within the hour:'
+        +u.map(function(x){ return '<div>• '+esc(x.client?cmrTitle(x.client):'NA')+' · '+esc(cmrDay(x.date))+(x.project?' · '+esc(x.project):'')+(x.flat?' · '+esc(x.flat):'')+(x.lead_on_form?' · Lead ID on form '+esc(String(x.lead_on_form))+' (not Booked in CRM)':'')+' · Id '+esc(String(x.case_no||x.case_id))+'</div>'; }).join('')+'</div>':''; })())
     +'<div style="font-size:12px;color:var(--slate);margin-top:10px;line-height:1.5">'
       +(fv?'Every booking FarVision holds, by its booking date (FarVision is read every night). FarVision does not record the site executive.'
-          :'Every Booking Form entry, by the booking date on the form. Phone and Lead ID come from the matching CRM lead; site executive is the CRM\'s Sales Executive on that lead where the CRM records one - otherwise NA. The big number and each project\'s number are the CRM\'s own Booked count for the month, all sources (the Source Wise Leads Expandable report, re-read every night); "Forms" is how many Booking Forms came in.')+'</div>';
+          :'Only the leads the CRM shows as Booked this month, by the CRM\'s booking date, name and project (the CRM is re-read every hour). Each column is taken from the CRM first, then the lead\'s Booking Form (attached by Lead ID: flat, cost sheet, form check - the name on the form shows under the CRM name when it differs), then FarVision where the form has nothing (marked "FarVision"). Site executive is the CRM\'s Sales Executive on that lead where the CRM records one - otherwise NA. The big number and each project\'s number are the CRM\'s Booked count (Source Wise report); "Forms" is how many of these bookings have a Booking Form.')+'</div>';
 }
 window.cmrSub=function(s){ CMR.sub=s; CMR.proj='all'; CMR.exec='all'; CMR.q=''; cmrPaint(); };
 window.cmrMonth=function(n){ const m=cmrShift(CMR.month,n); if(m>cmrMonthNow()) return; CMR.month=m; CMR.exec='all'; cmrLoad(); };
@@ -19330,11 +19353,14 @@ window.cmrSearch=function(v){ CMR.q=v; clearTimeout(window._cmrT); window._cmrT=
 window.cmrExcel=async function(){
   const d=CMR.cache[CMR.month]; if(!d) return;
   const fv=CMR.sub==='fv';
-  const rows=cmrRows(d).filter(function(r){ return !r.dupOf&&(CMR.proj==='all'||cmrKey(r.project)===CMR.proj)&&(fv||CMR.exec==='all'||(r.exec||'NA')===CMR.exec)
+  const rows=cmrRows(d).filter(function(r){ return !r.dupOf&&!r.nocrm&&(CMR.proj==='all'||cmrKey(r.project)===CMR.proj)&&(fv||CMR.exec==='all'||(r.exec||'NA')===CMR.exec)
     &&(!CMR.q.trim()||[r.client,r.sub,r.phone,r.project,r.flat,r.exec,r.lead,r.booking_no].join(' ').toLowerCase().indexOf(CMR.q.trim().toLowerCase())>=0); });
-  const head=fv?['Date','Client','Co-applicant','Phone','Project','Flat','Booking No.']:['Date','Client','Phone','Project','Flat','Site executive','Lead ID','Cost sheet total','Form check'];
+  // CRM tab: the CRM's booked leads only (copies and forms not booked in the CRM are left out), so the row count is the CRM's
+  const head=fv?['Date','Client','Co-applicant','Phone','Project','Flat','Booking No.']:['Date','Client','Name on Booking Form','Phone','Project','Flat','Site executive','Lead ID','Cost sheet total','FarVision booking no.','FarVision value','Form check'];
   const data=rows.map(function(r){ return fv?[r.date,r.client,r.sub,r.phone||'',r.project,r.flat,r.booking_no||'']
-    :[r.date,r.client||'NA',r.phone||'',r.project||'NA',r.flat||'NA',r.exec||'NA',r.lead||'NA',r.cs&&r.cs.total?Math.round(+r.cs.total):'NA',r.audit==='failed'?'Read failed':!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
+    :[r.date,r.client||'NA',r.hasForm===false?'No Booking Form':(r.formClient||r.client||'NA'),r.phone||'',r.project||'NA',r.flat?r.flat+(r.flatFv?' (FarVision)':''):'NA',r.exec||'NA',r.lead||'NA',r.cs&&r.cs.total?Math.round(+r.cs.total):'NA',
+      r.fv&&r.fv.booking_no?r.fv.booking_no:'NA',r.fv&&r.fv.value?Math.round(+r.fv.value):'NA',
+      r.hasForm===false?'No Booking Form':r.audit==='failed'?'Read failed':!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
   const name='Booked Leads - '+(fv?'FarVision':'CRM')+' - '+cmrMonLabel(CMR.month);
   if(await usbLoadXlsx()){
     const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Booked Leads');
@@ -19373,6 +19399,8 @@ const CMR_CSS='<style>'
   +'.cmr-cs{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg-card,#fff);color:var(--brand);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}'
   +'.cmr-cs:hover{background:#f1f5f9}.cmr-cs.ghost{color:var(--slate);font-weight:600}.cmr-cs-sub td{font-weight:700;background:#f8fafc}'
   +'.cmr-d{white-space:nowrap;font-weight:600}.cmr-s{font-size:11.5px;color:var(--slate)}.cmr-mono{font-variant-numeric:tabular-nums}'
+  +'.cmr-fvt{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.2px;padding:1px 5px;border-radius:5px;background:#f1f5f9;color:#64748b;vertical-align:1px}'
+  +'.cmr-unb{margin-top:12px;padding:12px 14px;font-size:12.5px;line-height:1.6}.cmr-unb b{color:#991b1b}'
   +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}.cmr-b.bad{background:#fee2e2;color:#991b1b}.cmr-copy td{opacity:.5}'
   +'@media(max-width:1000px){.cmr-sum,.cmr-sum.fv{grid-template-columns:minmax(0,1fr)}.cmr-sum>div+div{border-left:0;border-top:1px solid var(--line)}}'
   +'</style>';
