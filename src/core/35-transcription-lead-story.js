@@ -117,17 +117,19 @@ function trcQaTableHtml(r,m){
     topics.push({topic:'Launch offer status',status:status,score:null,
       why:join([lo.notes||fallback,lo.evidence?'"'+lo.evidence+'"':null])});
   }
-  /* Dream World City ONLY: did a Level 1 pre-sales caller pitch the spot-booking offer on this call
-     (crm-snapshot-qa spotBookingCheck)? Every DWC call carries the point; Level 2 and other callers
-     are Not Applicable. Other projects never show it. */
+  /* Dream World City ONLY: on the call where a Level 1 pre-sales caller moved the lead from In Follow
+     Up to Qualified, was the spot-booking offer pitched (crm-snapshot-qa spotBookingCheck)? Every DWC
+     call carries the point; every other call is Not Applicable. Other projects never show it. */
   if(/world\s*city/i.test(String(r.business_unit_name||''))){
     const sbk=r.spot_booking_check||{};
     const l1=trcNotConnectedLevel(r.personnel_email)===1;
-    const status=r.spot_booking_status||(l1?(r.qa_id?'Not checked yet':'Not assessed yet'):'Not Applicable');
+    const qual=l1&&String(r.crm_status||'')==='Qualified'&&String(r.prev_status||'')==='In Follow Up';
+    const status=r.spot_booking_status||(qual?'Not checked yet':'Not Applicable');
     const fallback=r.spot_booking_status?null
-      :l1?'Level 1 call - the spot-booking offer check has not run on this call yet.'
-      :'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the spot-booking offer pitch is only checked for Level 1 callers.';
-    topics.push({topic:'Spot booking offer pitched (Level 1)',status:status,score:null,
+      :qual?'Level 1 call that qualified the lead - the spot-booking offer check has not run on this call yet.'
+      :!l1?'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the spot-booking offer is only checked on Level 1 calls that qualify a lead.'
+      :'This call did not move the lead from In Follow Up to Qualified - the spot-booking offer is only checked on that call.';
+    topics.push({topic:'Spot booking offer on qualifying call (Level 1)',status:status,score:null,
       why:join([sbk.notes||fallback,sbk.evidence?'"'+sbk.evidence+'"':null])});
   }
   if(Array.isArray(r.agent_qa)){

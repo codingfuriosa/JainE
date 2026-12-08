@@ -991,7 +991,8 @@ function trcLaunchOfferPass(r){
 /* DREAM WORLD CITY SPOT BOOKING FILTER (8 Dec 2026). Same pattern as the launch-offer filter above:
    spot_booking_status lives only on acc.followup_qa, so it is read in one small query over the date
    range and kept beside TRC_ROWS. Only Dream World City calls carry a verdict (crm-snapshot-qa
-   spotBookingCheck): Level 1 callers are judged, every other caller is Not Applicable. */
+   spotBookingCheck): only a Level 1 caller's call that moved the lead from In Follow Up to Qualified
+   is judged - the offer must be pitched on that recording; every other call is Not Applicable. */
 let TRC_SB_MAP=null, TRC_SB_RANGE=null;
 async function trcEnsureSpotBooking(force){
   const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
@@ -999,7 +1000,7 @@ async function trcEnsureSpotBooking(force){
   try{
     const data=await trcReadAll(function(){
       let q=sb.schema('acc').from('followup_qa')
-        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level')
+        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level,sb_qual:spot_booking_check->>qualified_on_this_call')
         .not('spot_booking_status','is',null).order('follow_up_id',{ascending:false});
       if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
       if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
@@ -1013,15 +1014,23 @@ async function trcEnsureSpotBooking(force){
   }
 }
 function trcIsDwc(r){return /world\s*city/i.test(String((r&&r.business_unit_name)||''));}
-/* Level 1 = every caller except Level 2 and mgr.presales - trcNotConnectedLevel, the same split. */
+/* Level 1 = every caller except Level 2 and mgr.presales - trcNotConnectedLevel, the same split.
+   A qualifying call = this call's CRM status is Qualified and the one before it was In Follow Up; the
+   check's own verdict says so once it has run, the row's prev_status/crm_status until then. */
+function trcSpotBookingQualifying(r,sbr){
+  if(trcNotConnectedLevel(r.personnel_email)!==1)return false;
+  if(sbr&&sbr.sb_qual!=null)return String(sbr.sb_qual)==='true';
+  // The light list rows carry no prev_status: there, an unchecked Qualified call is shown as a candidate.
+  return String(r.crm_status||'')==='Qualified'&&(r.prev_status===undefined||String(r.prev_status||'')==='In Follow Up');
+}
 function trcSpotBookingPass(r){
   const v=TRC_F.spotBooking;
   if(!v||v==='all')return true;
   if(!trcIsDwc(r))return false;
   const sbr=(TRC_SB_MAP||{})[String(r.follow_up_id)]||null;
   const st=sbr?String(sbr.spot_booking_status||''):'';
-  if(v==='L1')return trcNotConnectedLevel(r.personnel_email)===1;
-  if(v==='NONE')return trcNotConnectedLevel(r.personnel_email)===1&&!st;
+  if(v==='L1')return trcSpotBookingQualifying(r,sbr);
+  if(v==='NONE')return trcSpotBookingQualifying(r,sbr)&&!st;
   return st===v;
 }
 async function trcEnsureQaFieldsMerged(){
@@ -1903,14 +1912,14 @@ function trcFilterBar(all){
       +opt('Not Applicable','Launch offer: Not Applicable',TRC_F.launchOffer)
       +opt('NONE','Launch offer: Not yet assessed',TRC_F.launchOffer)
     +'</select>'
-    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. Whether a Level 1 caller pitched the spot-booking offer on the call; Level 2 and other callers are Not Applicable">'
+    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. On the call where a Level 1 caller moved the lead from In Follow Up to Qualified, the spot-booking offer must be pitched; every other call is Not Applicable">'
       +opt('all','DWC spot booking: all',TRC_F.spotBooking)
-      +opt('L1','DWC: Level 1 calls',TRC_F.spotBooking)
+      +opt('L1','DWC: Level 1 qualifying calls',TRC_F.spotBooking)
       +opt('Pass','Spot booking: Pass',TRC_F.spotBooking)
       +opt('Partial','Spot booking: Partial',TRC_F.spotBooking)
       +opt('Fail','Spot booking: Fail',TRC_F.spotBooking)
       +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
-      +opt('NONE','Spot booking: Not yet assessed (Level 1)',TRC_F.spotBooking)
+      +opt('NONE','Spot booking: Not yet assessed (qualifying)',TRC_F.spotBooking)
     +'</select>'
     +'<input id="trcQ" placeholder="Search lead ID, name, personnel or follow-up ID…" value="'+esc(TRC_F.q||'')+'" oninput="trcSet(\'q\',this.value)" style="padding:6px 10px;min-width:250px">'
     +'<div class="grow"></div>'
