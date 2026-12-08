@@ -434,7 +434,7 @@ const PAGE_EXTRA_SCRIPT={tasks:'accountability.js',inspection:'insp-items.js',po
    postsales.js?v=20261214 from its own script tag - a DIFFERENT url, a different cached file.
    Two people on the same build could see two different apps, which is exactly what "for some
    it is still the same" was. Both spellings are bumped together from now on. */
-const PAGE_SCRIPT_VERSION={'accountability.js':'c3482c2ad7','insp-items.js':'7b022b36bf','postsales.js':'751e4040e1','scheduling.js':'724e365b36','accounts.js':'c69fd87dca','accounts-bank.js':'d127977980','accounts-books.js':'9a7060ae47','purchase.js':'de3d9e4107','purchase-indent.js':'c9c138b6fd','purchase-rfq.js':'3e159eff0a','purchase-po.js':'7896a91708','purchase-stores.js':'7ed802f801','purchase-reports.js':'7636d57fc8','engineering.js':'5e87aed3fd','engineering-boq.js':'87be928a08','engineering-wo.js':'3e075d95c5','engineering-amend.js':'2de7a60e3a','engineering-ra.js':'4b0d9a0c71','engineering-ret.js':'f956c58ac6'};
+const PAGE_SCRIPT_VERSION={'accountability.js':'0a5ea1e9a8','insp-items.js':'7b022b36bf','postsales.js':'751e4040e1','scheduling.js':'724e365b36','accounts.js':'c69fd87dca','accounts-bank.js':'d127977980','accounts-books.js':'9a7060ae47','purchase.js':'de3d9e4107','purchase-indent.js':'c9c138b6fd','purchase-rfq.js':'3e159eff0a','purchase-po.js':'7896a91708','purchase-stores.js':'7ed802f801','purchase-reports.js':'7636d57fc8','engineering.js':'5e87aed3fd','engineering-boq.js':'87be928a08','engineering-wo.js':'3e075d95c5','engineering-amend.js':'2de7a60e3a','engineering-ra.js':'4b0d9a0c71','engineering-ret.js':'f956c58ac6'};
 /* Where module scripts are loaded from. '' in the readable nexus-core.js; the build sets it to 'min/'
    in the copy the pages actually load (min/nexus-core.js), so that copy pulls in the shrunk module
    files beside it. See tools/build.mjs. */
@@ -19190,8 +19190,16 @@ async function cmrLoad(){
 function cmrRows(d){
   if(CMR.sub==='fv') return (d.fv||[]).map(function(r){ return {date:r.date, client:cmrTitle(r.client), sub:r.co?cmrTitle(r.co):'', phone:r.phone,
     project:cmrTitle(r.project), flat:[r.tower?String(r.tower).replace(/^block\s*/i,''):'',r.unit].filter(Boolean).join('-'), booking_no:r.booking_no}; });
-  return (d.form||[]).map(function(r){ return {date:r.date, client:r.client?cmrTitle(r.client):'', phone:r.phone, project:r.project||'',
-    flat:[r.block,r.flat].filter(Boolean).join('-'), exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read, id:r.case_id, file:r.file||'', cs:r.cs||null}; });
+  /* 8 Dec 2026: a form for a client + project already filed earlier in the month is marked "Duplicate?" (the same booking
+     filed twice, Ids 57 and 58 on 7 Dec); a form the reader gave up on says "Read failed", not "Not read yet". */
+  const seen={};
+  return (d.form||[]).map(function(r){
+    const row={date:r.date, client:r.client?cmrTitle(r.client):'', phone:r.phone, project:r.project||'',
+      flat:[r.block,r.flat].filter(Boolean).join('-'), exec:r.site_exec||'', lead:r.lead_id||'', check:r.check, read:r.read, audit:r.audit||'',
+      id:r.case_id, file:r.file||'', cs:r.cs||null};
+    const k=row.client?(cmrKey(row.client)+'|'+cmrKey(row.project)):'';
+    if(k){ if(seen[k]) row.dupOf=seen[k]; else seen[k]=r.case_no||r.case_id; }
+    return row; });
 }
 /* COST SHEET BESIDE EACH LEAD (7 Dec 2026: "every lead er pase oi lead er cost sheet attach chai"). The Booking Form PDF
    carries the cost sheet; the booking audit has already read it (line items, totals, which page). The cell shows the
@@ -19259,8 +19267,10 @@ function cmrPaint(){
   const chip=function(k,num,label,crm){ return '<button type="button" class="cmr-chip'+(CMR.proj===k?' on':'')+'" onclick="cmrProj(\''+k+'\')"><b>'+num+'</b><span>'+esc(label)+'</span>'
     +(crm!=null?'<em>'+crm+'</em>':'')+'</button>'; };
   const ek=Object.keys(execs).sort(function(a,b){ return execs[b]-execs[a]||(a==='NA')-(b==='NA')||a.localeCompare(b); }), emax=Math.max.apply(null,ek.map(function(k){ return execs[k]; }).concat([1]));
-  const badge=function(r){ if(!r.read) return '<span class="cmr-b wait">Not read yet</span>';
-    if(r.check==='Good') return '<span class="cmr-b ok">All OK</span>'; if(r.check) return '<span class="cmr-b chk">Needs check</span>'; return CMR_NA; };
+  const badge=function(r){
+    const dup=r.dupOf?' <span class="cmr-b chk" title="The same client and project were already filed this month (Id '+esc(String(r.dupOf))+')">Duplicate?</span>':'';
+    if(!r.read||r.audit==='failed') return (r.audit==='failed'?'<span class="cmr-b bad" title="The booking audit could not read this form">Read failed</span>':'<span class="cmr-b wait">Not read yet</span>')+dup;
+    if(r.check==='Good') return '<span class="cmr-b ok">All OK</span>'+dup; if(r.check) return '<span class="cmr-b chk">Needs check</span>'+dup; return CMR_NA+dup; };
   const head=fv?['Date','Client','Project','Flat','Booking No.']:['Date','Client','Project','Flat','Site executive','Lead ID','Cost sheet','Form check'];
   const body=rows.map(function(r){
     const client='<b>'+(r.client?esc(r.client):'NA')+'</b>'+(r.sub?'<div class="cmr-s">'+esc(r.sub)+'</div>':'')+(r.phone?'<div class="cmr-s">'+esc(r.phone)+'</div>':'');
@@ -19343,7 +19353,7 @@ const CMR_CSS='<style>'
   +'.cmr-cs{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg-card,#fff);color:var(--brand);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}'
   +'.cmr-cs:hover{background:#f1f5f9}.cmr-cs.ghost{color:var(--slate);font-weight:600}.cmr-cs-sub td{font-weight:700;background:#f8fafc}'
   +'.cmr-d{white-space:nowrap;font-weight:600}.cmr-s{font-size:11.5px;color:var(--slate)}.cmr-mono{font-variant-numeric:tabular-nums}'
-  +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}'
+  +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}.cmr-b.bad{background:#fee2e2;color:#991b1b}'
   +'@media(max-width:1000px){.cmr-sum,.cmr-sum.fv{grid-template-columns:minmax(0,1fr)}.cmr-sum>div+div{border-left:0;border-top:1px solid var(--line)}}'
   +'</style>';
 /* ============================ POST SALES — ADHOC bulk replace ============================

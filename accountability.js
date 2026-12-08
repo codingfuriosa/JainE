@@ -9970,7 +9970,44 @@
   }
   // Marks a row as a variant's: the coloured border alone (24 Oct 2026 - no label pill in the row).
   function wfVariantColor(flow, key){ const v=wfVariantOf(flow,key); return v?(v.color||'#7c3aed'):''; }
+  /* NO DOUBLE FILING (8 Dec 2026: "booking form 1bar submit korar por submit button jeno 15-20sec er jonno disable hye
+     jai. double submit atkanor jonno"). The same Booking Form went in twice 2.5 minutes apart (Ids 57 and 58, 7 Dec):
+     the card that says it was filed closes on its own and the person filed it again. Two guards:
+     - while a filing is running, and for 20 seconds after it is created, the file chooser does not open again; and
+     - a file whose name matches one filed in this workflow in the last 3 days is asked about first ("already filed as
+       Id 57 at 12:49 - file it again?"), so a second filing has to be meant. */
+  const WF_QA_BUSY={};
+  const WF_QA_COOL_MS=20000;
+  function wfQaBase(path){
+    // s3:portal/.../flow-events/41/<ms>_<5 chars>_<safe name>  ->  the safe name, lower case
+    const b=String(path||'').split('/').pop()||'';
+    return b.replace(/^\d{10,}_[a-z0-9]{1,8}_/i,'').toLowerCase();
+  }
+  async function wfQaAlreadyFiled(flowId, files){
+    try{
+      const want={}; files.forEach(function(f){ want[s3SafeName(f.name).toLowerCase()]=f.name; });
+      const since=new Date(Date.now()-3*864e5).toISOString();
+      const {data,error}=await ACC().from('flow_cases').select('id,case_no,jaine_id,created_at,created_by,trigger_details')
+        .eq('flow_id',flowId).gte('created_at',since).order('created_at',{ascending:false}).limit(300);
+      if(error||!Array.isArray(data)) return null;
+      for(const c of data){
+        const det=Array.isArray(c.trigger_details)?c.trigger_details:[];
+        for(const d of det){
+          const paths=String((d&&d.value)||'').split(WF_ATT_SEP);
+          for(const pth of paths){ const b=wfQaBase(pth); if(b&&want[b]) return {name:want[b], id:(c.jaine_id!=null?c.jaine_id:c.case_no), at:c.created_at, by:c.created_by||''}; }
+        }
+      }
+    }catch(_e){}
+    return null;   // could not ask - do not stand in the way
+  }
   window.wfQuickAttach=function(flowId){
+    const N=window._wfNoun||{one:'instance',lc:'instance'};
+    const busy=WF_QA_BUSY[flowId];
+    if(busy&&Date.now()<busy.until){
+      toast(busy.id?('This '+N.lc+' was just filed (Id '+busy.id+'). Please wait '+Math.max(1,Math.ceil((busy.until-Date.now())/1000))+' seconds before filing another.')
+                   :('The last '+N.lc+' is still being filed - please wait for it to finish.'),'warn');
+      return;
+    }
     const inp=document.createElement('input');
     inp.type='file'; inp.multiple=true;
     inp.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
@@ -10038,6 +10075,16 @@
   }
   async function wfQuickAttachSubmit(flowId, files){
     const N=window._wfNoun||{one:'instance',lc:'instance'};
+    if(WF_QA_BUSY[flowId]&&Date.now()<WF_QA_BUSY[flowId].until) return;
+    WF_QA_BUSY[flowId]={until:Infinity, id:''};
+    const dup=await wfQaAlreadyFiled(flowId, files);
+    if(dup){
+      const when=new Date(dup.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+      const ok=await confirmDialog('"'+dup.name+'" was already filed as Id '+dup.id+' on '+when+(dup.by?' by '+dup.by:'')
+        +'. Filing it again makes a second '+N.lc+' for the same booking. File it again anyway?',
+        {title:'Already filed?', okLabel:'File it again', danger:false, icon:'fa-copy'});
+      if(!ok){ delete WF_QA_BUSY[flowId]; return; }
+    }
     const many=(files.length>1);
     const card=wfWorkCard('Filing this '+N.lc);
     const state=files.map(function(f){ return {name:f.name, pct:0, done:false, failed:''}; });
@@ -10091,6 +10138,7 @@
     if(!paths.length){
       window.removeEventListener('beforeunload',guard);
       draw('');   // the "keep this page open" line has had its day
+      delete WF_QA_BUSY[flowId];
       card.stop('No '+N.lc+' was created',
         'None of the files reached storage, so nothing was filed — the reason is beside each one '
         +'above. Nothing was lost; choose them again once it is sorted out.');
@@ -10117,6 +10165,7 @@
       /* Inserting the case queues the reading and pokes the reader straight away (the triggers on
          flow_cases and booking_audits), so there is nothing to start from here - only to say so,
          since the person is about to press Check List and would otherwise wonder. */
+      WF_QA_BUSY[flowId]={until:Date.now()+WF_QA_COOL_MS, id:newIdText};
       card.title(newIdText?('New '+N.one+' — Id '+newIdText):(N.one+' created'));
       card.say('Reading the '+(many?'attachments':'attachment')+' now — about two and a half '
         +'minutes. You can carry on; the check list will be ready when you come back.');
@@ -10124,6 +10173,7 @@
       if(ROUTE&&ROUTE.tab==='workflow'){ renderPage(); } else { navTo('tasks/workflow/'+flowId); }
     }catch(e){
       window.removeEventListener('beforeunload',guard);
+      delete WF_QA_BUSY[flowId];
       draw('');
       /* The files ARE in storage - only the instance failed - so the message says so rather than
          leaving someone to wonder whether the scans need finding again. */
