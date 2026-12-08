@@ -38289,8 +38289,8 @@ function trcLaunchOfferPass(r){
 /* DREAM WORLD CITY SPOT BOOKING FILTER (8 Dec 2026). Same pattern as the launch-offer filter above:
    spot_booking_status lives only on acc.followup_qa, so it is read in one small query over the date
    range and kept beside TRC_ROWS. Only Dream World City calls carry a verdict (crm-snapshot-qa
-   spotBookingCheck): only a Level 1 caller's call that moved the lead from In Follow Up to Qualified
-   is judged - the offer must be pitched on that recording; every other call is Not Applicable. */
+   spotBookingCheck): a Level 1 caller's call whose CRM status is Qualified is judged - the offer must
+   be pitched on that recording; every other call is Not Applicable. */
 let TRC_SB_MAP=null, TRC_SB_RANGE=null;
 async function trcEnsureSpotBooking(force){
   const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
@@ -38313,13 +38313,12 @@ async function trcEnsureSpotBooking(force){
 }
 function trcIsDwc(r){return /world\s*city/i.test(String((r&&r.business_unit_name)||''));}
 /* Level 1 = every caller except Level 2 and mgr.presales - trcNotConnectedLevel, the same split.
-   A qualifying call = this call's CRM status is Qualified and the one before it was In Follow Up; the
-   check's own verdict says so once it has run, the row's prev_status/crm_status until then. */
+   A qualifying call = this call's CRM status is Qualified (whatever it was before); the check's own
+   verdict says so once it has run, the row's crm_status until then. */
 function trcSpotBookingQualifying(r,sbr){
   if(trcNotConnectedLevel(r.personnel_email)!==1)return false;
   if(sbr&&sbr.sb_qual!=null)return String(sbr.sb_qual)==='true';
-  // The light list rows carry no prev_status: there, an unchecked Qualified call is shown as a candidate.
-  return String(r.crm_status||'')==='Qualified'&&(r.prev_status===undefined||String(r.prev_status||'')==='In Follow Up');
+  return String(r.crm_status||'')==='Qualified';
 }
 function trcSpotBookingPass(r){
   const v=TRC_F.spotBooking;
@@ -39210,14 +39209,14 @@ function trcFilterBar(all){
       +opt('Not Applicable','Launch offer: Not Applicable',TRC_F.launchOffer)
       +opt('NONE','Launch offer: Not yet assessed',TRC_F.launchOffer)
     +'</select>'
-    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. On the call where a Level 1 caller moved the lead from In Follow Up to Qualified, the spot-booking offer must be pitched; every other call is Not Applicable">'
+    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. On a call by a Level 1 caller where the lead is Qualified, the spot-booking offer must be pitched; every other call is Not Applicable">'
       +opt('all','DWC spot booking: all',TRC_F.spotBooking)
-      +opt('L1','DWC: Level 1 qualifying calls',TRC_F.spotBooking)
+      +opt('L1','DWC: Level 1 Qualified calls',TRC_F.spotBooking)
       +opt('Pass','Spot booking: Pass',TRC_F.spotBooking)
       +opt('Partial','Spot booking: Partial',TRC_F.spotBooking)
       +opt('Fail','Spot booking: Fail',TRC_F.spotBooking)
       +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
-      +opt('NONE','Spot booking: Not yet assessed (qualifying)',TRC_F.spotBooking)
+      +opt('NONE','Spot booking: Not yet assessed (Qualified)',TRC_F.spotBooking)
     +'</select>'
     +'<input id="trcQ" placeholder="Search lead ID, name, personnel or follow-up ID…" value="'+esc(TRC_F.q||'')+'" oninput="trcSet(\'q\',this.value)" style="padding:6px 10px;min-width:250px">'
     +'<div class="grow"></div>'
@@ -39797,19 +39796,19 @@ function trcQaTableHtml(r,m){
     topics.push({topic:'Launch offer status',status:status,score:null,
       why:join([lo.notes||fallback,lo.evidence?'"'+lo.evidence+'"':null])});
   }
-  /* Dream World City ONLY: on the call where a Level 1 pre-sales caller moved the lead from In Follow
-     Up to Qualified, was the spot-booking offer pitched (crm-snapshot-qa spotBookingCheck)? Every DWC
-     call carries the point; every other call is Not Applicable. Other projects never show it. */
+  /* Dream World City ONLY: on a Level 1 pre-sales caller's call where the lead is Qualified, was the
+     spot-booking offer pitched (crm-snapshot-qa spotBookingCheck)? Every DWC call carries the point;
+     every other call is Not Applicable. Other projects never show it. */
   if(/world\s*city/i.test(String(r.business_unit_name||''))){
     const sbk=r.spot_booking_check||{};
     const l1=trcNotConnectedLevel(r.personnel_email)===1;
-    const qual=l1&&String(r.crm_status||'')==='Qualified'&&String(r.prev_status||'')==='In Follow Up';
+    const qual=l1&&String(r.crm_status||'')==='Qualified';
     const status=r.spot_booking_status||(qual?'Not checked yet':'Not Applicable');
     const fallback=r.spot_booking_status?null
-      :qual?'Level 1 call that qualified the lead - the spot-booking offer check has not run on this call yet.'
-      :!l1?'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the spot-booking offer is only checked on Level 1 calls that qualify a lead.'
-      :'This call did not move the lead from In Follow Up to Qualified - the spot-booking offer is only checked on that call.';
-    topics.push({topic:'Spot booking offer on qualifying call (Level 1)',status:status,score:null,
+      :qual?'Level 1 call where the lead is Qualified - the spot-booking offer check has not run on this call yet.'
+      :!l1?'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the spot-booking offer is only checked on Level 1 calls where the lead is Qualified.'
+      :'The CRM status on this call is '+(r.crm_status||'not recorded')+', not Qualified - the spot-booking offer is only checked on Level 1 calls where the lead is Qualified.';
+    topics.push({topic:'Spot booking offer on Qualified call (Level 1)',status:status,score:null,
       why:join([sbk.notes||fallback,sbk.evidence?'"'+sbk.evidence+'"':null])});
   }
   if(Array.isArray(r.agent_qa)){
