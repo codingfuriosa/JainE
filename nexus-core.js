@@ -434,7 +434,7 @@ const PAGE_EXTRA_SCRIPT={tasks:'accountability.js',inspection:'insp-items.js',po
    postsales.js?v=20261214 from its own script tag - a DIFFERENT url, a different cached file.
    Two people on the same build could see two different apps, which is exactly what "for some
    it is still the same" was. Both spellings are bumped together from now on. */
-const PAGE_SCRIPT_VERSION={'accountability.js':'0a5ea1e9a8','insp-items.js':'7b022b36bf','postsales.js':'0eb4494d3a','scheduling.js':'724e365b36','accounts.js':'c69fd87dca','accounts-bank.js':'d127977980','accounts-books.js':'9a7060ae47','purchase.js':'de3d9e4107','purchase-indent.js':'c9c138b6fd','purchase-rfq.js':'3e159eff0a','purchase-po.js':'7896a91708','purchase-stores.js':'7ed802f801','purchase-reports.js':'7636d57fc8','engineering.js':'5e87aed3fd','engineering-boq.js':'87be928a08','engineering-wo.js':'3e075d95c5','engineering-amend.js':'2de7a60e3a','engineering-ra.js':'4b0d9a0c71','engineering-ret.js':'f956c58ac6'};
+const PAGE_SCRIPT_VERSION={'accountability.js':'e916e62ecd','insp-items.js':'af05d4a323','postsales.js':'b7c51c6bcc','scheduling.js':'50da5d7188','accounts.js':'cc8a8c6515','accounts-bank.js':'ea9648a540','accounts-books.js':'ed0e987851','purchase.js':'8109127afb','purchase-indent.js':'f6a398b898','purchase-rfq.js':'e6b7d700d5','purchase-po.js':'7239d968b5','purchase-stores.js':'5ff625e1d0','purchase-reports.js':'62c2dbe660','engineering.js':'ded15ec2c9','engineering-boq.js':'786ffa81a5','engineering-wo.js':'3dbf851a12','engineering-amend.js':'237625a694','engineering-ra.js':'2ce94b7221','engineering-ret.js':'645ea33273'};
 /* Where module scripts are loaded from. '' in the readable nexus-core.js; the build sets it to 'min/'
    in the copy the pages actually load (min/nexus-core.js), so that copy pulls in the shrunk module
    files beside it. See tools/build.mjs. */
@@ -37522,7 +37522,8 @@ function trCacheClear(key){try{sessionStorage.removeItem(key);}catch(e){}}
    ever knowing - the rows are already in hand either way. One key per lead rather than one map:
    writing a lead must not mean re-serialising every other lead already cached. */
 // v2 (19 Nov 2026): call rows now carry lead_source_* and launch_offer_*; older cached leads lack them.
-const TRC_LEAD_CACHE_PREFIX='trc_lead2_';
+// v3 (8 Dec 2026): and spot_booking_* (Dream World City).
+const TRC_LEAD_CACHE_PREFIX='trc_lead3_';
 let TRC_LEAD_MEM=Object.create(null);
 function trcLeadCacheRead(id){
   const k=String(id);
@@ -37732,7 +37733,7 @@ function trcSortHistory(rows){
      that transition is visible - which resets TRC_F back to these same defaults and clears this same
      key, so a reload caught right after landing here restores THIS visit, not the one before it. */
 const TRC_F=(function(){
-  const fallback={from:traYesterday(),to:traYesterday(),proc:'all',match:'all',crm:'all',bu:'all',q:'',mismatch:'all',personnel:'all',fdate:'all',remarks:'all',pitch:'all',missedIn:'all',cadence:'all',promised:'all',notConn:'all',etiquette:'all',queryHandling:'all',retention:'all',lostReason:'all',launchOffer:'all',personalMobile:'all'};
+  const fallback={from:traYesterday(),to:traYesterday(),proc:'all',match:'all',crm:'all',bu:'all',q:'',mismatch:'all',personnel:'all',fdate:'all',remarks:'all',pitch:'all',missedIn:'all',cadence:'all',promised:'all',notConn:'all',etiquette:'all',queryHandling:'all',retention:'all',lostReason:'all',launchOffer:'all',spotBooking:'all',personalMobile:'all'};
   try{
     const saved=JSON.parse(sessionStorage.getItem('trc_filters_state')||'null');
     if(saved&&typeof saved==='object')return Object.assign(fallback,saved);
@@ -37752,11 +37753,11 @@ function trcResetFilters(){
   TRC_F.from=y;TRC_F.to=y;TRC_F.proc='all';TRC_F.match='all';TRC_F.mismatch='all';
   TRC_F.crm='all';TRC_F.bu='all';TRC_F.personnel='all';TRC_F.q='';
   TRC_F.fdate='all';TRC_F.remarks='all';TRC_F.pitch='all';TRC_F.missedIn='all';
-  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';
+  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';
   TRC_PAGE=0;
   TRC_ROWS=null;TRC_ROWS_RANGE=null;TRC_ROWS_ENRICHED=false;TRC_QA_MERGED_RANGE=null;
   TRC_KPI_FAST=null;TRC_KPI_FAST_RANGE=null;
-  TRC_LO_MAP=null;TRC_LO_RANGE=null;
+  TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;
   try{sessionStorage.removeItem('trc_filters_state');}catch(e){}
 }
 
@@ -38285,6 +38286,42 @@ function trcLaunchOfferPass(r){
   if(v==='NONE')return !st;
   return st===v;
 }
+/* DREAM WORLD CITY SPOT BOOKING FILTER (8 Dec 2026). Same pattern as the launch-offer filter above:
+   spot_booking_status lives only on acc.followup_qa, so it is read in one small query over the date
+   range and kept beside TRC_ROWS. Only Dream World City calls carry a verdict (crm-snapshot-qa
+   spotBookingCheck): Level 1 callers are judged, every other caller is Not Applicable. */
+let TRC_SB_MAP=null, TRC_SB_RANGE=null;
+async function trcEnsureSpotBooking(force){
+  const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
+  if(!force&&TRC_SB_MAP&&TRC_SB_RANGE===rangeKey)return;
+  try{
+    const data=await trcReadAll(function(){
+      let q=sb.schema('acc').from('followup_qa')
+        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level')
+        .not('spot_booking_status','is',null).order('follow_up_id',{ascending:false});
+      if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
+      if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
+      return q;
+    });
+    const m={};
+    (data||[]).forEach(function(r){m[String(r.follow_up_id)]=r;});
+    TRC_SB_MAP=m;TRC_SB_RANGE=rangeKey;
+  }catch(e){
+    toast('Could not load spot-booking data: '+((e&&e.message)||e),'err');
+  }
+}
+function trcIsDwc(r){return /world\s*city/i.test(String((r&&r.business_unit_name)||''));}
+/* Level 1 = every caller except Level 2 and mgr.presales - trcNotConnectedLevel, the same split. */
+function trcSpotBookingPass(r){
+  const v=TRC_F.spotBooking;
+  if(!v||v==='all')return true;
+  if(!trcIsDwc(r))return false;
+  const sbr=(TRC_SB_MAP||{})[String(r.follow_up_id)]||null;
+  const st=sbr?String(sbr.spot_booking_status||''):'';
+  if(v==='L1')return trcNotConnectedLevel(r.personnel_email)===1;
+  if(v==='NONE')return trcNotConnectedLevel(r.personnel_email)===1&&!st;
+  return st===v;
+}
 async function trcEnsureQaFieldsMerged(){
   if(TRC_ROWS_ENRICHED)return;
   const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
@@ -38478,6 +38515,7 @@ async function trcFetchBoth(){
   }
   // A restored or still-selected launch-offer filter must follow the new range (see trcEnsureLaunchOffer).
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer();
+  if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking();
 }
 
 /* Makes good on the promise above: if the lead a deep link names isn't in the date-ranged fetch at
@@ -38558,6 +38596,7 @@ function trcApply(rows,skipCards,allCalls){
       else if(String(r.personal_mobile_status||'')!==TRC_F.personalMobile)return false;
     }
     if(!trcLaunchOfferPass(r))return false;
+    if(!trcSpotBookingPass(r))return false;
     if(!skipCards){
       if(TRC_F.proc!=='all'&&trcEligBucket(r)!==TRC_F.proc)return false;
       // MATCH/MISMATCH mean "currently" (see trcCountsMatch/trcCountsMismatch) - a superseded old
@@ -39162,6 +39201,15 @@ function trcFilterBar(all){
       +opt('Not Applicable','Launch offer: Not Applicable',TRC_F.launchOffer)
       +opt('NONE','Launch offer: Not yet assessed',TRC_F.launchOffer)
     +'</select>'
+    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. Whether a Level 1 caller pitched the spot-booking offer on the call; Level 2 and other callers are Not Applicable">'
+      +opt('all','DWC spot booking: all',TRC_F.spotBooking)
+      +opt('L1','DWC: Level 1 calls',TRC_F.spotBooking)
+      +opt('Pass','Spot booking: Pass',TRC_F.spotBooking)
+      +opt('Partial','Spot booking: Partial',TRC_F.spotBooking)
+      +opt('Fail','Spot booking: Fail',TRC_F.spotBooking)
+      +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
+      +opt('NONE','Spot booking: Not yet assessed (Level 1)',TRC_F.spotBooking)
+    +'</select>'
     +'<input id="trcQ" placeholder="Search lead ID, name, personnel or follow-up ID…" value="'+esc(TRC_F.q||'')+'" oninput="trcSet(\'q\',this.value)" style="padding:6px 10px;min-width:250px">'
     +'<div class="grow"></div>'
     // Refresh now lives at the top of the page, beside the count it reloads - see trcView.
@@ -39178,13 +39226,14 @@ window.trcSet=async function(k,v){
   // light merge, no join to call_transcripts/transcription_queue needed.
   if((k==='fdate'||k==='remarks'||k==='pitch'||k==='etiquette'||k==='queryHandling'||k==='retention'||k==='lostReason'||k==='personalMobile')&&v!=='all')await trcEnsureQaFieldsMerged();
   if(k==='launchOffer'&&v!=='all')await trcEnsureLaunchOffer();
+  if(k==='spotBooking'&&v!=='all')await trcEnsureSpotBooking();
   // The search box must not lose focus on every keystroke, so text filtering repaints the table only.
   trcRender(k!=='q');
 };
 window.trcClear=async function(){
   TRC_F.proc='all';TRC_F.match='all';TRC_F.crm='all';TRC_F.bu='all';TRC_F.mismatch='all';
   TRC_F.personnel='all';TRC_F.fdate='all';TRC_F.remarks='all';TRC_F.pitch='all';TRC_F.missedIn='all';
-  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';
+  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';
   TRC_F.q='';
   // Not null/null - that was "All time". Clearing the filters resets the date range to the same
   // Previous day default the page opens with, rather than reopening that door.
@@ -39201,9 +39250,10 @@ window.trcRefresh=async function(){
   trcLeadCacheClearAll();
   // keepPage: Refresh means "get me current data for exactly what I'm looking at", not "start over" -
   // every filter in TRC_F is already untouched by this function, and the page number should be too.
-  TRC_LO_MAP=null;TRC_LO_RANGE=null;
+  TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;
   await Promise.all([trcFetch(true),trcKpiFastFetch(true)]);
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer(true);
+  if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking(true);
   trcRender(true,true);
   trcAfterListRender();
 };
@@ -39737,6 +39787,19 @@ function trcQaTableHtml(r,m){
                           :'No CRM source recorded for this lead, so it is not a Launch Offer lead - the launch-offer briefing is not checked.');
     topics.push({topic:'Launch offer status',status:status,score:null,
       why:join([lo.notes||fallback,lo.evidence?'"'+lo.evidence+'"':null])});
+  }
+  /* Dream World City ONLY: did a Level 1 pre-sales caller pitch the spot-booking offer on this call
+     (crm-snapshot-qa spotBookingCheck)? Every DWC call carries the point; Level 2 and other callers
+     are Not Applicable. Other projects never show it. */
+  if(/world\s*city/i.test(String(r.business_unit_name||''))){
+    const sbk=r.spot_booking_check||{};
+    const l1=trcNotConnectedLevel(r.personnel_email)===1;
+    const status=r.spot_booking_status||(l1?(r.qa_id?'Not checked yet':'Not assessed yet'):'Not Applicable');
+    const fallback=r.spot_booking_status?null
+      :l1?'Level 1 call - the spot-booking offer check has not run on this call yet.'
+      :'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the spot-booking offer pitch is only checked for Level 1 callers.';
+    topics.push({topic:'Spot booking offer pitched (Level 1)',status:status,score:null,
+      why:join([sbk.notes||fallback,sbk.evidence?'"'+sbk.evidence+'"':null])});
   }
   if(Array.isArray(r.agent_qa)){
     r.agent_qa.forEach(function(a){

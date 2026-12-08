@@ -976,6 +976,87 @@ async function launchOfferCheck(db: DB, followUpId: number, openaiKey: string, q
   return check;
 }
 
+/* ------------------------------------------------- DREAM WORLD CITY SPOT-BOOKING OFFER CHECK
+   Every Dream World City call carries this point. Only calls made by a LEVEL 1 pre-sales caller are
+   judged: Level 1 = anyone on acc.crm_presales_personnel except the Level 2 callers and mgr.presales
+   (the same split the Transcription page uses - keep SPOT_LEVEL2_EMAILS in step with TRC_LEVEL2_EMAILS
+   in src/core/35-transcription-lead-story.js). Any other caller's DWC call is Not Applicable with no
+   model call; calls of other projects are left untouched (null). Like the launch-offer check it runs
+   after the main QA is saved, so it can never fail or change the main assessment. */
+const SPOT_LEVEL2_EMAILS = ["jaingroupcaller9@thejaingroup.com", "jaingroupcaller6@thejaingroup.com", "jaingroupcaller8@thejaingroup.com"];
+const SPOT_EXCLUDED_EMAILS = ["mgr.presales@thejaingroup.com"];
+const isDwc = (bu: unknown) => /world\s*city/i.test(String(bu ?? ""));
+const SPOT_BOOKING_PROMPT = `You review one sales call of Jain Group (real estate, Kolkata) for the project Dream World City
+(ready to move, Pailan / Joka, 1BHK / 2BHK / 3BHK flats). The Agent is a Level 1 pre-sales caller.
+Dream World City is running a SPOT BOOKING OFFER: a customer who books on the spot (for example on the
+day of the site visit) gets an extra benefit - free open car parking - and the offer is time-limited.
+It does NOT apply to 1BHK flats. Judge ONLY whether the Agent pitched this spot booking offer.
+Reply with JSON only:
+{ "status": "Pass" | "Partial" | "Fail" | "Not Applicable", "evidence": "<short quote from the transcript, or empty>", "notes": "<one or two sentences>" }
+- Pass: the Agent clearly told the customer about the spot booking offer - that booking on the spot / at
+  the site visit gets the benefit (free parking or similar wording), ideally that it is limited - in a
+  way the customer could follow, and used it to encourage a visit or booking.
+- Partial: the offer was only hinted at or mentioned in passing (e.g. "there is an offer" with no
+  explanation, or no link to booking on the spot), or the customer was left unsure what it is.
+- Fail: there was a real sales conversation about a 2BHK / 3BHK (or an unspecified flat) at Dream World
+  City - price, visit or booking was discussed or could have been - and the Agent never pitched the spot
+  booking offer, or misrepresented it (for example offered it on a 1BHK or as a permanent benefit).
+- Not Applicable: there was no real sales conversation to pitch in (wrong number, customer busy and
+  asked to call later within the first moments, call cut off, customer flatly not interested before any
+  pitch, a pure service / existing-customer call), or the customer wants ONLY a 1BHK, where the offer
+  does not apply.
+Do NOT treat any specific figure or term the Agent quotes as verified or as a failure: judge the pitch,
+not the number. Base the status only on what the transcript shows was said. Do not give credit for
+anything not said.`;
+
+/* Returns what was stored, or null when the call is outside the audience (or has no transcript yet).
+   Throws only on a judge failure, which leaves the columns null so `spot_booking` can redo it. */
+async function spotBookingCheck(db: DB, followUpId: number, openaiKey: string, qaModel: string) {
+  const { data: fu } = await db.schema("acc").from("crm_followups")
+    .select("follow_up_id, lead_id, business_unit_name, personnel_email, personnel_name, recording_url")
+    .eq("follow_up_id", followUpId).maybeSingle();
+  if (!fu || !isDwc(fu.business_unit_name)) return null; // only Dream World City carries this QA point
+
+  const email = String(fu.personnel_email ?? "").trim().toLowerCase();
+  let level = 0;
+  if (email && !SPOT_EXCLUDED_EMAILS.includes(email)) {
+    if (SPOT_LEVEL2_EMAILS.includes(email)) level = 2;
+    else {
+      const { data: pp } = await db.schema("acc").from("crm_presales_personnel")
+        .select("email").ilike("email", email).maybeSingle();
+      if (pp) level = 1;
+    }
+  }
+
+  let check: Record<string, unknown>;
+  if (level !== 1) {
+    check = { status: "Not Applicable", level: level || null, personnel_email: email || null,
+      notes: level === 2
+        ? `This call was made by a Level 2 caller (${fu.personnel_name || email}) - the spot-booking offer pitch is only checked for Level 1 callers.`
+        : `This call was not made by a Level 1 pre-sales caller (${fu.personnel_name || email || "no caller recorded"}) - the spot-booking offer pitch is only checked for Level 1 callers.` };
+  } else {
+    const { data: tr } = await db.schema("acc").from("call_transcripts")
+      .select("status, transcript_text").eq("recording_url", fu.recording_url).maybeSingle();
+    if (!tr || tr.status !== "completed" || !tr.transcript_text) return null; // judged once a transcript exists
+    if (!openaiKey) throw new Error("CHATGPT_API_KEY is not set");
+    const raw = await callOpenAiQa(openaiKey, qaModel, SPOT_BOOKING_PROMPT,
+      `Lead: ${fu.lead_id} - project Dream World City - Level 1 caller ${fu.personnel_name || email}\n\nTRANSCRIPT:\n${tr.transcript_text}`);
+    const p = parseModelJson(raw);
+    const s = String(p?.status || "").trim().toLowerCase().replace(/[^a-z]/g, "");
+    const label = s === "pass" ? "Pass" : s === "partial" ? "Partial" : s === "fail" ? "Fail"
+      : s === "notapplicable" || s === "na" ? "Not Applicable" : null;
+    if (!label) throw new Error("the spot-booking judge returned no Pass/Partial/Fail/Not Applicable");
+    check = { status: label, evidence: p?.evidence ? String(p.evidence).slice(0, 500) : "",
+              notes: p?.notes ? String(p.notes).slice(0, 600) : "", level: 1,
+              personnel_email: email, model: qaModel };
+  }
+  const { error } = await db.schema("acc").from("followup_qa")
+    .update({ spot_booking_check: check, spot_booking_status: check.status, updated_at: nowIso() })
+    .eq("follow_up_id", followUpId);
+  if (error) throw new Error("could not save the spot-booking check: " + error.message);
+  return check;
+}
+
 async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
   const attempt = Number(item.qa_attempt_count || 0) + 1;
   const failQueue = async (msg: string) => {
@@ -1184,6 +1265,10 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
   let launchOffer: unknown = null;
   try { launchOffer = (await launchOfferCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
   catch (e) { launchOffer = "error: " + String((e as any)?.message || e).slice(0, 200); }
+  // Dream World City calls only; a failure here is left for the `spot_booking` action to redo.
+  let spotBooking: unknown = null;
+  try { spotBooking = (await spotBookingCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
+  catch (e) { spotBooking = "error: " + String((e as any)?.message || e).slice(0, 200); }
 
   await finish();
   return { follow_up_id: item.follow_up_id, phase: "qa", status: "completed", qa_id: saved.id,
@@ -1193,7 +1278,8 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
            crm_status: ctx.crm_status, ai_assessed_status: aiStatus,
            model_assessed_status: modelStatus, qualification_ratcheted: derived.ratcheted,
            status_match: derived.status_match, mismatch_type: derived.mismatch_type,
-           ...(launchOffer ? { launch_offer: launchOffer } : {}) };
+           ...(launchOffer ? { launch_offer: launchOffer } : {}),
+           ...(spotBooking ? { spot_booking: spotBooking } : {}) };
 }
 
 async function promoteRetries(db: DB) {
@@ -1567,6 +1653,34 @@ Deno.serve(async (req: Request) => {
       const results: any[] = [];
       for (const id of ids) {
         try { const c: any = await launchOfferCheck(db, id, OPENAI_KEY, qaModel);
+              results.push({ follow_up_id: id, status: c?.status ?? "out_of_scope" }); }
+        catch (e) { results.push({ follow_up_id: id, status: "error", error: String((e as any)?.message || e).slice(0, 300) }); }
+      }
+      return j({ ok: true, action, checked: results.length, results });
+    }
+
+    if (action === "spot_booking") {
+      /* Backfill / redo of the Dream World City spot-booking check on calls that already have a QA
+         result. Optional follow_up_id for one call; otherwise every DWC call still missing a verdict
+         (force: true re-judges ones already done), optionally limited to from/to call dates. */
+      if (!OPENAI_KEY) return j({ error: "CHATGPT_API_KEY is not set in Edge Function Secrets" }, 500);
+      const one = Number(body.follow_up_id || 0);
+      let ids: number[] = [];
+      if (one) ids = [one];
+      else if (Array.isArray(body.follow_up_ids)) ids = body.follow_up_ids.map(Number).filter(Boolean).slice(0, 50);
+      else {
+        let q = db.schema("acc").from("followup_qa").select("follow_up_id").ilike("business_unit_name", "%world city%");
+        if (!body.force) q = q.is("spot_booking_status", null);
+        if (body.from) q = q.gte("call_date", String(body.from));
+        if (body.to) q = q.lte("call_date", String(body.to));
+        const { data: rows, error: qErr } = await q.order("call_date", { ascending: false })
+          .limit(Math.min(Number(body.limit) || 200, 500));
+        if (qErr) return j({ error: qErr.message }, 500);
+        ids = (rows || []).map((r: any) => Number(r.follow_up_id));
+      }
+      const results: any[] = [];
+      for (const id of ids) {
+        try { const c: any = await spotBookingCheck(db, id, OPENAI_KEY, qaModel);
               results.push({ follow_up_id: id, status: c?.status ?? "out_of_scope" }); }
         catch (e) { results.push({ follow_up_id: id, status: "error", error: String((e as any)?.message || e).slice(0, 300) }); }
       }
