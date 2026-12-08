@@ -119,7 +119,7 @@ window.togglePwd=togglePwd;
 function msg(t,type){const m=$('msg');m.className='msg show '+type;m.innerHTML='<i class="fa-solid fa-'+(type==='ok'?'circle-check':'circle-exclamation')+'"></i>'+t;}
 function hideMsg(){$('msg').className='msg';}
 function qp(k){ try{ return new URLSearchParams(location.search).get(k); }catch(e){ return null; } }
-const NEXT=(qp('next')==='cpchat.html')?'cpchat.html':'index.html';
+const NEXT=(qp('next')==='cpchat.html')?'cpchat.html':(qp('next')==='desk.html')?'desk.html':'index.html';
 (async()=>{
   try{
     const {data}=await sb.auth.getSession();

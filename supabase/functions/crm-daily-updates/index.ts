@@ -34,7 +34,7 @@ const PROPS = [
   { key: "valley", label: "Valley", pid: 6, sort: 8 },
   { key: "exotica", label: "Exotica", pid: 4, sort: 9 },
   { key: "ecocity_bungalow", label: "Ecocity Bungalows", pid: 68, sort: 10 },
-  { key: "new_project", label: "New Project", pid: 171, sort: 11 },
+  { key: "new_project", label: "Ananta", pid: 171, sort: 11 },
 ];
 const COUNTED = ["Online", "Hoarding", "Other Project Campaign", "Newspaper", "Kiosk"];
 

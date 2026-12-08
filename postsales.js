@@ -3099,7 +3099,8 @@ const REPORTS=[
   ['collection','Collection Report','fa-indian-rupee-sign','Receipts for a period with mode, bank and project, totals by mode and by bank.'],
   ['demand','Demand vs Collection','fa-scale-balanced','Per milestone: invoiced, collected, balance and % collected.'],
   ['cancellation','Cancellation / Refund Register','fa-ban','Cancelled and transferred bookings with charge, waivers, refund paid and pending, and recoverable shortfall.'],
-  ['register','Sales / Booking Register','fa-file-signature','Bookings for a period with flat, applicants, rate, discount, consideration, plan, sales person and source.']
+  ['register','Sales / Booking Register','fa-file-signature','Bookings for a period with flat, applicants, rate, discount, consideration, plan, sales person and source.'],
+  ['agreement','Agreement TAT Report','fa-stopwatch','Days from booking to agreement, from Farvision: every booking with an Agreement Date, and every booking since 4 Dec 2026 - still pending ones count up day by day until the Agreement Date is put.']
 ];
 const fyStart=()=>{const d=new Date(today());const y=d.getMonth()>=3?d.getFullYear():d.getFullYear()-1;return y+'-04-01';};
 const RP={pid:null,tower:'',from:null,to:null,asOf:null,q:'',view:'grid',booking:null,cols:null,rows:null,title:'',sub:''};
@@ -3418,6 +3419,7 @@ window.psrpRender=async function(host,seg){
   const asOf=fl('As on','<input type="date" value="'+esc(RP.asOf)+'" onchange="RP_set(\'asOf\',this.value)">');
   const range=fl('From','<input type="date" value="'+esc(RP.from)+'" onchange="RP_set(\'from\',this.value)">')+fl('To','<input type="date" value="'+esc(RP.to)+'" onchange="RP_set(\'to\',this.value)">');
   const filters=key==='mis'?asOf
+    :key==='agreement'?fl('Search','<span class="mu-sw"><i class="fa-solid fa-magnifying-glass"></i><input id="psrpQ" value="'+esc(RP.q)+'" placeholder="Booking, flat or customer" oninput="RP_q(this.value)"></span>')
     :fl('Project',projSelect('psrpP',RP.pid,'RP_set(\'pid\',this.value?Number(this.value):null)',''))
      +fl('Tower','<select onchange="RP_set(\'tower\',this.value)"><option value="">All towers</option>'+S.towers.map(t=>'<option value="'+t.id+'"'+(String(t.id)===String(RP.tower)?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select>')
      +(key==='outstanding'?asOf:(key==='collection'||key==='demand'||key==='register'||key==='cancellation')?range:'')
@@ -3430,7 +3432,7 @@ window.psrpRender=async function(host,seg){
     +'<div class="ps-filters">'+filters+'</div>'
     +'<div id="psrpBody"><div class="loader"><div class="spin"></div></div></div>';
   const body=$('psrpBody');
-  const fn={ledger:repLedger,availability:repAvailability,outstanding:repOutstanding,collection:repCollection,demand:repDemand,cancellation:repCancellation,register:repRegister,mis:repMis}[key];
+  const fn={ledger:repLedger,availability:repAvailability,outstanding:repOutstanding,collection:repCollection,demand:repDemand,cancellation:repCancellation,register:repRegister,mis:repMis,agreement:repAgreementTat}[key];
   await fn(body,stale);
 };
 window.RP_set=function(k,v){ RP[k]=v; if(k==='pid'){ RP.tower=''; RP.booking=null; } const key=location.hash.split('/')[2]; navTo('postsales/reports/'+key); };
@@ -3625,6 +3627,67 @@ const MIS_ORDER=[['DREAM GURUKUL','DREAM GURUKUL(DOLTALA MADHYAMGRAM)'],['DREAM 
 const misKey=s=>String(s||'').toUpperCase().replace(/[\\\/]/g,' ').replace(/[^A-Z0-9 ]/g,'').replace(/\s+/g,' ').trim();
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MIS_MIN_DUE=5000;   // smaller balances are left out, as in Outstanding Reminders
+/* 9. AGREEMENT TAT REPORT (8 Dec 2026, Ayush: "since 4 Dec Agreement is being put in FarVision ... for each Booking the
+   Booking Date, the date the Agreement Date was put and the day-difference ... as Booking comes the row is registered and
+   the gap is recorded live and when Agreement Date is added the date is put and gap stops increasing").
+   Source: Farvision's sales details (cust.farvision_contacts, current rows - refreshed with every Farvision import), so a
+   new booking appears with the next import and its Agreement Date fills in the same way. Rows: every booking that has an
+   Agreement Date, plus every booking from AGR_FROM on (4 Dec 2026, when Agreement Dates started being entered). Older bookings
+   without an Agreement Date are left out - before 4 Dec a blank date does not mean the agreement is pending.
+   Days = Agreement Date - Booking Date; while there is no Agreement Date, today - Booking Date (counts up every day). */
+const AGR_FROM='2026-12-04';
+const agrDays=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
+async function repAgreementTat(host,stale){
+  const C=()=>sb.schema('cust');
+  const fc=await allRows(()=>C().from('farvision_contacts').select('id,booking_no,booking_date,agreement_date,unit_id,unit_code,contact_name,co_applicant_name')
+    .eq('is_current',true).is('deleted_at',null).or('agreement_date.not.is.null,booking_date.gte.'+AGR_FROM).order('booking_date',{ascending:false}).order('id'));
+  if(stale()) return;
+  const uids=[...new Set(fc.map(r=>r.unit_id).filter(Boolean))];
+  let units=[]; for(let k=0;k<uids.length;k+=300){ const {data}=await C().from('units').select('id,project_id,tower').in('id',uids.slice(k,k+300)); units=units.concat(data||[]); }
+  const {data:projs}=await C().from('projects').select('id,name');
+  // cancelled in Post Sales -> not counted as pending
+  const bnos=fc.map(r=>r.booking_no).filter(Boolean); let psb=[];
+  for(let k=0;k<bnos.length;k+=200){ const {data}=await PS().from('bookings').select('booking_no,status').in('booking_no',bnos.slice(k,k+200)); psb=psb.concat(data||[]); }
+  if(stale()) return;
+  const U={}; units.forEach(u=>U[u.id]=u); const P={}; (projs||[]).forEach(p=>P[p.id]=p.name); const PSS={}; psb.forEach(b=>PSS[b.booking_no]=b.status);
+  const pretty=n=>String(n||'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+  const td=today();
+  const all=fc.filter(r=>r.booking_date&&!/cancel/i.test(PSS[r.booking_no]||'')).map(r=>{
+    const u=U[r.unit_id]||{}, done=!!r.agreement_date, days=agrDays(r.booking_date,done?r.agreement_date:td);
+    return {booking_no:r.booking_no||'',project:pretty(P[u.project_id]),flat:[u.tower,r.unit_code].filter(Boolean).join(' - '),cust:[r.contact_name,r.co_applicant_name].filter(Boolean).join(' & '),
+      bdate:r.booking_date,adate:r.agreement_date,days:days,status:done?'Agreement done':'Pending',done:done};
+  });
+  RP.agrSt=RP.agrSt||'all'; RP.agrP=RP.agrP||'';
+  RP._redraw=function(){
+    const pl=[...new Set(all.map(r=>r.project))].sort();
+    const q=(RP.q||'').toLowerCase();
+    const rows=all.filter(r=>(!RP.agrP||r.project===RP.agrP)&&(RP.agrSt==='all'||(RP.agrSt==='done')===r.done)&&(!q||[r.booking_no,r.flat,r.cust].join(' ').toLowerCase().includes(q)))
+      .sort((a,b)=>(a.done-b.done)||(a.done?String(b.adate).localeCompare(String(a.adate)):b.days-a.days)||String(b.bdate).localeCompare(String(a.bdate)));
+    rows.forEach(r=>{ r._style=r.done?'':(r.days>60?'background:#fef2f2':r.days>30?'background:#fffbeb':''); });
+    const scope=all.filter(r=>!RP.agrP||r.project===RP.agrP), dn=scope.filter(r=>r.done), pd=scope.filter(r=>!r.done);
+    const med=a=>{ if(!a.length) return null; const s=a.slice().sort((x,y)=>x-y), m=Math.floor(s.length/2); return s.length%2?s[m]:Math.round((s[m-1]+s[m])/2); };
+    const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null, dd=dn.map(r=>r.days);
+    const in30=dn.filter(r=>r.days<=30).length;
+    const cols=[{h:'Booking',k:'booking_no'},{h:'Project',k:'project'},{h:'Flat',k:'flat'},{h:'Customer',k:'cust'},{h:'Booking Date',k:'bdate',t:'d'},{h:'Agreement Date',k:'adate',t:'d',html:r=>r.adate?dmy(r.adate):'<span style="color:#b45309;font-weight:600">Not yet</span>'},
+      {h:'Days',k:'days',t:'n',html:r=>'<b'+(r.done?'':' style="color:'+(r.days>60?'#b91c1c':r.days>30?'#b45309':'#0f172a')+'"')+'>'+r.days+'</b>'+(r.done?'':' <span class="pss-hint" style="display:inline">and counting</span>')},
+      {h:'Status',k:'status',html:r=>r.done?'<span class="tag t-green">Agreement done</span>':'<span class="tag t-amber">Pending</span>'}];
+    repSet('Agreement TAT Report',(RP.agrP||'All projects')+' · as on '+dmy(td)+' · bookings with an Agreement Date, and every booking since '+dmy(AGR_FROM),cols,rows);
+    const byP={}; scope.forEach(r=>{ const o=byP[r.project]=byP[r.project]||{project:r.project,n:0,done:0,pend:0,d:[]}; o.n++; if(r.done){ o.done++; o.d.push(r.days); } else o.pend++; });
+    const pcols=[{h:'Project',k:'project'},{h:'Bookings',k:'n',t:'n',sum:1},{h:'Agreement done',k:'done',t:'n',sum:1},{h:'Pending',k:'pend',t:'n',sum:1},{h:'Average days',k:'avg',t:'n'},{h:'Median days',k:'med',t:'n'},{h:'Longest',k:'mx',t:'n'}];
+    const prow=Object.values(byP).map(o=>({project:o.project,n:o.n,done:o.done,pend:o.pend,avg:avg(o.d),med:med(o.d),mx:o.d.length?Math.max(...o.d):null})).sort((a,b)=>b.n-a.n);
+    host.innerHTML=mKpis([['Bookings',String(scope.length),'in this report'],['Agreement done',String(dn.length),scope.length?Math.round(dn.length/scope.length*100)+'% of bookings':''],
+        ['Pending',String(pd.length),pd.length?'oldest '+Math.max(...pd.map(r=>r.days))+' days and counting':'none open',pd.length?'#b45309':undefined],
+        ['Average days',avg(dd)==null?'—':avg(dd)+' days','booking to agreement'],['Median days',med(dd)==null?'—':med(dd)+' days','half are done within this'],
+        ['Within 30 days',dn.length?Math.round(in30/dn.length*100)+'%':'—',in30+' of '+dn.length+' agreements']])
+      +'<div class="pss-subs" style="margin-top:14px">'+[['all','All ('+scope.length+')'],['pending','Pending ('+pd.length+')'],['done','Agreement done ('+dn.length+')']].map(x=>'<span class="chip'+(RP.agrSt===x[0]?' active':'')+'" onclick="RP.agrSt=\''+x[0]+'\';RP._redraw()">'+x[1]+'</span>').join('')
+      +'<select style="margin-left:auto;height:32px" onchange="RP.agrP=this.value;RP._redraw()"><option value="">All projects</option>'+pl.map(p=>'<option'+(p===RP.agrP?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select></div>'
+      +'<div style="margin-top:10px">'+repTable(cols,rows,{empty:'No bookings for these filters'})+'</div>'
+      +'<div class="sec-title" style="margin:18px 0 8px">By project</div>'+repTable(pcols,prow)
+      +'<div class="pss-hint" style="margin-top:10px">Days = Agreement Date minus Booking Date. A pending booking counts up every day until its Agreement Date is entered in Farvision; then the days stop. Amber = over 30 days pending, red = over 60. New bookings and Agreement Dates come in with each Farvision import. Bookings before '+dmy(AGR_FROM)+' with no Agreement Date are not listed - those dates were not being entered then. Cancelled bookings are left out.</div>';
+  };
+  RP._redraw();
+}
+
 async function repMis(host,stale){
   const d=new Date(RP.asOf+'T00:00:00'), y=d.getFullYear(), m=d.getMonth();
   const iso=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');

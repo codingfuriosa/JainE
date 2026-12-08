@@ -99,7 +99,8 @@ export async function templateComponents(db: any, t: any) {
   if (vars.length) body.example = { body_text: [vars.map((v: any) => String(v.sample || "-"))] };
   comps.push(body);
   if (t.footer) comps.push({ type: "FOOTER", text: t.footer });
-  const btn = (t.buttons || []).map((b: any) => b.type === "url" ? { type: "URL", text: b.text, url: LINK_BASE + "{{1}}", example: [LINK_BASE + "sample1"] }
+  // 8 Dec 2026 (Ayush): b.static = a plain link straight to the website (WhatsApp then shows the website's own address under the picture, not our tracking address). No click tracking.
+  const btn = (t.buttons || []).map((b: any) => b.type === "url" ? (b.static ? { type: "URL", text: b.text, url: b.url } : { type: "URL", text: b.text, url: LINK_BASE + "{{1}}", example: [LINK_BASE + "sample1"] })
     : b.type === "phone" ? { type: "PHONE_NUMBER", text: b.text, phone_number: "+" + String(b.phone).replace(/\D/g, "") }
     : { type: "QUICK_REPLY", text: b.text });
   if (btn.length) comps.push({ type: "BUTTONS", buttons: btn });
@@ -144,7 +145,7 @@ export async function sendTemplate(db: any, o: { st: any; t: any; contact: any; 
       comps.push({ type: "body", parameters: ps });
     }
     const links: any[] = [];
-    (t.buttons || []).forEach((b: any, i: number) => { if (b.type !== "url") return;
+    (t.buttons || []).forEach((b: any, i: number) => { if (b.type !== "url" || b.static) return;   // a static link has no code to send
       const code = rndCode(); links.push({ code, message_id: mid, contact_id: contact.id, campaign_id: o.campaignId || null, template_id: t.id, button: i, url: b.url });
       comps.push({ type: "button", sub_type: "url", index: String(i), parameters: [{ type: "text", text: code }] }); });
     if (links.length) { const l = await W.from("links").insert(links); if (l.error) throw new Error(l.error.message); }

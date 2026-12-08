@@ -1,0 +1,16 @@
+{
+  "name": "JainE Desk",
+  "short_name": "JainE Desk",
+  "description": "Daily CRM, marketing, funnel, availability, rates, MIS and Reckoner on the phone",
+  "start_url": "desk.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1e3a8a",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    { "src": "assets/desk/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/desk/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/desk/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

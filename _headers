@@ -63,3 +63,9 @@
   Cache-Control: no-cache
 /cpchat.webmanifest
   Cache-Control: no-cache
+
+# 8 Dec 2026: the installable Desk app (desk.html) - same rule
+/desk-sw.js
+  Cache-Control: no-cache
+/desk.webmanifest
+  Cache-Control: no-cache

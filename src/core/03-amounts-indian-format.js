@@ -91,7 +91,7 @@ let PAGE=window.PAGE||'dashboard';
 // the customer-detection block in boot() below and the isolation-retrofit migration. Computed once
 // here rather than read live off PAGE: a real customer session's own nav (renderCustomerShell(),
 // navTo('customer/'+i)) never leaves PAGE==='customer' via activateModule(), so this can't go stale.
-const LOGIN_PAGE=(PAGE==='customer')?'customer-login.html':(window.CPAPP?'login.html?next=cpchat.html':'login.html');
+const LOGIN_PAGE=(PAGE==='customer')?'customer-login.html':(window.CPAPP?'login.html?next=cpchat.html':(window.DESKAPP?'login.html?next=desk.html':'login.html'));
 function fileFor(id){if(id==='dashboard')return 'index.html';if(id==='tasks')return 'accountability.html';if(id==='custportal_admin')return 'custportal-admin.html';return id+'.html';}
 // Reverse of fileFor(): which module id does a given pathname's filename belong to. Used by
 // popstate (browser Back/Forward across modules) to recover PAGE from the URL alone.

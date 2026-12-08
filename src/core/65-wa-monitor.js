@@ -120,6 +120,7 @@ async function wamView(v,seg){
   let head=mk();
   try{
     if(!WAM){ v.innerHTML=head+WAM_LOAD; await wamLoad(); if(PAGE!=='cp_monitor') return; }
+    if(window.CPAPP&&ti===WT.inbox&&WAM&&typeof wcSoft==='function'&&wcSoft(seg)) return;   // 8 Dec 2026: moving between the list and a chat does not rebuild the page
     head=mk(); v.innerHTML=head+'<div id="wamBody"></div>';
     wamRt();
     await [wamInbox,wamBuckets,wamTemplates,wamReplies,wamReports,wamSettings][ti]($('wamBody'),seg.slice(2));
@@ -319,11 +320,12 @@ window.wamTplBtns=function(){ const E=$('wtBtns'); if(!E) return; const bs=WAM_T
     +(wamBtnsOrdered(bs)?'':'<div class="wm-bwarn"><i class="fa-solid fa-triangle-exclamation"></i> WhatsApp needs the quick replies together and the links / calls together. <button onclick="wamTplBtnTidy()">Tidy the order</button></div>')
     +'<div class="wm-addb">'+Object.keys(WAM_BT).map(k=>'<button onclick="wamTplBtn(\''+k+'\')"><i class="'+WAM_BT[k][0]+'"></i> '+WAM_BT[k][1]+'</button>').join('')+'</div>'; };
 window.wamTplBtn=function(type){ const bs=WAM_T.buttons||(WAM_T.buttons=[]), e=wamBtnLimit(bs,type,-1); if(e) return toast(e,'warn');
-  const nb={type,text:''}; let at=-1; bs.forEach((x,i)=>{ if(wamBtnGroup(x)===wamBtnGroup(nb)) at=i; });
+  const nb={type,text:''}; if(type==='url') nb.static=true; let at=-1;   // 8 Dec 2026: a website button is a plain link (no tracking address shown by WhatsApp)
+   bs.forEach((x,i)=>{ if(wamBtnGroup(x)===wamBtnGroup(nb)) at=i; });
   if(at<0) bs.push(nb); else bs.splice(at+1,0,nb); wamTplRe(); };
 window.wamTplBtnMv=function(i,d){ const bs=WAM_T.buttons, j=i+d; if(j<0||j>=bs.length) return; const x=bs[i]; bs[i]=bs[j]; bs[j]=x; wamTplRe(); };
 window.wamTplBtnDup=function(i){ const bs=WAM_T.buttons, x=bs[i], e=wamBtnLimit(bs,x.type,-1); if(e) return toast(e,'warn'); bs.splice(i+1,0,JSON.parse(JSON.stringify(x))); wamTplRe(); };
-window.wamTplBtnType=function(i,type){ const bs=WAM_T.buttons, e=wamBtnLimit(bs,type,i); if(e){ toast(e,'warn'); wamTplRe(); return; } bs[i].type=type; wamTplRe(); };
+window.wamTplBtnType=function(i,type){ const bs=WAM_T.buttons, e=wamBtnLimit(bs,type,i); if(e){ toast(e,'warn'); wamTplRe(); return; } bs[i].type=type; if(type==='url'&&bs[i].static===undefined) bs[i].static=true; wamTplRe(); };
 window.wamTplBtnTidy=function(){ const bs=WAM_T.buttons, g=wamBtnGroup(bs[0]); WAM_T.buttons=bs.filter(x=>wamBtnGroup(x)===g).concat(bs.filter(x=>wamBtnGroup(x)!==g)); wamTplRe(); };
 window.wamTplWrap=function(ch){ const ta=$('wtBody'); if(!ta) return; const a=ta.selectionStart, z=ta.selectionEnd, s=ta.value.slice(a,z)||'text';
   ta.value=ta.value.slice(0,a)+ch+s+ch+ta.value.slice(z); WAM_T.body=ta.value; ta.focus(); ta.setSelectionRange(a+1,a+1+s.length); wamTplPrev(); };
@@ -358,14 +360,16 @@ function wamTplList(){ const t=WAM_T, L=[], bs=t.buttons||[];
   if(t.header_type==='text') L.push(['Title written',!!String(t.header_text||'').trim(),'Write the title']);
   L.push(['Message written',!!String(t.body||'').trim(),'Write the message']);
   if((t.variables||[]).length) L.push(['Examples for each detail',(t.variables||[]).every(v=>String(v.sample||'').trim()),'Meta needs an example for every detail - fill the examples under the message']);
-  if(bs.length){ L.push(['Buttons complete',bs.every(x=>String(x.text||'').trim()&&(x.type!=='url'||/^https?:\/\/\S+\.\S+/.test(x.url||''))&&(x.type!=='phone'||/^\+?\d{10,15}$/.test(String(x.phone||'').replace(/[\s-]/g,'')))),'Every button needs its text, and a full link (https://…) or phone number']);
+  if(bs.length){ L.push(['Buttons complete',bs.every(x=>String(x.text||'').trim()&&(x.type!=='url'||/^https?:\/\/\S+\.\S+/.test(x.url||''))&&(x.type!=='phone'||!!wamPhone(x.phone))),'Every button needs its text, and a full link (https://…) or a phone number with country code, e.g. +91 98765 43210']);
     L.push(['Buttons in an order WhatsApp accepts',wamBtnsOrdered(bs)&&bs.length<=10&&bs.filter(x=>x.type==='url').length<=2&&bs.filter(x=>x.type==='phone').length<=1,'Press "Tidy the order" under the buttons (up to 10 buttons, 2 links, 1 call)']); }
   return L; }
+// 8 Dec 2026: Meta wants the number with its country code, digits only (+919876543210). 10 digits = India, a leading 0 is dropped; anything that cannot be a real number gives ''.
+function wamPhone(v){ let d=String(v||'').replace(/\D/g,''); if(d.length===11&&d[0]==='0') d=d.slice(1); if(d.length===10) d='91'+d; if(d.length===13&&d.startsWith('910')) d='91'+d.slice(3); if(d.startsWith('91')&&d.length!==12) return ''; return /^[1-9]\d{9,14}$/.test(d)?'+'+d:''; }
 window.wamTplChk=function(){ const C=$('wtChk'); if(!C) return; const L=wamTplList(), ok=L.every(x=>x[1]);
   C.innerHTML='<b>'+(ok?'<i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Ready for Meta':'Before you submit')+'</b>'+L.map(x=>'<div class="'+(x[1]?'ok':'')+'"><i class="fa-'+(x[1]?'solid fa-check':'regular fa-circle')+'"></i> '+wamE(x[0])+'</div>').join(''); };
 window.wamTplSave=async function(silent){
   const err=wamTplList().slice(0,1).find(x=>!x[1]); if(err){ toast(err[2],'warn'); return null; }
-  const t=WAM_T, btn=(t.buttons||[]).map(x=>x.type==='url'?{type:'url',text:x.text,url:x.url}:x.type==='phone'?{type:'phone',text:x.text,phone:x.phone}:{type:'quick_reply',text:x.text});
+  const t=WAM_T, btn=(t.buttons||[]).map(x=>x.type==='url'?{type:'url',text:x.text,url:x.url}:x.type==='phone'?{type:'phone',text:x.text,phone:wamPhone(x.phone)}:{type:'quick_reply',text:x.text});
   const row={name:t.name,language:t.language,category:t.category,header_type:t.header_type,header_text:t.header_type==='text'?t.header_text:null,header_media:['image','video','document'].includes(t.header_type)?t.header_media:null,header_media_name:['image','video','document'].includes(t.header_type)?t.header_media_name:null,body:t.body,footer:t.footer||null,buttons:btn,variables:t.variables||[],updated_by:state.email,updated_at:new Date().toISOString()};
   if(t.status==='rejected') row.status='draft';
   const r=t.id?await W().from('templates').update(row).eq('id',t.id).select().single():await W().from('templates').insert(row).select().single();

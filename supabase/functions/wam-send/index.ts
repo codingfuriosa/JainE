@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
       if (!c.last_in_at || Date.now() - new Date(c.last_in_at).getTime() > 24 * 3600e3) {
         // 7 Dec 2026 (Ayush): WhatsApp allows only an approved template outside the CP's 24-hour window. So the typed text goes out inside the
         // approved template named "free_text_message" ("... {{1}}"), the way a normal reply would. No photos or files outside the window.
-        if (b.media_path) return j({ error: "A photo or file cannot be sent until the CP has written to us in the last 24 hours" }, 400);
+        if (b.media_path || b.location) return j({ error: "A photo, file or location cannot be sent until the CP has written to us in the last 24 hours" }, 400);
         if (!text) return j({ error: "Nothing to send" }, 400);
         if (ct.opted_out_at) return j({ error: "This CP has opted out" }, 400);
         const { data: ft } = await W.from("templates").select("*").eq("name", "free_text_message").maybeSingle();
@@ -55,8 +55,13 @@ Deno.serve(async (req) => {
         const { data: qm } = await W.from("messages").select("id,meta_id,conversation_id").eq("id", b.reply_to).maybeSingle();
         if (qm && qm.conversation_id === c.id) { replyTo = qm.id; if (qm.meta_id) ctx = { message_id: qm.meta_id }; }
       }
-      let payload: any, kind = "text";
-      if (b.media_path) {
+      let payload: any, kind = "text", locBody = "";
+      const L = b.location, lat = L ? Number(L.lat) : NaN, lng = L ? Number(L.lng) : NaN;
+      if (L && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {   // 8 Dec 2026: a map location
+        const nm = String(L.name || "").trim().slice(0, 100), ad = String(L.address || "").trim().slice(0, 200);
+        payload = { type: "location", location: { latitude: lat, longitude: lng, ...(nm ? { name: nm } : {}), ...(ad ? { address: ad } : {}) } };
+        kind = "location"; locBody = "[Location] " + [nm, ad].filter(Boolean).join("  ") + " " + lat + "," + lng;
+      } else if (b.media_path) {
         const name = String(b.media_name || b.media_path.split("/").pop()), mime = mimeOf(name); kind = kindOf(mime, name);
         const id = await metaUpload(st.phone_number_id, await storageBytes(db, b.media_path), mime, name);
         const m: any = { id }; if (text && kind !== "audio") m.caption = text; if (kind === "document") m.filename = name;
@@ -66,7 +71,7 @@ Deno.serve(async (req) => {
         payload = { type: "text", text: { body: text, preview_url: true } };
       }
       const row: any = { conversation_id: c.id, contact_id: ct.id, direction: "out", sender_kind: "human", sent_by: email, kind,
-        body: text || null, media_path: b.media_path || null, media_name: b.media_name || null, status: "queued" };
+        body: locBody || text || null, media_path: b.media_path || null, media_name: b.media_name || null, status: "queued" };
       if (replyTo) row.reply_to = replyTo;
       let ins = await W.from("messages").insert(row).select("*").single();
       if (ins.error && replyTo && /reply_to/.test(ins.error.message)) { delete row.reply_to; ins = await W.from("messages").insert(row).select("*").single(); }   // column not added yet: still send, just without the stored quote
@@ -76,7 +81,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: ct.wa_number, ...(ctx ? { context: ctx } : {}), ...payload }) });
         const now = new Date().toISOString();
         const up = await W.from("messages").update({ status: "sent", meta_id: r.messages?.[0]?.id || null, sent_at: now }).eq("id", ins.data.id).select("*").single();
-        await W.from("conversations").update({ last_at: now, last_text: text || ("[" + kind + "] " + (b.media_name || "")), unread: 0, status: c.status === "human_assigned" ? "human_active" : c.status,
+        await W.from("conversations").update({ last_at: now, last_text: locBody ? "[Location]" : text || ("[" + kind + "] " + (b.media_name || "")), unread: 0, status: c.status === "human_assigned" ? "human_active" : c.status,
           assigned_to: c.assigned_to || email }).eq("id", c.id);
         return j({ ok: true, message: up.data });
       } catch (e) {
@@ -138,9 +143,10 @@ Deno.serve(async (req) => {
     if (b.action === "sync_templates") {
       const r = await graph(st.waba_id + "/message_templates?fields=id,name,status,rejected_reason,category&limit=200");
       const byName: Record<string, any> = {}; for (const x of r.data || []) byName[x.name] = x;
-      const { data: ts } = await W.from("templates").select("id,name,status,meta_id").neq("status", "draft");
+      const { data: ts } = await W.from("templates").select("id,name,status,meta_id,rejected_reason").neq("status", "draft");
       const out: any[] = [];
       for (const t of ts || []) { const m = byName[t.name]; if (!m) continue;
+        if (t.status === "disabled" && String(t.rejected_reason || "").startsWith("Replaced by")) continue;   // 8 Dec 2026: switched off by the team in favour of a newer version - Meta still lists it as approved, do not switch it back on
         const s = metaStatus(m.status);
         const up = await W.from("templates").update({ status: s, meta_id: m.id, rejected_reason: s === "rejected" ? (m.rejected_reason || "Rejected") : null }).eq("id", t.id).select("*").single();
         out.push(up.data); }

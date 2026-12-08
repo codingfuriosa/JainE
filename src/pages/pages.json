@@ -60,6 +60,13 @@
     "head": "\n<link rel=\"manifest\" href=\"cpchat.webmanifest\">\n<meta name=\"theme-color\" content=\"#0f766e\">\n<meta name=\"mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-title\" content=\"JainE Chat\">\n<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"default\">\n<link rel=\"apple-touch-icon\" href=\"assets/cpchat/apple-touch-icon.png\">\n<link rel=\"icon\" href=\"assets/cpchat/icon-192.png\">\n<style>html.cpapp,html.cpapp body{height:100%;overflow:hidden;background:#fff}html.cpapp .sidebar,html.cpapp .topbar,html.cpapp .sb-backdrop{display:none!important}html.cpapp #shell{display:block}html.cpapp .main{margin:0;padding:0;width:100%;height:100%}html.cpapp .view{padding:0!important;max-width:none!important;height:100%;overflow:auto}</style>\n<script>document.documentElement.classList.add('cpapp');window.CPAPP=true;if(location.hash.indexOf('#/w/')!==0)history.replaceState(null,'','#/w/0');if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('cpchat-sw.js').catch(function(){})});</script>"
   },
   {
+    "file": "desk.html",
+    "title": "JainE Desk",
+    "page": "desk",
+    "chart": false,
+    "head": "\n<link rel=\"manifest\" href=\"desk.webmanifest\">\n<meta name=\"theme-color\" content=\"#1e3a8a\">\n<meta name=\"mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-title\" content=\"JainE Desk\">\n<meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n<link rel=\"apple-touch-icon\" href=\"assets/desk/apple-touch-icon.png\">\n<link rel=\"icon\" href=\"assets/desk/icon-192.png\">\n<style>html.deskapp,html.deskapp body{height:100%;overflow:hidden;background:#f1f5f9}html.deskapp .sidebar,html.deskapp .topbar,html.deskapp .sb-backdrop{display:none!important}html.deskapp #shell{display:block}html.deskapp .main{margin:0;padding:0;width:100%;height:100%}html.deskapp .view{padding:0!important;max-width:none!important;height:100%;overflow:hidden}</style>\n<script>document.documentElement.classList.add('deskapp');window.DESKAPP=true;if(location.hash.indexOf('#/desk/')!==0)history.replaceState(null,'','#/desk/crm');if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('desk-sw.js').catch(function(){})});</script>"
+  },
+  {
     "file": "market_watch.html",
     "title": "Market Watch · JAIN-E · Jain Group",
     "page": "market_watch"

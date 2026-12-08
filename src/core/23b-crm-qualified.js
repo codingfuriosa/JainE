@@ -5,7 +5,7 @@
    leads from Online + Other Project Campaign, per project. Read-only over acc.crm_qualified_report - the Sheet's rows
    were copied in once, and every night at 02:00 IST acc.crm_qualified_refresh() re-reads the last 30 days from the
    CRM's source report and overwrites any figure that changed, in place. Columns and labels are the Sheet's. */
-const CQ_COLS=[[70,'Dream Gurukul'],[3,'Dream World City'],[2,'Dream One'],[6,'Dream Valley'],[5,'Dream Eco City'],[4,'Dream Exotica'],[71,'Durbaar Banquets'],[7,'Dream Pallazo'],[8,'Dream Residency Manor'],[1,'Dream Patham'],[171,'New Project']];
+const CQ_COLS=[[70,'Dream Gurukul'],[3,'Dream World City'],[2,'Dream One'],[6,'Dream Valley'],[5,'Dream Eco City'],[4,'Dream Exotica'],[71,'Durbaar Banquets'],[7,'Dream Pallazo'],[8,'Dream Residency Manor'],[1,'Dream Patham'],[171,'Ananta']];
 const CQ_KINDS=[['daily','Daily','Day'],['weekly','Weekly','Week'],['monthly','Monthly','Month']];
 let CQ={kind:'daily',rows:null};
 const CQ_MON=['January','February','March','April','May','June','July','August','September','October','November','December'];

@@ -139,14 +139,25 @@ function wcMenuClose(){ const d=$('wcMenu'); if(d) d.remove(); }
 function wcUrl(path){ const h='#/'+path.split('/').slice(1).join('/'); if(location.hash===h) return; if(wcMob()){ history.pushState(null,'',h); WAM.pushed=true; } else history.replaceState(null,'',h); LAST_RENDER_HASH=location.hash; }
 window.wamOpen=async function(id){ WAM.open=id; WAM.openCt=null; wcUrl('cp_monitor/w/'+WT.inbox+'/'+id);
   const c=WAM.convs.find(x=>x.id===id); if(c&&c.unread){ c.unread=0; W().from('conversations').update({unread:0}).eq('id',id).then(()=>{}); }
-  await wamInboxPaint(true); };
+  // 8 Dec 2026: the chat slides in straight away (the list is not redrawn), shows what we already have and refreshes behind it
+  const I=$('wamInbox'); if(!I||!$('wamList')){ await wamInboxPaint(true); return; }
+  const had=!!WAM.msgs[id], p=wamChatPaint(false);   // a chat we already have is drawn at once, off-screen; a new one shows its spinner
+  requestAnimationFrame(()=>{ if(WAM.open!==id) return; I.dataset.pane='chat'; wcRowOn(c&&c.contact_id); if(window.wcEnter) wcEnter(); });
+  await p; if(had&&WAM.open===id) wamChatPaint(true); };
+window.wcEnter=function(){ if(wcMob()) return; const C=$('wamChat'); if(!C) return; C.classList.remove('enter'); void C.offsetWidth; C.classList.add('enter'); };
+function wcRowOn(ctId){ document.querySelectorAll('#wamList .wc-r.on').forEach(e=>e.classList.remove('on')); if(ctId){ const r=document.querySelector('#wamList .wc-r[data-ct="'+ctId+'"]'); if(r) r.classList.add('on'); } }
+// Back / Forward inside the Inbox: just move the pane, no rebuild (a rebuild reloaded the list and flashed)
+window.wcSoft=function(seg){ const I=$('wamInbox'); if(!I||!$('wamList')||!$('wamChat')) return false; const rest=(seg||[]).slice(2), id=rest[0]?+rest[0]:0;
+  if(id){ if(WAM.open!==id||WAM.openCt){ WAM.open=id; WAM.openCt=null; I.dataset.pane='chat'; const c=WAM.convs.find(x=>x.id===id); wcRowOn(c&&c.contact_id); wamChatPaint(false); } return true; }
+  if(wcMob()){ WAM.open=null; WAM.openCt=null; I.dataset.pane='list'; wcRowOn(0); const L=$('wamList'), top=L.scrollTop; wamInboxPaint(); L.scrollTop=top; return true; }
+  return false; };
 window.wamOpenCt=function(id){ WAM.open=null; WAM.openCt=id; wcUrl('cp_monitor/w/'+WT.inbox); wamInboxPaint(); };
 window.wcBack=function(){ if(WAM.pushed){ WAM.pushed=false; history.back(); return; } WAM.open=null; WAM.openCt=null; WAM.shell=''; history.replaceState(null,'','#/w/'+WT.inbox); LAST_RENDER_HASH=location.hash; wamInboxPaint(); };
 function wcShell(){ return '<div class="wc-ch"><button class="wc-ibtn wc-bk" onclick="wcBack()" title="Back"><i class="fa-solid fa-arrow-left"></i></button><div class="wc-hd" id="wcHd" onclick="wcProfile()"></div><div class="wc-ha" id="wcHa"></div></div>'
   +'<div id="wcPinBar"></div><div class="wc-msgs" id="wamMsgs"></div>'
   +'<div class="wc-ft"><div id="wamQuote"></div><div id="wcPrev"></div><div class="wc-win" id="wcWin"></div><div class="wc-comp" id="wcComp"></div></div>'
-  +'<input type="file" id="wcFCam" accept="image/*" capture="environment" hidden onchange="wcPick(this)"><input type="file" id="wcFVid" accept="video/*" capture="environment" hidden onchange="wcPick(this)">'
-  +'<input type="file" id="wcFGal" accept="image/*,video/*" hidden onchange="wcPick(this)"><input type="file" id="wcFDoc" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,audio/*" hidden onchange="wcPick(this)">'; }
+  +'<input type="file" id="wcFCam" accept="image/*,video/*" capture="environment" hidden onchange="wcPick(this)">'
+  +'<input type="file" id="wcFGal" accept="image/*,video/*" hidden onchange="wcPick(this)"><input type="file" id="wcFDoc" hidden onchange="wcPick(this)">'; }
 function wcHead(c,ct){ $('wcHd').innerHTML=wamAv(wamCpName(ct),40)+'<div class="n"><b>'+wamE(wamCpName(ct))+'</b><span>'+wamE(wamNum(ct&&ct.wa_number))+(ct&&ct.person&&ct.person!==wamCpName(ct)?' · '+wamE(ct.person):'')+'</span></div>';
   $('wcHa').innerHTML=(wamCanSend(ct)?'<button class="wc-tplb" onclick="wcTpl('+ct.id+')" title="Send a template"><i class="fa-regular fa-file-lines"></i><span>Template</span></button>':'')+'<button class="wc-ibtn" title="Contact info" onclick="wcProfile()"><i class="fa-solid fa-circle-info"></i></button>'; }
 function wcWin(c,ct){ const sendOk=wamCanSend(ct), open24=wcOpen24(c), ft=WAM.templates.find(t=>t.name==='free_text_message'&&t.status==='approved'), E=$('wcWin'); if(!E) return;
@@ -160,8 +171,8 @@ async function wamChatPaint(fetch){
   const C=$('wamChat'), c=WAM.convs.find(x=>x.id===WAM.open); if(!C) return;
   if(!c){ WAM.shell=''; C.innerHTML='<div class="wm-blank">Conversation not found</div>'; return; }
   const ct=wamContact(c.contact_id);
-  if(fetch||!WAM.msgs[c.id]) WAM.msgs[c.id]=await wamAll(()=>W().from('messages').select('*').eq('conversation_id',c.id).order('created_at'));
-  const first=WAM.shell!=='c'+c.id; if(first){ WAM.shell='c'+c.id; C.innerHTML=wcShell(); wcBindMsgs($('wamMsgs')); }
+  const first=WAM.shell!=='c'+c.id; if(first){ WAM.shell='c'+c.id; C.innerHTML=wcShell(); wcBindMsgs($('wamMsgs')); wcHead(c,ct); if(!WAM.msgs[c.id]) $('wamMsgs').innerHTML='<div class="wc-ld"><i class="fa-solid fa-circle-notch fa-spin"></i></div>'; }
+  if(fetch||!WAM.msgs[c.id]){ const r=await wamAll(()=>W().from('messages').select('*').eq('conversation_id',c.id).order('created_at')); if(WAM.open!==c.id) return; WAM.msgs[c.id]=r; }
   wcHead(c,ct); wcWin(c,ct); wcComposer(c,ct); wcPinBar(c); $('wamQuote').innerHTML=wcQuoteHtml(c.id); wcMsgsPaint(c,ct,first);
 }
 async function wcBlankPaint(ct){ const C=$('wamChat'); if(!C) return; const first=WAM.shell!=='t'+ct.id; if(first){ WAM.shell='t'+ct.id; C.innerHTML=wcShell(); }
@@ -228,6 +239,53 @@ window.wcMsgMenu=function(e,id){ if(e&&e.stopPropagation) e.stopPropagation(); c
 const WC_RX_ALL=["👍","❤️","😂","😮","😢","🙏","👏","🔥","🎉","😍","😊","🙌","👌","💯","✅","❌","😁","😅","🤝","🤗","😎","🤔","😉","😘","🥳","💪","👀","🙂","😇","🤩","😭","😡","😴","🤞","⭐","🌹","🏡","🏢","📞","💼","🙋","👋","🥰","😌","😃","😄","😆","😏","😬","😱","😳","😥","😔","🙎","👎","✌️","💚","💙","💛","🧡","🌟","🎊","🎁","☕","🚀","💰","📅","🔑","📍","⏰"];
 window.wcRxMore=function(id){ const m=wcMsgById(id), mine=m&&(Array.isArray(m.reactions)?m.reactions:[]).find(r=>r.by==='team'), b=document.querySelector('#wcMenu .wc-rxb'), mn=document.querySelector('#wcMenu .wc-mn'); if(!b||!mn) return;
   mn.classList.add('big'); b.className='wc-rxg'; b.innerHTML=WC_RX_ALL.map(em=>'<button class="'+(mine&&mine.emoji===em?'on':'')+'" onclick="wcReact('+id+',\''+em+'\')">'+em+'</button>').join(''); };
+
+/* ---------------------------------------------------------------- send a location (a map, a pin in the middle, drag to move) */
+const WL={z:16,x:0,y:0,addr:'',name:'',t:null};
+function wlPx(lat,lng,z){ const n=256*Math.pow(2,z), sn=Math.sin(lat*Math.PI/180); return {x:(lng+180)/360*n, y:(0.5-Math.log((1+sn)/(1-sn))/(4*Math.PI))*n}; }
+function wlLL(x,y,z){ const n=256*Math.pow(2,z), k=Math.PI-2*Math.PI*y/n; return {lat:180/Math.PI*Math.atan(0.5*(Math.exp(k)-Math.exp(-k))), lng:x/n*360-180}; }
+function wlSet(lat,lng,z){ if(z) WL.z=z; const p=wlPx(lat,lng,WL.z); WL.x=p.x; WL.y=p.y; wlPaint(); wlNameSoon(); }
+function wlPaint(){ const M=$('wcLm'), T=$('wcLt'); if(!M||!T) return; const w=M.clientWidth, h=M.clientHeight, n=Math.pow(2,WL.z), ox=WL.x-w/2, oy=WL.y-h/2, have={};
+  for(let ty=Math.floor(oy/256); ty<=Math.floor((oy+h)/256); ty++) for(let tx=Math.floor(ox/256); tx<=Math.floor((ox+w)/256); tx++){ if(ty<0||ty>=n) continue; const k=WL.z+'/'+(((tx%n)+n)%n)+'/'+ty+'/'+tx; have[k]=1;
+    let im=T.querySelector('img[data-k="'+k+'"]'); if(!im){ im=document.createElement('img'); im.dataset.k=k; im.alt=''; im.draggable=false; im.setAttribute('onerror','this.style.visibility="hidden"'); im.src='https://tile.openstreetmap.org/'+WL.z+'/'+(((tx%n)+n)%n)+'/'+ty+'.png'; T.appendChild(im); }
+    im.style.left=Math.round(tx*256-ox)+'px'; im.style.top=Math.round(ty*256-oy)+'px'; }
+  T.querySelectorAll('img').forEach(im=>{ if(!have[im.dataset.k]) im.remove(); }); }
+function wlNameSoon(){ clearTimeout(WL.t); const e=$('wcLname'); if(e) e.textContent='Finding the place...'; WL.addr=''; WL.name=''; WL.t=setTimeout(async()=>{ const M=$('wcLm'); if(!M) return; const q=wlLL(WL.x,WL.y,WL.z);
+    try{ const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat='+q.lat.toFixed(6)+'&lon='+q.lng.toFixed(6)); const j=await r.json(); if(!$('wcLm')) return; const dn=String(j.display_name||''), parts=dn.split(', ');
+      WL.name=(j.name||parts[0]||'').slice(0,100); WL.addr=parts.slice(parts[0]===WL.name?1:0).join(', ').slice(0,200); $('wcLname').textContent=dn||q.lat.toFixed(5)+', '+q.lng.toFixed(5); }
+    catch(_e){ if($('wcLname')) $('wcLname').textContent=q.lat.toFixed(5)+', '+q.lng.toFixed(5); } },700); }
+window.wcLocOpen=function(){ const {c}=wcCur(); if(!c) return; wcLocClose(); const d=document.createElement('div'); d.id='wcLoc'; d.className='wc-sheet wc-lcs';
+  d.innerHTML='<div class="wc-sh-h"><button class="wc-ibtn" onclick="wcLocClose()" title="Close"><i class="fa-solid fa-xmark"></i></button><div><b>Send location</b><span>Move the map to put the pin where you want</span></div></div>'
+    +'<div class="wc-sh-s"><div class="wc-sr"><i class="fa-solid fa-magnifying-glass"></i><input id="wcLq" placeholder="Search a place" onkeydown="if(event.key===\'Enter\')wcLocFind()"></div></div>'
+    +'<div class="wc-lmap" id="wcLm"><div class="wc-ltiles" id="wcLt"></div><i class="fa-solid fa-location-dot wc-lpin"></i>'
+    +'<div class="wc-lz"><button onclick="wcLocZoom(1)" title="Zoom in"><i class="fa-solid fa-plus"></i></button><button onclick="wcLocZoom(-1)" title="Zoom out"><i class="fa-solid fa-minus"></i></button></div>'
+    +'<button class="wc-lme" onclick="wcLocMe()" title="My location"><i class="fa-solid fa-location-crosshairs"></i></button></div>'
+    +'<div class="wc-lfoot"><div id="wcLname" class="wc-lnm">...</div><button class="wc-lgo" onclick="wcLocSend()"><i class="fa-solid fa-paper-plane"></i> Send this location</button></div>';
+  document.body.appendChild(d); const M=$('wcLm'); let g=null;
+  M.addEventListener('pointerdown',e=>{ g={x:e.clientX,y:e.clientY}; try{ M.setPointerCapture(e.pointerId); }catch(_e){} });
+  M.addEventListener('pointermove',e=>{ if(!g) return; WL.x-=e.clientX-g.x; WL.y-=e.clientY-g.y; g={x:e.clientX,y:e.clientY}; wlPaint(); });
+  const up=()=>{ if(g){ g=null; wlNameSoon(); } }; M.addEventListener('pointerup',up); M.addEventListener('pointercancel',up);
+  M.addEventListener('wheel',e=>{ e.preventDefault(); wcLocZoom(e.deltaY<0?1:-1); },{passive:false});
+  wlSet(22.5726,88.3639,15); wcLocMe(true); };   // Kolkata until the phone says where it is
+window.wcLocClose=function(){ const d=$('wcLoc'); if(d) d.remove(); };
+window.wcLocZoom=function(dz){ const z=Math.max(3,Math.min(19,WL.z+dz)); if(z===WL.z) return; const q=wlLL(WL.x,WL.y,WL.z); document.querySelectorAll('#wcLt img').forEach(i=>i.remove()); wlSet(q.lat,q.lng,z); };
+window.wcLocMe=function(quiet){ if(!navigator.geolocation){ if(!quiet) toast('This phone cannot share its location','warn'); return; }
+  navigator.geolocation.getCurrentPosition(p=>{ if($('wcLm')){ document.querySelectorAll('#wcLt img').forEach(i=>i.remove()); wlSet(p.coords.latitude,p.coords.longitude,17); } },()=>{ if(!quiet) toast('Allow location access for this app to use your position','warn'); },{enableHighAccuracy:true,timeout:9000,maximumAge:30000}); };
+window.wcLocFind=async function(){ const q=($('wcLq')||{}).value||''; if(!q.trim()) return;
+  try{ const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q.trim())); const j=await r.json(); if(!j.length){ toast('No place found','warn'); return; }
+    document.querySelectorAll('#wcLt img').forEach(i=>i.remove()); wlSet(+j[0].lat,+j[0].lon,16); }catch(_e){ toast('The place search did not answer - move the map instead','warn'); } };
+window.wcLocSend=async function(){ const {c,ct}=wcCur(); if(!c||!$('wcLm')) return; if(!wamLive()){ toast('The WhatsApp number is not connected yet','warn'); return; }
+  if(window.WAM_SENDING) return; window.WAM_SENDING=true; const id=c.id, q=wlLL(WL.x,WL.y,WL.z), lat=+q.lat.toFixed(6), lng=+q.lng.toFixed(6), name=WL.name, addr=WL.addr; wcLocClose();
+  const rq=WAM.quote&&WAM.quote.cid===id?WAM.quote.mid:null, tmpId=-Date.now();
+  const tmp={id:tmpId,conversation_id:id,contact_id:c.contact_id,direction:'out',sender_kind:'human',sent_by:state.email,kind:'location',body:'[Location] '+[name,addr].filter(Boolean).join('  ')+' '+lat+','+lng,status:'queued',created_at:new Date().toISOString(),reactions:[],reply_to:rq};
+  (WAM.msgs[id]=WAM.msgs[id]||[]).push(tmp); WAM.quote=null; $('wamQuote').innerHTML=''; WAM.stick=true; wcMsgsPaint(c,ct,true);
+  try{ const o=await wamCall('reply',{conversation_id:id,location:{lat,lng,name,address:addr},reply_to:rq&&rq>0?rq:null});
+    const a=WAM.msgs[id], i=a.findIndex(x=>x.id===tmpId); if(i>=0) a.splice(i,1);
+    const j=a.findIndex(x=>x.id===o.message.id); if(j>=0) a[j]=o.message; else a.push(o.message); a.sort((x,y)=>String(x.created_at).localeCompare(String(y.created_at)));
+    c.last_at=o.message.created_at; c.last_text='[Location]'; c.unread=0; if(!c.assigned_to) c.assigned_to=state.email; WAM.lastOut[id]={id:o.message.id,status:o.message.status,read_at:null,created_at:o.message.created_at};
+    await wamInboxPaint();
+  }catch(e){ const a=WAM.msgs[id], i=a.findIndex(x=>x.id===tmpId); if(i>=0) a.splice(i,1); wcMsgsPaint(c,ct); toast(String(e.message||e),'err'); }
+  finally{ window.WAM_SENDING=false; } };
 window.wcCopy=async function(id){ wcMenuClose(); const m=wcMsgById(id); if(!m) return; try{ await navigator.clipboard.writeText(m.body||''); toast('Copied','ok'); }catch(_e){ const t=document.createElement('textarea'); t.value=m.body||''; document.body.appendChild(t); t.select(); try{ document.execCommand('copy'); toast('Copied','ok'); }catch(_e2){ toast('Could not copy','warn'); } t.remove(); } };
 function wcPut(m){ const a=WAM.msgs[m.conversation_id]; if(!a) return; const i=a.findIndex(x=>x.id===m.id); if(i>=0) a[i]=m; else a.push(m); }
 window.wcReact=async function(id,em){ wcMenuClose(); const m=wcMsgById(id); if(!m) return; const mine=(Array.isArray(m.reactions)?m.reactions:[]).find(r=>r.by==='team'), emoji=mine&&mine.emoji===em?'':em;
@@ -267,8 +325,8 @@ window.wcInput=function(ta){ if(!ta) return; ta.style.height='auto'; ta.style.he
 window.wcKey=function(e,id){ if(e.key==='Enter'&&!e.shiftKey&&!wcMob()){ e.preventDefault(); wcSend(id); } };
 window.wcSendBtn=function(id){ const ta=$('wamTxt'), {c}=wcCur(); if((ta&&ta.value.trim())||WAM.pf||!wcOpen24(c)) wcSend(id); else wcRecStart(); };
 window.wcAttach=function(e){ if(e) e.stopPropagation(); const old=$('wcAtt'); if(old){ old.remove(); return; } const d=document.createElement('div'); d.id='wcAtt'; d.className='wc-att';
-  d.innerHTML=[['fa-solid fa-camera','Camera','#e11d48','wcFCam'],['fa-solid fa-video','Video','#7c3aed','wcFVid'],['fa-solid fa-image','Photos & videos','#2563eb','wcFGal'],['fa-solid fa-file-lines','Document','#0f766e','wcFDoc']]
-    .map(x=>'<button onclick="$(\''+x[3]+'\').click();$(\'wcAtt\')&&$(\'wcAtt\').remove()"><span style="background:'+x[2]+'"><i class="'+x[0]+'"></i></span>'+x[1]+'</button>').join('');
+  d.innerHTML=[['fa-solid fa-location-dot','Location','#16a34a',''],['fa-solid fa-image','Photos & videos','#2563eb','wcFGal'],['fa-solid fa-file-lines','Document','#0f766e','wcFDoc'],['fa-solid fa-camera','Camera','#e11d48','wcFCam']]
+    .map(x=>'<button onclick="'+(x[3]?'$(\''+x[3]+'\').click();':'wcLocOpen();')+'$(\'wcAtt\')&&$(\'wcAtt\').remove()"><span style="background:'+x[2]+'"><i class="'+x[0]+'"></i></span>'+x[1]+'</button>').join('');
   $('wcComp').parentNode.appendChild(d); setTimeout(()=>document.addEventListener('click',function f(){ const a=$('wcAtt'); if(a) a.remove(); document.removeEventListener('click',f); }),0); };
 function wcShrink(f){ return new Promise(res=>{ const img=new Image(), u=URL.createObjectURL(f);
   img.onload=()=>{ const s=Math.min(1,1600/Math.max(img.width,img.height)); if(s===1&&f.size<4*1048576){ URL.revokeObjectURL(u); return res(f); }
@@ -371,10 +429,11 @@ window.wcTpl=function(ctId){ wcMenuClose(); wcProfClose(); wcSheetClose(); const
   d.innerHTML='<div class="wc-sh-h"><button class="wc-ibtn" onclick="wcSheetClose()" title="Close"><i class="fa-solid fa-xmark"></i></button><div><b>Send a template</b><span>'+(ct?'to '+wamE(wamCpName(ct)):'to one or many CPs - you choose them next')+'</span></div></div>'
     +'<div class="wc-sh-s"><div class="wc-sr"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search templates" oninput="WAM.tq=this.value;wcTplList('+(ctId||0)+')"></div></div><div class="wc-sh-b" id="wcTplList"></div>';
   document.body.appendChild(d); wcTplList(ctId||0); };
+function wcPlain(t){ return String(t.body||'').replace(/\{\{(\d+)\}\}/g,(m,n)=>{ const v=(t.variables||[]).find(x=>x.n===+n); return (v&&v.sample)||wamSampleFor(v&&v.field); }).replace(/[*_~]/g,'').replace(/\s+/g,' ').trim(); }
 function wcTplList(ctId){ const E=$('wcTplList'); if(!E) return; const q=String(WAM.tq||'').toLowerCase(), ct=ctId?wamContact(ctId):null,
     L=WAM.templates.filter(t=>t.status==='approved'&&!t.is_sample&&t.name!=='free_text_message').filter(t=>!q||(t.name+' '+t.body).toLowerCase().includes(q)), can=!ct||wamCanSend(ct);
   E.innerHTML=(!can?'<div class="wm-help warn"><i class="fa-solid fa-lock"></i> Sending is switched off for this CP for now.</div>':'')
-    +(L.length?'<div class="wc-tg">'+L.map(t=>'<div class="wc-tc"><div class="wc-tcp">'+wamBubble(t)+'</div><div class="wc-tca"><b>'+wamE(t.name.replace(/_/g,' '))+'</b><div><button class="wam-pri" onclick="wcTplGo('+t.id+',\'adhoc\','+ctId+')"><i class="fa-solid fa-paper-plane"></i> Send now</button><button onclick="wcTplGo('+t.id+',\'scheduled\','+ctId+')"><i class="fa-regular fa-calendar"></i> Schedule</button><button onclick="wcTplGo('+t.id+',\'recurring\','+ctId+')"><i class="fa-solid fa-rotate"></i> Repeat</button></div></div></div>').join('')+'</div>'
+    +(L.length?'<div class="wc-tg">'+L.map(t=>'<div class="wc-tc"><div class="wc-tcp" onclick="this.parentNode.classList.toggle(\'open\')">'+wamBubble(t)+'</div><div class="wc-tcm" onclick="this.parentNode.classList.toggle(\'open\')">'+(wamTplImg(t)?'<img src="'+wamE(wamTplImg(t))+'" alt="">':'<span class="ni"><i class="fa-regular fa-file-lines"></i></span>')+'<div><b>'+wamE(t.name.replace(/_/g,' '))+'</b><p>'+wamE(wcPlain(t))+'</p><em>Tap to read all</em></div></div><div class="wc-tca"><b>'+wamE(t.name.replace(/_/g,' '))+'</b><div><button class="wam-pri" onclick="wcTplGo('+t.id+',\'adhoc\','+ctId+')"><i class="fa-solid fa-paper-plane"></i> Send now</button><button onclick="wcTplGo('+t.id+',\'scheduled\','+ctId+')"><i class="fa-regular fa-calendar"></i> Schedule</button><button onclick="wcTplGo('+t.id+',\'recurring\','+ctId+')"><i class="fa-solid fa-rotate"></i> Repeat</button></div></div></div>').join('')+'</div>'
       :'<div class="wm-empty">No approved template'+(q?' matches':' yet - get one approved in Templates')+'.</div>'); }
 window.wcSheetClose=function(){ const d=$('wcSheet'); if(d) d.remove(); };
 window.wcTplGo=function(tid,kind,ctId){ wcSheetClose(); WAM.spCt=ctId||null; WAM.pickFor=ctId||null; WAM.spFrom='inbox';
@@ -391,6 +450,18 @@ window.wcSpBack=function(){ if($('wcSend')){ wcSendPopClose(); return; }   // po
 
 /* ---------------------------------------------------------------- the same code serves the phone app: look */
 const WC_CSS='<style>'
++'@media(max-width:900px){.wsp{grid-template-columns:minmax(0,1fr)}.wsp-r{position:static}.wsp-l{height:430px;min-height:0}.wsp.ct .wsp-l{display:none}.wm-phone.sm{border-width:0;border-radius:14px;padding:0;background:transparent;box-shadow:none;max-width:none;width:100%}.wc-spb .wm-box{border-radius:14px}}'
++'.wc-tcm{display:none}.wc-lcs{z-index:9760}.wc-lmap{position:relative;flex:1;min-height:260px;overflow:hidden;background:#e5e3df;touch-action:none;cursor:grab;user-select:none}.wc-lmap:active{cursor:grabbing}.wc-ltiles img{position:absolute;width:256px;height:256px;max-width:none;user-select:none;-webkit-user-drag:none}'
++'.wc-lpin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);font-size:38px;color:#e11d48;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35));pointer-events:none}.wc-lz{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}.wc-lz button,.wc-lme{width:42px;height:42px;border:0;border-radius:12px;background:#fff;color:#111b21;font-size:16px;box-shadow:0 2px 8px rgba(11,20,26,.28);cursor:pointer}.wc-lme{position:absolute;right:12px;bottom:14px;color:#0f766e;font-size:19px}'
++'.wc-lfoot{background:#fff;padding:12px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(11,20,26,.1)}.wc-lnm{font-size:13.5px;color:#54656f;line-height:1.35;margin-bottom:10px;min-height:36px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.wc-lgo{width:100%;border:0;border-radius:999px;background:#00a884;color:#fff;font-size:15px;font-weight:700;padding:13px;cursor:pointer}'
++'@media(max-width:820px){.wc-tg{gap:10px}.wc-tg .wc-tcp{display:none}.wc-tg .wc-tc.open .wc-tcp{display:block;max-height:none}.wc-tg .wc-tcm{display:flex;gap:12px;padding:12px 12px 6px;align-items:flex-start;cursor:pointer}.wc-tcm>img,.wc-tcm .ni{width:78px;height:78px;border-radius:10px;flex:none;object-fit:cover;background:#e9edef;display:flex;align-items:center;justify-content:center;color:#8696a0;font-size:26px}.wc-tcm b{display:block;font-size:15px;color:#111b21;text-transform:capitalize}.wc-tcm p{margin:3px 0 2px;font-size:13px;color:#54656f;line-height:1.38;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.wc-tcm em{font-style:normal;font-size:11.5px;color:#00a884;font-weight:600}.wc-tg .wc-tc.open .wc-tcm{display:none}.wc-tg .wc-tc.open .wc-tcp{padding:8px}.wc-tg .wc-tca{padding:6px 12px 12px}.wc-tg .wc-tca>b{display:none}.wc-tg .wc-tca div{flex-wrap:nowrap}.wc-tg .wc-tca button{min-width:0;padding:10px 4px;font-size:12.5px}.wc-sh-b{padding:10px}}'
++'@media(min-width:821px){.wc-c.enter{animation:wcEnter .26s cubic-bezier(.22,.9,.3,1)}}@keyframes wcEnter{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}'
+
++'@keyframes wcUp{from{transform:translateY(26px);opacity:0}to{transform:none;opacity:1}}@keyframes wcRt{from{transform:translateX(44px);opacity:0}to{transform:none;opacity:1}}@keyframes wcFd{from{opacity:0}to{opacity:1}}@keyframes wcPop{from{transform:scale(.94);opacity:0}to{transform:none;opacity:1}}'
++'.wc-sheet{animation:wcUp .28s cubic-bezier(.22,.9,.3,1)}.wc-prof{animation:wcRt .28s cubic-bezier(.22,.9,.3,1)}.wc-vw{animation:wcFd .2s}.wc-mnbg.sheet{animation:wcFd .2s}.wc-mnbg.sheet .wc-mn{animation:wcUp .26s cubic-bezier(.22,.9,.3,1)}.wc-mnbg:not(.sheet) .wc-mn{animation:wcPop .14s ease-out;transform-origin:top left}.wc-att{animation:wcPop .16s ease-out;transform-origin:bottom left}'
++'.wc-ld{margin:auto;color:#667781;font-size:22px;padding:40px}.wc-msgs{animation:wcFd .18s}'
++'.wc-sheet img,.wc-b.tpl img,.ph-b img{-webkit-touch-callout:none;-webkit-user-drag:none;user-select:none}.wc-b.tpl .wc-mw,.wc-sheet .ph-b img{pointer-events:none}'
++'@media(prefers-reduced-motion:reduce){.wc-l,.wc-c,.wc-sheet,.wc-prof,.wc-vw,.wc-mnbg,.wc-mn,.wc-att,.wc-msgs{transition:none!important;animation:none!important}}'
 +'.wc-b.tpl{width:min(330px,86%);padding:3px 3px 3px}.wc-b.tpl .wc-mw{margin:0 0 4px}.wc-b.tpl .wc-img{width:100%;max-height:none;min-height:0;border-radius:8px;aspect-ratio:16/9}.wc-b.tpl .wc-tx{padding:2px 7px 0}.wc-b.tpl .wc-mt{padding:0 6px 1px}'
 +'.wc-tbs{display:flex;flex-direction:column;gap:2px;width:min(330px,86%);margin-top:2px}.wc-tbs span{display:block;text-align:center;background:#fff;border-radius:9px;padding:9px 8px;font-size:13.5px;color:#027eb5;font-weight:600;box-shadow:0 1px .5px rgba(11,20,26,.13)}.wc-tbs i{margin-right:5px;font-size:12px}'
 +'.wc-rxb button.more{background:#f0f2f5;font-size:16px;color:#54656f}.wc-mn.big .wc-mi,.wc-mn.big .wc-mnt{display:none}.wc-rxg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;max-height:min(46vh,300px);overflow:auto;padding:6px 2px}.wc-rxg button{border:0;background:none;font-size:25px;cursor:pointer;border-radius:10px;height:42px;line-height:1}.wc-rxg button:hover,.wc-rxg button.on{background:#e7fce3}'
@@ -406,7 +477,7 @@ const WC_CSS='<style>'
 +'.wc-rb{flex:1;min-width:0;padding:11px 0;border-bottom:1px solid #f0f2f5}.wc-rb .t{display:flex;justify-content:space-between;align-items:center;gap:8px}.wc-rb b{font-size:16px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wc-rb .t>span{font-size:12px;color:#667781;flex:none}.wc-rb .t>span.g{color:#00a884;font-weight:600}'
 +'.wc-rb em{font-style:normal;font-size:13.5px;color:#667781;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;flex:1;min-width:0}.wc-rb em i{font-size:12px;margin-right:2px}.wc-rb .t2{display:flex;gap:6px;align-items:center;margin-top:3px;font-size:11px;color:#8696a0}.wc-pn{color:#8696a0;font-size:12px;transform:rotate(45deg)}'
 +'.wc .wm-un{background:#25d366;color:#fff}.wc-rd{color:#53bdeb}.wc-fl{color:#dc2626}.wc-rb em .fa-check,.wc-rb em .fa-check-double{font-size:11px}'
-+'.wc-ch{display:flex;align-items:center;gap:6px;padding:8px 12px;background:#f0f2f5;border-bottom:1px solid #e9edef}.wc.app .wc-ch{background:var(--g);color:#fff;padding-top:calc(8px + env(safe-area-inset-top))}.wc.app .wc-ch .wc-ibtn{color:#fff}.wc.app .wc-ch .wc-hd .n span{color:#d1f4ec}.wc-bk{display:none}'
++'.wc-ch{display:flex;align-items:center;gap:6px;padding:8px 12px;background:#f0f2f5;border-bottom:1px solid #e9edef}.wc.app .wc-ch{background:var(--g);color:#fff;padding-top:calc(8px + env(safe-area-inset-top))}.wc.app .wc-ch .wc-ibtn{color:#fff}.wc.app .wc-ch .wc-ibtn:hover{background:rgba(255,255,255,.15)}.wc.app .wc-ch .wc-hd .n span{color:#d1f4ec}.wc-bk{display:none}'
 +'.wc-hd{display:flex;gap:11px;align-items:center;flex:1;min-width:0;cursor:pointer}.wc-hd .n{min-width:0}.wc-hd .n b{display:block;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wc-hd .n span{display:block;font-size:12.5px;color:#667781;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wc-ha{display:flex;align-items:center;gap:2px}'
 +'.wc-tplb{display:inline-flex;align-items:center;gap:7px;border:0;background:#fff;color:#00695c;font-weight:700;font-size:13px;border-radius:999px;padding:8px 14px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.15)}.wc-tplb:hover{background:#e7fce3}'
 +'.wc-pinbar{display:flex;align-items:center;gap:10px;padding:7px 14px;background:#fff;border-bottom:1px solid #e9edef;cursor:pointer;font-size:13px}.wc-pinbar>i{color:#667781;transform:rotate(45deg)}.wc-pinbar>div{flex:1;min-width:0}.wc-pinbar b{display:block;font-size:12px;color:#00a884}.wc-pinbar span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#3b4a54}.wc-pinbar button{border:0;background:none;color:#667781;cursor:pointer;font-size:15px}'
@@ -441,7 +512,7 @@ const WC_CSS='<style>'
 +'.wc-tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;max-width:1200px;margin:0 auto}.wc-tc{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(11,20,26,.12);display:flex;flex-direction:column}.wc-tcp{background:#efeae2;padding:12px;max-height:340px;overflow:auto}.wc-tcp .ph-b{max-width:none}.wc-tca{padding:12px 14px}.wc-tca>b{display:block;font-size:14px;text-transform:capitalize;margin-bottom:9px}.wc-tca div{display:flex;gap:6px;flex-wrap:wrap}'
 +'.wc-tca button{flex:1;min-width:92px;border:1px solid #d1d7db;background:#fff;border-radius:999px;padding:9px 10px;font-size:13px;font-weight:700;color:#00695c;cursor:pointer}.wc-tca button.wam-pri{background:#00a884;border-color:#00a884;color:#fff}.wc-how{font-size:13.5px;line-height:1.6;color:#334155}.wc-how p{margin:0 0 10px}'
 /* the phone: one pane at a time */
-+'@media(max-width:820px){.wc{grid-template-columns:minmax(0,1fr);height:calc(100vh - 175px);height:calc(100dvh - 175px);margin-top:8px;border-radius:10px}.wc.app{height:100vh;height:100dvh;margin:0;border-radius:0}.wc[data-pane=list] .wc-c{display:none}.wc[data-pane=chat] .wc-l{display:none}.wc-bk{display:inline-flex}.wc-fsb{display:none}'
++'@media(max-width:820px){.wc{grid-template-columns:minmax(0,1fr);height:calc(100vh - 175px);height:calc(100dvh - 175px);margin-top:8px;border-radius:10px}.wc.app{height:100vh;height:100dvh;margin:0;border-radius:0}.wc-l,.wc-c{position:absolute;inset:0;width:100%}.wc-l{transition:transform .3s cubic-bezier(.22,.9,.3,1),opacity .3s,visibility 0s}.wc-c{z-index:2;box-shadow:-10px 0 26px rgba(11,20,26,.16);transition:transform .3s cubic-bezier(.22,.9,.3,1),visibility 0s}.wc[data-pane=list] .wc-c{transform:translateX(102%);visibility:hidden;transition:transform .3s cubic-bezier(.22,.9,.3,1),visibility 0s linear .3s}.wc[data-pane=chat] .wc-l{transform:translateX(-26%);opacity:.55;visibility:hidden;transition:transform .3s cubic-bezier(.22,.9,.3,1),opacity .3s,visibility 0s linear .3s}.wc-bk{display:inline-flex}.wc-fsb{display:none}'
 +'.wc-msgs{padding:10px 10px 8px}.wc-b{max-width:86%}.wc-img{width:min(268px,64vw)}.wc-prof{width:100%}.wc-tplb span{display:none}.wc-tplb{padding:9px 11px}.wc-b{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.wc-tg{grid-template-columns:1fr}.wc-att{grid-template-columns:1fr 1fr;left:6px;right:6px}}'
 +'html.cpapp #wamBody>.wm-bar,html.cpapp #wamBody>.wsp,html.cpapp #wamBody>.wm-help{margin-left:12px;margin-right:12px}html.cpapp #wamBody{padding-bottom:30px}'
 +'.wsp.ct{grid-template-columns:minmax(0,640px);justify-content:center}.wsp.ct .wsp-l{display:none}'

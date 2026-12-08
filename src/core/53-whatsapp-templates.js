@@ -10,7 +10,7 @@
    Who sees it: everyone with Campaign Analytics ('campaigns'), plus a direct 'wa_templates' grant. The whole Sales and
    Pre Sales departments see the Templates tab only (27 Nov 2026, watTplOnly() in 06-nav.js).
    ============================================================================================= */
-const WAT_TABS=['Templates','Deliveries','Knocking','Replies'];   // Replies: 25 Nov 2026   // Knocking: 17 Nov 2026
+const WAT_TABS=['Templates','Deliveries','Knocking','Replies','Master Edit'];   // Master Edit: 8 Dec 2026 (watEditOk only)   // Replies: 25 Nov 2026   // Knocking: 17 Nov 2026
 let WAT_DATA=null, WAT_PROJ=null, WAT_STAGE=0;
 const WAT_STAGE_COL={'enquiry':'#2563eb','qualified':'#7c3aed','ov':'#d97706','site visit':'#059669','miss ov':'#dc2626'};
 /* LAYOUT (17 Nov 2026, third version - Ayush: "clumsy ... much less noisy, easier to explore ... remove extra text",
@@ -221,24 +221,25 @@ async function watTplOnlyView(v){
 VIEWS.wa_templates=async function(v,seg){
   setCrumb(['Growth & Strategy','WhatsApp Templates']);
   if(typeof watTplOnly==='function'&&watTplOnly()) return watTplOnlyView(v);
+  if(String(seg[0])==='4') return watMaster(v,seg);   // Master Edit (8 Dec 2026)
   const ti=mTab(seg,WAT_TABS.length);
-  const head=WAT_CSS+mHead('fa-comments','#16a34a','WhatsApp Templates'), load=head+mTabs('wa_templates',WAT_TABS,ti)+'<div class="loader"><div class="spin"></div></div>';
+  const head=WAT_CSS+mHead('fa-comments','#16a34a','WhatsApp Templates'), load=head+mTabs('wa_templates',watTabs(),ti)+'<div class="loader"><div class="spin"></div></div>';
   try{
     if(!WAT_DATA){ v.innerHTML=load; await watLoad(); if(PAGE!=='wa_templates') return; }
     // Templates and Deliveries need the sheet; Knocking does not
-    if(!WAT_DATA&&ti<2){ v.innerHTML=head+mTabs('wa_templates',WAT_TABS,ti)+watErrBox(); return; }
+    if(!WAT_DATA&&ti<2){ v.innerHTML=head+mTabs('wa_templates',watTabs(),ti)+watErrBox(); return; }
     if(ti>0){
       if(!WAD){ v.innerHTML=load; await wadPrep(); if(PAGE!=='wa_templates') return; }
       const acc=ti===1?wadAccOf(wadProj()):ti===3?warAcc():((WAD.acc||[]).filter(function(a){ return /ananta/i.test(a.name); })[0]||null);
       if(acc&&!WAD.byAcc[acc.id]){ v.innerHTML=load; await wadLoadAcc(acc.id); if(PAGE!=='wa_templates') return; }
     }
     const body=ti===0?watTemplates():ti===1?watDeliveries():ti===3?watReplies():watKnocking();
-    v.innerHTML=head+mTabs('wa_templates',WAT_TABS,ti)+body;
+    v.innerHTML=head+mTabs('wa_templates',watTabs(),ti)+body;
     if(ti===1) wadDrawChart();
     // while Templates or Knocking is open, Deliveries' figures load in the background, so the tab opens at once
     if(ti!==1&&WAT_DATA) setTimeout(function(){ wadPrep().then(function(){ const a=wadAccFor(watProj().label); if(a) return wadLoadAcc(a.id); }).catch(function(){}); },300);
   }catch(e){
-    v.innerHTML=head+mTabs('wa_templates',WAT_TABS,ti)+'<div class="card card-pad" style="color:#b91c1c;font-size:13.5px"><i class="fa-solid fa-triangle-exclamation"></i> This tab could not be shown: '+esc(String((e&&e.message)||e))+'. <a href="javascript:void(0)" onclick="WAD=null;renderPage()">Try again</a></div>';
+    v.innerHTML=head+mTabs('wa_templates',watTabs(),ti)+'<div class="card card-pad" style="color:#b91c1c;font-size:13.5px"><i class="fa-solid fa-triangle-exclamation"></i> This tab could not be shown: '+esc(String((e&&e.message)||e))+'. <a href="javascript:void(0)" onclick="WAD=null;renderPage()">Try again</a></div>';
     try{ console.error('wa_templates',e); }catch(_e){}
   }
 };
@@ -773,3 +774,264 @@ function watReplies(){
     :'<div style="padding:24px;text-align:center;color:var(--slate);font-size:13px">No messages in this period.</div>')+'</div>';
   return h;
 }
+
+/* =============================================================================================
+   MASTER EDIT (8 Dec 2026, Ayush: "a new Tab named Master Edit ... for all Templates of all Projects ... we can edit like
+   Templates can be made and edited in CP WhatsApp Monitoring. I want Edit only, not adding Templates" - projects = "All that
+   we consider in WhatsApp Templates in Deliveries"). Lists every template on each Deliveries project's WhatsApp number
+   (camp.wa_templates) and edits it AT META through the edge function wat-edit: the picture / video / PDF on top, the
+   message, the footer and the buttons. Name, language and category are locked (Meta does not allow changing them). No new
+   templates, no deleting. Meta checks every edit again (usually minutes); a drip keeps sending the template by its name, so
+   once approved the new version goes out by itself. Every edit is logged (camp.wa_template_edits, from 20:15 IST 8 Dec).
+   Who: super admins and the 'wat_edit' permission (Security > WhatsApp Templates: Master Edit).
+   ============================================================================================= */
+function watEditOk(){ if(state.super) return true; const m=(state.roles&&state.roles.modules)||[]; return m.indexOf('wat_edit')!==-1; }
+function watTabs(){ return watEditOk()?WAT_TABS:WAT_TABS.slice(0,4); }
+let WME={newStage:null,proj:null,q:'',st:'all',t:null,edits:null,media:null,mediaUrl:null,busy:false};
+const WME_ST={APPROVED:['Approved','#15803d','#f0fdf4'],PENDING:['Waiting for Meta','#b45309','#fffbeb'],IN_APPEAL:['Waiting for Meta','#b45309','#fffbeb'],REJECTED:['Rejected','#b91c1c','#fef2f2'],PAUSED:['Paused by Meta','#b45309','#fffbeb'],DISABLED:['Disabled','#64748b','#f1f5f9']};
+function wmeChip(s){ const x=WME_ST[String(s||'').toUpperCase()]||[s||'-','#64748b','#f1f5f9']; return '<span class="wme-chip" style="color:'+x[1]+';background:'+x[2]+'">'+esc(x[0])+'</span>'; }
+async function wmeCall(body){ const {data:{session}}=await sb.auth.getSession(); let r;
+  try{ r=await fetch(SUPABASE_URL+'/functions/v1/wat-edit',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+((session&&session.access_token)||''),'apikey':SUPABASE_KEY},body:JSON.stringify(body)}); }catch(e){ throw new Error('Master Edit could not reach its server function (wat-edit). If this stays, the function is not deployed yet.'); }
+  const o=await r.json().catch(function(){ return {error:'No answer from the server ('+r.status+')'}; });
+  if(!r.ok||o.error) throw new Error(o.error||('Failed ('+r.status+')')); return o; }
+function wmeComp(t,type){ return (t.components||[]).filter(function(c){ return c.type===type; })[0]||null; }
+function wmeFmt(text,ex){ let i=0; return esc(text||'').replace(/\{\{\s*([\w]+)\s*\}\}/g,function(m,k){ const v=(ex||[])[/^\d+$/.test(k)?(+k-1):i]; i++; return '<b class="wme-var">'+esc(v||('{{'+k+'}}'))+'</b>'; })
+  .replace(/\*([^*\n]+)\*/g,'<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g,'$1<i>$2</i>').replace(/~([^~\n]+)~/g,'<s>$1</s>').replace(/\n/g,'<br>'); }
+function wmeBodyEx(c){ const e=c&&c.example; if(!e) return []; if(e.body_text&&e.body_text[0]) return e.body_text[0]; if(e.body_text_named_params) return e.body_text_named_params.map(function(p){ return p.example; }); return []; }
+// the WhatsApp look of Meta's components (cards and the editor preview)
+function wmeBubble(t,img){ const h=wmeComp(t,'HEADER'), b=wmeComp(t,'BODY'), f=wmeComp(t,'FOOTER'), bt=wmeComp(t,'BUTTONS');
+  const url=img!==undefined?img:(h&&h.example&&h.example.header_handle&&h.example.header_handle[0]);
+  const head=!h?'':h.format==='TEXT'?'<div class="wme-ht">'+esc(h.text||'')+'</div>':h.format==='IMAGE'?(url?'<img src="'+esc(url)+'" alt="" loading="lazy">':'<div class="wme-media"><i class="fa-regular fa-image"></i></div>')
+    :h.format==='VIDEO'?(url?'<video src="'+esc(url)+'#t=0.5" preload="metadata" muted playsinline></video>':'<div class="wme-media"><i class="fa-solid fa-play"></i></div>'):h.format==='DOCUMENT'?'<div class="wme-doc"><i class="fa-solid fa-file-pdf"></i> Document</div>':'';
+  return '<div class="wme-b">'+head+'<div class="wme-tx">'+(b&&b.text?wmeFmt(b.text,wmeBodyEx(b)):'<span style="color:#94a3b8">Message…</span>')+'</div>'+(f&&f.text?'<div class="wme-ft">'+esc(f.text)+'</div>':'')+'<div class="wme-tm">10:30</div></div>'
+    +((bt&&bt.buttons)||[]).map(function(x){ return '<div class="wme-btn"><i class="fa-solid fa-'+(x.type==='URL'?'arrow-up-right-from-square':x.type==='PHONE_NUMBER'?'phone':'reply')+'"></i> '+esc(x.text||'Button')+'</div>'; }).join(''); }
+function wmeAccs(){ return wadProjects().map(function(p){ return {key:p.key,label:p.label,acc:wadAccOf(p),p:p}; }).filter(function(x){ return x.acc; }); }
+async function watMaster(v,seg){
+  setCrumb(['Growth & Strategy','WhatsApp Templates','Master Edit']);
+  const head=WAT_CSS+WME_CSS+mHead('fa-comments','#16a34a','WhatsApp Templates')+mTabs('wa_templates',watTabs(),4);
+  if(!watEditOk()){ v.innerHTML=head+'<div class="card card-pad">Master Edit is open only to people given "WhatsApp Templates: Master Edit" in Security.</div>'; return; }
+  try{
+    if(!WAT_DATA){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await watLoad(); if(PAGE!=='wa_templates') return; }
+    if(!WAD){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await wadPrep(); if(PAGE!=='wa_templates') return; }
+    const A=wmeAccs(); if(!A.length){ v.innerHTML=head+'<div class="card card-pad">No project WhatsApp numbers found.</div>'; return; }
+    if(seg[1]&&seg[1]!=='new'){ const t=WAD.tpl.filter(function(x){ return x.id===String(seg[1]); })[0]; const a=t&&A.filter(function(x){ return x.acc.id===t.waba_id; })[0]; if(a) WME.proj=a.key; }
+    const cur=A.filter(function(x){ return x.key===WME.proj; })[0]||A[0]; WME.proj=cur.key;
+    if(!WAD.byAcc[cur.acc.id]){ v.innerHTML=head+'<div class="loader"><div class="spin"></div></div>'; await wadLoadAcc(cur.acc.id); if(PAGE!=='wa_templates') return; }
+    v.innerHTML=head+'<div id="wmeBody"></div>';
+    if(seg[1]==='new') return wmeEditor('new',cur);
+    if(seg[1]) return wmeEditor(String(seg[1]));
+    wmeList(A,cur);
+  }catch(e){ v.innerHTML=head+'<div class="card card-pad" style="color:#b91c1c">Could not load: '+esc(String((e&&e.message)||e))+'</div>'; }
+}
+// sections (8 Dec 2026, Ayush): Enquiry, Qualified, OV, Site Visit, Miss OV (only if there). A template's stage comes from the
+// templates sheet (its name in a stage's steps); if the sheet does not list it, from its name's ending (_enq, _ql, _ov, _sv/_isv, _mov).
+// The rest (brochures, ask_question_*, hello_world...) go under 'Other templates' at the end.
+const WME_SECS=['Enquiry','Qualified','OV','Site Visit','Miss OV'];
+function wmeStageOf(p,name){ const n=String(name).toLowerCase(), base=function(x){ return x.replace(/(_v?d+)+$/,''); };
+  let hit=null; ((p&&p.stages)||[]).forEach(function(s){ (s.steps||[]).forEach(function(st){ const m=String(st.name||'').toLowerCase(); if(m&&!hit&&(m===n)) hit=s.name; }); });
+  if(!hit) ((p&&p.stages)||[]).forEach(function(s){ (s.steps||[]).forEach(function(st){ const m=String(st.name||'').toLowerCase(); if(m&&!hit&&base(m)===base(n)) hit=s.name; }); });
+  if(hit){ const k=WME_SECS.filter(function(x){ return x.toLowerCase()===String(hit).toLowerCase(); })[0]; if(k) return k; }
+  const b=base(n); return /_(mov|missov|miss_ov)$/.test(b)?'Miss OV':/_i?sv$/.test(b)?'Site Visit':/_ov$/.test(b)?'OV':/_(ql|qual|qualified)$/.test(b)?'Qualified':/_(enq|enquiry)$/.test(b)?'Enquiry':hit||'Other templates'; }
+const WME_F=[['all','All'],['APPROVED','Approved'],['PENDING','Waiting for Meta'],['REJECTED','Rejected'],['PAUSED','Paused']];
+function wmeList(A,cur){
+  const B=$('wmeBody'); if(!B) return; const q=WME.q.toLowerCase();
+  const all=WAD.tpl.filter(function(t){ return t.waba_id===cur.acc.id&&String(t.status).toUpperCase()!=='DELETED'; });
+  const L=all.filter(function(t){ const s=String(t.status).toUpperCase(); return (WME.st==='all'||s===WME.st||(WME.st==='PENDING'&&s==='IN_APPEAL'))&&(!q||(t.name+' '+(((wmeComp(t,'BODY')||{}).text)||'')).toLowerCase().includes(q)); })
+    .sort(function(a,b){ return a.name.localeCompare(b.name); });
+  B.innerHTML='<div class="wat-top"><div class="wat-seg wat-seg-all">'+A.map(function(x){ return '<button class="'+(x.key===cur.key?'on':'')+'" onclick="WME.proj=\''+x.key+'\';navTo(\'wa_templates/4\')">'+esc(x.label)+'</button>'; }).join('')+'</div></div>'
+    +'<div class="wme-bar"><div class="wme-search"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search templates" value="'+esc(WME.q)+'" oninput="WME.q=this.value;wmeRe(this)"></div>'
+    +'<button class="wme-new" onclick="WME.newStage=null;navTo(\'wa_templates/4/new\')"><i class="fa-solid fa-plus"></i> New template</button>'
+    +'<div class="wme-chips">'+WME_F.map(function(x){ const n=x[0]==='all'?all.length:all.filter(function(t){ const s=String(t.status).toUpperCase(); return s===x[0]||(x[0]==='PENDING'&&s==='IN_APPEAL'); }).length;
+      return '<button class="'+(WME.st===x[0]?'on':'')+'" onclick="WME.st=\''+x[0]+'\';wmeRe()">'+x[1]+' <b>'+n+'</b></button>'; }).join('')+'</div></div>'
+    +'<div class="wme-help"><i class="fa-solid fa-circle-info"></i> Click a template to change its picture, message or buttons. The change goes to Meta for checking; once approved, every new send - drips included - uses it. <b>New template</b> makes one for this project (Meta checks it first); <b>Delete</b> is inside each template.</div>'
+    +(setTimeout(function(){ wmeRefreshPending(all); },0),'')
+    +(L.length?(function(){ const G={}; L.forEach(function(t){ const k=wmeStageOf(cur.p,t.name); (G[k]=G[k]||[]).push(t); });
+      return WME_SECS.concat(Object.keys(G).filter(function(k){ return WME_SECS.indexOf(k)===-1&&k!=='Other templates'; }),['Other templates']).filter(function(k){ return G[k]; }).map(function(k){ const c=WAT_STAGE_COL[k.toLowerCase()]||'#64748b';
+        return '<div class="wme-sec"><span style="background:'+c+'"></span>'+esc(k)+' <b>'+G[k].length+'</b>'+(k!=='Other templates'?'<button class="wme-secnew" onclick="WME.newStage=\''+k+'\';navTo(\'wa_templates/4/new\')"><i class="fa-solid fa-plus"></i> New '+esc(k)+' template</button>':'')+'</div><div class="wme-grid">'+G[k].map(wmeCard).join('')+'</div>'; }).join(''); })()
+      :'<div class="card card-pad" style="text-align:center;color:var(--slate)">No template here</div>');
+}
+// templates waiting for Meta: ask Meta again each time the list opens, so an approval shows without waiting for the nightly sync (8 Dec 2026)
+let WME_ASKED={};
+function wmeRefreshPending(L){ const P=L.filter(function(t){ const s=String(t.status).toUpperCase(); return (s==='PENDING'||s==='IN_APPEAL')&&!WME_ASKED[t.id]; }).slice(0,15); if(!P.length) return;
+  P.forEach(function(t){ WME_ASKED[t.id]=1; setTimeout(function(){ delete WME_ASKED[t.id]; },60000); });
+  Promise.all(P.map(function(t){ return wmeCall({action:'get',template_id:t.id,status_only:true}).then(function(o){ const n=o.template; if(String(n.status)!==String(t.status)){ t.status=n.status; t.rejected_reason=n.rejected_reason&&n.rejected_reason!=='NONE'?n.rejected_reason:null; t.components=n.components||t.components; t.category=n.category||t.category; return 1; } }).catch(function(){}); }))
+    .then(function(r){ if(r.some(Boolean)&&$('wmeBody')&&!document.querySelector('.wme-wrap')) wmeRe(); }); }
+function wmeCard(t){ return '<div class="wme-card" onclick="navTo(\'wa_templates/4/'+t.id+'\')"><div class="wme-cp">'+wmeBubble(t)+'</div><div class="wme-cb"><b title="'+esc(t.name)+'">'+esc(t.name)+'</b>'+wmeChip(t.status)+'</div>'
+      +'<div class="wme-cm">'+esc(t.category==='UTILITY'?'Information':t.category==='MARKETING'?'Promotional':(t.category||''))+' · '+esc(t.language||'')+(t.rejected_reason&&t.rejected_reason!=='NONE'?'<span style="color:#b91c1c"> · '+esc(t.rejected_reason)+'</span>':'')+'</div></div>'; }
+window.wmeRe=function(inp){ const A=wmeAccs(), cur=A.filter(function(x){ return x.key===WME.proj; })[0]||A[0]; wmeList(A,cur);
+  if(inp){ const i=document.querySelector('.wme-search input'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } } };
+
+/* ---- the editor: the CP WhatsApp Monitoring steps, on Meta's own components ---- */
+async function wmeEditor(id,cur){
+  const B=$('wmeBody'); B.innerHTML='<div class="loader"><div class="spin"></div></div>';
+  const isNew=id==='new';
+  let o; try{ o=isNew?{template:{name:'',status:'NEW',category:'MARKETING',language:'en',components:[{type:'BODY',text:''}]},account:cur.label,edits:[]}:await wmeCall({action:'get',template_id:id}); }catch(e){ B.innerHTML='<div class="card card-pad" style="color:#b91c1c">'+esc(e.message)+' <a href="javascript:void(0)" onclick="navTo(\'wa_templates/4\')">Back</a></div>'; return; }
+  const t=o.template, h=wmeComp(t,'HEADER'), b=wmeComp(t,'BODY'), f=wmeComp(t,'FOOTER'), bt=wmeComp(t,'BUTTONS');
+  const named=!!(b&&b.example&&b.example.body_text_named_params);
+  WME.edits=o.edits; WME.media=null; WME.mediaUrl=null;
+  WME.t={isNew:isNew,waba:isNew?cur.acc.id:null,proj:isNew?cur.label:null,stage:isNew?(WME.newStage||'Enquiry'):null,id:isNew?null:id,name:t.name,status:t.status,category:t.category,language:t.language,account:o.account,named:named,rejected:t.rejected_reason,
+    other:(t.components||[]).filter(function(c){ return ['HEADER','BODY','FOOTER','BUTTONS'].indexOf(c.type)===-1; }),
+    hType:h?String(h.format).toLowerCase():'none', hText:h&&h.format==='TEXT'?h.text||'':'', hTextEx:h&&h.example&&h.example.header_text?h.example.header_text[0]:'',
+    hUrl:h&&h.example&&h.example.header_handle?h.example.header_handle[0]:null, hFormat0:h?h.format:null,
+    body:b?b.text||'':'', ex:wmeBodyEx(b).slice(), exNames:named?b.example.body_text_named_params.map(function(p){ return p.param_name; }):null,
+    footer:f?f.text||'':'', buttons:bt?JSON.parse(JSON.stringify(bt.buttons||[])):[]};
+  const T=WME.t, ro=['CAROUSEL','LIMITED_TIME_OFFER'].some(function(k){ return T.other.some(function(c){ return c.type===k; }); });
+  const pend=String(T.status).toUpperCase()==='PENDING';
+  const n30=(o.edits||[]).filter(function(x){ return x.result!=='refused'; }).length, last=(o.edits||[]).filter(function(x){ return x.result!=='refused'; })[0];
+  const step=function(n,a,s){ return '<div class="wme-step"><i>'+n+'</i><div><b>'+a+'</b>'+(s?'<span>'+s+'</span>':'')+'</div></div>'; };
+  B.innerHTML='<div class="wme-bar"><button class="wme-back" onclick="navTo(\'wa_templates/4\')"><i class="fa-solid fa-arrow-left"></i> All templates</button><b style="font-size:15px">'+(T.isNew?'New template':esc(T.name))+'</b>'+(T.isNew?'':wmeChip(T.status))+'<span class="wme-sub">'+esc(T.account)+'</span>'+(T.isNew?'':'<button class="wme-del" onclick="wmeDelete()"><i class="fa-regular fa-trash-can"></i> Delete</button>')+'</div>'
+    
+    +(T.rejected&&T.rejected!=='NONE'?'<div class="wme-help warn"><i class="fa-solid fa-triangle-exclamation"></i> Meta said: '+esc(T.rejected)+' - change it and save again.</div>':'')
+    +(pend?'<div class="wme-help warn"><i class="fa-regular fa-clock"></i> Meta is checking this template. It can be changed again once Meta has decided.</div>':'')
+    +(ro?'<div class="wme-help warn"><i class="fa-solid fa-lock"></i> Carousel and offer templates cannot be changed here.</div>':'')
+    +'<div class="wme-wrap"><div class="wme-form'+(ro||pend?' ro':'')+'">'
+    +(T.isNew?step(1,'Template','Name, type and language cannot be changed after it is made')+wmeNewHead():step(1,'Template','Fixed at Meta - cannot be changed')
+    +'<div class="wme-fb"><div class="wme-kv"><div><span>Name</span><b>'+esc(T.name)+'</b></div><div><span>Type</span><b>'+esc(T.category==='UTILITY'?'Information':T.category==='MARKETING'?'Promotional':T.category)+'</b></div><div><span>Language</span><b>'+esc(T.language)+'</b></div>'
+    +'<div><span>Edits in 30 days</span><b>'+(o.edits==null?'—':n30+' of 10')+'</b></div></div>'
+    +(last?'<div class="wme-sub" style="margin-top:6px">Last changed '+esc(fmtDate(last.edited_at))+' by '+esc(String(last.edited_by).split('@')[0])+'</div>':'')+'</div>')
+    +step(2,'Picture on top','Photo, video, PDF, a title or nothing')
+    +'<div class="wme-fb"><div class="wme-ht2" id="wmeHseg">'+[['none','fa-solid fa-ban','None'],['image','fa-regular fa-image','Photo'],['video','fa-solid fa-video','Video'],['document','fa-solid fa-file-pdf','PDF'],['text','fa-solid fa-heading','Title']]
+      .map(function(x){ return '<button data-h="'+x[0]+'" onclick="WME.t.hType=\''+x[0]+'\';wmeHead()"><i class="'+x[1]+'"></i><b>'+x[2]+'</b></button>'; }).join('')+'</div><div id="wmeHead"></div></div>'
+    +step(3,'Message')
+    +'<div class="wme-fb"><div class="wme-tb"><button title="Bold" onclick="wmeWrap(\'*\')"><b>B</b></button><button title="Italic" onclick="wmeWrap(\'_\')"><i>I</i></button><button title="Strike" onclick="wmeWrap(\'~\')"><s>S</s></button>'
+    +(T.named?'':'<span></span><button class="wme-fld" onclick="wmeVar()"><i class="fa-solid fa-plus"></i> Detail that changes per person</button>')+'</div>'
+    +'<textarea id="wmeTxt" class="wme-in wme-ta" rows="8" maxlength="1024" oninput="WME.t.body=this.value;wmePrev()">'+esc(T.body)+'</textarea><div class="wme-cnt" id="wmeCnt"></div><div id="wmeVars"></div>'
+    +'<label class="wme-l">Small grey line at the bottom <span>optional, 60 characters</span></label><input class="wme-in" maxlength="60" value="'+esc(T.footer)+'" oninput="WME.t.footer=this.value;wmePrev()"></div>'
+    +step(4,'Buttons','What the customer can tap')
+    +'<div class="wme-fb"><div id="wmeBtns"></div><div class="wme-addb"><button onclick="wmeBtnAdd(\'URL\')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Website</button><button onclick="wmeBtnAdd(\'PHONE_NUMBER\')"><i class="fa-solid fa-phone"></i> Call</button><button onclick="wmeBtnAdd(\'QUICK_REPLY\')"><i class="fa-solid fa-reply"></i> Quick reply</button></div></div>'
+    +'</div><div class="wme-side"><div class="wme-pt">How the customer sees it</div><div class="wme-phone"><div class="wme-phh"><i class="fa-solid fa-arrow-left"></i><b>'+esc(T.account)+'</b></div><div id="wmePrev"></div></div><div class="wme-chk" id="wmeChk"></div>'
+    +(ro?'':'<button class="wme-save" id="wmeSave" onclick="wmeSave()"'+(pend?' disabled':'')+'><i class="fa-solid fa-paper-plane"></i> Save and send to Meta</button>')
+    +((o.edits||[]).length?'<div class="wme-log"><b>Changes in the last 30 days</b>'+o.edits.map(function(x){ return '<div><span>'+esc(fmtDate(x.edited_at))+'</span> '+esc(String(x.edited_by).split('@')[0])+' · '+esc(x.result||'')+(x.error?'<em>'+esc(x.error)+'</em>':'')+'</div>'; }).join('')+'</div>':'')
+    +'</div></div>';
+  wmeHead();
+}
+// new template: name (stage ending added, as the drips are named), type, language
+const WME_SUF={'Enquiry':'_enq','Qualified':'_ql','OV':'_ov','Site Visit':'_sv','Miss OV':'_mov'};
+function wmeNewHead(){ const T=WME.t;
+  return '<div class="wme-fb"><div class="wme-kv wme-kv-new"><div><span>Stage</span><select class="wme-in" onchange="wmeNewStage(this.value)">'+WME_SECS.concat(['Other templates']).map(function(k){ return '<option'+(k===T.stage?' selected':'')+'>'+esc(k)+'</option>'; }).join('')+'</select></div>'
+    +'<div style="grid-column:span 2"><span>Name <em style="font-style:normal;color:#94a3b8">small letters, numbers, _</em></span><input id="wmeName" class="wme-in" maxlength="80" placeholder="e.g. dgn_site_photos'+esc(WME_SUF[T.stage]||'')+'" value="'+esc(T.name)+'" oninput="wmeNameIn(this)"></div>'
+    +'<div><span>Type</span><select class="wme-in" onchange="WME.t.category=this.value"><option value="MARKETING"'+(T.category==='MARKETING'?' selected':'')+'>Promotional</option><option value="UTILITY"'+(T.category==='UTILITY'?' selected':'')+'>Information</option></select></div>'
+    +'<div><span>Language</span><select class="wme-in" onchange="WME.t.language=this.value">'+[['en','English'],['en_US','English (US)'],['hi','Hindi'],['bn','Bengali']].map(function(x){ return '<option value="'+x[0]+'"'+(T.language===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select></div></div>'
+    +'<div class="wme-sub" style="margin-top:6px">The name decides the section: it ends with '+Object.keys(WME_SUF).map(function(k){ return '<b>'+WME_SUF[k]+'</b> ('+k+')'; }).join(', ')+'. A deleted name cannot be used again for 30 days.</div></div>'; }
+window.wmeNameIn=function(i){ const v=i.value.toLowerCase().replace(/[\s-]+/g,'_').replace(/[^a-z0-9_]/g,''); if(v!==i.value){ const p=i.selectionStart; i.value=v; i.setSelectionRange(p,p); } WME.t.name=v; wmeCheck(); };
+window.wmeNewStage=function(k){ const T=WME.t, old=WME_SUF[T.stage]||'', nw=WME_SUF[k]||''; T.stage=k;
+  let n=T.name; if(old&&n.slice(-old.length)===old) n=n.slice(0,-old.length); if(n&&nw) n=n+nw; T.name=n; const i=$('wmeName'); if(i){ i.value=n; i.placeholder='e.g. dgn_site_photos'+nw; } wmeCheck(); };
+// delete at Meta (8 Dec 2026): type the name to confirm; warns when the templates sheet (the drips) uses it
+window.wmeDelete=async function(){ const T=WME.t; if(WME.busy) return;
+  const inFlow=(WAT_DATA&&WAT_DATA.projects||[]).some(function(p){ return (p.stages||[]).some(function(s){ return (s.steps||[]).some(function(st){ return String(st.name||'').toLowerCase()===String(T.name).toLowerCase(); }); }); });
+  const typed=prompt((inFlow?'WARNING: the drips in the templates sheet use this template. After deleting, those messages will fail.\n\n':'')+'Delete "'+T.name+'" at Meta for good? It cannot be undone, and the name cannot be used again for 30 days.\n\nType the template name to confirm:');
+  if(typed==null) return; if(typed.trim()!==T.name) return toast('The name did not match - nothing deleted','warn');
+  WME.busy=true; try{ await wmeCall({action:'delete',template_id:T.id,confirm_name:T.name});
+    const x=WAD.tpl.filter(function(y){ return y.id===T.id; })[0]; if(x) x.status='DELETED';
+    toast('Deleted at Meta','ok'); WME.busy=false; navTo('wa_templates/4'); }
+  catch(e){ WME.busy=false; toast(String(e.message||e),'err'); } };
+window.wmeHead=function(){ const T=WME.t, H=$('wmeHead'); if(!H) return;
+  document.querySelectorAll('#wmeHseg button').forEach(function(x){ x.classList.toggle('on',x.dataset.h===T.hType); });
+  const same=T.hFormat0&&T.hFormat0.toLowerCase()===T.hType;
+  H.innerHTML=T.hType==='none'?'':T.hType==='text'?'<input class="wme-in" style="margin-top:10px" maxlength="60" placeholder="Title (60 characters)" value="'+esc(T.hText)+'" oninput="WME.t.hText=this.value;wmePrev()">'
+    :'<label class="wme-drop"><input type="file" hidden accept="'+(T.hType==='image'?'image/jpeg,image/png':T.hType==='video'?'video/mp4':'application/pdf')+'" onchange="wmeMedia(this)">'
+      +(WME.media&&WME.media.kind===T.hType?'<i class="fa-solid fa-circle-check" style="color:#16a34a"></i><b>'+esc(WME.media.name)+'</b><span>New file - click to choose another</span>'
+        :same&&T.hUrl?'<i class="fa-solid fa-circle-check" style="color:#16a34a"></i><b>Current '+(T.hType==='document'?'PDF':T.hType)+' is kept</b><span>Click to replace it</span>'
+        :'<i class="fa-solid fa-cloud-arrow-up"></i><b>Click to upload the '+(T.hType==='document'?'PDF':T.hType==='image'?'photo':'video')+'</b><span>'+(T.hType==='image'?'JPG or PNG, up to 5 MB':T.hType==='video'?'MP4, up to 16 MB':'PDF, up to 30 MB')+'</span>')+'</label>';
+  wmeBtns(); };
+window.wmeMedia=function(inp){ const f=inp.files[0]; if(!f) return; const T=WME.t, lim=T.hType==='image'?5:T.hType==='video'?16:30;
+  if(f.size>lim*1048576){ toast('Too large - the limit is '+lim+' MB','warn'); return; }
+  const r=new FileReader(); r.onload=function(){ WME.media={name:f.name,mime:f.type||'application/octet-stream',b64:String(r.result).split(',')[1],kind:T.hType}; WME.mediaUrl=URL.createObjectURL(f); wmeHead(); }; r.readAsDataURL(f); };
+window.wmeWrap=function(ch){ const ta=$('wmeTxt'); const a=ta.selectionStart, z=ta.selectionEnd, s=ta.value.slice(a,z)||'text';
+  ta.value=ta.value.slice(0,a)+ch+s+ch+ta.value.slice(z); WME.t.body=ta.value; ta.focus(); ta.setSelectionRange(a+1,a+1+s.length); wmePrev(); };
+window.wmeVar=function(){ const ta=$('wmeTxt'); const used=(ta.value.match(/\{\{(\d+)\}\}/g)||[]).map(function(x){ return +x.replace(/\D/g,''); }); const n=(used.length?Math.max.apply(null,used):0)+1;
+  const p=ta.selectionStart||ta.value.length; ta.value=ta.value.slice(0,p)+'{{'+n+'}}'+ta.value.slice(p); WME.t.body=ta.value; ta.focus(); wmePrev(); };
+function wmeVarsIn(){ const T=WME.t; if(T.named) return (T.body.match(/\{\{\s*(\w+)\s*\}\}/g)||[]).map(function(x){ return x.replace(/[{}\s]/g,''); }).filter(function(k,i,a){ return a.indexOf(k)===i; });
+  const ns=(T.body.match(/\{\{(\d+)\}\}/g)||[]).map(function(x){ return +x.replace(/\D/g,''); }); return ns.filter(function(n,i){ return ns.indexOf(n)===i; }).sort(function(a,b){ return a-b; }); }
+function wmeImg(){ const T=WME.t; return (WME.media&&WME.media.kind===T.hType&&WME.mediaUrl)||((T.hFormat0||'').toLowerCase()===T.hType?T.hUrl:''); }
+window.wmePrev=function(){ const T=WME.t, P=$('wmePrev'); if(!P) return;
+  const vs=wmeVarsIn(), V=$('wmeVars');
+  if(V) V.innerHTML=vs.length?'<div class="wme-vars"><div class="h">Example Meta sees for each detail</div>'+vs.map(function(k,i){ const idx=T.named?(T.exNames||[]).indexOf(k):k-1; return '<div><b>{{'+esc(String(k))+'}}</b><input class="wme-in" placeholder="e.g. Rahul" value="'+esc((T.ex||[])[idx<0?i:idx]||'')+'" oninput="wmeEx('+(T.named?'\''+esc(String(k))+'\'':k)+',this.value)"></div>'; }).join('')+'</div>':'';
+  const C=$('wmeCnt'); if(C) C.textContent=T.body.length+' / 1024';
+  P.innerHTML=wmeBubble({components:wmeBuild()},wmeImg());
+  wmeCheck(); };
+window.wmeEx=function(k,val){ const T=WME.t; if(T.named){ let i=(T.exNames||[]).indexOf(k); if(i<0){ T.exNames=(T.exNames||[]).concat([k]); i=T.exNames.length-1; } T.ex[i]=val; } else T.ex[k-1]=val; wmeCheck(); const P=$('wmePrev'); if(P) P.innerHTML=wmeBubble({components:wmeBuild()},wmeImg()); };
+function wmeBtns(){ const E=$('wmeBtns'); if(!E) return; const T=WME.t, ed={QUICK_REPLY:1,URL:1,PHONE_NUMBER:1};
+  E.innerHTML=T.buttons.map(function(x,i){ if(!ed[x.type]) return '<div class="wme-btnr lock"><span class="k"><i class="fa-solid fa-lock"></i> '+esc(String(x.type).replace(/_/g,' ').toLowerCase())+'</span><span>'+esc(x.text||'')+'</span><span class="wme-sub">kept as it is</span><span></span></div>';
+    const dyn=x.type==='URL'&&/\{\{1\}\}/.test(x.url||'');
+    return '<div class="wme-btnr"><span class="k"><i class="fa-solid fa-'+(x.type==='URL'?'arrow-up-right-from-square':x.type==='PHONE_NUMBER'?'phone':'reply')+'"></i> '+(x.type==='URL'?'Website':x.type==='PHONE_NUMBER'?'Call':'Quick reply')+'</span>'
+      +'<input class="wme-in" maxlength="25" placeholder="Button text" value="'+esc(x.text||'')+'" oninput="WME.t.buttons['+i+'].text=this.value;wmePrev()">'
+      +(x.type==='URL'?'<input class="wme-in" placeholder="https://…"'+(dyn?' title="Ends with {{1}}: the end of the link is added for each person"':'')+' value="'+esc(x.url||'')+'" oninput="WME.t.buttons['+i+'].url=this.value;wmeCheck()">'
+        :x.type==='PHONE_NUMBER'?'<input class="wme-in" placeholder="+91 …" value="'+esc(x.phone_number||'')+'" oninput="WME.t.buttons['+i+'].phone_number=this.value;wmeCheck()">':'<span></span>')
+      +'<button class="wme-x" title="Remove" onclick="WME.t.buttons.splice('+i+',1);wmeBtns()"><i class="fa-solid fa-xmark"></i></button></div>'; }).join('');
+  wmePrev(); }
+window.wmeBtnAdd=function(type){ const L=WME.t.buttons; if(L.length>=10) return toast('Up to 10 buttons','warn');
+  if(type==='URL'&&L.filter(function(x){ return x.type==='URL'; }).length>=2) return toast('At most 2 website buttons','warn');
+  if(type==='PHONE_NUMBER'&&L.some(function(x){ return x.type==='PHONE_NUMBER'; })) return toast('Only 1 call button','warn');
+  L.push(type==='URL'?{type:type,text:'',url:''}:type==='PHONE_NUMBER'?{type:type,text:'',phone_number:''}:{type:type,text:''}); wmeBtns(); };
+// Meta's components from the form (the server adds the upload handle for a picture / video / PDF on top)
+function wmeBuild(){ const T=WME.t, out=[];
+  if(T.hType==='text') out.push(Object.assign({type:'HEADER',format:'TEXT',text:T.hText},/\{\{1\}\}/.test(T.hText)&&T.hTextEx?{example:{header_text:[T.hTextEx]}}:{}));
+  else if(T.hType!=='none') out.push({type:'HEADER',format:T.hType.toUpperCase()});
+  const vs=wmeVarsIn(), body={type:'BODY',text:T.body};
+  if(vs.length){ if(T.named) body.example={body_text_named_params:vs.map(function(k){ const i=(T.exNames||[]).indexOf(k); return {param_name:k,example:(T.ex||[])[i]||''}; })};
+    else body.example={body_text:[vs.map(function(n){ return (T.ex||[])[n-1]||''; })]}; }
+  out.push(body);
+  if(String(T.footer||'').trim()) out.push({type:'FOOTER',text:T.footer});
+  if(T.buttons.length) out.push({type:'BUTTONS',buttons:T.buttons.map(function(x){ const y=JSON.parse(JSON.stringify(x)); if(y.type==='PHONE_NUMBER') y.phone_number=String(y.phone_number||'').replace(/[\s-]/g,''); return y; })});
+  return out.concat(T.other); }
+function wmeChecks(){ const T=WME.t, L=[], vs=wmeVarsIn();
+  if(T.isNew) L.push(['Name given',/^[a-z0-9_]{3,}$/.test(T.name||''),'Give the template a name (small letters, numbers and _)']);
+  if(['image','video','document'].indexOf(T.hType)!==-1) L.push(['File on top',!!(WME.media&&WME.media.kind===T.hType)||((T.hFormat0||'').toLowerCase()===T.hType&&!!T.hUrl),'Upload the file for the top of the message']);
+  if(T.hType==='text') L.push(['Title written',!!String(T.hText).trim(),'Write the title']);
+  L.push(['Message written',!!String(T.body).trim(),'Write the message']);
+  if(vs.length) L.push(['Example for every detail',vs.every(function(k,i){ const idx=T.named?(T.exNames||[]).indexOf(k):k-1; return String((T.ex||[])[idx<0?i:idx]||'').trim(); }),'Give an example for every detail ({{…}})']);
+  if(T.buttons.length) L.push(['Buttons complete',T.buttons.every(function(x){ if(['QUICK_REPLY','URL','PHONE_NUMBER'].indexOf(x.type)===-1) return true; return String(x.text||'').trim()&&(x.type!=='URL'||/^https?:\/\/\S+\.\S+/.test(x.url||''))&&(x.type!=='PHONE_NUMBER'||/^\+?\d{10,15}$/.test(String(x.phone_number||'').replace(/[\s-]/g,''))); }),'Every button needs its text, and a full link or phone number']);
+  return L; }
+window.wmeCheck=function(){ const C=$('wmeChk'); if(!C) return; const L=wmeChecks();
+  C.innerHTML='<b>'+(L.every(function(x){ return x[1]; })?'<i class="fa-solid fa-circle-check" style="color:#16a34a"></i> Ready to send to Meta':'Before you save')+'</b>'+L.map(function(x){ return '<div class="'+(x[1]?'ok':'')+'"><i class="fa-'+(x[1]?'solid fa-check':'regular fa-circle')+'"></i> '+esc(x[0])+'</div>'; }).join(''); };
+window.wmeSave=async function(){ if(WME.busy) return; const bad=wmeChecks().filter(function(x){ return !x[1]; })[0]; if(bad) return toast(bad[2],'warn');
+  const T=WME.t;
+  if(T.isNew){ if(!/^[a-z0-9_]{3,}$/.test(T.name)) return toast('Name: small letters, numbers and _ only','warn');
+    if(WAD.tpl.some(function(y){ return y.waba_id===T.waba&&y.name===T.name&&y.language===T.language&&String(y.status).toUpperCase()!=='DELETED'; })) return toast('This project already has a template called '+T.name,'warn');
+    if(!confirm('Make the new template "'+T.name+'" on '+T.proj+' and send it to Meta?\n\nMeta checks it first (usually minutes, sometimes a day). It can be sent once approved.')) return; }
+  else if(!confirm('Send the changed "'+T.name+'" to Meta?\n\nMeta checks it again (usually minutes). Once approved, every new send uses the new version. Meta allows about 1 change a day and 10 in 30 days for an approved template.')) return;
+  WME.busy=true; const btn=$('wmeSave'); if(btn){ btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Sending to Meta…'; }
+  try{ const o=await wmeCall(Object.assign(T.isNew?{action:'create',waba_id:T.waba,name:T.name,language:T.language,category:T.category}:{action:'edit',template_id:T.id},{components:wmeBuild(),media:WME.media&&WME.media.kind===T.hType?{name:WME.media.name,mime:WME.media.mime,b64:WME.media.b64}:null}));
+    if(T.isNew){ const nt=o.template; WAD.tpl.push({id:String(nt.id),waba_id:T.waba,name:nt.name||T.name,language:nt.language||T.language,status:nt.status||'PENDING',category:nt.category||T.category,components:nt.components||wmeBuild(),rejected_reason:null});
+      toast('Made - Meta is checking it','ok'); WME.busy=false; WME.st='all'; navTo('wa_templates/4'); return; }
+    const x=WAD.tpl.filter(function(y){ return y.id===T.id; })[0]; if(x){ x.status=o.template.status; x.components=o.template.components; x.rejected_reason=o.template.rejected_reason||null; }
+    toast(String(o.template.status).toUpperCase()==='APPROVED'?'Saved - approved by Meta':'Saved - Meta is checking it','ok'); WME.busy=false; navTo('wa_templates/4'); }
+  catch(e){ WME.busy=false; toast(String(e.message||e),'err'); if(btn){ btn.disabled=false; btn.innerHTML='<i class="fa-solid fa-paper-plane"></i> Save and send to Meta'; } } };
+const WME_CSS='<style>'
++'.wme-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.wme-sub{font-size:12px;color:var(--slate)}'
++'.wme-search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:#fff;flex:1 1 220px;max-width:300px;height:38px}.wme-search input{border:0;outline:0;font:inherit;font-size:13px;flex:1;background:transparent}.wme-search i{color:#94a3b8}'
++'.wme-chips{display:flex;flex-wrap:wrap;gap:6px}.wme-chips button{border:1px solid var(--line);background:#fff;font:inherit;font-size:12.5px;font-weight:600;color:#334155;padding:6px 13px;border-radius:999px;cursor:pointer}.wme-chips button b{color:#94a3b8;margin-left:2px}.wme-chips button.on{background:#0f172a;color:#fff;border-color:#0f172a}.wme-chips button.on b{color:#cbd5e1}'
++'.wme-help{display:flex;gap:9px;align-items:flex-start;background:#f0f9ff;border:1px solid #e0f2fe;color:#075985;border-radius:10px;padding:9px 13px;font-size:12.5px;line-height:1.5;margin:0 0 12px}.wme-help.warn{background:#fffbeb;border-color:#fde68a;color:#92400e}.wme-help>i{margin-top:3px}'
++'.wme-sec{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;color:#0f172a;margin:20px 0 10px}.wme-sec:first-of-type{margin-top:4px}.wme-sec span{width:10px;height:10px;border-radius:50%}.wme-sec b{font-size:12px;color:#64748b;background:#f1f5f9;border-radius:999px;padding:1px 9px}'
++'.wme-new{border:0;background:#0f766e;color:#fff;font:inherit;font-size:13px;font-weight:700;padding:0 16px;height:38px;border-radius:10px;cursor:pointer}.wme-secnew{margin-left:auto;border:1px dashed #cbd5e1;background:#fff;font:inherit;font-size:12px;font-weight:600;color:#475569;padding:5px 12px;border-radius:999px;cursor:pointer}.wme-secnew:hover{border-color:#0f766e;color:#0f766e}'
++'.wme-del{margin-left:auto;border:1px solid #fecaca;background:#fff;color:#b91c1c;font:inherit;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:9px;cursor:pointer}.wme-del:hover{background:#fef2f2}.wme-kv-new{grid-template-columns:repeat(5,minmax(0,1fr))}.wme-kv-new>div{background:transparent;padding:0}.wme-kv-new select.wme-in{margin-top:3px}.wme-kv-new input.wme-in{margin-top:3px}'
++'.wme-chip{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}'
++'.wme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}.wme-card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;transition:box-shadow .12s,transform .12s}.wme-card:hover{box-shadow:0 8px 22px rgba(15,23,42,.1);transform:translateY(-1px)}'
++'.wme-cp{background:#efeae2;padding:14px;height:250px;overflow:hidden;position:relative}.wme-cp:after{content:"";position:absolute;left:0;right:0;bottom:0;height:36px;background:linear-gradient(transparent,#efeae2)}.wme-cp .wme-b{max-width:none;font-size:12px}.wme-cp .wme-tx{font-size:12px;line-height:1.35}.wme-cp img,.wme-cp video{max-height:120px;object-fit:cover}.wme-cp .wme-btn{max-width:none;font-size:12px;padding:6px}'
++'.wme-cb{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:11px 13px 0}.wme-cb b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wme-cm{font-size:11.5px;color:#64748b;padding:4px 13px 11px}'
++'.wme-b{background:#fff;border-radius:0 9px 9px 9px;padding:4px;box-shadow:0 1px 1px rgba(0,0,0,.08);max-width:300px}.wme-b img,.wme-b video{width:100%;border-radius:7px;display:block}.wme-media{height:140px;border-radius:7px;background:linear-gradient(135deg,#cbd5e1,#94a3b8);display:flex;align-items:center;justify-content:center;font-size:28px;color:#fff}'
++'.wme-doc{background:#f1f5f9;border-radius:7px;padding:12px;font-size:12.5px;font-weight:600}.wme-doc i{color:#dc2626}.wme-ht{font-weight:700;padding:6px 6px 0;font-size:14px}.wme-tx{padding:6px;font-size:13.5px;line-height:1.4;word-wrap:break-word}.wme-ft{padding:0 6px;font-size:11.5px;color:#8696a0}.wme-tm{text-align:right;font-size:10.5px;color:#8696a0;padding:0 6px 2px}'
++'.wme-btn{background:#fff;border-radius:9px;margin-top:3px;max-width:300px;text-align:center;padding:9px;color:#0284c7;font-size:13.5px;box-shadow:0 1px 1px rgba(0,0,0,.08)}.wme-var{background:#e0e7ff;color:#3730a3;border-radius:4px;padding:0 3px;font-weight:600}'
++'.wme-back{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}'
++'.wme-wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px}.wme-form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 0 10px}.wme-form.ro{pointer-events:none;opacity:.7}'
++'.wme-step{display:flex;gap:11px;align-items:center;padding:16px 20px 4px}.wme-step>i{font-style:normal;width:26px;height:26px;flex:none;border-radius:50%;background:#0f766e;color:#fff;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center}.wme-step b{display:block;font-size:14.5px}.wme-step span{display:block;font-size:12px;color:#64748b}'
++'.wme-fb{padding:6px 20px 16px 57px;border-bottom:1px solid #f1f5f9}.wme-fb:last-child{border-bottom:0}'
++'.wme-kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.wme-kv>div{background:#f8fafc;border-radius:10px;padding:8px 10px}.wme-kv span{display:block;font-size:11px;color:#64748b}.wme-kv b{font-size:13px;word-break:break-all}'
++'.wme-ht2{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.wme-ht2 button{border:1.5px solid var(--line);background:#fff;border-radius:11px;padding:11px 6px;cursor:pointer;font:inherit;display:flex;flex-direction:column;align-items:center;gap:4px}.wme-ht2 i{font-size:16px;color:#64748b}.wme-ht2 b{font-size:12.5px}.wme-ht2 button.on{border-color:#0f766e;background:#f0fdfa}.wme-ht2 button.on i{color:#0f766e}'
++'.wme-drop{display:flex;flex-direction:column;align-items:center;gap:3px;border:2px dashed #cbd5e1;border-radius:12px;padding:16px;margin-top:10px;cursor:pointer;text-align:center}.wme-drop:hover{border-color:#0f766e;background:#f0fdfa}.wme-drop i{font-size:20px;color:#0f766e}.wme-drop b{font-size:13px}.wme-drop span{font-size:11.5px;color:#64748b}'
++'.wme-tb{display:flex;flex-wrap:wrap;align-items:center;gap:5px;border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;padding:6px 8px;background:#f8fafc}.wme-tb>button{border:0;background:transparent;width:30px;height:28px;border-radius:6px;cursor:pointer;font-size:13px}.wme-tb>button:hover{background:#e2e8f0}.wme-tb>span{width:1px;height:18px;background:#cbd5e1;margin:0 4px}'
++'.wme-tb .wme-fld{width:auto!important;border:1px solid #c7d2fe!important;background:#eef2ff!important;color:#4338ca;font-size:11.5px!important;font-weight:600;padding:0 10px;border-radius:999px!important;height:26px!important}'
++'.wme-in{width:100%;box-sizing:border-box;min-height:38px;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;font-size:13px;background:#fff}.wme-in:focus{outline:none;border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.13)}.wme-ta{border-radius:0 0 10px 10px;line-height:1.5;resize:vertical}'
++'.wme-cnt{text-align:right;font-size:11px;color:#94a3b8;margin-top:3px}.wme-l{display:block;font-size:12px;font-weight:600;color:#475569;margin:12px 0 5px}.wme-l span{font-weight:400;color:#94a3b8}'
++'.wme-vars{border:1px solid #e0e7ff;background:#f8faff;border-radius:10px;padding:8px 10px;margin-top:6px}.wme-vars .h{font-size:11.5px;color:#64748b;font-weight:600}.wme-vars>div:not(.h){display:grid;grid-template-columns:70px 1fr;gap:8px;align-items:center;margin-top:6px}.wme-vars b{color:#4338ca;font-size:12.5px}'
++'.wme-btnr{display:grid;grid-template-columns:110px 1fr 1fr 36px;gap:8px;align-items:center;margin-bottom:8px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px}.wme-btnr .k{font-size:12px;font-weight:700;color:#0f766e;text-transform:capitalize}.wme-btnr.lock{opacity:.75;font-size:12.5px}'
++'.wme-x{width:34px;height:34px;border:1px solid var(--line);background:#fff;border-radius:9px;cursor:pointer;color:#475569}'
++'.wme-addb{display:flex;gap:8px;flex-wrap:wrap}.wme-addb button{border:1.5px dashed #cbd5e1;background:#fff;border-radius:10px;padding:8px 14px;font:inherit;font-size:12.5px;font-weight:600;color:#334155;cursor:pointer}.wme-addb button:hover{border-color:#0f766e;color:#0f766e}'
++'.wme-side{position:sticky;top:76px;align-self:start}.wme-pt{font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;text-align:center}'
++'.wme-phone{background:#efeae2;border-radius:26px;padding:0 12px 18px;min-height:340px;border:9px solid #111827;overflow:hidden}.wme-phh{display:flex;gap:10px;align-items:center;background:#075e54;color:#fff;margin:0 -12px 14px;padding:11px 14px;font-size:13px}'
++'.wme-chk{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px;font-size:12.5px}.wme-chk>b{display:block;margin-bottom:6px;font-size:13px}.wme-chk div{color:#94a3b8;padding:2px 0}.wme-chk div.ok{color:#15803d}.wme-chk div i{width:16px}'
++'.wme-save{width:100%;margin-top:12px;height:44px;border:0;border-radius:11px;background:#0f766e;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}.wme-save:disabled{opacity:.55;cursor:default}'
++'.wme-log{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:12px;font-size:12px}.wme-log b{display:block;margin-bottom:4px}.wme-log div{padding:3px 0;border-top:1px solid #f1f5f9}.wme-log span{color:#64748b}.wme-log em{display:block;color:#b91c1c;font-style:normal}'
++'@media(max-width:900px){.wme-wrap{grid-template-columns:1fr}.wme-side{position:static}.wme-fb{padding-left:20px}.wme-kv{grid-template-columns:1fr 1fr}.wme-ht2{grid-template-columns:repeat(3,1fr)}.wme-btnr{grid-template-columns:1fr 1fr}}'
++'</style>';
