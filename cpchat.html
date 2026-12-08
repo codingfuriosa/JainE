@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="assets/cpchat/apple-touch-icon.png">
 <link rel="icon" href="assets/cpchat/icon-192.png">
 <style>html.cpapp,html.cpapp body{height:100%;overflow:hidden;background:#fff}html.cpapp .sidebar,html.cpapp .topbar,html.cpapp .sb-backdrop{display:none!important}html.cpapp #shell{display:block}html.cpapp .main{margin:0;padding:0;width:100%;height:100%}html.cpapp .view{padding:0!important;max-width:none!important;height:100%;overflow:auto}</style>
-<script>document.documentElement.classList.add('cpapp');window.CPAPP=true;if(location.hash.indexOf('#/w/')!==0)history.replaceState(null,'','#/w/0');if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('cpchat-sw.js').catch(function(){})});</script>
+<script>document.documentElement.classList.add('cpapp');window.CPAPP=true;if(location.hash.indexOf('#/w/')!==0)history.replaceState(null,'','#/w/0');if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('cpchat-sw.js',{scope:'cpchat.html'}).catch(function(){})});</script>
 <script src="vendor/supabase-js-2.117.3.min.js?v=36d1ad9948"></script>
 </head>
 <body>

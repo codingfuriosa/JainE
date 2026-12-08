@@ -18,7 +18,7 @@
 <link rel="apple-touch-icon" href="assets/desk/apple-touch-icon.png">
 <link rel="icon" href="assets/desk/icon-192.png">
 <style>html.deskapp,html.deskapp body{height:100%;overflow:hidden;background:#f1f5f9}html.deskapp .sidebar,html.deskapp .topbar,html.deskapp .sb-backdrop{display:none!important}html.deskapp #shell{display:block}html.deskapp .main{margin:0;padding:0;width:100%;height:100%}html.deskapp .view{padding:0!important;max-width:none!important;height:100%;overflow:hidden}</style>
-<script>document.documentElement.classList.add('deskapp');window.DESKAPP=true;if(location.hash.indexOf('#/desk/')!==0)history.replaceState(null,'','#/desk/crm');if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('desk-sw.js').catch(function(){})});</script>
+<script>document.documentElement.classList.add('deskapp');window.DESKAPP=true;if(location.hash.indexOf('#/desk/')!==0)history.replaceState(null,'','#/desk/crm');if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('desk-sw.js',{scope:'desk.html'}).catch(function(){})});</script>
 <script src="vendor/supabase-js-2.117.3.min.js?v=36d1ad9948"></script>
 </head>
 <body>
