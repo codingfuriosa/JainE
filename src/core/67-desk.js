@@ -127,6 +127,20 @@ const DK_CSS=`
 .dk .dk-t tbody tr:hover{background:transparent}
 .dk .dk-c.hi .dk-t tbody tr:hover{background:rgba(255,255,255,.08)}
 .dk .dk-c:not(.hi) .dk-t tbody tr:hover{background:#f8fafc}
+/* Social Media Report: fixed columns, abbreviated figures, this month tinted */
+.dk .dk-socc{padding:0;overflow:hidden}
+@media (min-width:760px){ .dk .dk-soc th{font-size:15px;padding:16px 22px} .dk .dk-soc td{font-size:17px;padding:15px 22px} .dk .dk-soc td.l{font-size:12.5px} .dk .dk-soc th.l,.dk .dk-soc td.l{width:28%} }
+.dk .dk-soc{width:100%;table-layout:fixed;border-collapse:collapse}
+.dk .dk-soc th{background:#fff!important;color:#0f172a;font-size:13px;font-weight:700;text-align:right;padding:12px 10px;border-bottom:2px solid #cbd5e1;text-transform:none;letter-spacing:0;position:static}
+.dk .dk-soc th.l,.dk .dk-soc td.l{text-align:left;width:34%}
+.dk .dk-soc td{text-align:right;padding:11px 10px;font-size:15px;font-weight:600;color:#0f172a;border-bottom:1px solid #eef2f7;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dk .dk-soc td.l{font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.03em;white-space:normal}
+.dk .dk-soc td.na{color:#cbd5e1;font-weight:400}
+.dk .dk-soc th.cur,.dk .dk-soc td.cur{background:#eef2ff}
+.dk .dk-soc th.cur{color:#1e3a8a;box-shadow:inset 0 3px 0 #1e3a8a}
+.dk .dk-soc tr.sep td{border-top:2px solid #cbd5e1}
+.dk .dk-soc tbody tr:last-child td{border-bottom:0}
+.dk .dk-soc tbody tr:hover{background:transparent}
 .dk summary:hover{background:#f8fafc}
 .dk .dk-c.hi summary:hover{background:transparent}
 .dk-sc{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -300,7 +314,8 @@ async function dkFunnel(){
   const sum=v=>({sv:v.d.sv+v.a.sv+v.o.sv,bk:v.d.bk+v.a.bk+v.o.bk});
   const card=(name,v,cls)=>{ const t=sum(v), L=(lbl,o,c)=>dkTr([lbl,dkN(o.sv),dkN(o.bk),dkPct(o.bk,o.sv)],c);
     return '<div class="dk-c'+(cls?' '+cls:'')+'"><div class="dk-h">'+esc(name)+'</div>'+dkTbl(['','Site visits','Bookings','Conv.'],[L('Online / Digital',v.d),L('Agent',v.a),L('Others',v.o),L('Total',t,'tot')])+'</div>'; };
-  const list=Object.values(P).filter(p=>{ const t=sum(p.v); return t.sv||t.bk; }).sort(dkBy(p=>p.name));
+  // the eight main projects always show (Dream One had no site visit yet this month and vanished); any other unit only when it has a visit or booking
+  const list=Object.values(P).filter(p=>{ const t=sum(p.v); return t.sv||t.bk||(dkOrd(p.name)<9&&!/hotel/i.test(p.name)); }).sort(dkBy(p=>p.name));
   dkBody(card('All projects',T,'hi')+(list.length?list.map(p=>card(p.name,p.v)).join(''):dkEmpty('No site visits or bookings in this period'))
     +'<div class="dk-hint">'+esc(dkD(r.from)+(r.from===r.to?'':' – '+dkD(r.to)))+'. Conv. = bookings ÷ site visits. Online / Digital = Online, ChatGPT, Social Media, Other Project Campaign and SMS; Others = Hoarding, Walk In, Newspaper and every other source. From the CRM\'s source report.</div>');
 }
@@ -318,7 +333,7 @@ async function dkAvailData(){
     sb.schema('rk').from('projects').select('id,name').or(live),
     sb.schema('rk').from('configurations').select('project_id,name,sba_min,sba_max').or(live),
     // Farvision's own list of booked units (project + block + flat number) - Post Sales misses some of them, see below
-    dkPaged(()=>sb.schema('cust').from('units').select('id,project_id,tower,unit_code').is('deleted_at',null).eq('status','booked').order('id'))]);
+    dkPaged(()=>sb.schema('cust').from('units').select('id,project_id,tower,unit_code,floor_no,super_built_up_area_sqft').is('deleted_at',null).eq('status','booked').order('id'))]);
   if(pj.error) throw pj.error;
   const PN={}, PK={}; (pj.data||[]).forEach(p=>{ PN[p.id]=dkPretty(p.name); PK[p.id]=rkn(p.name); });
   // a flat with no BHK entered but an area inside a Reckoner configuration's area range gets that configuration's BHK
@@ -355,6 +370,19 @@ async function dkAvailData(){
     const tt=b.towers[t.id]||(b.towers[t.id]={name:t.name,order:t.sort_order||0,floors:{}});
     const fk=fr.floor_no==null?'-':fr.floor_no, fx=tt.floors[fk]||(tt.floors[fk]={label:fr.label||('Floor '+fk),no:fr.floor_no,flats:[]});
     fx.flats.push({code:f.flat_code,ok:ok,sba:f.sba_sqft,st:fvHit?'booked in Farvision':f.status}); p.towers[t.id]=1; });
+  /* FARVISION UNITS POST SALES DOES NOT HAVE AT ALL (8 Dec 2026, Ayush: "get it from Farvision, check the flats of Ananta"): Farvision has
+     booked Ananta Block E 4L, 8L (20 Nov) and 6A (3 Dec), flats that are not in Post Sales' Block E list (its columns stop at D, E, F, H, J, N
+     and 5A). Every Farvision-booked unit with no matching flat is added here as a booked flat, so the booked count is Farvision's.
+     Farvision only lists units that are sold, so unsold flats missing from Post Sales (and the whole of Ananta Block C) cannot be found. */
+  const HAVE=new Set(); fl.forEach(f=>{ const t=TW[f.tower_id]; if(t) HAVE.add(t.project_id+'|'+tn(t.portal_tower||t.name)+'|'+String(f.flat_code||'').trim().toUpperCase()); });
+  (fv||[]).forEach(u=>{ const code=String(u.unit_code||'').trim().toUpperCase(), key=u.project_id+'|'+tn(u.tower)+'|'+code; if(!code||HAVE.has(key)||!/ananta/i.test(PN[u.project_id]||'')) return;   // Ananta only: for the older projects ~85 Farvision units have no matching flat, but their codes are written differently (10B1 / 11-12B ...) and are not checked yet
+    const t=tw.find(x=>x.project_id===u.project_id&&tn(x.portal_tower||x.name)===tn(u.tower)); if(!t) return;
+    HAVE.add(key); const sba=dkNum(u.super_built_up_area_sqft), pid=u.project_id;
+    const p=P[pid]||(P[pid]={id:pid,name:PN[pid]||'Project',towers:{},bhk:{},av:0,n:0,fvb:0});
+    const bh=one(bySba[pid+'|'+sba])||guess(pid,sba)||one(bySuf[t.id+'|'+suf(code)])||one(byPs[pid+'|'+suf(code)])||one(RKS[PK[pid]])||'BHK not on file';
+    const fno=parseInt(code,10), b=p.bhk[bh]||(p.bhk[bh]={name:bh,av:0,n:0,towers:{}}); b.n++; p.n++; p.fvx=(p.fvx||0)+1;
+    const tt=b.towers[t.id]||(b.towers[t.id]={name:t.name,order:t.sort_order||0,floors:{}}), fk=isNaN(fno)?'-':fno, fx=tt.floors[fk]||(tt.floors[fk]={label:isNaN(fno)?'Floor -':'Floor '+fno,no:isNaN(fno)?null:fno,flats:[]});
+    fx.flats.push({code:code,ok:false,sba:sba||null,st:'booked in Farvision (not in the Post Sales flat list)'}); p.towers[t.id]=1; });
   return (DK.cache.avail=Object.values(P).sort(dkBy(p=>p.name)));
 }
 async function dkAvail(){
@@ -371,10 +399,10 @@ async function dkAvail(){
           +Object.values(t.floors).sort((x,y)=>(x.no==null)-(y.no==null)||dkNum(x.no)-dkNum(y.no)).map(f=>'<div class="dk-fl"><b>'+esc(f.label)+'</b><div class="dk-fc">'
             +f.flats.sort((x,y)=>String(x.code).localeCompare(String(y.code),undefined,{numeric:true})).map(x=>'<span class="dk-f '+(x.ok?'a':'b')+'" title="'+esc((x.sba?x.sba+' sq ft · ':'')+x.st)+'">'+esc(x.code)+'</span>').join('')+'</div></div>').join('')).join('')+'</details>').join('')+'</div>'; };
   const ctl='<div class="dk-ctl"><select class="dk-sel" onchange="DK.avail.p=this.value;dkOpen(\'avail\',true)"><option value="">All projects</option>'+list.map(p=>'<option value="'+p.id+'"'+(String(p.id)===sel?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';
-  const tot=pick.reduce((a,p)=>({av:a.av+p.av,n:a.n+p.n}),{av:0,n:0}), fvb=pick.reduce((a,p)=>a+p.fvb,0);
+  const tot=pick.reduce((a,p)=>({av:a.av+p.av,n:a.n+p.n}),{av:0,n:0}), fvb=pick.reduce((a,p)=>a+p.fvb,0), fvx=pick.reduce((a,p)=>a+(p.fvx||0),0);
   dkBody(ctl+'<div class="dk-c hi"><div class="dk-g"><div class="dk-m"><small>Available</small><b>'+dkN(tot.av)+'</b></div><div class="dk-m"><small>Booked</small><b>'+dkN(tot.n-tot.av)+'</b></div></div></div>'
     +'<div class="dk-lg"><span><span class="dk-f a">101</span> available</span><span><span class="dk-f b">101</span> booked</span><span>Tap a BHK to open its floors</span></div>'+pick.map(card).join('')
-    +'<div class="dk-hint">From Post Sales, checked against Farvision'+(fvb?': '+fvb+' flat'+(fvb===1?'':'s')+' Post Sales still shows as available but Farvision has booked '+(fvb===1?'is':'are')+' counted as booked here':'')+'. Post Sales has no BHK for some flats, so it is read from flats of the same project with the same area, then from the Reckoner\'s area ranges, then from the same stack on other floors or in the other blocks. "BHK not on file" = flats whose BHK and area were never entered in Post Sales; none of them is available.</div>');
+    +'<div class="dk-hint">From Post Sales, checked against Farvision'+(fvb?': '+fvb+' flat'+(fvb===1?'':'s')+' Post Sales still shows as available but Farvision has booked '+(fvb===1?'is':'are')+' counted as booked here':'')+(fvx?(fvb?'; ':': ')+fvx+' flat'+(fvx===1?'':'s')+' Farvision has booked '+(fvx===1?'is':'are')+' not in the Post Sales flat list at all and '+(fvx===1?'is':'are')+' added as booked':'')+'. Post Sales has no BHK for some flats, so it is read from flats of the same project with the same area, then from the Reckoner\'s area ranges, then from the same stack on other floors or in the other blocks. "BHK not on file" = flats whose BHK and area were never entered in Post Sales; none of them is available.</div>');
 }
 
 /* ================================================================== 5. BOOKING RATE PER SQ FT (last 2 years; lowest - highest = last 3 months) */
@@ -562,7 +590,9 @@ async function dkReck(){
    Instagram has no Page-level daily table (only posts are collected), so its Page figures show a dash and Reach / Views / Engagement
    are added up from the posts and reels themselves. */
 const DK_SOC_ROWS=['Reach','Views','Net follows','Engagement','Page visits','Video views','Published','Plays','Watch time','Shares','Follows from reels'];
-function dkWatch(ms){ const s=dkNum(ms)/1000; if(s>=3600) return dkN(Math.floor(s/3600))+'h '+Math.round((s%3600)/60)+'m'; if(s>=60) return Math.floor(s/60)+'m '+Math.round(s%60)+'s'; return s>0?Math.round(s)+'s':dkDash; }
+// abbreviated the way Posts & Reels shows numbers: 12.3k, 7.24 L, 1.2 Cr (orgN there)
+function dkAbbr(v){ const n=dkNum(v), a=Math.abs(n), sg=n<0?'-':''; if(a>=1e7) return sg+(a/1e7).toFixed(2).replace(/\.?0+$/,'')+' Cr'; if(a>=1e5) return sg+(a/1e5).toFixed(2).replace(/\.?0+$/,'')+' L'; if(a>=1000) return sg+(a/1000).toFixed(1).replace(/\.0$/,'')+'k'; return sg+String(a); }
+function dkWatch(ms){ const s=dkNum(ms)/1000; if(s>=3600) return dkAbbr(Math.round(s/3600))+' h'; if(s>=60) return Math.round(s/60)+' m'; return s>0?Math.round(s)+' s':null; }
 async function dkSocial(){
   const seq=DK.seq, t=dkToday(), y=+t.slice(0,4), m=+t.slice(5,7)-1, C=()=>sb.schema('camp');
   const mons=[]; for(let i=3;i>=0;i--){ const d=new Date(Date.UTC(y,m-i,1)); mons.push({k:d.toISOString().slice(0,7),y:d.getUTCFullYear(),m:d.getUTCMonth()}); }
@@ -581,15 +611,16 @@ async function dkSocial(){
     o.pub++; o.shares+=dkNum(r.shares); o.preach+=dkNum(r.reach); o.pviews+=dkNum(r.views)||dkNum(r.plays)||dkNum(r.video_views); o.pinter+=dkNum(r.interactions);
     if(r.kind==='reel'){ o.plays+=dkNum(r.views)||dkNum(r.plays)||dkNum(r.video_views); o.watch+=dkNum(r.video_total_time_ms); o.fol+=dkNum(r.follows); } });
   const tab=DK.social.tab==='instagram'?'instagram':'facebook', fb=tab==='facebook';
-  const cell=(o,i)=>{ const pg=o.days>0, ig=!fb;
-    return [ fb?(pg?dkN(o.reach):dkDash):dkN(o.preach), fb?(pg?dkN(o.views):dkDash):dkN(o.pviews), fb&&pg?dkN(o.nf-o.uf):dkDash, fb?(pg?dkN(o.eng):dkDash):dkN(o.pinter),
-      fb&&pg?dkN(o.pv):dkDash, fb&&pg?dkN(o.vv):dkDash, dkN(o.pub), dkN(o.plays), dkWatch(o.watch), dkN(o.shares), fb?dkN(o.fol):dkDash ][i]; };
+  // value (null = not collected), shown abbreviated like Posts & Reels, exact figure on hover
+  const val=(o,i)=>{ const pg=o.days>0;
+    // both networks now have account-level daily figures (Instagram since 8 Dec 2026, social-ig-extra); posts only fill in where a month has none
+    return [ pg?o.reach:(fb?null:o.preach), pg?o.views:(fb?null:o.pviews), pg?o.nf-o.uf:null, pg?o.eng:(fb?null:o.pinter),
+      pg?o.pv:null, pg?o.vv:null, o.pub, o.plays, o.watch, o.shares, fb?o.fol:null ][i]; };
   const head=['']; mons.forEach(o=>head.push(DK_MON[o.m]+(multi?" '"+String(o.y).slice(2):'')));
-  const rows=DK_SOC_ROWS.map((nm,i)=>dkTr([nm].concat(mons.map(o=>cell(A[tab][o.k],i)))));
+  const rows=DK_SOC_ROWS.map((nm,i)=>'<tr'+(i===6?' class="sep"':'')+'><td class="l">'+esc(nm)+'</td>'+mons.map((o,j)=>{ const v=val(A[tab][o.k],i), cur=j===3?' cur':'';
+    if(v==null||(i===8&&!(v>0))) return '<td class="na'+cur+'">'+dkDash+'</td>';
+    return '<td class="'+cur.trim()+'" title="'+(i===8?dkWatch(v):dkN(v))+'">'+(i===8?dkWatch(v):dkAbbr(v))+'</td>'; }).join('')+'</tr>');
   const tabs='<div class="dk-tabs"><button class="'+(fb?'':'on')+'" onclick="dkSocTab(\'instagram\')">Instagram</button><button class="'+(fb?'on':'')+'" onclick="dkSocTab(\'facebook\')">Facebook</button></div>';
-  const hint=fb
-    ?'Facebook Page. Reach = Meta\'s daily Page Viewers added up day by day (a person seen on two days counts twice). Net follows = new follows minus unfollows. Published, Plays, Watch time, Shares and Follows from reels come from the posts and reels created in that month. '+DK_MON[mons[3].m]+' is the month so far.'
-    :'Instagram. Only posts and reels are collected for Instagram (no account-level daily figures), so Reach, Views and Engagement are added up from the posts and reels created in that month, and Net follows, Page visits and Video views show a dash. Instagram gives no watch time or follows for reels. '+DK_MON[mons[3].m]+' is the month so far.';
-  dkBody(tabs+'<div class="dk-c" style="padding:6px 8px">'+dkTbl(head,rows,'dk-soc')+'</div><div class="dk-hint">'+hint+' Source: Posts &amp; Reels.</div>');
+  dkBody(tabs+'<div class="dk-c dk-socc"><table class="dk-soc"><thead><tr>'+head.map((h,i)=>'<th'+(i?(i===4?' class="cur"':''):' class="l"')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>');
 }
 window.dkSocTab=function(t){ DK.social.tab=t; dkOpen('social',true); };
