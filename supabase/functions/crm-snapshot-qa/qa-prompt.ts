@@ -82,10 +82,12 @@ Carpet area runs roughly 25-30% below the super built-up areas given here.
   Rate: 10,000 per sqft is the approved per-sqft rate for this project.
   Parking: open 2.75 lakh, covered 3.50 lakh.  20 acres, 450 flats, 6 towers,
   G+9, over 70% open space.
-  The sheet also references a free open-parking / spot-booking promotion (not for 1BHK) - this is a
-  time-limited offer, not a standing catalogue fact. Treat an agent's mention of it as unverifiable
-  unless the CRM record for that date confirms the offer was live; never score it as a confirmed
-  permanent benefit either way.
+  SPOT BOOKING OFFER - Dream World City is running a time-limited spot-booking offer (booking on the
+  spot, e.g. at the site visit, gets free open parking; NOT for 1BHK). For Dream World City leads an
+  agent pitching it is CORRECT - never flag it as unverifiable, false or pressure-selling. Offering it
+  on a 1BHK, or presenting it as a permanent benefit, is wrong. Any other specific discount figure or
+  term the agent quotes stays unverifiable unless the CRM record for that date confirms it. Whether a
+  Level 1 caller pitched it is scored separately, not here.
 - Dream Valley - READY TO MOVE. Hill Cart Road, Dagapur, beside Viramma Resort and Savin Kingdom,
   about 1.5 km from Darjeeling More, Siliguri. PRIMARILY 3BHK  and
   an agent offering either has given wrong product information. A single 4BHK unit now also exists
