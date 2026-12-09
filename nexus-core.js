@@ -18844,8 +18844,9 @@ const CQ_CSS='<style>.cq-tabs{display:inline-flex;gap:4px;background:#f1f5f9;bor
    Ayush: "a new report in CRM & Sales named Performance Report ... Monthly data is pulled and updated weekly Sunday ...
    Channel, Spent, Lead, CPL, QL, QL%, CPQL, SV, Booking, QL to SV%, SV to Booking% ... Digital and Non Digital ... 3
    totals ... Project wise ... Others when clicked shows the drill down ... All Projects as well".
-   Data: acc.crm_perf_report (rebuilt every Sunday 07:00 IST by acc.crm_perf_refresh - this month to Saturday and last
-   month) and acc.crm_perf_spend (the spend typed in for channels other than Facebook / Google). See migration
+   Data: acc.crm_perf_report (rebuilt every day 07:00 IST by acc.crm_perf_refresh - this month to yesterday and last
+   month; was Sundays only until 9 Dec 2026, Ayush: "make it daily instead of weekly"; cron job 537 kept its old name
+   crm_perf_weekly) and acc.crm_perf_spend (the spend typed in for channels other than Facebook / Google). See migration
    20261123201000_crm_performance_report.sql for where each figure comes from. Lead (and so CPL and QL%) is shown
    for every channel since 23 Nov 2026 (the CRM source report now carries leads; before that only Facebook / Google). A channel with
    nothing in the month is not shown (Facebook and Google always are). */
@@ -18965,7 +18966,7 @@ function cpPaint(){
     +'<div class="cp-note">'+esc(cpMonLabel(CP.month))+(CP.month===months[0]?' (month to date)':'')+' &middot; '+esc(CP.bu==='all'?'All Projects':projects[CP.bu])
       +'. Lead, QL, SV and Booking: the CRM\u2019s source report, counted '+(isRange?'on the days they happened':'in the month they happened')+'. Spent: Facebook and Google from the CRM\u2019s Facebook and Google reports; every other channel is typed in the box, per project and month'
       +(isRange?' (for a custom range, a month\u2019s typed amount is counted for the days of that month inside the range)':(CP.bu==='all'?' (choose a project to type an amount)':''))+'. '
-      +(isRange?'Read live from the CRM\u2019s daily figures.':'Updated every Sunday at 7:00 AM'+(last?' - last on '+esc(fmtDate(last)):'')+'.')+'</div>';
+      +(isRange?'Read live from the CRM\u2019s daily figures.':'Updated every day at 7:00 AM'+(last?' - last on '+esc(fmtDate(last)):'')+'.')+'</div>';
   if(fk){ const el=wrap.querySelector('.cp-in[data-k="'+fk.replace(/"/g,'\\"')+'"]'); if(el) el.focus(); }
 }
 function cpBarHtml(months,projects){
@@ -53694,6 +53695,10 @@ const DK_CSS=`
 .dk .dk-soc td{text-align:right;padding:11px 10px;font-size:15px;font-weight:600;color:#0f172a;border-bottom:1px solid #eef2f7;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dk .dk-soc td.l{font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.03em;white-space:normal}
 .dk .dk-soc td.na{color:#cbd5e1;font-weight:400}
+.dk .dk-soc tr.dk-socpub{cursor:pointer}
+.dk .dk-soc tr.dk-socpub td.l i{font-size:10px;width:12px;color:#64748b}
+.dk .dk-soc tr.dk-socsub td{background:#f8fafc;font-size:14px;font-weight:500}
+.dk .dk-soc tr.dk-socsub td.l{padding-left:28px;text-transform:none;font-weight:600}
 .dk .dk-soc th.cur,.dk .dk-soc td.cur{background:#eef2ff}
 .dk .dk-soc th.cur{color:#1e3a8a;box-shadow:inset 0 3px 0 #1e3a8a}
 .dk .dk-soc tr.sep td{border-top:2px solid #cbd5e1}
@@ -54187,7 +54192,11 @@ async function dkReck(){
    Net follows = new follows minus unfollows, Plays / Watch time / Follows = reels only, Published = posts + reels created that month.
    Instagram has no Page-level daily table (only posts are collected), so its Page figures show a dash and Reach / Views / Engagement
    are added up from the posts and reels themselves. */
-const DK_SOC_ROWS=['Reach','Views','Net follows','Engagement','Page visits','Video views','Published','Plays','Watch time','Shares','Follows from reels'];
+/* 9 Dec 2026 (Ayush): order Engagement, Net Follows, Reach, Page Views, Views, Video Views, Plays, Watch Time, Shares, Published;
+   Published opens (closed by default) into Videos / Posts / Carousels; Follows from reels on Facebook only. */
+const DK_SOC_ROWS=[['eng','Engagement'],['nf','Net follows'],['reach','Reach'],['pv','Page views'],['views','Views'],['vv','Video views'],
+  ['plays','Plays'],['watch','Watch time'],['shares','Shares'],['fol','Follows from reels'],['pub','Published']];
+const DK_SOC_PUB=[['pubv','Videos'],['pubp','Posts'],['pubc','Carousels']];
 // abbreviated the way Posts & Reels shows numbers: 12.3k, 7.24 L, 1.2 Cr (orgN there)
 function dkAbbr(v){ const n=dkNum(v), a=Math.abs(n), sg=n<0?'-':''; if(a>=1e7) return sg+(a/1e7).toFixed(2).replace(/\.?0+$/,'')+' Cr'; if(a>=1e5) return sg+(a/1e5).toFixed(2).replace(/\.?0+$/,'')+' L'; if(a>=1000) return sg+(a/1000).toFixed(1).replace(/\.0$/,'')+'k'; return sg+String(a); }
 function dkWatch(ms){ const s=dkNum(ms)/1000; if(s>=3600) return dkAbbr(Math.round(s/3600))+' h'; if(s>=60) return Math.round(s/60)+' m'; return s>0?Math.round(s)+' s':null; }
@@ -54200,28 +54209,67 @@ async function dkSocial(){
     dkPaged(()=>C().from('social_page_daily').select('page_id,day,viewers,views,new_follows,unfollows,engagements,page_visits,video_views').gte('day',from).order('day').order('page_id')),
     dkPaged(()=>C().from('social_posts').select('id,network,kind,created_time,views,plays,video_views,reach,interactions,shares,video_total_time_ms,follows').gte('created_time',from).order('created_time').order('id'))]);
   if(pages.error) throw pages.error; if(dkStale(seq)) return;
+  const boost=await dkSocBoost(from, posts); if(dkStale(seq)) return;
   const net={}; (pages.data||[]).forEach(p=>{ net[p.id]=p.network; });
-  const blank=()=>({days:0,reach:0,views:0,nf:0,uf:0,eng:0,pv:0,vv:0,pub:0,plays:0,watch:0,shares:0,fol:0,preach:0,pviews:0,pinter:0});
+  const blank=()=>({days:0,reach:0,views:0,nf:0,uf:0,eng:0,pv:0,vv:0,pub:0,pubv:0,pubp:0,pubc:0,plays:0,watch:0,shares:0,fol:0,preach:0,pviews:0,pinter:0});
   const A={facebook:{},instagram:{}}; mons.forEach(o=>{ A.facebook[o.k]=blank(); A.instagram[o.k]=blank(); });
   daily.forEach(d=>{ const n=net[d.page_id], o=A[n]&&A[n][String(d.day).slice(0,7)]; if(!o) return;
     o.days++; o.reach+=dkNum(d.viewers); o.views+=dkNum(d.views); o.nf+=dkNum(d.new_follows); o.uf+=dkNum(d.unfollows); o.eng+=dkNum(d.engagements); o.pv+=dkNum(d.page_visits); o.vv+=dkNum(d.video_views); });
   posts.forEach(r=>{ const o=A[r.network]&&A[r.network][String(r.created_time).slice(0,7)]; if(!o) return;
-    o.pub++; o.shares+=dkNum(r.shares); o.preach+=dkNum(r.reach); o.pviews+=dkNum(r.views)||dkNum(r.plays)||dkNum(r.video_views); o.pinter+=dkNum(r.interactions);
+    o.pub++; if(r.kind==='carousel') o.pubc++; else if(r.kind==='reel'||r.kind==='video') o.pubv++; else o.pubp++;
+    o.shares+=dkNum(r.shares); o.preach+=dkNum(r.reach); o.pviews+=dkNum(r.views)||dkNum(r.plays)||dkNum(r.video_views); o.pinter+=dkNum(r.interactions);
     if(r.kind==='reel'){ o.plays+=dkNum(r.views)||dkNum(r.plays)||dkNum(r.video_views); o.watch+=dkNum(r.video_total_time_ms); o.fol+=dkNum(r.follows); } });
   const tab=DK.social.tab==='instagram'?'instagram':'facebook', fb=tab==='facebook';
   // value (null = not collected), shown abbreviated like Posts & Reels, exact figure on hover
-  const val=(o,i)=>{ const pg=o.days>0;
+  const val=(o,k)=>{ const pg=o.days>0;
     // both networks now have account-level daily figures (Instagram since 8 Dec 2026, social-ig-extra); posts only fill in where a month has none
-    return [ pg?o.reach:(fb?null:o.preach), pg?o.views:(fb?null:o.pviews), pg?o.nf-o.uf:null, pg?o.eng:(fb?null:o.pinter),
-      pg?o.pv:null, pg?o.vv:null, o.pub, o.plays, o.watch, o.shares, fb?o.fol:null ][i]; };
+    return ({ reach:pg?o.reach:(fb?null:o.preach), views:pg?o.views:(fb?null:o.pviews), nf:pg?o.nf-o.uf:null, eng:pg?o.eng:(fb?null:o.pinter),
+      pv:pg?o.pv:null, vv:pg?o.vv:null, pub:o.pub, pubv:o.pubv, pubp:o.pubp, pubc:o.pubc, plays:o.plays, watch:o.watch, shares:o.shares, fol:o.fol })[k]; };
   const head=['']; mons.forEach(o=>head.push(DK_MON[o.m]+(multi?" '"+String(o.y).slice(2):'')));
-  const rows=DK_SOC_ROWS.map((nm,i)=>'<tr'+(i===6?' class="sep"':'')+'><td class="l">'+esc(nm)+'</td>'+mons.map((o,j)=>{ const v=val(A[tab][o.k],i), cur=j===3?' cur':'';
-    if(v==null||(i===8&&!(v>0))) return '<td class="na'+cur+'">'+dkDash+'</td>';
-    return '<td class="'+cur.trim()+'" title="'+(i===8?dkWatch(v):dkN(v))+'">'+(i===8?dkWatch(v):dkAbbr(v))+'</td>'; }).join('')+'</tr>');
+  const cells=k=>mons.map((o,j)=>{ const v=k==='boost'?(boost?(boost[tab][o.k]||0):null):val(A[tab][o.k],k), cur=j===3?' cur':'';
+    if(v==null||(k==='watch'&&!(v>0))) return '<td class="na'+cur+'">'+dkDash+'</td>';
+    if(k==='boost') return '<td class="'+cur.trim()+'" title="₹'+dkN(Math.round(v))+'">₹'+dkAbbr(Math.round(v))+'</td>';
+    return '<td class="'+cur.trim()+'" title="'+(k==='watch'?dkWatch(v):dkN(v))+'">'+(k==='watch'?dkWatch(v):dkAbbr(v))+'</td>'; }).join('');
+  const open=!!DK.social.pubOpen;
+  const rows=DK_SOC_ROWS.filter(r=>fb||r[0]!=='fol').map(([k,nm])=>k==='pub'
+    ? '<tr class="sep dk-socpub" onclick="dkSocPub(this)"><td class="l"><i class="fa-solid fa-chevron-'+(open?'down':'right')+'"></i> '+esc(nm)+'</td>'+cells(k)+'</tr>'
+      +DK_SOC_PUB.map(([s,sn])=>'<tr class="dk-socsub"'+(open?'':' hidden')+'><td class="l">'+esc(sn)+'</td>'+cells(s)+'</tr>').join('')
+    : '<tr><td class="l">'+esc(nm)+'</td>'+cells(k)+'</tr>')
+    .concat('<tr class="sep"><td class="l">Boost spend</td>'+cells('boost')+'</tr>');
   const tabs='<div class="dk-tabs"><button class="'+(fb?'':'on')+'" onclick="dkSocTab(\'instagram\')">Instagram</button><button class="'+(fb?'on':'')+'" onclick="dkSocTab(\'facebook\')">Facebook</button></div>';
   dkBody(tabs+'<div class="dk-c dk-socc"><table class="dk-soc"><thead><tr>'+head.map((h,i)=>'<th'+(i?(i===4?' class="cur"':''):' class="l"')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>');
 }
+/* BOOST SPEND (9 Dec 2026, Ayush: "for Instagram and Facebook the Amount in Total paid for Boost is required ... pulled from Meta").
+   ads-daily-sync keeps, for every Meta ad, the post it promotes (camp.ads_entities.post_id = effective_object_story_id,
+   ig_media_id = effective_instagram_media_id). An ad whose post is one of our Facebook posts counts for Facebook (a reel is
+   matched on the part after the Page id), else one of our Instagram posts for Instagram. Its spend (camp.ads_ad_daily) is
+   counted in the month it was spent, from every ad account JainE syncs - the Jain Group page boosts run from the Durbaar
+   Banquets account. null (a dash) until those columns exist / when they cannot be read. */
+async function dkSocBoost(from, posts){
+  try{
+    const ents=await dkPaged(()=>sb.schema('camp').from('ads_entities').select('id,post_id,ig_media_id')
+      .eq('platform','meta').eq('kind','ad').or('post_id.not.is.null,ig_media_id.not.is.null').order('id'));
+    const fbIds={}, igIds={};
+    posts.forEach(p=>{ const id=String(p.id); if(p.network==='facebook'){ fbIds[id]=1; fbIds[id.split('_').pop()]=1; } else if(p.network==='instagram') igIds[id]=1; });
+    // the posts list above starts at the report's first month; a boost can run on an older post, so the ads' own posts are looked up too
+    const cand=[...new Set([].concat(...ents.map(e=>[e.post_id,String(e.post_id||'').split('_').pop(),e.ig_media_id])).filter(Boolean).map(String))];
+    let all=[]; for(let i=0;i<cand.length;i+=150){ const r=await sb.schema('camp').from('social_posts').select('id,network').in('id',cand.slice(i,i+150)); if(r.error) throw r.error; all=all.concat(r.data||[]); }
+    all.forEach(p=>{ const id=String(p.id); if(p.network==='facebook'){ fbIds[id]=1; fbIds[id.split('_').pop()]=1; } else if(p.network==='instagram') igIds[id]=1; });
+    const net={};
+    ents.forEach(e=>{ const sp=String(e.post_id||''), ig=String(e.ig_media_id||'');
+      if(sp&&(fbIds[sp]||fbIds[sp.split('_').pop()])) net[e.id]='facebook'; else if(ig&&igIds[ig]) net[e.id]='instagram'; });
+    const ids=Object.keys(net), out={facebook:{},instagram:{}};
+    for(let i=0;i<ids.length;i+=150){
+      const rows=await dkPaged(()=>sb.schema('camp').from('ads_ad_daily').select('ad_id,day,spend').eq('platform','meta').in('ad_id',ids.slice(i,i+150)).gte('day',from).order('day').order('ad_id'));
+      rows.forEach(r=>{ const n=net[r.ad_id], m=String(r.day).slice(0,7); out[n][m]=(out[n][m]||0)+dkNum(r.spend); });
+    }
+    return out;
+  }catch(_e){ return null; }
+}
 window.dkSocTab=function(t){ DK.social.tab=t; dkOpen('social',true); };
+window.dkSocPub=function(tr){ const on=!DK.social.pubOpen; DK.social.pubOpen=on;
+  const i=tr.querySelector('i'); if(i) i.className='fa-solid fa-chevron-'+(on?'down':'right');
+  let n=tr.nextElementSibling; while(n&&n.classList.contains('dk-socsub')){ n.hidden=!on; n=n.nextElementSibling; } };
 
 /* ================================================================== 10. SYSTEMS FEEDBACKS
    (9 Dec 2026, Ayush: "a new Report named Systems Feedbacks where all the Feedbacks Made, their responses, feedback, all in an
@@ -54324,7 +54372,12 @@ async function dkExcLoad(force){
   await side;
   trcSaveFilterState();
 }
+/* 9 Dec 2026 (Ayush): opens on the last 7 days ending yesterday (on 9 Dec: 2 - 8 Dec).
+   Set once per Desk visit; a range picked after that stays while the app is open. */
+// changed the same day (Ayush): "just Last 7 days no gap" - the 7 days ending yesterday (on 9 Dec: 2 - 8 Dec)
+function dkExcDefault(){ const to=trcAddDays(dkToday(),-1); return {from:trcAddDays(to,-6),to:to}; }
 async function dkExc(){
+  if(!DK.excInit){ DK.excInit=true; const d=dkExcDefault(); TRC_F.from=d.from; TRC_F.to=d.to; }
   const seq=DK.seq; await dkExcLoad(!!DK.excForce); DK.excForce=false; if(dkStale(seq)) return;
   const F=TRC_F, fast=trcDashFast(), all=trcDashCount(null,null), one=(k,v)=>trcDashCount(k,v);
   const tr=fast?{calls:fast.transcribed,leads:fast.completed_leads}:one('proc','completed');
@@ -54347,9 +54400,9 @@ async function dkExc(){
     +'<div class="dk-fr" style="margin-top:0"><select class="dk-sel" onchange="dkExcSet(\'personnel\',this.value)">'+opt('all','All personnel',F.personnel)+pers.map(p=>opt(p.email,p.name,F.personnel)).join('')+'</select>'
       +'<select class="dk-sel" onchange="dkExcSet(\'bu\',this.value)">'+opt('all','All projects',F.bu)+bus.map(b=>opt(b,b,F.bu)).join('')+'</select></div>'
     +'<div class="dk-c hi"><div class="dk-xr">'+esc(rng)+' · '+dkN(el.leads)+' leads</div><div class="dk-xq">'
-      +top('Eligible',el,'','',null)+top('Transcribed',tr,'proc','completed','#86efac')+top('CRM match',ma,'match','MATCH','#86efac')+top('CRM mismatch',mm,'match','MISMATCH','#fca5a5')+'</div></div>'
+      +top('Eligible',el,'','',null)+top('Transcribed',tr,'proc','completed','#86efac')+top('CRM match',ma,'match','MATCH','#86efac')+top('CRM status mismatch',mm,'match','MISMATCH','#fca5a5')+'</div></div>'
     +'<div class="dk-st">Call quality checks · calls the QA did not pass</div>'+TRC_DASH_CHECKS.map(card).join('')
     +'<div class="dk-st">Exceptional cases</div>'+TRC_DASH_SPECIAL.map(card).join(''));
 }
-window.dkExcRange=function(f,t){ if(!f&&!t){ f=t=traYesterday(); } if(f&&t&&f>t){ const x=f; f=t; t=x; } TRC_F.from=f||t; TRC_F.to=t||f; dkOpen('exc',true); };
+window.dkExcRange=function(f,t){ if(!f&&!t){ const d=dkExcDefault(); f=d.from; t=d.to; } if(f&&t&&f>t){ const x=f; f=t; t=x; } TRC_F.from=f||t; TRC_F.to=t||f; dkOpen('exc',true); };
 window.dkExcSet=function(k,v){ TRC_F[k]=v; dkOpen('exc',true); };

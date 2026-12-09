@@ -130,6 +130,11 @@ async function hasVideo() {
   if (HAS_VIDEO === null) { const { error } = await db.from('ads_ad_daily').select('v_plays').limit(1); HAS_VIDEO = !error; }
   return HAS_VIDEO;
 }
+let HAS_POST: boolean | null = null;
+async function hasPost() {
+  if (HAS_POST === null) { const { error } = await db.from('ads_entities').select('post_id,ig_media_id').limit(1); HAS_POST = !error; }
+  return HAS_POST;
+}
 async function hasCreated() {
   if (HAS_CT === null) { const { error } = await db.from('ads_entities').select('created_time').limit(1); HAS_CT = !error; }
   return HAS_CT;
@@ -312,8 +317,8 @@ async function fbEntities(acc: string) {
      uploaded with a video (object_story_spec.video_data.image_url), a link ad's picture, the first image of a dynamic
      (asset feed) ad, and for a video with none of these the video's own preferred frame at its own shape. The square
      thumbnail is the last resort. */
-  const withCt = await hasCreated();
-  const ads = await fbAll(`https://graph.facebook.com/${FBV}/act_${acc}/ads?fields=id,name,campaign_id,effective_status${withCt ? ',created_time' : ''},creative.thumbnail_width(640).thumbnail_height(640){thumbnail_url,image_url,image_hash,body,title,video_id,object_story_spec{video_data{image_url,video_id},link_data{picture,image_hash}},asset_feed_spec{images{url,hash},videos{video_id,thumbnail_url}},effective_object_story_id}&limit=200${tok}`);
+  const withCt = await hasCreated(), withPost = await hasPost();
+  const ads = await fbAll(`https://graph.facebook.com/${FBV}/act_${acc}/ads?fields=id,name,campaign_id,effective_status${withCt ? ',created_time' : ''},creative.thumbnail_width(640).thumbnail_height(640){thumbnail_url,image_url,image_hash,body,title,video_id,object_story_spec{video_data{image_url,video_id},link_data{picture,image_hash}},asset_feed_spec{images{url,hash},videos{video_id,thumbnail_url}},effective_object_story_id,effective_instagram_media_id}&limit=200${tok}`);
   const full: Record<string, string> = {}, needVid: Record<string, string[]> = {}, needHash: Record<string, string[]> = {};
   for (const a of ads) {
     const cr = a.creative || {}, os = cr.object_story_spec || {}, af = cr.asset_feed_spec || {};
@@ -364,7 +369,9 @@ async function fbEntities(acc: string) {
   for (const a of ads) {
     const cr = a.creative || {};
     rows.push({ platform: 'meta', kind: 'ad', id: a.id, account_id: acc, campaign_id: a.campaign_id || null, name: a.name, status: a.effective_status || null,
-      thumbnail: full[a.id] || cr.thumbnail_url || null, body: [cr.title, cr.body].filter(Boolean).join(' - ') || null, ...(withCt ? { created_time: a.created_time || null } : {}), updated_at: now });
+      thumbnail: full[a.id] || cr.thumbnail_url || null, body: [cr.title, cr.body].filter(Boolean).join(' - ') || null, ...(withCt ? { created_time: a.created_time || null } : {}),
+      // the Page post / Instagram media an ad promotes - how a boost's spend is tied to the post (Desk Social Media Report, 9 Dec 2026)
+      ...(withPost ? { post_id: cr.effective_object_story_id || null, ig_media_id: cr.effective_instagram_media_id || null } : {}), updated_at: now });
   }
   await upsertEntities(rows);
 }

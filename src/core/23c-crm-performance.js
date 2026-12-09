@@ -3,8 +3,9 @@
    Ayush: "a new report in CRM & Sales named Performance Report ... Monthly data is pulled and updated weekly Sunday ...
    Channel, Spent, Lead, CPL, QL, QL%, CPQL, SV, Booking, QL to SV%, SV to Booking% ... Digital and Non Digital ... 3
    totals ... Project wise ... Others when clicked shows the drill down ... All Projects as well".
-   Data: acc.crm_perf_report (rebuilt every Sunday 07:00 IST by acc.crm_perf_refresh - this month to Saturday and last
-   month) and acc.crm_perf_spend (the spend typed in for channels other than Facebook / Google). See migration
+   Data: acc.crm_perf_report (rebuilt every day 07:00 IST by acc.crm_perf_refresh - this month to yesterday and last
+   month; was Sundays only until 9 Dec 2026, Ayush: "make it daily instead of weekly"; cron job 537 kept its old name
+   crm_perf_weekly) and acc.crm_perf_spend (the spend typed in for channels other than Facebook / Google). See migration
    20261123201000_crm_performance_report.sql for where each figure comes from. Lead (and so CPL and QL%) is shown
    for every channel since 23 Nov 2026 (the CRM source report now carries leads; before that only Facebook / Google). A channel with
    nothing in the month is not shown (Facebook and Google always are). */
@@ -124,7 +125,7 @@ function cpPaint(){
     +'<div class="cp-note">'+esc(cpMonLabel(CP.month))+(CP.month===months[0]?' (month to date)':'')+' &middot; '+esc(CP.bu==='all'?'All Projects':projects[CP.bu])
       +'. Lead, QL, SV and Booking: the CRM\u2019s source report, counted '+(isRange?'on the days they happened':'in the month they happened')+'. Spent: Facebook and Google from the CRM\u2019s Facebook and Google reports; every other channel is typed in the box, per project and month'
       +(isRange?' (for a custom range, a month\u2019s typed amount is counted for the days of that month inside the range)':(CP.bu==='all'?' (choose a project to type an amount)':''))+'. '
-      +(isRange?'Read live from the CRM\u2019s daily figures.':'Updated every Sunday at 7:00 AM'+(last?' - last on '+esc(fmtDate(last)):'')+'.')+'</div>';
+      +(isRange?'Read live from the CRM\u2019s daily figures.':'Updated every day at 7:00 AM'+(last?' - last on '+esc(fmtDate(last)):'')+'.')+'</div>';
   if(fk){ const el=wrap.querySelector('.cp-in[data-k="'+fk.replace(/"/g,'\\"')+'"]'); if(el) el.focus(); }
 }
 function cpBarHtml(months,projects){
