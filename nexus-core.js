@@ -19234,6 +19234,21 @@ function cmrRows(d){
    carries the cost sheet; the booking audit has already read it (line items, totals, which page). The cell shows the
    cost sheet's grand total; a click opens the sheet as read, with a button that opens the form's own PDF at that page. */
 function cmrInr(v){ return v==null||v===''||isNaN(+v)?'':'\u20b9'+inrGroup(String(Math.round(+v))); }
+/* MONTH'S COST SHEET TOTAL (9 Dec 2026: "proti month er cost sheet er total jno dewa thake"). A booking counts with its
+   Booking Form cost sheet total; with no form cost sheet, FarVision's agreement value (as the row shows it); copies and
+   forms not booked in the CRM are not added. */
+function cmrCsAmt(r){
+  if(r.cs&&r.cs.total&&!isNaN(+r.cs.total)) return {a:+r.cs.total,src:'form'};
+  if(r.fv&&r.fv.value&&!r.file&&!isNaN(+r.fv.value)) return {a:+r.fv.value,src:'fv'};
+  return null;
+}
+function cmrCsSum(rows){
+  const t={all:0,form:0,fv:0,nForm:0,nFv:0,none:0,n:0};
+  rows.forEach(function(r){ if(r.dupOf||r.nocrm) return; t.n++; const x=cmrCsAmt(r);
+    if(!x){ t.none++; return; } t.all+=x.a; if(x.src==='form'){ t.form+=x.a; t.nForm++; } else { t.fv+=x.a; t.nFv++; } });
+  return t;
+}
+function cmrCr(v){ return '\u20b9'+(v/1e7).toFixed(2)+' Cr'; }
 function cmrCsCell(r){
   if(r.cs&&r.cs.total) return '<button type="button" class="cmr-cs" onclick="cmrCost('+(+r.id)+')" title="Open the cost sheet"><i class="fa-solid fa-file-invoice"></i> '+cmrInr(r.cs.total)+'</button>';
   // no cost sheet read from a Booking Form: FarVision's agreement value, marked as such
@@ -19314,6 +19329,11 @@ function cmrPaint(){
     return '<tr'+(r.dupOf||r.nocrm?' class="cmr-copy"':'')+'><td class="cmr-d">'+esc(cmrDay(r.date))+'</td><td>'+client+'</td><td>'+(r.project?esc(r.project):CMR_NA)+'</td><td>'+(r.flat?esc(r.flat)+(r.flatFv?' <span class="cmr-fvt" title="Not on the Booking Form - from FarVision">FarVision</span>':''):CMR_NA)+'</td>'
       +(fv?'<td class="cmr-mono">'+(r.booking_no?esc(r.booking_no):CMR_NA)+'</td>'
           :'<td>'+(r.exec?esc(r.exec):CMR_NA)+'</td><td class="cmr-mono">'+(r.lead?esc(r.lead):CMR_NA)+'</td><td>'+cmrCsCell(r)+'</td><td>'+badge(r)+'</td>')+'</tr>'; }).join('');
+  // the month's cost sheet total: for the whole card (project chosen) and for the rows on screen (every filter)
+  const tCard=fv?null:cmrCsSum(inProj), tRows=fv?null:cmrCsSum(rows);
+  const tNote=function(t){ return [t.nForm?t.nForm+' from Booking Form cost sheets':'', t.nFv?t.nFv+' FarVision value ('+cmrInr(t.fv)+')':'', t.none?t.none+' with no cost sheet yet':''].filter(Boolean).join(' · '); };
+  const foot=fv||!tRows.n?'':'<tfoot><tr class="cmr-foot"><td></td><td colspan="5"><b>Total · '+tRows.n+' booking'+(tRows.n>1?'s':'')+'</b><div class="cmr-s">'+esc(tNote(tRows))+'</div></td>'
+    +'<td class="cmr-mono"><b>'+cmrInr(tRows.all)+'</b><div class="cmr-s">'+cmrCr(tRows.all)+'</div></td><td></td></tr></tfoot>';
   wrap.innerHTML='<div class="cmr-top"><div class="cq-tabs" style="margin:0">'
       +[['crm','CRM'],['fv','FarVision']].map(function(x){ return '<button type="button" class="'+(x[0]===CMR.sub?'on':'')+'" onclick="cmrSub(\''+x[0]+'\')">'+x[1]+'</button>'; }).join('')+'</div>'
     +'<div class="cmr-nav"><button type="button" onclick="cmrMonth(-1)" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button><b>'+esc(cmrMonLabel(CMR.month))+'</b>'
@@ -19322,7 +19342,9 @@ function cmrPaint(){
     +'<div class="card cmr-sum'+(fv?' fv':'')+'">'
       +'<div class="cmr-tot"><div class="cmr-l">Booked Leads</div><div class="cmr-big">'+n+'</div>'
         +'<div class="cmr-vs '+(diff>0?'up':diff<0?'dn':'')+'">'+(diff>0?'+':'')+diff+' vs '+esc(cmrMonLabel(cmrShift(CMR.month,-1),true))+'</div>'
-        +(fv?'<div class="cmr-src">As booked in FarVision</div>':'<div class="cmr-src">As per CRM (Source Wise report) · Booking Forms received '+nf+'</div>')+'</div>'
+        +(fv?'<div class="cmr-src">As booked in FarVision</div>':'<div class="cmr-src">As per CRM (Source Wise report) · Booking Forms received '+nf+'</div>'
+          +'<div class="cmr-l" style="margin:12px 0 4px">Cost sheet total</div><div class="cmr-amt" title="'+esc(tNote(tCard))+'">'+cmrInr(tCard.all)+'</div>'
+          +'<div class="cmr-src">'+cmrCr(tCard.all)+(tCard.none?' · '+tCard.none+' without a cost sheet':'')+(tCard.nFv?' · incl. '+tCard.nFv+' FarVision value':'')+'</div>')+'</div>'
       +'<div class="cmr-proj"><div class="cmr-l">By project (tap to filter)</div><div class="cmr-chips">'
         +(fv?chip('all',all.length,'All projects',null):chip('all',crmTotal,'All projects','Forms '+all.filter(isForm).length))
         +pk.map(function(k){ return fv?chip(k,projs[k].n,projs[k].name,null):chip(k,projs[k].crm,projs[k].name,'Forms '+projs[k].n); }).join('')+'</div></div>'
@@ -19335,7 +19357,7 @@ function cmrPaint(){
         :rows.filter(function(r){ return !r.dupOf&&!r.nocrm; }).length+' CRM bookings'
           +(rows.some(function(r){ return r.dupOf||r.nocrm; })?' \u00b7 faded rows are the same booking filed again, not counted':''))+'</span></div>'
       +'<div style="overflow:auto"><table class="cmr-t"><thead><tr>'+head.map(function(h){ return '<th>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'
-      +(body||'<tr><td colspan="'+head.length+'" style="text-align:center;color:var(--slate);padding:24px">No Booked Leads'+(q?' match the search':' this month')+'</td></tr>')+'</tbody></table></div></div>'
+      +(body||'<tr><td colspan="'+head.length+'" style="text-align:center;color:var(--slate);padding:24px">No Booked Leads'+(q?' match the search':' this month')+'</td></tr>')+'</tbody>'+foot+'</table></div></div>'
     // Booking Forms of the month that no CRM booked lead points to: not in the list, not counted - named here so they get fixed in the CRM
     +(fv?'':(function(){ const u=(d.unbooked||[]).filter(function(x){ return CMR.proj==='all'||cmrKey(x.project)===CMR.proj; });
       return u.length?'<div class="card cmr-unb"><b>'+u.length+' Booking Form'+(u.length>1?'s':'')+' this month not booked in the CRM</b> - not in the list above, not counted. Mark '+(u.length>1?'them':'it')+' Booked in the CRM (or fix the Lead ID / name there) and '+(u.length>1?'they join':'it joins')+' the list within the hour:'
@@ -19361,6 +19383,13 @@ window.cmrExcel=async function(){
     :[r.date,r.client||'NA',r.hasForm===false?'No Booking Form':(r.formClient||r.client||'NA'),r.phone||'',r.project||'NA',r.flat?r.flat+(r.flatFv?' (FarVision)':''):'NA',r.exec||'NA',r.lead||'NA',r.cs&&r.cs.total?Math.round(+r.cs.total):'NA',
       r.fv&&r.fv.booking_no?r.fv.booking_no:'NA',r.fv&&r.fv.value?Math.round(+r.fv.value):'NA',
       r.hasForm===false?'No Booking Form':r.audit==='failed'?'Read failed':!r.read?'Not read yet':r.check==='Good'?'All OK':r.check?'Needs check':'NA']; });
+  // the month's cost sheet total under the list (CRM tab): Booking Form cost sheets, then with FarVision value where there is no form
+  if(!fv&&rows.length){
+    const t=cmrCsSum(rows), blank=function(){ return head.map(function(){ return ''; }); };
+    const r1=blank(), r2=blank(); r1[1]='TOTAL - Booking Form cost sheets ('+t.nForm+')'; r1[8]=Math.round(t.form);
+    r2[1]='TOTAL - with FarVision value where no form ('+(t.nForm+t.nFv)+' of '+t.n+')'; r2[8]=Math.round(t.all); r2[10]=Math.round(t.fv);
+    data.push(blank(), r1, r2);
+  }
   const name='Booked Leads - '+(fv?'FarVision':'CRM')+' - '+cmrMonLabel(CMR.month);
   if(await usbLoadXlsx()){
     const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Booked Leads');
@@ -19399,6 +19428,8 @@ const CMR_CSS='<style>'
   +'.cmr-cs{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg-card,#fff);color:var(--brand);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}'
   +'.cmr-cs:hover{background:#f1f5f9}.cmr-cs.ghost{color:var(--slate);font-weight:600}.cmr-cs-sub td{font-weight:700;background:#f8fafc}'
   +'.cmr-d{white-space:nowrap;font-weight:600}.cmr-s{font-size:11.5px;color:var(--slate)}.cmr-mono{font-variant-numeric:tabular-nums}'
+  +'.cmr-amt{font-size:20px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}'
+  +'.cmr-foot td{background:#f8fafc;border-top:2px solid var(--line);vertical-align:top}'
   +'.cmr-fvt{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.2px;padding:1px 5px;border-radius:5px;background:#f1f5f9;color:#64748b;vertical-align:1px}'
   +'.cmr-unb{margin-top:12px;padding:12px 14px;font-size:12.5px;line-height:1.6}.cmr-unb b{color:#991b1b}'
   +'.cmr-b{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap}.cmr-b.ok{background:#dcfce7;color:#166534}.cmr-b.chk{background:#fef3c7;color:#92400e}.cmr-b.wait{background:#f1f5f9;color:#64748b}.cmr-b.bad{background:#fee2e2;color:#991b1b}.cmr-copy td{opacity:.5}'
