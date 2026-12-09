@@ -13,11 +13,13 @@
      mis     Collection Report           Farvision outstanding file + receipts (same rules as Post Sales -> Reports -> MIS)
      tat     Agreement TAT          Farvision booking / agreement dates (same rules as Post Sales -> Reports)
      reck    Reckoner               rk.projects / configurations / charges
+     exc     Exception Report       the Transcription Dashboard (34-crm-snapshot-qa.js trcDash*: TRC_ROWS, QA verdicts)
+     sysfb   Systems Feedbacks      feedback.system_modules / system_items / system_responses / system_response_comments
    ============================================================================================= */
 const DESK_ADMIN='ayushruia1@gmail.com';
 function canDesk(){ return String((state&&state.email)||'').toLowerCase()===DESK_ADMIN; }
 
-const DK={seq:0,range:null,cache:{},crm:{date:null,max:null},avail:{p:''},rate:{p:''},mis:{asOf:null},tat:{st:'all',p:'',q:'',n:50},reck:{p:''},social:{tab:'instagram'}};
+const DK={seq:0,range:null,cache:{},crm:{date:null,max:null},avail:{p:''},rate:{p:''},mis:{asOf:null},tat:{st:'all',p:'',q:'',n:50},reck:{p:''},social:{tab:'instagram'},sysfb:{m:'',k:'',st:'all',q:''}};
 const DK_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dkToday=()=>new Date(Date.now()+330*6e4).toISOString().slice(0,10);
 const dkAdd=(d,n)=>{ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
@@ -59,7 +61,9 @@ const DK_SECS=[
   {id:'mis',label:'Collection Report',icon:'fa-table-list',fn:()=>dkMis()},
   {id:'tat',label:'Agreement TAT',icon:'fa-stopwatch',fn:()=>dkTat()},
   {id:'reck',label:'Reckoner',icon:'fa-calculator',fn:()=>dkReck()},
-  {id:'social',label:'Social Media Report',icon:'fa-share-nodes',fn:()=>dkSocial()}];
+  {id:'social',label:'Social Media Report',icon:'fa-share-nodes',fn:()=>dkSocial()},
+  {id:'sysfb',label:'Systems Feedbacks',icon:'fa-star-half-stroke',fn:()=>dkSysFb()},
+  {id:'exc',label:'Exception Report',icon:'fa-triangle-exclamation',fn:()=>dkExc()}];
 
 /* ------------------------------------------------------------------ shell */
 const DK_CSS=`
@@ -179,6 +183,45 @@ const DK_CSS=`
 .dk-li .gr small{display:block;font-size:11.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dk-li .dy{font-size:15px;font-weight:800}
 .dk-li .pn{color:#b45309;font-weight:700}
+/* Exception Report */
+.dk-btn.ghost.on{background:#1e3a8a;color:#fff;border-color:#1e3a8a}
+.dk-xr{font-size:12px;color:#c7d2fe;margin:0 2px 8px}
+.dk-xq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.dk-xt{background:rgba(255,255,255,.12);border-radius:10px;padding:8px 6px;text-align:center;min-width:0}
+.dk-xt small{display:block;font-size:10.5px;color:#c7d2fe}
+.dk-xt b{display:block;font-size:20px;margin-top:2px}
+.dk-xt em{display:block;font-style:normal;font-size:10.5px;color:#c7d2fe}
+.dk-xh{font-weight:700;font-size:14px;display:flex;gap:8px;align-items:center}
+.dk-xh i{color:#0d9488}
+.dk-xs{font-size:11.5px;color:#64748b;margin:3px 0 0}
+.dk-xg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+.dk-xn{border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px}
+.dk-xn.off{opacity:.55}
+.dk-xn small{display:block;font-size:12px;font-weight:600}
+.dk-xn b{display:block;font-size:24px;line-height:1.15;margin-top:2px}
+.dk-xn em{display:block;font-style:normal;font-size:11px;color:#64748b}
+/* Systems Feedbacks */
+.dk-fbm>summary{font-size:14.5px}
+.dk-fbl{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #f1f5f9;color:inherit;text-decoration:none}
+.dk-fbl .gr{min-width:0}
+.dk-fbl .gr b{display:block;font-size:13.5px;line-height:1.35}
+.dk-fbl .gr small{display:block;font-size:11.5px;color:#64748b;margin-top:3px}
+.dk-fbl .nr{font-size:12px;font-weight:600;text-align:right;white-space:nowrap}
+.dk-fbl .nr em{display:block;font-style:normal;font-weight:800;font-size:13px}
+.dk-fbl .nr.z{color:#94a3b8;font-weight:500}
+.dk-fbl i{color:#94a3b8;font-size:12px}
+a.dk-fbl:hover{background:#f8fafc}
+.dk-fbb{display:inline-flex;gap:8px;align-items:center;height:40px;padding:0 16px;margin:6px 0 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1e3a8a;font-weight:600;font-size:14px;text-decoration:none;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.dk-fbb:hover{background:#eef2ff}
+.dk-fbh{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.dk-fbh span{flex:none;font-weight:800;font-size:15px}
+.dk-fbs{font-size:12px;color:#64748b;margin-top:3px}
+.dk-fbk{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;margin:10px 0 3px}
+.dk-fbc{margin-top:8px;padding-left:9px;border-left:2px solid #cbd5e1}
+.dk-cl{position:relative;font-size:13px;line-height:1.5;color:#0f172a}
+.dk-cl .tx{white-space:pre-wrap}
+.dk-cl .rmore{display:none;position:absolute;right:0;bottom:0;border:0;background:linear-gradient(to right,rgba(255,255,255,0),#fff 28%);padding:0 0 0 26px;font:inherit;font-weight:700;color:#1e3a8a;cursor:pointer}
+@media (max-width:760px){ .dk-cl .tx{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden} .dk-cl.open .tx{display:block} .dk-cl.long:not(.open) .rmore{display:inline} }
 .dk-fr{display:flex;gap:8px;margin:12px 0 4px}
 .dk-fr .dk-sel{flex:1;min-width:0}
 @media (min-width:1000px){
@@ -213,6 +256,7 @@ function dkAuto(){
 VIEWS.desk=function(v,seg){
   if(!canDesk()) return noAccess(v);
   const id=(DK_SECS.find(s=>s.id===seg[0])||DK_SECS[0]).id;
+  DK.sysfb.item=id==='sysfb'&&seg[1]?String(seg[1]):null;   // #/desk/sysfb/<id> = one feedback's own page
   if(!v.querySelector('#dkBody')) v.innerHTML=dkShellHtml();
   dkAuto(); dkOpen(id);
 };
@@ -503,7 +547,7 @@ async function dkMisRem(){
 window.dkMisSet=function(v){ if(v){ DK.mis.asOf=v; DK.mis.auto=false; dkOpen('mis',true); } };
 
 /* ================================================================== 7. AGREEMENT TAT (Post Sales -> Reports, same rules) */
-const DK_AGR_FROM='2026-12-04';
+const DK_AGR_FROM='2026-01-01'; /* 9 Dec 2026, Ayush: "I want data of the whole year" - was 2026-12-04 */
 const dkDays=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
 async function dkTatData(){
   if(DK.cache.tat) return DK.cache.tat;
@@ -624,3 +668,134 @@ async function dkSocial(){
   dkBody(tabs+'<div class="dk-c dk-socc"><table class="dk-soc"><thead><tr>'+head.map((h,i)=>'<th'+(i?(i===4?' class="cur"':''):' class="l"')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>');
 }
 window.dkSocTab=function(t){ DK.social.tab=t; dkOpen('social',true); };
+
+/* ================================================================== 10. SYSTEMS FEEDBACKS
+   (9 Dec 2026, Ayush: "a new Report named Systems Feedbacks where all the Feedbacks Made, their responses, feedback, all in an
+   overview"). Every feedback the Systems department posted (Feedback Hub -> System Feedbacks), module by module, with each rating
+   (who, department, out of 10, remarks, date) and the rater's later comments under it. Read only; the Administrator is a Systems
+   reader (feedback.is_systems), so every rating is visible. */
+async function dkSysFbData(){
+  if(DK.cache.sysfb) return DK.cache.sysfb;
+  const F=()=>sb.schema('feedback');
+  await getPeople();
+  const [mods,items,resp]=await Promise.all([
+    dkPaged(()=>F().from('system_modules').select('id,name').order('id')),
+    dkPaged(()=>F().from('system_items').select('id,kind,title,description,executed_by,is_active,created_by,created_at,module_id').order('created_at',{ascending:false}).order('id',{ascending:false})),
+    dkPaged(()=>F().from('system_responses').select('id,item_id,rater_email,rating,remarks,submitted_at,updated_at').order('submitted_at',{ascending:false}).order('id',{ascending:false}))]);
+  let com=[]; try{ com=await dkPaged(()=>F().from('system_response_comments').select('id,response_id,author_email,body,created_at').order('created_at').order('id')); }catch(_e){ com=[]; }
+  const MN={}; mods.forEach(m=>MN[m.id]=m.name);
+  const C={}; com.forEach(c=>(C[c.response_id]=C[c.response_id]||[]).push(c));
+  const R={}; resp.forEach(r=>{ r.comments=C[r.id]||[]; (R[r.item_id]=R[r.item_id]||[]).push(r); });
+  return (DK.cache.sysfb=items.map(i=>{ const rs=R[i.id]||[];
+    return {i:i,mod:MN[i.module_id]||'No module',rs:rs,avg:rs.length?rs.reduce((s,r)=>s+dkNum(r.rating),0)/rs.length:null}; }));
+}
+const dkFbCol=v=>v==null?'#94a3b8':v>=8?'#15803d':v>=5?'#b45309':'#b91c1c';
+const dkFbAvg=v=>v==null?dkDash:(Math.round(v*10)/10)+'/10';
+async function dkSysFb(){
+  const seq=DK.seq, all=await dkSysFbData(); if(dkStale(seq)) return;
+  if(DK.sysfb.item){ const x=all.find(z=>String(z.i.id)===String(DK.sysfb.item)); if(x&&x.rs.length) return dkSysFbItem(x); DK.sysfb.item=null; }
+  const S=DK.sysfb, q=(S.q||'').toLowerCase();
+  const rows=all.filter(x=>(!S.m||x.mod===S.m)&&(!S.k||x.i.kind===S.k)&&(S.st==='all'||(S.st==='rated')===(x.rs.length>0))
+    &&(!q||[x.i.title,x.i.description,x.mod].concat(x.rs.map(r=>r.remarks+' '+dkFbWho(r.rater_email))).join(' ').toLowerCase().includes(q)));
+  const rs=[].concat.apply([],rows.map(x=>x.rs)), avg=rs.length?rs.reduce((s,r)=>s+dkNum(r.rating),0)/rs.length:null;
+  const unr=rows.filter(x=>!x.rs.length).length;
+  const m=(l,v)=>'<div><small>'+l+'</small><b>'+v+'</b></div>';
+  const sel=(on,v,t)=>'<option value="'+esc(v)+'"'+(on?' selected':'')+'>'+esc(t)+'</option>';
+  const ml=[...new Set(all.map(x=>x.mod))].sort();
+  // by module, newest module first
+  const bm={}; rows.forEach(x=>{ const o=bm[x.mod]||(bm[x.mod]={mod:x.mod,list:[],nr:0,sum:0,first:x.i.created_at}); o.list.push(x); o.nr+=x.rs.length; x.rs.forEach(r=>o.sum+=dkNum(r.rating)); if(String(x.i.created_at)>String(o.first)) o.first=x.i.created_at; });
+  const mods=Object.values(bm).sort((a,b)=>String(b.first).localeCompare(String(a.first)));
+  const mrow=mods.map(o=>dkTr([esc(o.mod),String(o.list.length),String(o.nr),'<b style="color:'+dkFbCol(o.nr?o.sum/o.nr:null)+'">'+dkFbAvg(o.nr?o.sum/o.nr:null)+'</b>']));
+  // who gave feedback
+  const bp={}; rs.forEach(r=>{ const k=String(r.rater_email||'').toLowerCase(), o=bp[k]||(bp[k]={e:r.rater_email,n:0,sum:0,last:''}); o.n++; o.sum+=dkNum(r.rating); const d=r.updated_at||r.submitted_at; if(String(d)>o.last) o.last=d; });
+  const prow=Object.values(bp).sort((a,b)=>b.n-a.n||String(b.last).localeCompare(String(a.last))).map(o=>dkTr([esc(dkFbWho(o.e))+(dkFbDept(o.e)?'<span class="dk-sub">'+esc(dkFbDept(o.e))+'</span>':''),String(o.n),'<b style="color:'+dkFbCol(o.sum/o.n)+'">'+dkFbAvg(o.sum/o.n)+'</b>',dkDm(o.last)]));
+  /* 9 Dec 2026 (Ayush): every module starts closed; inside, one line per feedback - name, Feature or Bug, who made it, how many
+     ratings. A feedback with ratings opens its own page (#/desk/sysfb/<id>). */
+  const row=x=>{ const i=x.i, n=x.rs.length, by=dkFbExec(i.executed_by);
+    const inner='<div class="gr"><b>'+esc(i.title)+'</b><small><span class="dk-tag '+(i.kind==='Bug Fixed'?'r':'g')+'">'+(i.kind==='Bug Fixed'?'Bug':'Feature')+'</span>'+(by?' '+esc(by):'')+'</small></div>'
+      +'<span class="nr'+(n?'':' z')+'">'+n+' rating'+(n===1?'':'s')+(n?'<em style="color:'+dkFbCol(x.avg)+'">'+dkFbAvg(x.avg)+'</em>':'')+'</span>'+(n?'<i class="fa-solid fa-chevron-right"></i>':'<i></i>');
+    return n?'<a class="dk-fbl" href="#/desk/sysfb/'+i.id+'">'+inner+'</a>':'<div class="dk-fbl">'+inner+'</div>'; };
+  const list=mods.map(o=>'<div class="dk-c" style="padding:2px 14px"><details class="dk-det dk-fbm" style="border:0;margin:0" data-mod="'+esc(o.mod)+'"'+((S.open||{})[o.mod]?' open':'')+' ontoggle="dkFbTog(this)"><summary>'+esc(o.mod)
+      +'<span>'+o.list.length+' · '+o.nr+' rated · <b style="color:'+dkFbCol(o.nr?o.sum/o.nr:null)+'">'+dkFbAvg(o.nr?o.sum/o.nr:null)+'</b></span></summary>'+o.list.map(row).join('')+'</details></div>').join('');
+  dkBody('<div class="dk-c hi" style="padding:8px 10px"><div class="dk-sm">'+m('Feedbacks',rows.length)+m('Features',rows.filter(x=>x.i.kind==='New Feature').length)+m('Bugs fixed',rows.filter(x=>x.i.kind==='Bug Fixed').length)
+      +m('Ratings',rs.length)+m('Average',avg==null?dkDash:(Math.round(avg*10)/10))+m('Not rated',unr)+'</div></div>'
+    +'<div class="dk-fr"><select class="dk-sel" onchange="DK.sysfb.m=this.value;dkOpen(\'sysfb\',true)"><option value="">All modules</option>'+ml.map(x=>sel(x===S.m,x,x)).join('')+'</select>'
+    +'<select class="dk-sel" onchange="DK.sysfb.k=this.value;dkOpen(\'sysfb\',true)">'+sel(!S.k,'','All types')+sel(S.k==='New Feature','New Feature','New Features')+sel(S.k==='Bug Fixed','Bug Fixed','Bugs Fixed')+'</select>'
+    +'<select class="dk-sel" onchange="DK.sysfb.st=this.value;dkOpen(\'sysfb\',true)">'+sel(S.st==='all','all','Rated or not')+sel(S.st==='rated','rated','Rated')+sel(S.st==='none','none','Not rated')+'</select></div>'
+    +'<div class="dk-fr" style="margin-top:0"><input class="dk-sel" type="search" placeholder="Search feedback, remarks or person" value="'+esc(S.q||'')+'" onchange="DK.sysfb.q=this.value;dkOpen(\'sysfb\',true)"></div>'
+    +(rows.length?'<div class="dk-c"><div class="dk-h">By module <em>'+mods.length+'</em></div><div class="dk-sc">'+dkTbl(['Module','Feedbacks','Ratings','Average'],mrow)+'</div></div>'
+      +(prow.length?'<div class="dk-c"><div class="dk-h">Who gave feedback <em>'+prow.length+'</em></div><div class="dk-sc">'+dkTbl(['Person','Ratings','Average','Last'],prow)+'</div></div>':'')
+      +list:dkEmpty('No System Feedbacks for these filters')));
+}
+// one module open at a time (9 Dec 2026, Ayush): opening one closes the others
+window.dkFbTog=function(d){
+  if(d.open){ DK.sysfb.open={[d.dataset.mod]:true}; document.querySelectorAll('#dkBody .dk-fbm[open]').forEach(x=>{ if(x!==d) x.open=false; }); }
+  else if(DK.sysfb.open&&DK.sysfb.open[d.dataset.mod]) DK.sysfb.open={};
+};
+const dkFbWho=e=>{ try{ return nameOf(e); }catch(_e){ return String(e||'').split('@')[0]; } };
+const dkFbDept=e=>{ try{ return sfRaterDept(e); }catch(_e){ return ''; } };
+const dkFbExec=l=>{ try{ return sfExecNames(l).join(', '); }catch(_e){ return (l||[]).join(', '); } };
+// a long description or remark shows 3 lines on a phone, with "read more" at the end of the 3rd
+const dkFbClamp=t=>'<div class="dk-cl"><div class="tx">'+esc(t)+'</div><button class="rmore" onclick="this.parentNode.classList.add(\'open\')">read more</button></div>';
+function dkFbClampCheck(){ document.querySelectorAll('#dkBody .dk-cl').forEach(c=>{ const t=c.querySelector('.tx'); c.classList.toggle('long',!!t&&t.scrollHeight>t.clientHeight+2); }); }
+function dkSysFbItem(x){
+  const i=x.i;
+  const rate=r=>'<div class="dk-c"><div class="dk-fbh"><b>'+esc(dkFbWho(r.rater_email))+'</b><span style="color:'+dkFbCol(r.rating)+'">'+esc(String(r.rating))+'/10</span></div>'
+    +'<div class="dk-fbs">'+(dkFbDept(r.rater_email)?esc(dkFbDept(r.rater_email))+' · ':'')+dkD(r.updated_at||r.submitted_at)+'</div>'
+    +(String(r.remarks||'').trim()?'<div class="dk-fbk">Remarks</div>'+dkFbClamp(String(r.remarks).trim()):'')
+    +r.comments.map(c=>'<div class="dk-fbc"><div class="dk-fbs">'+dkD(c.created_at)+'</div>'+dkFbClamp(c.body)+'</div>').join('')+'</div>';
+  dkBody('<a class="dk-fbb" href="#/desk/sysfb"><i class="fa-solid fa-chevron-left"></i> Systems Feedbacks</a>'
+    +'<div class="dk-c"><div class="dk-fbh"><b style="font-size:16px">'+esc(i.title)+'</b><span style="color:'+dkFbCol(x.avg)+'">'+dkFbAvg(x.avg)+'</span></div>'
+      +'<div class="dk-fbs"><span class="dk-tag '+(i.kind==='Bug Fixed'?'r':'g')+'">'+(i.kind==='Bug Fixed'?'Bug':'Feature')+'</span> '+esc(x.mod)+(i.is_active?'':' · Archived')+'</div>'
+      +'<div class="dk-g" style="margin-top:10px"><div class="dk-m"><small>Made by</small><b style="font-size:14px">'+esc(dkFbExec(i.executed_by)||dkDash)+'</b></div><div class="dk-m"><small>Date</small><b style="font-size:14px">'+dkD(i.created_at)+'</b></div>'
+      +'<div class="dk-m"><small>Ratings</small><b style="font-size:14px">'+x.rs.length+'</b></div><div class="dk-m"><small>Average</small><b style="font-size:14px;color:'+dkFbCol(x.avg)+'">'+dkFbAvg(x.avg)+'</b></div></div>'
+      +(String(i.description||'').trim()?'<div style="margin-top:10px">'+dkFbClamp(String(i.description).trim())+'</div>':'')+'</div>'
+    +'<div class="dk-st">Feedback given</div>'+x.rs.map(rate).join(''));
+  dkFbClampCheck();
+}
+
+/* ================================================================== 11. EXCEPTION REPORT
+   (9 Dec 2026, Ayush: "a new Report named Exception Report which is the Transcription Dashboard ... where the user can properly
+   see the Dashboard"). The Transcription page's Dashboard tab (34-crm-snapshot-qa.js, trcDash*) laid out for the phone: the same
+   fetches and the same counting (trcDashCount runs trcApply with one filter set, so every number matches the list it opens), only
+   drawn in Desk cards. Date range, personnel and business unit are the Dashboard's own (TRC_F, kept in this tab's session).
+   An overview only: no number opens Transcription. */
+async function dkExcLoad(force){
+  if(force){ trcLeadCacheClearAll(); TRC_LO_MAP=null; TRC_LO_RANGE=null; TRC_SB_MAP=null; TRC_SB_RANGE=null;
+    await Promise.all([trcFetch(true),trcKpiFastFetch(true)]); }
+  // launch-offer and spot-booking verdicts need only the date range, so they load alongside the calls, not after them
+  const side=Promise.all([trcEnsureLaunchOffer(force),trcEnsureSpotBooking(force)]);
+  if(!force) await trcFetchBoth();
+  if(!trcDashFast()) await trcEnsureFullEnrichment(); else await trcEnsureQaFieldsMerged();
+  await side;
+  trcSaveFilterState();
+}
+async function dkExc(){
+  const seq=DK.seq; await dkExcLoad(!!DK.excForce); DK.excForce=false; if(dkStale(seq)) return;
+  const F=TRC_F, fast=trcDashFast(), all=trcDashCount(null,null), one=(k,v)=>trcDashCount(k,v);
+  const tr=fast?{calls:fast.transcribed,leads:fast.completed_leads}:one('proc','completed');
+  const ma=fast?{calls:fast.status_match,leads:fast.status_match_leads}:one('match','MATCH');
+  const mm=fast?{calls:fast.status_mismatch,leads:fast.status_mismatch_leads}:one('match','MISMATCH');
+  const el=fast?{calls:fast.eligible,leads:fast.eligible_leads}:all;
+  // an overview only (9 Dec 2026, Ayush: "the buttons won't click at all ... I want the Overview") - nothing opens Transcription
+  const top=(l,n,k,v,c)=>'<div class="dk-xt"><small>'+l+'</small><b'+(c?' style="color:'+c+'"':'')+'>'+dkN(n.calls)+'</b><em>'+dkN(n.leads)+' lead'+(n.leads===1?'':'s')+'</em></div>';
+  const tile=(k,v,c,l)=>{ const n=one(k,v), on=n.calls>0;
+    return '<div class="dk-xn'+(on?'':' off')+'"><small style="color:'+c+'">'+esc(l)+'</small><b>'+n.calls+'</b><em>call'+(n.calls===1?'':'s')+' · '+n.leads+' lead'+(n.leads===1?'':'s')+'</em></div>'; };
+  const card=c=>'<div class="dk-c"><div class="dk-xh"><i class="fa-solid '+c.icon+'"></i>'+esc(c.label)+'</div>'+(c.note?'<div class="dk-xs">'+esc(c.note)+'</div>':'')
+    +'<div class="dk-xg">'+c.vals.map(v=>tile(c.key,v[0],v[2],v[1])).join('')+'</div></div>';
+  const opt=(v,t,cur)=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(t)+'</option>';
+  const pers=trcPersonnelOptionsList(TRC_ROWS);
+  const bus=[...new Set((TRC_ROWS||[]).map(r=>r.business_unit_name).filter(k=>k&&!/^durbaar banquet/i.test(k)))].sort(dkBy(x=>x));
+  const y=traYesterday(), rng=F.from===F.to?dkD(F.from):dkD(F.from)+' – '+dkD(F.to);
+  // 9 Dec 2026 (Ayush): only the date range - no Go, no Yesterday / Last 7 days / Refresh; a picked date applies at once
+  const pick='onchange="dkExcRange($(\'dkxFrom\').value,$(\'dkxTo\').value)"';
+  dkBody('<div class="dk-fr"><input class="dk-sel" type="date" id="dkxFrom" value="'+esc(F.from||'')+'" '+pick+'><input class="dk-sel" type="date" id="dkxTo" value="'+esc(F.to||'')+'" '+pick+'></div>'
+    +'<div class="dk-fr" style="margin-top:0"><select class="dk-sel" onchange="dkExcSet(\'personnel\',this.value)">'+opt('all','All personnel',F.personnel)+pers.map(p=>opt(p.email,p.name,F.personnel)).join('')+'</select>'
+      +'<select class="dk-sel" onchange="dkExcSet(\'bu\',this.value)">'+opt('all','All projects',F.bu)+bus.map(b=>opt(b,b,F.bu)).join('')+'</select></div>'
+    +'<div class="dk-c hi"><div class="dk-xr">'+esc(rng)+' · '+dkN(el.leads)+' leads</div><div class="dk-xq">'
+      +top('Eligible',el,'','',null)+top('Transcribed',tr,'proc','completed','#86efac')+top('CRM match',ma,'match','MATCH','#86efac')+top('CRM mismatch',mm,'match','MISMATCH','#fca5a5')+'</div></div>'
+    +'<div class="dk-st">Call quality checks · calls the QA did not pass</div>'+TRC_DASH_CHECKS.map(card).join('')
+    +'<div class="dk-st">Exceptional cases</div>'+TRC_DASH_SPECIAL.map(card).join(''));
+}
+window.dkExcRange=function(f,t){ if(!f&&!t){ f=t=traYesterday(); } if(f&&t&&f>t){ const x=f; f=t; t=x; } TRC_F.from=f||t; TRC_F.to=t||f; dkOpen('exc',true); };
+window.dkExcSet=function(k,v){ TRC_F[k]=v; dkOpen('exc',true); };

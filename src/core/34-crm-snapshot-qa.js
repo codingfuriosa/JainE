@@ -794,16 +794,29 @@ async function trcFetch(force){
    how a day with 1183 calls lost its last 183: the cards (counted in the database) read 12 matched leads
    while the table, built from the 1000 rows that arrived, could show only 10. A page that comes back with
    1000 or more rows might have been cut short, so it keeps going from where it stopped until a page
-   comes back shorter. build() must return a fresh, fully ordered query each time. */
+   comes back shorter. build() must return a fresh, fully ordered query each time.
+   SPEED (9 Dec 2026): once the first page shows how many rows one page holds, the next four pages are
+   asked for together instead of one after another - a week (~2,400 calls) was three round trips in a
+   row, now two. Pages are stitched back in order, and reading stops at the first short page, so the
+   result is row for row what the one-at-a-time loop returned. */
 async function trcReadAll(build){
-  let out=[],from=0;
-  for(;;){
-    const {data,error}=await build().range(from,from+19999);
-    if(error)throw error;
-    const batch=data||[];
-    out=out.concat(batch);
-    if(batch.length<1000||out.length>200000)break;
-    from+=batch.length;
+  const first=await build().range(0,19999);
+  if(first.error)throw first.error;
+  let out=first.data||[];
+  const size=out.length;
+  if(size<1000)return out;
+  for(let from=size;out.length<=200000;from+=size*4){
+    const pages=await Promise.all([0,1,2,3].map(function(k){
+      return build().range(from+k*size,from+k*size+size-1);
+    }));
+    let short=false;
+    for(const p of pages){
+      if(p.error)throw p.error;
+      const batch=p.data||[];
+      out=out.concat(batch);
+      if(batch.length<size){short=true;break;}
+    }
+    if(short)break;
   }
   return out;
 }
@@ -845,12 +858,17 @@ async function trcFetchLight(force){
     let leadMap={};
     /* In chunks: one .in() with every lead of a wide range is both a very long URL and a result the API
        would cut at 1000 rows. */
-    for(let i=0;i<leadIds.length;i+=200){
-      const {data:leads,error:e2}=await sb.schema('acc').from('crm_leads')
-        .select('lead_id,status,lost_reason').in('lead_id',leadIds.slice(i,i+200));
-      if(e2)throw e2;
-      (leads||[]).forEach(function(l){leadMap[String(l.lead_id)]=l;});
-    }
+    /* The chunks are independent, so they go out together (9 Dec 2026) - a week's ~1,000 leads was six
+       ~200ms round trips one after another; now it is one round trip's wait. */
+    const chunks=[];
+    for(let i=0;i<leadIds.length;i+=200)chunks.push(leadIds.slice(i,i+200));
+    const answers=await Promise.all(chunks.map(function(ids){
+      return sb.schema('acc').from('crm_leads').select('lead_id,status,lost_reason').in('lead_id',ids);
+    }));
+    answers.forEach(function(a){
+      if(a.error)throw a.error;
+      (a.data||[]).forEach(function(l){leadMap[String(l.lead_id)]=l;});
+    });
     rows.forEach(function(r){
       const l=leadMap[String(r.lead_id)];
       r.lead_current_status=l?l.status:null;

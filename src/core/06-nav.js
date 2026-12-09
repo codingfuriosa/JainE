@@ -706,6 +706,7 @@ function fmtBadgeCount(n){
 }
 async function refreshNotifState(){
   const btn=$('notifBtn');if(!btn)return;
+  if(window.DESKAPP)return;   // JainE Desk hides the bell - its 6-7 task/approval/notification reads only slowed the report down
   const dot=btn.querySelector('.dot');
   try{
     const [items,approvals,general]=await Promise.all([fetchNotifTasks(),fetchNotifApprovals(),fetchNotifGeneral()]);
