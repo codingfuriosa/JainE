@@ -2544,7 +2544,7 @@ function wmTdHtml(m){
   const secs=WM_TD.map(([sec,l,i,ph])=>({sec,l,i,ph,tasks:wmTdTasks(m,sec),notes:sec==='target'?[]:wmNotesFor(m,sec),off:!!fold[sec]}));
   const open=secs.filter(s=>!s.off);
   const drop=sec=>`ondragover="wmTdOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="wmTdDrop(event,'${sec}',this)"`;
-  const chips=secs.map(s=>{ const n=s.tasks.filter(wmOpen).length+s.notes.filter(x=>!x.solved).length;
+  const chips=secs.map(s=>{ const n=s.tasks.filter(wmOpen).length;   // 9 Dec: typed to-dos no longer shown here
     return `<button type="button" class="wm-tdb-chip ${s.sec} ${s.off?'off':''}" onclick="wmTdFold('${s.sec}')" aria-pressed="${!s.off}" title="${s.off?'Show':'Hide'} ${esc(s.l)} - or drop a task here to move it" ${drop(s.sec)}><i class="fa-solid ${s.i}"></i>${esc(s.l)}<em>${n}</em></button>`; }).join('');
   const bar=`<div class="wm-tdb-bar">${chips}</div>`;
   if(!open.length) return bar+'<div class="wm-mute wm-td-empty">All three sections are hidden - click one to show it.</div>';
@@ -2559,7 +2559,8 @@ function wmTdHtml(m){
     const rows=all.map(x=>wmTdWrap(x.it,m,k).replace('<span class="tx1">',tag(x.sec)+'<span class="tx1">')).join('');
     return `<div class="wm-tdb-card ${off?'off':''}" data-k="${esc(k)}" ondragover="wmTdCardOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="wmTdCardDrop(event,this)"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
   const empty=keys.length?'':`<div class="wm-tdb-card wm-tdb-none"><div class="wm-mute wm-td-empty">No tasks yet. Every task given in this meeting shows here, under Target.</div></div>`;
-  const nsecs=open.filter(s=>s.sec!=='target'&&s.notes.length); // typed to-dos are added from the action line (24 Nov)
+  // 9 Dec: the "Typed to-dos" card is gone (the owner's ask) - only tasks given to people show on To-dos.
+  const nsecs=[];
   const notes=nsecs.length?`<div class="wm-tdb-card wm-tdb-notes"><div class="wm-tdb-hd static"><i class="fa-regular fa-note-sticky"></i><span class="nm"><b>Typed to-dos</b><span>Not given to anyone yet - add more on the action line with Trying or Future</span></span></div>${nsecs.map(s=>`<div class="wm-tdb-ns">${tag(s.sec)}<div class="wm-nt-list">${s.notes.map(n=>wmNoteRow(n,m)).join('')}</div></div>`).join('')}</div>`:'';
   return (old?`<div class="wm-oo-old"><div><b>To-do notes written earlier</b><div>${esc(old).replace(/\n/g,'<br>')}</div></div></div>`:'')
     +bar+`<div class="wm-tdb">${cards}${empty}${notes}</div>`;
@@ -2610,7 +2611,7 @@ async function wmTdPlace(id,from,to,sec,tid,after){
 // Give a task to the person of another card instead of the one it was dragged from. true when done.
 async function wmTdGive(it,from,to){
   if(!it.linked){ toast('Only a task can be given to someone - this line has no person yet','warn'); return false; }
-  if(!wmIsMe(it.delegator)){ toast('Only '+wmName(it.delegator)+', who gave this task, can give it to someone else','warn'); return false; }
+  if(!wmItemEditable(it)){ toast('Only whoever started this meeting, or one of its editors, can give this task to someone else','warn'); return false; }
   if(!String(to).startsWith('e:')){ toast('That person has no JainE login, so a task cannot go to them','warn'); return false; }
   const toE=to.slice(2).toLowerCase(), fromE=String(from||'').startsWith('e:')?from.slice(2).toLowerCase():null;
   const was=it.mem.map(e=>String(e).toLowerCase());
@@ -2908,8 +2909,8 @@ const ACCX=()=>sb.schema('acc');
    Unassigned lines, KPI values and the notes boxes are edited in place already. */
 // 3 Dec: whoever started the meeting a task was given in may edit it too (its text, due date, people) - the
 // owner's ask, for the To-dos - not only the person who gave it. ops_item_set_* already let the starter.
-function wmItemEditable(it){ const m=wmMeeting(it.meeting);
-  return !it.draft&&wmCanEdit(it.meeting)&&(!it.linked||wmIsMe(it.delegator)||!!(m&&m.created_by&&wmIsMe(m.created_by))); }
+// 9 Dec: anyone who may change the meeting (its starter or an editor) may edit every task in it, whoever gave it.
+function wmItemEditable(it){ return !it.draft&&wmCanEdit(it.meeting)&&!WM.ro; }
 window.wmEditItem=function(id){
   const it=wmFind(id); if(!it||!wmItemEditable(it)) return;
   const due=it.due?String(it.due).slice(0,10):'';
