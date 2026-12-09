@@ -1799,8 +1799,9 @@ window.trcSetRange=async function(f,t){
      with, is what keeps that door closed now that the button for it is gone. */
   if(!f&&!t){const y=traYesterday();f=y;t=y;}
   TRC_F.from=f||null;TRC_F.to=t||null;
+  if($('trcDash'))return trcDashLoad(false);
   trcShowLoading();
-  await trcFetchBoth();trcRender(true);
+  await trcFetchBoth();await trcEnsureFilterData();trcRender(true);
   /* A different window is a different set of leads, so the background history prefetch has to be
      re-aimed at them - trcPrefetchHistories abandons whatever the old range had left to download. */
   trcAfterListRender();
@@ -1928,6 +1929,8 @@ function trcFilterBar(all){
 }
 window.trcSet=async function(k,v){
   TRC_F[k]=v;
+  // The Dashboard shares the date/personnel/business-unit row with the list, but has its own render.
+  if($('trcDash'))return trcDashLoad(false);
   // Reaching this with an actual category is only possible from the Mismatch panel, which already
   // required at least the qa-fields merge to be showing at all - this is a no-op in that case, and a
   // safety net otherwise, not the normal way this gets triggered (see trcCard).
@@ -1956,6 +1959,11 @@ window.trcClear=async function(){
    and every lead history cached under it, rather than refetching the table and then still handing
    out 5h-old transcripts on the next click. */
 window.trcRefresh=async function(){
+  if($('trcDash')){
+    trcLeadCacheClearAll();
+    TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;
+    return trcDashLoad(true);
+  }
   trcShowLoading();
   trcLeadCacheClearAll();
   // keepPage: Refresh means "get me current data for exactly what I'm looking at", not "start over" -
@@ -1964,6 +1972,7 @@ window.trcRefresh=async function(){
   await Promise.all([trcFetch(true),trcKpiFastFetch(true)]);
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer(true);
   if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking(true);
+  await trcEnsureFilterData();
   trcRender(true,true);
   trcAfterListRender();
 };
@@ -2281,19 +2290,7 @@ async function trcView(v,seg){
   const wantsRow=rowHint!=null||isBack||hasLeadSeg||TRC_FROM_DETAIL;
   TRC_FROM_DETAIL=false;   // consumed: a later filter change or tab click is not a return trip
   v.innerHTML=mHead('fa-microphone-lines','#0d9488','Transcription')+TRA_TABS_HTML(0)
-    +'<div class="card card-pad" style="margin:14px 0 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">'
-      +'<div class="sec-title" style="margin:0"><i class="fa-solid fa-calendar-days" style="color:#0d9488"></i> Leads and their calls</div>'
-      +'<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">'
-        +'<div id="trcCount" style="font-size:12.5px;color:var(--slate)"></div>'
-        /* Moved up from the filter bar below, where it read as one option among many (next to Clear
-           filters, a dropdown or two away from the data it actually refreshes) - here it sits right
-           beside the count it updates, which is what makes it legible as "reload THIS" rather than
-           just another button in a row of them. */
-        +'<button class="btn btn-sm" onclick="trcRefresh()"><i class="fa-solid fa-rotate"></i> Refresh</button>'
-        +'<button class="btn btn-sm" onclick="trcToggleDaily()"><i class="fa-solid fa-table-list"></i> Daily breakdown</button>'
-      +'</div></div>'
-      +'<div id="trcDates" style="margin-top:12px">'+trcDateBar()+'</div></div>'
-    +'<div id="trcDaily"></div>'
+    +trcHeadCardHtml(false)
     +'<div id="trcKpis" style="margin-top:16px">'+trcSkeletonKpis()+'</div>'
     +'<div id="trcFilters"></div>'
     /* overflow-x only, no max-height - each page is at most TRC_PAGE_SIZE rows, so a vertical
@@ -2319,6 +2316,9 @@ async function trcView(v,seg){
      behind the live pipeline on its own (see its own comment), and the explicit Refresh button still
      forces a reload on demand besides. */
   await trcFetchBoth();
+  /* A filter that arrived already set - a click-through from the Dashboard, or a reload - needs its
+     data on the rows before the first render, exactly as trcSet/trcCard would have fetched it. */
+  await trcEnsureFilterData();
   await trcEnsurePinnedLead();
   trcRender(true);
   /* Only ever after a render that was asked to restore a row (see wantsRow above). */
@@ -2379,3 +2379,179 @@ function trcAfterListRender(){
   trcWarmListHistories();
 }
 
+
+/* ============================================================ SHARED HEADER
+   The "Leads and their calls" card - date range, personnel, business unit, Refresh and Last 7 days -
+   is common to the Dashboard and the Automatic Processing list, and both read the same TRC_F, so a
+   range picked on one is the range the other opens with. The two use different element ids for the
+   count and the date row: trcRender repaints #trcCount/#trcDates, and must never write list text into
+   the Dashboard's header if a background job happens to call it while the Dashboard is on screen.
+   "Last 7 days" replaced the Daily breakdown button (by request, 2026-12-09): the seven finished days
+   up to yesterday, the same window the breakdown table used to open on. */
+function trcHeadCardHtml(dash){
+  return '<div class="card card-pad" style="margin:14px 0 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">'
+      +'<div class="sec-title" style="margin:0"><i class="fa-solid fa-calendar-days" style="color:#0d9488"></i> Leads and their calls</div>'
+      +'<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">'
+        +'<div id="'+(dash?'trcDashCount':'trcCount')+'" style="font-size:12.5px;color:var(--slate)"></div>'
+        +'<button class="btn btn-sm" onclick="trcRefresh()"><i class="fa-solid fa-rotate"></i> Refresh</button>'
+        +'<button class="btn btn-sm" onclick="trcLast7()" title="The last seven finished days, up to yesterday"><i class="fa-solid fa-calendar-week"></i> Last 7 days</button>'
+      +'</div></div>'
+      +'<div id="'+(dash?'trcDashDates':'trcDates')+'" style="margin-top:12px">'+trcDateBar()+'</div></div>';
+}
+window.trcLast7=function(){
+  const y=traYesterday();
+  return trcSetRange(trcAddDays(y,-6),y);
+};
+
+/* Every filter that needs more than the light crm_followups fetch carries, fetched before a render
+   that would filter on it. trcSet/trcCard already do this one click at a time; a list opened with the
+   filter ALREADY set (the Dashboard's click-through, a reload restoring trc_filters_state) never went
+   through either, and would otherwise filter rows that do not carry the field yet and show nothing. */
+const TRC_QA_FILTER_KEYS=['fdate','remarks','pitch','etiquette','queryHandling','retention','lostReason','personalMobile'];
+async function trcEnsureFilterData(){
+  if(TRC_F.proc!=='all')await trcEnsureFullEnrichment();
+  else if(TRC_F.match!=='all'||TRC_F.mismatch!=='all'||TRC_QA_FILTER_KEYS.some(function(k){return TRC_F[k]!=='all';}))await trcEnsureQaFieldsMerged();
+  if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer();
+  if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking();
+}
+
+/* ============================================================ DASHBOARD
+   The Transcription home route (#/ and #/dash). Counts only: each number is the exact set of calls the
+   Automatic Processing list shows when that one filter is picked under the same date range, personnel
+   and business unit - it is counted by running trcApply itself with that filter set, so the count and
+   the list it opens cannot disagree. Clicking a number clears every other list filter, sets that one,
+   and opens the list (#/0). */
+const TRC_DASH_RESET_KEYS=['proc','match','mismatch','crm','fdate','remarks','pitch','missedIn','cadence','promised',
+  'notConn','etiquette','queryHandling','retention','lostReason','personalMobile','launchOffer','spotBooking'];
+const TRC_DASH_AMBER='#d97706', TRC_DASH_RED='#dc2626';
+const TRC_DASH_CHECKS=[
+  {key:'pitch',label:'Pitch accuracy',icon:'fa-bullhorn',vals:[['Partially Accurate','Partially accurate',TRC_DASH_AMBER],['Inaccurate','Inaccurate',TRC_DASH_RED]]},
+  {key:'fdate',label:'Follow-up date',icon:'fa-calendar-check',vals:[['Inaccurate','Inaccurate',TRC_DASH_RED]]},
+  {key:'remarks',label:'Remarks',icon:'fa-comment-dots',vals:[['Partially Accurate','Partially accurate',TRC_DASH_AMBER],['Inaccurate','Inaccurate',TRC_DASH_RED]]},
+  {key:'etiquette',label:'Etiquette',icon:'fa-handshake',vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
+  {key:'queryHandling',label:'Query handling',icon:'fa-circle-question',vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
+  {key:'lostReason',label:'Lost reason',icon:'fa-door-closed',vals:[['Inaccurate','Inaccurate',TRC_DASH_RED]]}
+];
+const TRC_DASH_SPECIAL=[
+  {key:'personalMobile',label:'Personal mobile asked',icon:'fa-mobile-screen',
+    note:'Did the agent ask for a personal mobile number besides the one on file',
+    vals:[['Yes','Asked','#16a34a']]},
+  {key:'launchOffer',label:'Ananta launch offer',icon:'fa-rocket',
+    note:'Ananta calls only - judged on the first connected call of a Launch Offer lead',
+    vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
+  {key:'spotBooking',label:'DWC spot booking',icon:'fa-bolt',
+    note:'Dream World City only - Level 1 calls where the lead is Qualified',
+    vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]}
+];
+let TRC_DASH_GEN=0;
+
+/* The scope the Dashboard counts in: date range, personnel and business unit only. Every other filter
+   left over from the list is lifted for the count and put back afterwards. */
+function trcDashWith(set,fn){
+  const saved={};
+  TRC_DASH_RESET_KEYS.concat(['q']).forEach(function(k){saved[k]=TRC_F[k];TRC_F[k]=(k==='q'?'':'all');});
+  Object.keys(set||{}).forEach(function(k){TRC_F[k]=set[k];});
+  try{return fn();}
+  finally{Object.keys(saved).forEach(function(k){TRC_F[k]=saved[k];});}
+}
+function trcDashCount(key,val){
+  return trcDashWith(key?{[key]:val}:{},function(){
+    const rows=trcApply(TRC_ROWS||[],false,false);
+    const leads=new Set(rows.filter(function(r){return !trcIsSkippedSalesCall(r);}).map(function(r){return r.lead_id;})).size;
+    return {calls:rows.length,leads:leads};
+  });
+}
+/* Fast totals (acc.eligible_kpis) answer only the whole range - the same rule trcKpiHtml applies. */
+function trcDashFast(){
+  const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
+  return (TRC_F.personnel==='all'&&TRC_F.bu==='all'&&TRC_KPI_FAST&&TRC_KPI_FAST_RANGE===rangeKey)?TRC_KPI_FAST:null;
+}
+
+window.trcDashGo=function(key,val){
+  TRC_DASH_RESET_KEYS.forEach(function(k){TRC_F[k]='all';});
+  TRC_F.q='';
+  if(key==='mismatch'){TRC_F.match='MISMATCH';TRC_F.mismatch=val;}
+  else if(key)TRC_F[key]=val;
+  TRC_PAGE=0;
+  // A lead remembered from an earlier visit would be pinned onto the list and break "exactly these".
+  TRC_LAST_LEAD_ID=null;TRC_LAST_FOLLOWUP_ID=null;TRC_PIN_ID=null;TRC_PIN_ROWS=null;
+  trcSaveFilterState();
+  navTo('transcription/0');
+};
+
+async function trcDashView(v){
+  v.innerHTML=mHead('fa-microphone-lines','#0d9488','Transcription')+TRA_TABS_HTML(TRA_DASH_TAB)
+    +trcHeadCardHtml(true)
+    +'<div id="trcDash" style="margin-top:16px">'+trcSkeletonKpis()+'</div>';
+  await trcDashLoad(false);
+}
+
+/* Fetches what the counts read - the range's rows, the fast totals, the QA verdicts, and the two
+   per-project maps - then paints. When personnel or business unit narrows the scope, the fast totals
+   cannot answer for the four cards, so the full join is fetched for Transcribed. */
+async function trcDashLoad(force){
+  const gen=++TRC_DASH_GEN;
+  const host=$('trcDash');if(!host)return;
+  host.innerHTML=trcSkeletonKpis();
+  const c=$('trcDashCount');if(c)c.textContent='';
+  const d=$('trcDashDates');if(d)d.innerHTML=trcDateBar();
+  try{
+    if(force)await Promise.all([trcFetch(true),trcKpiFastFetch(true)]);
+    else await trcFetchBoth();
+    if(!trcDashFast())await trcEnsureFullEnrichment();
+    else await trcEnsureQaFieldsMerged();
+    await Promise.all([trcEnsureLaunchOffer(force),trcEnsureSpotBooking(force)]);
+  }catch(e){toast('Could not load the dashboard: '+((e&&e.message)||e),'err');}
+  if(gen!==TRC_DASH_GEN||!$('trcDash'))return;
+  trcSaveFilterState();
+  trcDashRender();
+}
+
+function trcDashNum(key,val,colour,label){
+  const n=trcDashCount(key,val);
+  const on=n.calls>0;
+  return '<div'+(on?' onclick="trcDashGo(\''+key+'\',\''+esc(val)+'\')" title="Open these leads in Automatic Processing"':'')
+      +' style="flex:1;min-width:120px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;'+(on?'cursor:pointer':'opacity:.65')+'">'
+    +'<div style="font-size:12px;font-weight:600;color:'+colour+'">'+esc(label)+'</div>'
+    +'<div style="font-size:26px;font-weight:700;line-height:1.15;margin-top:4px">'+n.calls+'</div>'
+    +'<div style="font-size:11.5px;color:var(--slate)">call'+(n.calls===1?'':'s')+', in '+n.leads+' lead'+(n.leads===1?'':'s')+'</div>'
+  +'</div>';
+}
+function trcDashCheckCard(chk){
+  return '<div class="card card-pad" style="margin:0">'
+    +'<div style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px"><i class="fa-solid '+chk.icon+'" style="color:#0d9488"></i> '+esc(chk.label)+'</div>'
+    +(chk.note?'<div style="font-size:11.5px;color:var(--slate);margin-top:3px">'+esc(chk.note)+'</div>':'')
+    +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+    +chk.vals.map(function(v){return trcDashNum(chk.key,v[0],v[2],v[1]);}).join('')
+    +'</div></div>';
+}
+
+function trcDashRender(){
+  const host=$('trcDash');if(!host)return;
+  const fast=trcDashFast();
+  const all=trcDashCount(null,null);
+  const leadsOf=function(set){return trcDashCount(set.key,set.val);};
+  const inLeads=function(n){return n+' lead'+(n===1?'':'s');};
+  const tr=fast?{calls:fast.transcribed,leads:fast.completed_leads}:leadsOf({key:'proc',val:'completed'});
+  const ma=fast?{calls:fast.status_match,leads:fast.status_match_leads}:leadsOf({key:'match',val:'MATCH'});
+  const mm=fast?{calls:fast.status_mismatch,leads:fast.status_mismatch_leads}:leadsOf({key:'match',val:'MISMATCH'});
+  const el=fast?{calls:fast.eligible,leads:fast.eligible_leads}:all;
+  const cards=[
+    ['Eligible for transcription',el,'in '+inLeads(el.leads),'var(--slate)','',''],
+    ['Transcribed',tr,'with a full transcript, in '+inLeads(tr.leads),'#16a34a','proc','completed'],
+    ['CRM Match',ma,'agrees with the CRM, in '+inLeads(ma.leads),'#16a34a','match','MATCH'],
+    ['CRM Mismatch',mm,'disagrees with the CRM, in '+inLeads(mm.leads),'#dc2626','match','MISMATCH']
+  ];
+  const c=$('trcDashCount');if(c)c.textContent=inLeads(el.leads)+' · '+el.calls+' eligible call'+(el.calls===1?'':'s');
+  host.innerHTML='<div class="grid kpis" style="grid-template-columns:repeat(4,1fr)">'+cards.map(function(k){
+      return '<div class="kpi" style="cursor:pointer" onclick="trcDashGo(\''+k[4]+'\',\''+k[5]+'\')" title="Open these leads in Automatic Processing">'
+        +'<div class="lbl" style="margin-bottom:7px">'+esc(k[0])+'</div>'
+        +'<div class="val">'+k[1].calls+'</div>'
+        +'<div style="font-size:12px;color:'+k[3]+';margin-top:3px">'+esc(k[2])+'</div></div>';
+    }).join('')+'</div>'
+    +'<div class="sec-title" style="margin:22px 0 10px"><i class="fa-solid fa-clipboard-check" style="color:#0d9488"></i> Call quality checks'
+      +'<span style="font-weight:400;color:var(--slate);font-size:12.5px;margin-left:8px">Calls the QA did not pass. Click a number to open those leads.</span></div>'
+    +'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">'+TRC_DASH_CHECKS.map(trcDashCheckCard).join('')+'</div>'
+    +'<div class="sec-title" style="margin:22px 0 10px"><i class="fa-solid fa-star" style="color:#0d9488"></i> Exceptional cases</div>'
+    +'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">'+TRC_DASH_SPECIAL.map(trcDashCheckCard).join('')+'</div>';
+}

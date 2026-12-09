@@ -452,7 +452,7 @@ function renderShell(){
     clearTimeout(_gsTimer);const q=e.target.value.trim();const seq=++_gsSeq;
     if(!q){
       _gsDrop.style.display='none';
-      if(PAGE==='transcription'&&_trLeadRoute())navTo('transcription');
+      if(PAGE==='transcription'&&_trLeadRoute())navTo('transcription/0');
       return;
     }
     if(PAGE==='transcription'&&/^\d+$/.test(q)){

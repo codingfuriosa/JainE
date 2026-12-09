@@ -787,13 +787,21 @@ window.trcRetry=async function(followUpId){
 };
 
 /* One tab strip, shared by every branch, so adding a tab cannot leave one view showing the old set. */
-const TRA_TABS=['Automatic Processing','Manual Upload','Folders','Deleted','Discrepancies','Compilation'];
+/* Dashboard is appended LAST so every older index (#/1 = Manual Upload, #/4 = Discrepancies, the usage
+   keys in 37-usage-module-actions.js) keeps meaning what it always did, but it is drawn FIRST in the
+   strip and it is what a bare #/ (the sidebar link) opens. The Automatic Processing list therefore
+   lives at an explicit #/0 - which is also what the browser's back button returns to from a lead. */
+const TRA_TABS=['Automatic Processing','Manual Upload','Folders','Deleted','Discrepancies','Compilation','Dashboard'];
+const TRA_DASH_TAB=6;
 /* Tabs kept out of the strip. The views below stay exactly where they are and keep their indexes,
    so dropping a label from this list is all it takes to put its tab back. */
 const TRA_TABS_HIDDEN=['Folders','Deleted','Discrepancies','Compilation'];
 function TRA_TABS_HTML(ti){
-  return '<div class="tabs">'+TRA_TABS.map(function(t,i){
-    return TRA_TABS_HIDDEN.indexOf(t)>=0?'':'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\'transcription/'+i+'\')">'+esc(t)+'</div>';
+  const order=[TRA_DASH_TAB].concat(TRA_TABS.map(function(_t,i){return i;}).filter(function(i){return i!==TRA_DASH_TAB;}));
+  return '<div class="tabs">'+order.map(function(i){
+    const t=TRA_TABS[i];
+    const route=i===TRA_DASH_TAB?'transcription/dash':'transcription/'+i;
+    return TRA_TABS_HIDDEN.indexOf(t)>=0?'':'<div class="tab '+(i===ti?'active':'')+'" onclick="navTo(\''+route+'\')">'+esc(t)+'</div>';
   }).join('')+'</div>';
 }
 
@@ -826,6 +834,9 @@ VIEWS.transcription=async function(v,seg){
   if(seg[0]==='auto'&&seg[1]){return traDetail(v,seg[1]);}
   if(seg[0]==='view'&&seg[1]){return trDetail(v,seg[1]);}
   const tabs=TRA_TABS;
+  /* The home route: the sidebar link (no segment at all) and the Dashboard tab itself. Anything else
+     that is not a number - #/r12, #/back - still falls through mTab to the Automatic Processing list. */
+  if(!seg.length||seg[0]==='dash'||seg[0]===String(TRA_DASH_TAB)){trcPrefetchCancel();return trcDashView(v);}
   const ti=mTab(seg,tabs.length);
   if(ti===0){return trcView(v,seg);}
   /* Left the leads list for one of the other tabs: nothing here will read a lead's history, so stop
@@ -1294,7 +1305,7 @@ function trRenderFolderRows(){
 // in VIEWS.transcription's All Calls branch.
 window.trGoAddCalls=function(){
   TR_ADD_TARGET=TR_FOLDER;
-  navTo('transcription');
+  navTo('transcription/0');
 };
 window.trCancelAddTarget=function(){ TR_ADD_TARGET=null; renderPage(); };
 window.trDoneAddTarget=function(){
