@@ -13418,14 +13418,15 @@ window.wmNoteTask=function(id){
   const row=p=>`<label class="pp"><input type="checkbox" onchange="this.checked?_wmNtPick.add('${esc(p.email)}'):_wmNtPick.delete('${esc(p.email)}')">${wmAvatar(p.name,26)} ${esc(p.name)}${wmIsMe(p.email)?' <b style="font-weight:600;color:#e0121c">(you)</b>':''}<span>${esc(p.dept||'')}</span></label>`;
   openModal(`<div class="modal-head"><h3>Make a task from this ${WM_SEC_L[n.section]||n.section}</h3><span class="x" onclick="closeModal()">&times;</span></div>
   <div class="modal-body frm wm-ntm">
-    <label>Task</label><input type="text" id="wmNtTitle" value="${esc(n.body)}">
+    <label>Task</label><textarea id="wmNtTitle" rows="2" style="resize:vertical;min-height:44px;line-height:1.45;font:inherit" oninput="this.style.height='auto';this.style.height=this.scrollHeight+2+'px'">${esc(n.body)}</textarea>
     <label>Due date <span style="font-weight:400;color:var(--slate)">(optional)</span></label><input type="date" id="wmNtDue" min="${wmToday()}">
     <label>Give it to</label><input type="text" placeholder="Search people" oninput="document.querySelectorAll('#wmNtPpl label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')">
     <div id="wmNtPpl" style="max-height:260px;overflow-y:auto;margin-top:6px">${inRoom.length?`<div class="g">In this meeting</div>${inRoom.map(row).join('')}<div class="g">Everyone else</div>`:''}${rest.map(row).join('')}</div></div>
   <div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="wmNtGo" onclick="wmNoteTaskSave(${id})"><i class="fa-solid fa-check"></i> Create task</button></div>`);
+  const ta=$('wmNtTitle'); if(ta) ta.style.height=ta.scrollHeight+2+'px';   // 9 Dec: a long note shows whole
 };
 window.wmNoteTaskSave=async function(id){
-  const m=wmMeeting(WM.cur), title=($('wmNtTitle').value||'').trim(), due=$('wmNtDue').value||null, mem=[...(window._wmNtPick||[])];
+  const m=wmMeeting(WM.cur), title=($('wmNtTitle').value||'').replace(/\s+/g,' ').trim(), due=$('wmNtDue').value||null, mem=[...(window._wmNtPick||[])];
   if(!title){ toast('Type a title','err'); return; }
   if(!mem.length){ toast('Pick at least one member','err'); return; }
   if(due&&due<wmToday()){ toast('Choose today or a later date','err'); return; }
@@ -13633,15 +13634,17 @@ window.wmEditItem=function(id){
   } else people=`<label>Owner <span style="font-weight:400;color:var(--slate)">(as written in the minutes)</span></label><input type="text" id="wmEdOwner" value="${esc(it.owner||'')}">`;
   openModal(`<div class="modal-head"><h3>Edit ${it.linked?'task':'line'}</h3><span class="x" onclick="closeModal()">&times;</span></div>
   <div class="modal-body frm wm-ntm">
-    <label>${it.linked?'Task':'Line'}</label><input type="text" id="wmEdText" value="${esc(it.t)}">
+    <label>${it.linked?'Task':'Line'}</label><textarea id="wmEdText" rows="2" style="resize:vertical;min-height:44px;line-height:1.45;font:inherit" oninput="this.style.height='auto';this.style.height=this.scrollHeight+2+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();wmEditItemSave(${id});}">${esc(it.t)}</textarea>
     <label>Due date <span style="font-weight:400;color:var(--slate)">(optional)</span></label><input type="date" id="wmEdDue" value="${esc(due)}">
     ${people}
   </div>
   <div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="wmEdGo" onclick="wmEditItemSave(${id})"><i class="fa-solid fa-check"></i> Save</button></div>`);
+  // 9 Dec: the whole task shows - a long one was cut to one short line and could not be read to edit it
+  const ta=$('wmEdText'); if(ta){ ta.style.height=ta.scrollHeight+2+'px'; }
 };
 window.wmEditItemSave=async function(id){
   const it=wmFind(id); if(!it) return;
-  const text=($('wmEdText').value||'').trim(), due=$('wmEdDue').value||null, oldDue=it.due?String(it.due).slice(0,10):null;
+  const text=($('wmEdText').value||'').replace(/\s*\n\s*/g,' ').trim(), due=$('wmEdDue').value||null, oldDue=it.due?String(it.due).slice(0,10):null;
   if(!text){ toast('Type a title','err'); return; }
   if(due&&due!==oldDue&&due<wmToday()){ toast('Choose today or a later date for the due date','err'); return; }
   let mem=null;
