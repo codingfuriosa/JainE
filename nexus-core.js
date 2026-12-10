@@ -37802,7 +37802,8 @@ const TRC_F=(function(){
   const fallback={from:traYesterday(),to:traYesterday(),proc:'all',match:'all',crm:'all',bu:'all',q:'',mismatch:'all',personnel:'all',fdate:'all',remarks:'all',pitch:'all',missedIn:'all',cadence:'all',promised:'all',notConn:'all',etiquette:'all',queryHandling:'all',retention:'all',lostReason:'all',launchOffer:'all',spotBooking:'all',emiOffer:'all',personalMobile:'all'};
   try{
     const saved=JSON.parse(sessionStorage.getItem('trc_filters_state')||'null');
-    if(saved&&typeof saved==='object')return Object.assign(fallback,saved);
+    // launchOffer forced back to 'all': the launch offer filter is switched off (10 Dec 2026).
+    if(saved&&typeof saved==='object')return Object.assign(fallback,saved,{launchOffer:'all'});
   }catch(e){}
   return fallback;
 })();
@@ -39321,6 +39322,7 @@ function trcFilterBar(all){
       +opt('No','Personal mobile asked: No',TRC_F.personalMobile)
       +opt('NONE','Personal mobile asked: Not yet assessed',TRC_F.personalMobile)
     +'</select>'
+    /* Ananta launch offer filter switched off (10 Dec 2026, by request) - restore by removing the comment.
     +'<select onchange="trcSet(\'launchOffer\',this.value)" style="padding:6px 8px" title="Ananta only - any choice here shows Ananta calls only. Leads from a Launch Offer source: on every Level 1 call where a proper conversation happened (any status), the launch offer must be pitched">'
       +opt('all','Ananta launch offer: all',TRC_F.launchOffer)
       +opt('LEADS','Ananta: Launch Offer leads',TRC_F.launchOffer)
@@ -39331,6 +39333,7 @@ function trcFilterBar(all){
       +opt('Not Applicable','Launch offer: Not Applicable',TRC_F.launchOffer)
       +opt('NONE','Launch offer: Not yet assessed',TRC_F.launchOffer)
     +'</select>'
+    */
     +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only (every source) - any choice here shows Dream World City calls only. On every Level 1 call where a proper conversation happened (any status), the spot-booking offer must be pitched; other calls are Not Applicable">'
       +opt('all','DWC spot booking: all',TRC_F.spotBooking)
       +opt('L1','DWC: Level 1 calls',TRC_F.spotBooking)
@@ -39881,8 +39884,10 @@ const TRC_DASH_SPECIAL=[
   {key:'personalMobile',label:'Personal mobile asked',icon:'fa-mobile-screen',
     note:'Did the agent ask for a personal mobile number besides the one on file',
     vals:[['Yes','Asked','#16a34a']]},
+  /* Ananta launch offer switched off (10 Dec 2026, by request).
   {key:'launchOffer',label:'Ananta launch offer',icon:'fa-rocket',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
+  */
   {key:'spotBooking',label:'DWC spot booking',icon:'fa-bolt',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
   {key:'emiOffer',label:'Ananta EMI offer',icon:'fa-indian-rupee-sign',
@@ -40121,10 +40126,13 @@ function trcQaTableHtml(r,m){
       why:join([(chk&&chk.notes)||fallback,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
   };
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1){
-    if(trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
+    /* Ananta launch offer row switched off (10 Dec 2026, by request) - the check is no longer judged.
+       To bring it back, remove the "false&&" guard below.
+    */
+    if(false&&trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
       offerRow('Ananta launch offer pitched (Level 1)','launch offer',r.launch_offer_status,r.launch_offer_check,
         'Launch Offer lead ("'+(r.lead_source_name||'Launch Offer')+'") on a Level 1 call - the launch offer check has not run on this call yet.');
-    }else{
+    }else if(false){
       const lo=r.launch_offer_check||{};
       topics.push({topic:'Ananta launch offer pitched (Level 1)',status:'Not Applicable',score:null,
         why:lo.notes||(r.lead_source_name?'This lead came in on "'+r.lead_source_name+'", not a Launch Offer source - the launch offer is only checked for Launch Offer leads.'
