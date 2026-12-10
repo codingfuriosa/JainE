@@ -58,7 +58,8 @@ export async function invoicePdf(c: InvClaim, items: InvItem[], docs: InvDoc[], 
       T(pg, m[0], M + half + 10, yy - 2, { s: 8.5, c: SL }); T(pg, m[1], M + IW - 10, yy - 2, { s: 9, b: true, r: true }); });
     y -= hTop;
     // 3. bill to | booking
-    const billTo = ["The Jain Group", "44/2A, Hazra Road, Near Panditya More", "Kolkata 700 019, West Bengal", "Kind attention: CP Sales Team"];
+    // 10 Dec 2026 (Ayush): the invoice is made out to DREAM GATEWAY HOTELS LIMITED (not The Jain Group); the "Kind attention: CP Sales Team" line is gone
+    const billTo = ["DREAM GATEWAY HOTELS LIMITED", "44/2A, Hazra Road, Near Panditya More", "Kolkata 700 019, West Bengal"];
     const bk: [string, string][] = [["Project", it.project], ["Unit", [it.block, it.flat].filter(Boolean).join("-") + (it.unit_type ? " (" + it.unit_type + ")" : "")], ["Client", it.client_name], ["Booking date", dmy(it.booking_date)]];
     const hMid = 4 * 13 + 30;
     box(pg, M, y - hMid, IW, hMid); vl(pg, M + half, y, y - hMid);
@@ -69,8 +70,11 @@ export async function invoicePdf(c: InvClaim, items: InvItem[], docs: InvDoc[], 
     // 4. particulars
     const cx = [M, M + 40, M + IW - 170, M + IW - 90, M + IW];
     const desc = wrap("Incentive for facilitating the sale of Unit " + [it.block, it.flat].filter(Boolean).join("-") + (it.unit_type ? " (" + it.unit_type + ")" : "") + ", " + it.project + ", to " + it.client_name + ", booked on " + dmy(it.booking_date) + " - " + (STAGE[it.stage] || it.stage) + ".", reg, 9, cx[2] - cx[1] - 16);
-    const rowH = Math.max(1, desc.length) * 12 + 14, headH = 22, totH = 22, wordsH = 22;
-    const tTop = y, tBot = y - headH - rowH - totH - wordsH;
+    // 10 Dec 2026 (Ayush): every executive invoice shows BOTH the Full incentive and the 50% - this invoice is one of them (a 50% invoice
+    // also names the Full incentive, a Full invoice also names the 50%). Full = 2 x 50%.
+    const halfAmt = it.amount == null ? null : (it.stage === "full" ? it.amount / 2 : it.amount), fullAmt = it.amount == null ? null : (it.stage === "full" ? it.amount : it.amount * 2);
+    const rowH = Math.max(1, desc.length) * 12 + 14, headH = 22, totH = 22, wordsH = 22, noteH = 22;
+    const tTop = y, tBot = y - headH - rowH - totH - wordsH - noteH;
     box(pg, M, tBot, IW, tTop - tBot); pg.drawRectangle({ x: M, y: tTop - headH, width: IW, height: headH, color: FILL });
     hl(pg, M, M + IW, tTop - headH); hl(pg, M, M + IW, tTop - headH - rowH); hl(pg, M, M + IW, tTop - headH - rowH - totH);
     for (const x of [cx[1], cx[2], cx[3]]) vl(pg, x, tTop, tTop - headH - rowH - totH);
@@ -80,7 +84,10 @@ export async function invoicePdf(c: InvClaim, items: InvItem[], docs: InvDoc[], 
     T(pg, SHORT[it.stage] || it.stage, cx[2] + 8, ry); T(pg, it.amount != null ? money(it.amount) : "To be confirmed", cx[4] - 8, ry, { b: true, r: true });
     const ty = tTop - headH - rowH - 14.5;
     T(pg, "Total", cx[3] - 8, ty, { b: true, r: true }); T(pg, it.amount != null ? money(it.amount) : "-", cx[4] - 8, ty, { s: 10, b: true, r: true });
-    T(pg, "Amount in words: " + (it.amount != null ? words(it.amount) : "to be confirmed by the CP team"), M + 8, tBot + 8, { s: 8.8, b: true });
+    hl(pg, M, M + IW, tBot + noteH);
+    T(pg, "Amount in words: " + (it.amount != null ? words(it.amount) : "to be confirmed by the CP team"), M + 8, tBot + noteH + 8, { s: 8.8, b: true });
+    T(pg, "Incentive for this booking:  Full 100% = " + (fullAmt != null ? "Rs. " + money(fullAmt) : "to be confirmed") + "   |   50% = " + (halfAmt != null ? "Rs. " + money(halfAmt) : "to be confirmed")
+      + "   |   This invoice: " + (it.stage === "full" ? "Full 100%" : (SHORT[it.stage] || it.stage)), M + 8, tBot + 8, { s: 8.3, c: SL });
     y = tBot - 14;
     // 5. bank details | signature
     const hBot = 92;

@@ -30,7 +30,7 @@ const PAN = /^[A-Z]{5}[0-9]{4}[A-Z]$/, AADHAAR = /^[0-9]{12}$/, EMAIL = /^[^\s@]
 const OK_TYPES = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/, MAX_FILE = 8 * 1024 * 1024;
 const STAGES = ["first50", "second50", "full"], DOCS = ["pan", "aadhaar", "cheque"];
 const TOKEN = /^[A-Za-z0-9_-]{24,64}$/;
-const MAIL_TO = ["marketing@thejaingroup.com", "channelsales@thejaingroup.com", "pr1@thejaingroup.com"];   // Sandip Das, Sourish Podder, Sanhita Mukherjee
+const MAIL_TO = ["marketing@thejaingroup.com", "channelsales@thejaingroup.com", "pr1@thejaingroup.com", "sm.sales4@thejaingroup.com"];   // Sandip Das, Sourish Podder, Sanhita Mukherjee, + Avishek Das (the sender) from 10 Dec 2026 (Ayush)
 const clean = (v: unknown, max = 300) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80) || "file";
 const hE = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -199,6 +199,20 @@ ${tr("Invoice no.", hE(items.map((x: any) => x.invoice_no).join(", ")))}</table>
     + `\nInvoice no.: ${items.map((x: any) => x.invoice_no).join(", ")}\n\nRegards,\nAvishek Das\nCP Sales, The Jain Group`;
   return { subject, html, text };
 }
+// the invoice PDF again for a claim already saved (new design): same documents, same S3 key, nothing emailed
+async function rebuildInvoice(claimId: string, c: NonNullable<ReturnType<typeof awsClient>>, files: any[]) {
+  const claim = (await rest(`exec_claims?select=*&id=eq.${claimId}`))[0];
+  const items = await rest(`exec_claim_items?select=*&claim_id=eq.${claimId}&order=seq`);
+  const docs: InvDoc[] = [];
+  const NM: Record<string, string> = { pan: "PAN card", aadhaar: "Aadhaar card", cheque: "Cancelled cheque / passbook" };
+  for (const k of DOCS) { const f = files.find((x) => x.kind === k); if (!f) continue;
+    try { const r = await c.aws.fetch(s3url(c, String(f.path).replace(/^s3:/, "")), { method: "GET" }); if (r.ok) docs.push({ label: NM[k], bytes: new Uint8Array(await r.arrayBuffer()) }); } catch (_) { /* left out */ } }
+  const pdf = await invoicePdf(claim, items, docs, null);
+  const key = `portal/exec-claims/invoices/${claim.ref}.pdf`;
+  const put = await c.aws.fetch(s3url(c, key), { method: "PUT", body: pdf, headers: { "Content-Type": "application/pdf" } });
+  if (!put.ok) throw new Error("could not store the invoice");
+  await patch(`exec_claim_items?claim_id=eq.${claimId}`, { invoice_pdf: "s3:" + key });
+}
 async function invoiceAndMail(claimId: string, c: NonNullable<ReturnType<typeof awsClient>>, files: any[]) {
   const claim = (await rest(`exec_claims?select=*&id=eq.${claimId}`))[0];
   const items = await rest(`exec_claim_items?select=*&claim_id=eq.${claimId}&order=seq`);
@@ -323,6 +337,16 @@ Deno.serve(async (req) => {
           html: `<div style="font-family:Arial,sans-serif;font-size:13px;background:#fef3c7;border:1px solid #f59e0b;padding:10px 14px;margin:0 0 18px;border-radius:6px"><b>TEST</b> - in live use this email goes to ${MAIL_TO.join(", ")} from Avishek Das (sm.sales4@). Sample executive and booking details.</div>` + m.html,
           attachments: [{ filename: `Invoice ${b.claim.ref} - ${b.claim.exec_name}.pdf`, content: encodeBase64(pdf), contentType: "application/pdf" }] }));
         return j({ ok: true, sent_to: to, from: GU });
+      }
+      // 10 Dec 2026 (Ayush: "change the Invoice which came from the Link"): rebuild one claim's stored invoice PDF with the current design
+      // (the same S3 key, no email). Needs the secret in acc.job_secrets 'exec_claim_test'.
+      if (b.action === "regen") {
+        const sec = await fetch(`${SB}/rest/v1/job_secrets?select=value&name=eq.exec_claim_test`, { headers: { ...H, "Accept-Profile": "acc" } }).then((r) => r.json()).catch(() => []);
+        if (!sec[0]?.value || req.headers.get("x-sync-secret") !== sec[0].value) return j({ error: "not allowed" }, 401);
+        const cl = (await rest(`exec_claims?select=id,ref,files&ref=eq.${encodeURIComponent(String(b.ref || ""))}`))[0];
+        const c = awsClient(); if (!cl || !c) return j({ error: "claim or storage not found" }, 404);
+        await rebuildInvoice(cl.id, c, cl.files || []);
+        return j({ ok: true, ref: cl.ref });
       }
       if (b.action === "preview") {
         const sec = await fetch(`${SB}/rest/v1/job_secrets?select=value&name=eq.exec_claim_test`, { headers: { ...H, "Accept-Profile": "acc" } }).then((r) => r.json()).catch(() => []);

@@ -6429,7 +6429,10 @@
   /* Who may email or reject a booking document: Pallabita Ghosh (Manager - Post Sales) and nobody
      else (17 Oct 2026) - the Email and Reject buttons are not even shown to anyone else. The server
      holds the same rule (acc.booking_doc_can_act). Opening, editing and downloading are unchanged. */
-  function wfBookingActor(){ return eq(me(),'customercare1@thejaingroup.com'); }
+  /* 10 Dec 2026 (Ayush): every Post Sales user (Post Sales module) may email or reject too - the emails still go out
+     from Pallabita Ghosh's mailbox (customercare1@, CUSTOMER_MAIL_USER). Server side: acc.booking_doc_can_act(). */
+  function wfBookingActor(){ return eq(me(),'customercare1@thejaingroup.com')
+    || !!(state && state.roles && Array.isArray(state.roles.modules) && state.roles.modules.includes('postsales')); }
 
   async function wfOpenDocTab(html,opt){
     opt=opt||{};

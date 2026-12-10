@@ -3100,7 +3100,7 @@ const REPORTS=[
   ['demand','Demand vs Collection','fa-scale-balanced','Per milestone: invoiced, collected, balance and % collected.'],
   ['cancellation','Cancellation / Refund Register','fa-ban','Cancelled and transferred bookings with charge, waivers, refund paid and pending, and recoverable shortfall.'],
   ['register','Sales / Booking Register','fa-file-signature','Bookings for a period with flat, applicants, rate, discount, consideration, plan, sales person and source.'],
-  ['agreement','Agreement TAT Report','fa-stopwatch','Days from booking to agreement, from Farvision: every booking with an Agreement Date, and every booking since 4 Dec 2026 - still pending ones count up day by day until the Agreement Date is put.']
+  ['agreement','Agreement TAT Report','fa-stopwatch','Days from booking to agreement, from Farvision: every booking with an Agreement Date, and every booking since 1 Jan 2026 - still pending ones count up day by day until the Agreement Date is put.']
 ];
 const fyStart=()=>{const d=new Date(today());const y=d.getMonth()>=3?d.getFullYear():d.getFullYear()-1;return y+'-04-01';};
 const RP={pid:null,tower:'',from:null,to:null,asOf:null,q:'',view:'grid',booking:null,cols:null,rows:null,title:'',sub:''};
@@ -3635,7 +3635,7 @@ const MIS_MIN_DUE=5000;   // smaller balances are left out, as in Outstanding Re
    Agreement Date, plus every booking from AGR_FROM on (4 Dec 2026, when Agreement Dates started being entered). Older bookings
    without an Agreement Date are left out - before 4 Dec a blank date does not mean the agreement is pending.
    Days = Agreement Date - Booking Date; while there is no Agreement Date, today - Booking Date (counts up every day). */
-const AGR_FROM='2026-12-04';
+const AGR_FROM='2026-01-01'; /* 9 Dec 2026, Ayush: "I want data of the whole year" - was 2026-12-04; same cut-off as JainE Desk (DK_AGR_FROM) */
 const agrDays=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
 async function repAgreementTat(host,stale){
   const C=()=>sb.schema('cust');
