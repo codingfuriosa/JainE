@@ -37588,7 +37588,8 @@ function trCacheClear(key){try{sessionStorage.removeItem(key);}catch(e){}}
    writing a lead must not mean re-serialising every other lead already cached. */
 // v2 (19 Nov 2026): call rows now carry lead_source_* and launch_offer_*; older cached leads lack them.
 // v3 (8 Dec 2026): and spot_booking_* (Dream World City).
-const TRC_LEAD_CACHE_PREFIX='trc_lead3_';
+// v4 (10 Dec 2026): and emi_offer_* (Ananta EMI-ad leads).
+const TRC_LEAD_CACHE_PREFIX='trc_lead4_';
 let TRC_LEAD_MEM=Object.create(null);
 function trcLeadCacheRead(id){
   const k=String(id);
@@ -37798,7 +37799,7 @@ function trcSortHistory(rows){
      that transition is visible - which resets TRC_F back to these same defaults and clears this same
      key, so a reload caught right after landing here restores THIS visit, not the one before it. */
 const TRC_F=(function(){
-  const fallback={from:traYesterday(),to:traYesterday(),proc:'all',match:'all',crm:'all',bu:'all',q:'',mismatch:'all',personnel:'all',fdate:'all',remarks:'all',pitch:'all',missedIn:'all',cadence:'all',promised:'all',notConn:'all',etiquette:'all',queryHandling:'all',retention:'all',lostReason:'all',launchOffer:'all',spotBooking:'all',personalMobile:'all'};
+  const fallback={from:traYesterday(),to:traYesterday(),proc:'all',match:'all',crm:'all',bu:'all',q:'',mismatch:'all',personnel:'all',fdate:'all',remarks:'all',pitch:'all',missedIn:'all',cadence:'all',promised:'all',notConn:'all',etiquette:'all',queryHandling:'all',retention:'all',lostReason:'all',launchOffer:'all',spotBooking:'all',emiOffer:'all',personalMobile:'all'};
   try{
     const saved=JSON.parse(sessionStorage.getItem('trc_filters_state')||'null');
     if(saved&&typeof saved==='object')return Object.assign(fallback,saved);
@@ -37818,7 +37819,7 @@ function trcResetFilters(){
   TRC_F.from=y;TRC_F.to=y;TRC_F.proc='all';TRC_F.match='all';TRC_F.mismatch='all';
   TRC_F.crm='all';TRC_F.bu='all';TRC_F.personnel='all';TRC_F.q='';
   TRC_F.fdate='all';TRC_F.remarks='all';TRC_F.pitch='all';TRC_F.missedIn='all';
-  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';
+  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';TRC_F.emiOffer='all';
   TRC_PAGE=0;
   TRC_ROWS=null;TRC_ROWS_RANGE=null;TRC_ROWS_ENRICHED=false;TRC_QA_MERGED_RANGE=null;
   TRC_KPI_FAST=null;TRC_KPI_FAST_RANGE=null;
@@ -38413,6 +38414,38 @@ function trcSpotBookingPass(r){
   if(v==='NONE')return trcSpotBookingQualifying(r,sbr)&&!st;
   return st===v;
 }
+/* ANANTA EMI OFFER FILTER (10 Dec 2026). Same pattern again: emi_offer_status lives only on
+   acc.followup_qa and only Ananta EMI-ad leads ever carry one (crm-snapshot-qa emiOfferCheck), so it is
+   read in one small query over the date range and kept beside TRC_ROWS. */
+let TRC_EMI_MAP=null, TRC_EMI_RANGE=null;
+async function trcEnsureEmiOffer(force){
+  const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
+  if(!force&&TRC_EMI_MAP&&TRC_EMI_RANGE===rangeKey)return;
+  try{
+    const data=await trcReadAll(function(){
+      let q=sb.schema('acc').from('followup_qa')
+        .select('follow_up_id,emi_offer_status')
+        .not('emi_offer_status','is',null).order('follow_up_id',{ascending:false});
+      if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
+      if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
+      return q;
+    });
+    const m={};
+    (data||[]).forEach(function(r){m[String(r.follow_up_id)]=r;});
+    TRC_EMI_MAP=m;TRC_EMI_RANGE=rangeKey;
+  }catch(e){
+    toast('Could not load EMI-offer data: '+((e&&e.message)||e),'err');
+  }
+}
+function trcEmiOfferPass(r){
+  const v=TRC_F.emiOffer;
+  if(!v||v==='all')return true;
+  if(!trcIsAnanta(r))return false;
+  const er=(TRC_EMI_MAP||{})[String(r.follow_up_id)]||null;
+  const st=er?String(er.emi_offer_status||''):'';
+  if(v==='LEADS')return !!er;
+  return st===v;
+}
 async function trcEnsureQaFieldsMerged(){
   if(TRC_ROWS_ENRICHED)return;
   const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
@@ -38607,6 +38640,7 @@ async function trcFetchBoth(){
   // A restored or still-selected launch-offer filter must follow the new range (see trcEnsureLaunchOffer).
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer();
   if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking();
+  if(TRC_F.emiOffer&&TRC_F.emiOffer!=='all')await trcEnsureEmiOffer();
 }
 
 /* Makes good on the promise above: if the lead a deep link names isn't in the date-ranged fetch at
@@ -38688,6 +38722,7 @@ function trcApply(rows,skipCards,allCalls){
     }
     if(!trcLaunchOfferPass(r))return false;
     if(!trcSpotBookingPass(r))return false;
+    if(!trcEmiOfferPass(r))return false;
     if(!skipCards){
       if(TRC_F.proc!=='all'&&trcEligBucket(r)!==TRC_F.proc)return false;
       // MATCH/MISMATCH mean "currently" (see trcCountsMatch/trcCountsMismatch) - a superseded old
@@ -39302,6 +39337,14 @@ function trcFilterBar(all){
       +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
       +opt('NONE','Spot booking: Not yet assessed (Qualified)',TRC_F.spotBooking)
     +'</select>'
+    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). Judged on the lead\'s first connected call: did the agent pitch the EMI offer correctly">'
+      +opt('all','Ananta EMI offer: all',TRC_F.emiOffer)
+      +opt('LEADS','Ananta: EMI offer leads',TRC_F.emiOffer)
+      +opt('Pass','EMI offer: Pass',TRC_F.emiOffer)
+      +opt('Partial','EMI offer: Partial',TRC_F.emiOffer)
+      +opt('Fail','EMI offer: Fail',TRC_F.emiOffer)
+      +opt('Not Applicable','EMI offer: Not Applicable',TRC_F.emiOffer)
+    +'</select>'
     +'<input id="trcQ" placeholder="Search lead ID, name, personnel or follow-up ID…" value="'+esc(TRC_F.q||'')+'" oninput="trcSet(\'q\',this.value)" style="padding:6px 10px;min-width:250px">'
     +'<div class="grow"></div>'
     // Refresh now lives at the top of the page, beside the count it reloads - see trcView.
@@ -39321,13 +39364,14 @@ window.trcSet=async function(k,v){
   if((k==='fdate'||k==='remarks'||k==='pitch'||k==='etiquette'||k==='queryHandling'||k==='retention'||k==='lostReason'||k==='personalMobile')&&v!=='all')await trcEnsureQaFieldsMerged();
   if(k==='launchOffer'&&v!=='all')await trcEnsureLaunchOffer();
   if(k==='spotBooking'&&v!=='all')await trcEnsureSpotBooking();
+  if(k==='emiOffer'&&v!=='all')await trcEnsureEmiOffer();
   // The search box must not lose focus on every keystroke, so text filtering repaints the table only.
   trcRender(k!=='q');
 };
 window.trcClear=async function(){
   TRC_F.proc='all';TRC_F.match='all';TRC_F.crm='all';TRC_F.bu='all';TRC_F.mismatch='all';
   TRC_F.personnel='all';TRC_F.fdate='all';TRC_F.remarks='all';TRC_F.pitch='all';TRC_F.missedIn='all';
-  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';
+  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';TRC_F.emiOffer='all';
   TRC_F.q='';
   // Not null/null - that was "All time". Clearing the filters resets the date range to the same
   // Previous day default the page opens with, rather than reopening that door.
@@ -39342,17 +39386,18 @@ window.trcClear=async function(){
 window.trcRefresh=async function(){
   if($('trcDash')){
     trcLeadCacheClearAll();
-    TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;
+    TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;TRC_EMI_MAP=null;TRC_EMI_RANGE=null;
     return trcDashLoad(true);
   }
   trcShowLoading();
   trcLeadCacheClearAll();
   // keepPage: Refresh means "get me current data for exactly what I'm looking at", not "start over" -
   // every filter in TRC_F is already untouched by this function, and the page number should be too.
-  TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;
+  TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;TRC_EMI_MAP=null;TRC_EMI_RANGE=null;
   await Promise.all([trcFetch(true),trcKpiFastFetch(true)]);
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer(true);
   if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking(true);
+  if(TRC_F.emiOffer&&TRC_F.emiOffer!=='all')await trcEnsureEmiOffer(true);
   await trcEnsureFilterData();
   trcRender(true,true);
   trcAfterListRender();
@@ -39794,6 +39839,7 @@ async function trcEnsureFilterData(){
   else if(TRC_F.match!=='all'||TRC_F.mismatch!=='all'||TRC_QA_FILTER_KEYS.some(function(k){return TRC_F[k]!=='all';}))await trcEnsureQaFieldsMerged();
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer();
   if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking();
+  if(TRC_F.emiOffer&&TRC_F.emiOffer!=='all')await trcEnsureEmiOffer();
 }
 
 /* ============================================================ DASHBOARD
@@ -39803,7 +39849,7 @@ async function trcEnsureFilterData(){
    the list it opens cannot disagree. Clicking a number clears every other list filter, sets that one,
    and opens the list (#/0). */
 const TRC_DASH_RESET_KEYS=['proc','match','mismatch','crm','fdate','remarks','pitch','missedIn','cadence','promised',
-  'notConn','etiquette','queryHandling','retention','lostReason','personalMobile','launchOffer','spotBooking'];
+  'notConn','etiquette','queryHandling','retention','lostReason','personalMobile','launchOffer','spotBooking','emiOffer'];
 const TRC_DASH_AMBER='#d97706', TRC_DASH_RED='#dc2626';
 const TRC_DASH_CHECKS=[
   {key:'pitch',label:'Pitch accuracy',icon:'fa-bullhorn',vals:[['Partially Accurate','Partially accurate',TRC_DASH_AMBER],['Inaccurate','Inaccurate',TRC_DASH_RED]]},
@@ -39822,6 +39868,9 @@ const TRC_DASH_SPECIAL=[
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
   {key:'spotBooking',label:'DWC spot booking',icon:'fa-bolt',
     note:'Dream World City only - Level 1 calls where the lead is Qualified',
+    vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
+  {key:'emiOffer',label:'Ananta EMI offer',icon:'fa-indian-rupee-sign',
+    note:'Ananta EMI-ad leads only - judged on the first connected call',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]}
 ];
 let TRC_DASH_GEN=0;
@@ -39881,7 +39930,7 @@ async function trcDashLoad(force){
     else await trcFetchBoth();
     if(!trcDashFast())await trcEnsureFullEnrichment();
     else await trcEnsureQaFieldsMerged();
-    await Promise.all([trcEnsureLaunchOffer(force),trcEnsureSpotBooking(force)]);
+    await Promise.all([trcEnsureLaunchOffer(force),trcEnsureSpotBooking(force),trcEnsureEmiOffer(force)]);
   }catch(e){toast('Could not load the dashboard: '+((e&&e.message)||e),'err');}
   if(gen!==TRC_DASH_GEN||!$('trcDash'))return;
   trcSaveFilterState();
@@ -40054,6 +40103,17 @@ function trcQaTableHtml(r,m){
                           :'No CRM source recorded for this lead, so it is not a Launch Offer lead - the launch-offer briefing is not checked.');
     topics.push({topic:'Launch offer status',status:status,score:null,
       why:join([lo.notes||fallback,lo.evidence?'"'+lo.evidence+'"':null])});
+  }
+  /* Ananta EMI-ad leads ONLY ("EMI Video" / "EMI Image" sources): on the lead's first connected call,
+     did the agent pitch the EMI offer correctly (crm-snapshot-qa emiOfferCheck)? Every other lead never
+     shows this point. */
+  if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1&&trIsAnantaEmiSource(r.lead_source_name)){
+    const emi=r.emi_offer_check||{};
+    const status=r.emi_offer_status||'Not checked yet';
+    const fallback=r.emi_offer_status?null
+      :'This lead came in on "'+r.lead_source_name+'"; the EMI offer check has not run on this call yet.';
+    topics.push({topic:'Ananta EMI offer pitched correctly',status:status,score:null,
+      why:join([emi.notes||fallback,emi.evidence?'"'+emi.evidence+'"':null])});
   }
   /* Dream World City ONLY: on a Level 1 pre-sales caller's call where the lead is Qualified, was the
      spot-booking offer pitched (crm-snapshot-qa spotBookingCheck)? Every DWC call carries the point;
@@ -41184,6 +41244,8 @@ function trCompGridHtml(leads){
 const TR_LAUNCH_SOURCE_ID=20741; // Ananta "Launch Offer - Image" (fallback when the CRM sends no source name)
 // A Launch Offer lead = any source whose NAME contains "launch offer" (e.g. 20741 and 20774 "Launch Offer - Image").
 function trIsLaunchSource(id,name){return /launch\s*offer/i.test(String(name||''))||Number(id)===TR_LAUNCH_SOURCE_ID;}
+// An Ananta EMI lead = a source whose NAME has the word EMI ("EMI Video", "EMI Image"); the caller also checks the project is Ananta.
+function trIsAnantaEmiSource(name){return /\bemi\b/i.test(String(name||''));}
 function trLeadSourceFill(row){
   if(!row||!row.id)return;
   Promise.resolve(sb.schema('acc').from('transcriptions')
