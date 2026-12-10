@@ -5,7 +5,8 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { encodeBase64 } from "https://deno.land/std@0.224.0/encoding/base64.ts";
 import { TRANSCRIBE_PROMPT } from "./transcribe-prompt.ts";
-import { QA_SYSTEM_PROMPT, buildQaUserMessage } from "./qa-prompt.ts";
+import { QA_SYSTEM_PROMPT, buildQaSystemPrompt, buildQaUserMessage } from "./qa-prompt.ts";
+import { loadReckonerCatalogue } from "./reckoner-catalogue.ts";
 import type { QaContext, PriorCall, PriorQualification } from "./qa-prompt.ts";
 
 type DB = ReturnType<typeof createClient>;
@@ -1172,9 +1173,20 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
     prior_qualification: priorQual,
   };
 
+  /* Project facts come live from the JainE Reckoner; the static catalogue is only the fallback for a
+     moment Reckoner cannot be read, and which one judged this call is stored with the result. */
+  let systemPrompt = QA_SYSTEM_PROMPT;
+  let catalogueSource = "static fallback (qa-prompt.ts CATALOGUE)";
+  try {
+    const rk = await loadReckonerCatalogue(db);
+    if (rk) { systemPrompt = buildQaSystemPrompt(rk.text); catalogueSource = rk.source; }
+  } catch (e) {
+    catalogueSource += " - Reckoner read failed: " + String((e as any)?.message || e).slice(0, 200);
+  }
+
   let raw = "";
   try {
-    raw = await callOpenAiQa(openaiKey, qaModel, QA_SYSTEM_PROMPT, buildQaUserMessage(ctx));
+    raw = await callOpenAiQa(openaiKey, qaModel, systemPrompt, buildQaUserMessage(ctx));
   } catch (e) {
     return failQueue(String((e as any)?.message || e));
   }
@@ -1216,6 +1228,17 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
      the agent had pitched badly. */
   const modelStatus = String(sa.ai_assessed_status || "").trim() || null;
   const aiStatus = derived.effective_status ?? modelStatus;
+  /* CRM and AI both closed the lead as Lost on this very call: there is no next follow-up to judge, so
+     the follow-up date is not checked (10 Dec 2026). The prompt says the same; this makes it certain,
+     and keeps the model's own answer beside it so the override is visible. "Lost, then Reopened" is a
+     live lead and is not covered. */
+  const bothLost = String(ctx.crm_status || "").trim() === "Lost" && aiStatus === "Lost";
+  const fdateFinal = bothLost && String(fdate.status || "").trim() !== "Not Applicable"
+    ? { ...fdate, status: "Not Applicable", score: null,
+        reason: "Lead marked Lost by both the CRM and the AI on this call - follow-up date not checked.",
+        model_status: fdate.status ?? null, model_score: fdate.score ?? null, model_reason: fdate.reason ?? null,
+        skipped_both_lost: true }
+    : fdate;
   const pitchStatus = String(pitch.status || "").trim() || null;
   const pitchScore = pitchStatus === "Not Applicable" || pitch.score === null || pitch.score === undefined
     ? null : Math.max(0, Math.min(100, Math.round(Number(pitch.score))));
@@ -1239,7 +1262,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
     call_start_text: fu.call_start_text ?? null,
     call_duration: fu.call_duration ?? null,
 
-    pitch_accuracy: pitch, followup_date_accuracy: fdate,
+    pitch_accuracy: { ...pitch, catalogue_source: catalogueSource }, followup_date_accuracy: fdateFinal,
     lost_reason_accuracy: lreason, retention_effort: retention, remarks_accuracy: rem,
     personal_mobile_requested: mobileAsk,
     /* The stored ai_assessed_status is the EFFECTIVE one - the model's verdict after the ratchet has
@@ -1256,7 +1279,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
                          derived_status_match: derived.status_match,
                          derived_mismatch_type: derived.mismatch_type, derived_note: derived.note },
     pitch_score: pitchScore, pitch_status: pitchStatus,
-    followup_date_status: String(fdate.status || "").trim() || null,
+    followup_date_status: String(fdateFinal.status || "").trim() || null,
     lost_reason_status: String(lreason.status || "").trim() || null,
     retention_status: String(retention.status || "").trim() || null,
     personal_mobile_status: String(mobileAsk.status || "").trim() || null,
@@ -1289,7 +1312,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
   await finish();
   return { follow_up_id: item.follow_up_id, phase: "qa", status: "completed", qa_id: saved.id,
            pitch: pitchStatus, pitch_score: pitchScore,
-           followup_date: fdate.status, lost_reason: lreason.status, retention_effort: retention.status,
+           followup_date: fdateFinal.status, lost_reason: lreason.status, retention_effort: retention.status,
            personal_mobile_requested: mobileAsk.status, remarks: rem.status,
            crm_status: ctx.crm_status, ai_assessed_status: aiStatus,
            model_assessed_status: modelStatus, qualification_ratcheted: derived.ratcheted,
@@ -1649,6 +1672,11 @@ Deno.serve(async (req: Request) => {
                  work: await doWork(db, GEMINI_KEY, OPENAI_KEY, geminiModel, qaModel, followUpId) });
     }
 
+    // Read-only: the project facts the judge is given right now, straight from the JainE Reckoner.
+    if (action === "reckoner_catalogue") {
+      const rk = await loadReckonerCatalogue(db);
+      return j({ ok: !!rk, source: rk?.source ?? null, chars: rk?.text.length ?? 0, text: rk?.text ?? null });
+    }
     if (action === "launch_offer") {
       /* Backfill / redo of the Ananta launch-offer check on calls that already have a QA result.
          Optional follow_up_id for one call; otherwise every in-scope call still missing a verdict

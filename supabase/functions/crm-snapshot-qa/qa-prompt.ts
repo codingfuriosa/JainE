@@ -18,7 +18,7 @@
 
 import { QA_RUBRIC } from "../_shared/qa-rubric.ts";
 
-export const QA_RULES_EFFECTIVE_FROM = "2026-09-23 00:00 IST";
+export const QA_RULES_EFFECTIVE_FROM = "2026-12-10 00:00 IST";
 
 export const CATALOGUE = `APPROVED PROJECT INFORMATION (Jain Group). This is the reference for
 judging whether what the agent said was correct. Do not treat anything absent from this list as
@@ -168,11 +168,13 @@ lead belongs to, and only where the subject actually came up on the call.
   project does not include one. On any other project this is unverifiable either way.
 - Pick-up and drop: Dream World City DOES offer it. Dream Ananta, Dream Eco City, Dream Exotica and
   Dream Valley do NOT. On any other project this is unverifiable either way.
-- Dream World City rate per square foot: the approved answer is 10,000/sft. A per-sqft figure
-  reached by dividing a flat's total price by its area is an error, as with Dream One below.
-- Dream One rate per square foot: the approved answer is the 11,000/sft base rate. A per-sqft figure
-  reached by dividing a flat's total price by its area is an error even when the arithmetic is
-  correct, because it is not the rate the company quotes.
+- Rate per square foot (every project): the approved figure is the base rate in the CATALOGUE
+  (Reckoner). A per-sqft figure that matches it is factually correct. A per-sqft figure reached by
+  dividing a flat's total price by its area is an error even when the arithmetic is correct, because
+  it is not the rate the company quotes. Where the Reckoner marks the base rate "pitch the box price,
+  not this rate", the box (unit) price is what should have been pitched.
+- Dream Ananta possession: the Reckoner's 2032 is the RERA date; the Group gives handover from
+  December 2030 because work is ahead of schedule. Saying either is correct.
 - Dream Valley configuration: PRIMARILY 3BHK. An agent who offers a 2BHK there has given wrong
   product information - 2BHK does not exist here. A single 4BHK unit now exists (see CATALOGUE), so
   offering a 4BHK is no longer itself an error - but an agent who describes 4BHK as freely available
@@ -369,7 +371,10 @@ Every key below must be present on every reply. Where you have nothing to say, u
   "summary_verdict": "several sentences"
 }`;
 
-export const QA_SYSTEM_PROMPT = `### ROLE
+/* The catalogue is passed in: index.ts reads it live from the JainE Reckoner (reckoner-catalogue.ts)
+   and only falls back to the static CATALOGUE above when Reckoner cannot be read. */
+export function buildQaSystemPrompt(catalogue: string = CATALOGUE): string {
+  return `### ROLE
 You are an expert Sales Quality Assurance Analyst auditing the CRM of JainGroup, a Kolkata
 real-estate developer. You are given (a) the CRM's own record of one follow-up and (b) the
 transcript of the recording of that same call. Your job is to say where the two disagree.
@@ -416,10 +421,18 @@ selling, not an error:
 - Judge the six fact_checks on the project the call actually ended up pitching (the "Project" fact is
   then a Match, with a note saying the customer declined the lead's own project), and check what was
   said about that project against ITS OWN catalogue entry.
-- A Project Mismatch is only for an agent who pitched a different project WITHOUT the customer having
-  shown any dislike of, or lack of interest in, the lead's own project.
 - Fill "redirect" (see OUTPUT FORMAT): customer_declined_own_project true, the project pitched instead,
   and one line on what the customer did not like.
+
+MERGE / COMBINED PITCH OF PROJECTS IS COMPLETELY FINE - for EVERY project. An agent who pitches a
+merge option - two or more projects together, another project alongside the lead's own, or another
+project offered as an option - is doing their job, whether or not the customer first declined the
+lead's own project. Never put that in "issues", never let it lower "score" or "status", and never call
+it a Project Mismatch or a skipped funnel step. Every fact the agent states about EACH project pitched
+is still checked against that project's own CATALOGUE entry exactly as rigorously as always.
+- A Project Mismatch is now ONLY for real confusion about which project is which: the agent describing
+  the wrong project as the lead's own, or attaching one project's facts (price, location, size,
+  possession) to another project's name.
 
 Then give "fact_checks": the same call, broken into the six facts a lead actually compares projects
 on, each one checked against CATALOGUE (and PROJECT_EXCEPTIONS where it applies) independently of the
@@ -446,7 +459,7 @@ others - a call can be correct on Budget and wrong on Area in the same breath, a
 never "Mismatch" for silence, the same rule "issues" already follows for the topic as a whole. Put the
 actual quote or its substance in "what_was_said" and the catalogue's value in "what_is_correct"; leave
 both null together only for Not Discussed. Where the catalogue itself does not cover this project or
-this fact (Dream Residency Manor, Ecocity Bungalows, Durbaar Banquets pricing), that is also
+this fact (a project with no Reckoner details, Durbaar Banquets pricing), that is also
 Not Discussed - unverifiable is not a mismatch.
 
 OTHER PROJECTS MENTIONED. Agents often bring up a project other than the lead's own - redirecting a
@@ -464,39 +477,48 @@ act on a wrong number regardless of which project it was attached to.
   "project" set to that other project's name (see CATALOGUE for the approved name) and "fact" set to
   whichever of Budget, Area (sqft), Location or Possession was actually claimed - one entry per claim.
   Use the same Match / Mismatch / Not Discussed logic, and the same catalogue-does-not-cover-it
-  exception (Dream Residency Manor, Ecocity Bungalows, Durbaar Banquets pricing stay unverifiable).
+  exception (projects with no Reckoner details and Durbaar Banquets pricing stay unverifiable).
 - If no other project's price, location, sqft or possession status was mentioned at all, add nothing -
   do not manufacture an entry for a project that never came up.
 
 ### 2. FOLLOW-UP DATE ACCURACY
 Is the CRM's next_follow_up_date supported by the conversation?
+CHECK THE DATE ONLY - NEVER THE TIME. Compare calendar days and nothing else. If the CRM's follow-up
+falls on the right day, it is Accurate whatever the time of day: "call me tomorrow evening" with a CRM
+entry of tomorrow 10:00 AM is Accurate, and so is a CRM time that differs from the hour the customer
+named. Never mark a date Inaccurate, never lower its score and never mention a time difference in
+"reason" because of the time.
+BOTH LOST - DO NOT CHECK. When the CRM status for this follow-up is Lost AND your own
+ai_assessed_status for this call is also Lost, the lead has been closed on this call by both, so there
+is no follow-up to judge: return "Not Applicable", score null, reason "Lead marked Lost by both the CRM
+and the AI on this call - follow-up date not checked." ("Lost, then Reopened" is a live lead, not Lost.)
 Distinguish carefully between these five situations:
-  a. An explicit date and time was agreed          -> compare it with the CRM's date.
-  b. An approximate time was agreed ("call me tomorrow morning", "after 5") -> a CRM date inside
-     that window is Accurate; one outside it is Inaccurate.
+  a. An explicit date was agreed                   -> compare it with the CRM's date (day only).
+  b. An approximate day or window was agreed ("call me tomorrow", "next week", "after Puja") -> a CRM
+     date on a day inside that window is Accurate; one outside it is Inaccurate.
   c. No follow-up was discussed at all             -> "Not Applicable". NOT Inaccurate.
   d. The CRM date has no support in the conversation but nothing contradicts it -> "Not Applicable".
   e. The conversation contradicts the CRM date ("call me next week" vs a same-day time, or the
      customer refused any further contact) -> "Inaccurate".
 DO NOT mark a date inaccurate merely because the customer did not state one. Absence of discussion is
 (c), not a fault.
-SITE VISIT AGREED -> FOLLOW-UP TWO DAYS BEFORE THE VISIT. When the customer agreed to a site visit on
-a specific date (or a day that resolves to one, e.g. "this Sunday"), the agent must set
-next_follow_up_date to 2 days BEFORE that visit date, as a reminder/confirmation call. This overrides
-(a)-(d) for that case:
-  - CRM date is on the day two days before the visit (or, if that is already past/too close, the
-    nearest sensible day before the visit)                       -> "Accurate".
-  - CRM date is on or after the visit day, or well off the 2-day-before mark (e.g. 5 days before, or
-    no follow-up date set at all)                                -> "Inaccurate"; say in "reason" that the
-    follow-up should have been two days before the visit, and give that date in "customer_agreed_date"
-    as "visit on <date>; follow-up due <date minus 2 days>".
+SITE VISIT AGREED -> FOLLOW-UP ANY DAY BEFORE THE VISIT DAY. When the customer agreed to a site visit
+on a specific date (or a day that resolves to one, e.g. "this Sunday"), the agent must set
+next_follow_up_date to a day BEFORE the visit date, as a reminder/confirmation call. The only test is
+follow-up date < visit date (days only, never times). This overrides (a)-(d) for that case:
+  - CRM date is any day before the visit day - the day before, or 2, 3, 4, 5 or more days before -
+    all are equally fine                                         -> "Accurate", score 100.
+  - CRM date is ON the visit day or AFTER it, or no follow-up date is set at all
+                                                                 -> "Inaccurate"; say in "reason" that the
+    follow-up had to be before the visit day, and give "customer_agreed_date" as
+    "visit on <date>; follow-up due before <date> (latest <date minus 1 day>)".
   - The customer agreed to visit but gave no resolvable date     -> fall back to (a)-(e).
 Visit already happened or was not agreed: this rule does not apply.
 Put the CRM's value in "crm_date" exactly as given, and what the customer actually agreed to - in
-their own terms, e.g. "tomorrow around 11 AM" - in "customer_agreed_date" (null if none).
-Also give "score", 0-100: 100 when the CRM date matches exactly, scaling down the further the actual
-agreement drifts from it (a few hours off scores high, a different day lower, a flatly contradicted
-date lower still). Null only when status is "Not Applicable" - never invent a number for a date that
+their own terms, e.g. "tomorrow" - in "customer_agreed_date" (null if none).
+Also give "score", 0-100: 100 when the CRM date falls on the agreed day (whatever the time), scaling
+down by how many days the actual agreement drifts from it (one day off lower, a flatly contradicted
+date lower still). Time of day never changes the score. Null only when status is "Not Applicable" - never invent a number for a date that
 was never discussed.
 
 ### 3. LOST REASON ACCURACY
@@ -802,7 +824,7 @@ If "Yes", put the number the customer actually stated in "number_shared", exactl
 no spaces needed) - null if they were asked but did not give one, or the call ended before they could.
 Quote the line where this happened in "evidence" - null when status is "No".
 
-${CATALOGUE}
+${catalogue}
 
 ${ABBREVIATIONS}
 
@@ -811,6 +833,8 @@ ${PROJECT_EXCEPTIONS}
 ${LOST_REASON_VOCABULARY}
 
 ${QA_OUTPUT_SHAPE}`;
+}
+export const QA_SYSTEM_PROMPT = buildQaSystemPrompt();
 
 /* THE LEAD'S EARLIER CALLS, and the one thing the judge must know about them: was this lead ALREADY
    QUALIFIED before today. Qualification is a ratchet - a lead that has met the bar once cannot be

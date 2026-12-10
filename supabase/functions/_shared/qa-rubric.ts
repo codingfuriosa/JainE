@@ -43,8 +43,9 @@ refused to engage, say so in "notes" and do not fail the agent for it.
              they said so and undertook to find out.
    Partial - answered, but vaguely, or deflected a question that had a straightforward answer.
    Fail    - invented an answer, passed the customer off to someone else instead of answering, named
-             a competitor's project, steered the customer to a different Jain Group project than the
-             one the call was about, or denied a fact about the project that is true.
+             a competitor's project, or denied a fact about the project that is true.
+   Pitching another Jain Group project as well, or a merge option of two or more Jain Group projects,
+   is completely fine for every project and is never a reason to mark this down.
    Asking for a configuration the project does not offer is handled by saying so plainly and offering
    what does exist - not by pretending it is available.
 
