@@ -980,10 +980,12 @@ async function launchOfferCheck(db: DB, followUpId: number, openaiKey: string, q
 /* ------------------------------------------------- ANANTA EMI OFFER CHECK (10 Dec 2026)
    ONE audience only: leads of business unit Ananta whose CRM source name is an EMI ad ("EMI Video",
    "EMI Image" - sources 20808 / 20810 / 20817 / 20830 at launch; matched by the word EMI in the source
-   name so new EMI creatives are picked up). They came in on the EMI-offer ad, so on the FIRST call that
-   actually connected the agent should pitch the EMI offer, correctly. Same shape as the launch-offer
-   check above: a separate small judge, run after the main QA is saved, so it can never fail or change
-   the main assessment. Every other lead is left untouched (null) - the point exists only for EMI leads.
+   name so new EMI creatives are picked up). They came in on the EMI-offer ad, so on a call made by a
+   LEVEL 1 pre-sales caller where the CRM status of that follow-up is Qualified, the agent MUST pitch the
+   EMI offer, correctly (10 Dec 2026 - same rule as the Dream World City spot-booking check below; Level 1
+   = acc.crm_presales_personnel minus SPOT_LEVEL2_EMAILS and SPOT_EXCLUDED_EMAILS). Every other call of an
+   EMI lead is Not Applicable with no model call. A separate small judge, run after the main QA is saved,
+   so it can never fail or change the main assessment. Leads not from an EMI source stay untouched (null).
    The offer's terms are read from the JainE Reckoner (an Ananta offer or sales note that mentions EMI);
    until they are entered there the judge checks the pitch, not the numbers. */
 const isAnantaEmiLead = (businessUnit: unknown, sourceName: unknown) =>
@@ -1009,8 +1011,9 @@ async function anantaEmiTerms(db: DB): Promise<string | null> {
 }
 
 const EMI_OFFER_PROMPT = (terms: string | null) => `You review one sales call of Jain Group (real estate, Kolkata).
-This lead enquired through the Dream Ananta EMI OFFER advertisement, and this is the first call in which
-the Agent actually reached the customer. Judge ONLY whether the Agent pitched the Dream Ananta EMI offer,
+This lead enquired through the Dream Ananta EMI OFFER advertisement. The Agent is a Level 1 pre-sales
+caller and this call is logged in the CRM as "Qualified". Company rule: on a Level 1 call where an EMI
+lead is Qualified, the Agent MUST pitch the Dream Ananta EMI offer. Judge ONLY whether the Agent pitched the Dream Ananta EMI offer,
 and pitched it correctly. Dream Ananta is Phase 2 of Dream Gurukul, so an agent who calls it "Gurukul"
 or "Gurukul Phase 2" while pitching the offer still counts. Pitching other projects as well is fine.
 ${terms
@@ -1031,7 +1034,7 @@ Base the status only on what the transcript shows was said. Do not give credit f
    Throws only on a judge failure, which leaves the columns null so the `emi_offer` action can redo it. */
 async function emiOfferCheck(db: DB, followUpId: number, openaiKey: string, qaModel: string) {
   const { data: fu } = await db.schema("acc").from("crm_followups")
-    .select("follow_up_id, lead_id, business_unit_name, communication_time, call_start_text, recording_url")
+    .select("follow_up_id, lead_id, business_unit_name, personnel_email, personnel_name, status, recording_url")
     .eq("follow_up_id", followUpId).maybeSingle();
   if (!fu) return null;
   const { data: lead } = await db.schema("acc").from("crm_leads")
@@ -1042,25 +1045,30 @@ async function emiOfferCheck(db: DB, followUpId: number, openaiKey: string, qaMo
   const sourceName = (lead as any)?.source_name ?? null;
   if (!isAnantaEmiLead(bu, sourceName)) return null;
 
-  const when = fu.communication_time || fu.call_start_text;
-  const { data: earlier } = await db.schema("acc").from("crm_followups")
-    .select("follow_up_id, recording_url, communication_time, call_start_text")
-    .eq("lead_id", fu.lead_id).neq("follow_up_id", followUpId).not("recording_url", "is", null);
-  const earlierUrls = (earlier || []).filter((e: any) => {
-    const t = e.communication_time || e.call_start_text;
-    return t && when && new Date(t).getTime() < new Date(when).getTime();
-  }).map((e: any) => e.recording_url);
-  let connectedBefore = false;
-  if (earlierUrls.length) {
-    const { count } = await db.schema("acc").from("call_transcripts")
-      .select("id", { count: "exact", head: true }).in("recording_url", earlierUrls).eq("status", "completed");
-    connectedBefore = (count ?? 0) > 0;
+  // Level 1 = a pre-sales caller who is not Level 2 and not mgr.presales - the spot-booking split.
+  const email = String(fu.personnel_email ?? "").trim().toLowerCase();
+  let level = 0;
+  if (email && !SPOT_EXCLUDED_EMAILS.includes(email)) {
+    if (SPOT_LEVEL2_EMAILS.includes(email)) level = 2;
+    else {
+      const { data: pp } = await db.schema("acc").from("crm_presales_personnel")
+        .select("email").ilike("email", email).maybeSingle();
+      if (pp) level = 1;
+    }
   }
+  const qualifiedHere = normStatus(fu.status) === "qualified";
+  const base = { level: level || null, personnel_email: email || null, crm_status: fu.status ?? null,
+                 qualified_on_this_call: qualifiedHere, source_id: sourceId, source_name: sourceName };
 
   let check: Record<string, unknown>;
-  if (connectedBefore) {
-    check = { status: "Not Applicable", notes: "Not the first connected call for this lead - the EMI offer pitch is only checked on that one.",
-              source_id: sourceId, source_name: sourceName };
+  if (level !== 1) {
+    check = { ...base, status: "Not Applicable",
+      notes: level === 2
+        ? `This call was made by a Level 2 caller (${fu.personnel_name || email}) - the EMI offer is only checked on Level 1 calls where the lead is Qualified.`
+        : `This call was not made by a Level 1 pre-sales caller (${fu.personnel_name || email || "no caller recorded"}) - the EMI offer is only checked on Level 1 calls where the lead is Qualified.` };
+  } else if (!qualifiedHere) {
+    check = { ...base, status: "Not Applicable",
+      notes: `The CRM status on this call is ${fu.status || "not recorded"}, not Qualified - the EMI offer is only checked on Level 1 calls where the lead is Qualified.` };
   } else {
     const { data: tr } = await db.schema("acc").from("call_transcripts")
       .select("status, transcript_text").eq("recording_url", fu.recording_url).maybeSingle();
@@ -1068,14 +1076,13 @@ async function emiOfferCheck(db: DB, followUpId: number, openaiKey: string, qaMo
     if (!openaiKey) throw new Error("CHATGPT_API_KEY is not set");
     const terms = await anantaEmiTerms(db);
     const raw = await callOpenAiQa(openaiKey, qaModel, EMI_OFFER_PROMPT(terms),
-      `Lead: ${fu.lead_id} - project Ananta - source "${sourceName ?? "EMI"}"\n\nTRANSCRIPT:\n${tr.transcript_text}`);
+      `Lead: ${fu.lead_id} - project Ananta - source "${sourceName ?? "EMI"}" - Level 1 caller ${fu.personnel_name || email} - CRM status on this call: Qualified\n\nTRANSCRIPT:\n${tr.transcript_text}`);
     const p = parseModelJson(raw);
     const s = String(p?.status || "").trim().toLowerCase();
     const label = s === "pass" ? "Pass" : s === "partial" ? "Partial" : s === "fail" ? "Fail" : null;
     if (!label) throw new Error("the EMI-offer judge returned no Pass/Partial/Fail");
-    check = { status: label, evidence: p?.evidence ? String(p.evidence).slice(0, 500) : "",
-              notes: p?.notes ? String(p.notes).slice(0, 600) : "", first_connected_call: true,
-              terms_from_reckoner: !!terms, source_id: sourceId, source_name: sourceName, model: qaModel };
+    check = { ...base, status: label, evidence: p?.evidence ? String(p.evidence).slice(0, 500) : "",
+              notes: p?.notes ? String(p.notes).slice(0, 600) : "", terms_from_reckoner: !!terms, model: qaModel };
   }
   const { error } = await db.schema("acc").from("followup_qa")
     .update({ emi_offer_check: check, emi_offer_status: check.status, updated_at: nowIso() })

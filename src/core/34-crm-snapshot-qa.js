@@ -1053,7 +1053,9 @@ function trcSpotBookingPass(r){
 }
 /* ANANTA EMI OFFER FILTER (10 Dec 2026). Same pattern again: emi_offer_status lives only on
    acc.followup_qa and only Ananta EMI-ad leads ever carry one (crm-snapshot-qa emiOfferCheck), so it is
-   read in one small query over the date range and kept beside TRC_ROWS. */
+   read in one small query over the date range and kept beside TRC_ROWS. Judged like spot booking: a
+   Level 1 caller's call where the lead is Qualified must pitch the EMI offer; every other call of an
+   EMI lead is Not Applicable. */
 let TRC_EMI_MAP=null, TRC_EMI_RANGE=null;
 async function trcEnsureEmiOffer(force){
   const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
@@ -1061,7 +1063,7 @@ async function trcEnsureEmiOffer(force){
   try{
     const data=await trcReadAll(function(){
       let q=sb.schema('acc').from('followup_qa')
-        .select('follow_up_id,emi_offer_status')
+        .select('follow_up_id,emi_offer_status,emi_qual:emi_offer_check->>qualified_on_this_call,emi_level:emi_offer_check->>level')
         .not('emi_offer_status','is',null).order('follow_up_id',{ascending:false});
       if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
       if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
@@ -1081,6 +1083,8 @@ function trcEmiOfferPass(r){
   const er=(TRC_EMI_MAP||{})[String(r.follow_up_id)]||null;
   const st=er?String(er.emi_offer_status||''):'';
   if(v==='LEADS')return !!er;
+  const qualifying=!!er&&String(er.emi_level)==='1'&&String(er.emi_qual)==='true';
+  if(v==='L1')return qualifying;
   return st===v;
 }
 async function trcEnsureQaFieldsMerged(){
@@ -1974,9 +1978,10 @@ function trcFilterBar(all){
       +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
       +opt('NONE','Spot booking: Not yet assessed (Qualified)',TRC_F.spotBooking)
     +'</select>'
-    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). Judged on the lead\'s first connected call: did the agent pitch the EMI offer correctly">'
+    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). On a call by a Level 1 caller where the lead is Qualified, the EMI offer must be pitched correctly; every other call is Not Applicable">'
       +opt('all','Ananta EMI offer: all',TRC_F.emiOffer)
       +opt('LEADS','Ananta: EMI offer leads',TRC_F.emiOffer)
+      +opt('L1','EMI leads: Level 1 Qualified calls',TRC_F.emiOffer)
       +opt('Pass','EMI offer: Pass',TRC_F.emiOffer)
       +opt('Partial','EMI offer: Partial',TRC_F.emiOffer)
       +opt('Fail','EMI offer: Fail',TRC_F.emiOffer)
@@ -2507,7 +2512,7 @@ const TRC_DASH_SPECIAL=[
     note:'Dream World City only - Level 1 calls where the lead is Qualified',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
   {key:'emiOffer',label:'Ananta EMI offer',icon:'fa-indian-rupee-sign',
-    note:'Ananta EMI-ad leads only - judged on the first connected call',
+    note:'Ananta EMI-ad leads only - Level 1 calls where the lead is Qualified',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]}
 ];
 let TRC_DASH_GEN=0;

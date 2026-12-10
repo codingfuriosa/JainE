@@ -117,15 +117,19 @@ function trcQaTableHtml(r,m){
     topics.push({topic:'Launch offer status',status:status,score:null,
       why:join([lo.notes||fallback,lo.evidence?'"'+lo.evidence+'"':null])});
   }
-  /* Ananta EMI-ad leads ONLY ("EMI Video" / "EMI Image" sources): on the lead's first connected call,
-     did the agent pitch the EMI offer correctly (crm-snapshot-qa emiOfferCheck)? Every other lead never
-     shows this point. */
+  /* Ananta EMI-ad leads ONLY ("EMI Video" / "EMI Image" sources): on a Level 1 pre-sales caller's call
+     where the lead is Qualified, did the agent pitch the EMI offer correctly (crm-snapshot-qa
+     emiOfferCheck)? Every other call of an EMI lead is Not Applicable; other leads never show it. */
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1&&trIsAnantaEmiSource(r.lead_source_name)){
     const emi=r.emi_offer_check||{};
-    const status=r.emi_offer_status||'Not checked yet';
+    const l1=trcNotConnectedLevel(r.personnel_email)===1;
+    const qual=l1&&String(r.crm_status||'')==='Qualified';
+    const status=r.emi_offer_status||(qual?'Not checked yet':'Not Applicable');
     const fallback=r.emi_offer_status?null
-      :'This lead came in on "'+r.lead_source_name+'"; the EMI offer check has not run on this call yet.';
-    topics.push({topic:'Ananta EMI offer pitched correctly',status:status,score:null,
+      :qual?'Level 1 call where this EMI lead is Qualified - the EMI offer check has not run on this call yet.'
+      :!l1?'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the EMI offer is only checked on Level 1 calls where the lead is Qualified.'
+      :'The CRM status on this call is '+(r.crm_status||'not recorded')+', not Qualified - the EMI offer is only checked on Level 1 calls where the lead is Qualified.';
+    topics.push({topic:'Ananta EMI offer on Qualified call (Level 1)',status:status,score:null,
       why:join([emi.notes||fallback,emi.evidence?'"'+emi.evidence+'"':null])});
   }
   /* Dream World City ONLY: on a Level 1 pre-sales caller's call where the lead is Qualified, was the
