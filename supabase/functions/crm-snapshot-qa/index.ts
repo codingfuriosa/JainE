@@ -977,6 +977,113 @@ async function launchOfferCheck(db: DB, followUpId: number, openaiKey: string, q
   return check;
 }
 
+/* ------------------------------------------------- ANANTA EMI OFFER CHECK (10 Dec 2026)
+   ONE audience only: leads of business unit Ananta whose CRM source name is an EMI ad ("EMI Video",
+   "EMI Image" - sources 20808 / 20810 / 20817 / 20830 at launch; matched by the word EMI in the source
+   name so new EMI creatives are picked up). They came in on the EMI-offer ad, so on the FIRST call that
+   actually connected the agent should pitch the EMI offer, correctly. Same shape as the launch-offer
+   check above: a separate small judge, run after the main QA is saved, so it can never fail or change
+   the main assessment. Every other lead is left untouched (null) - the point exists only for EMI leads.
+   The offer's terms are read from the JainE Reckoner (an Ananta offer or sales note that mentions EMI);
+   until they are entered there the judge checks the pitch, not the numbers. */
+const isAnantaEmiLead = (businessUnit: unknown, sourceName: unknown) =>
+  String(businessUnit ?? "").toLowerCase().includes("ananta") && /\bemi\b/i.test(String(sourceName ?? ""));
+
+async function anantaEmiTerms(db: DB): Promise<string | null> {
+  try {
+    const { data: proj } = await db.schema("rk").from("projects").select("id").eq("code", "ANANTA").eq("archived", false);
+    const ids = (proj || []).map((p: any) => p.id);
+    if (!ids.length) return null;
+    const [{ data: offers }, { data: notes }] = await Promise.all([
+      db.schema("rk").from("offers").select("title, details, archived").in("project_id", ids).eq("archived", false),
+      db.schema("rk").from("sales_notes").select("title, body, archived").in("project_id", ids).eq("archived", false),
+    ]);
+    const lines = [
+      ...(offers || []).filter((o: any) => /\bemi\b/i.test(`${o.title} ${o.details ?? ""}`))
+        .map((o: any) => `- ${o.title}${o.details ? ": " + o.details : ""}`),
+      ...(notes || []).filter((n: any) => /\bemi\b/i.test(`${n.title ?? ""} ${n.body}`))
+        .map((n: any) => `- ${n.title ? n.title + ": " : ""}${n.body}`),
+    ];
+    return lines.length ? lines.join("\n") : null;
+  } catch { return null; }
+}
+
+const EMI_OFFER_PROMPT = (terms: string | null) => `You review one sales call of Jain Group (real estate, Kolkata).
+This lead enquired through the Dream Ananta EMI OFFER advertisement, and this is the first call in which
+the Agent actually reached the customer. Judge ONLY whether the Agent pitched the Dream Ananta EMI offer,
+and pitched it correctly. Dream Ananta is Phase 2 of Dream Gurukul, so an agent who calls it "Gurukul"
+or "Gurukul Phase 2" while pitching the offer still counts. Pitching other projects as well is fine.
+${terms
+  ? `APPROVED EMI OFFER TERMS (from the JainE Reckoner - the source of truth):\n${terms}\nAny EMI amount, tenure, bank or condition the Agent states must agree with these terms.`
+  : `The offer's exact terms are not given to you, so do NOT treat any specific EMI amount, tenure or
+condition the Agent quotes as verified or as a failure: judge the pitch, not the number.`}
+Reply with JSON only:
+{ "status": "Pass" | "Partial" | "Fail", "evidence": "<short quote from the transcript, or empty>", "notes": "<one or two sentences>" }
+- Pass: the Agent clearly told the customer about the EMI offer on Dream Ananta, in a way the customer
+  could follow${terms ? ", and everything said about it agrees with the approved terms" : ""}.
+- Partial: the EMI offer was only mentioned in passing, or vaguely, or the customer was left unsure
+  what it is${terms ? ", or one detail was off while the offer itself was right" : ""}.
+- Fail: the EMI offer was never mentioned, or it was misrepresented (for example presented as running
+  on another project, or promised on terms ${terms ? "that contradict the approved ones" : "that are plainly not an EMI offer"}).
+Base the status only on what the transcript shows was said. Do not give credit for anything not said.`;
+
+/* Returns what was stored, or null when the call is outside the audience or has no transcript yet.
+   Throws only on a judge failure, which leaves the columns null so the `emi_offer` action can redo it. */
+async function emiOfferCheck(db: DB, followUpId: number, openaiKey: string, qaModel: string) {
+  const { data: fu } = await db.schema("acc").from("crm_followups")
+    .select("follow_up_id, lead_id, business_unit_name, communication_time, call_start_text, recording_url")
+    .eq("follow_up_id", followUpId).maybeSingle();
+  if (!fu) return null;
+  const { data: lead } = await db.schema("acc").from("crm_leads")
+    .select("business_unit_name, source_id:raw->>source_id, source_name:raw->>source_name")
+    .eq("lead_id", fu.lead_id).maybeSingle();
+  const bu = fu.business_unit_name ?? (lead as any)?.business_unit_name;
+  const sourceId = String((lead as any)?.source_id ?? "").trim() || null;
+  const sourceName = (lead as any)?.source_name ?? null;
+  if (!isAnantaEmiLead(bu, sourceName)) return null;
+
+  const when = fu.communication_time || fu.call_start_text;
+  const { data: earlier } = await db.schema("acc").from("crm_followups")
+    .select("follow_up_id, recording_url, communication_time, call_start_text")
+    .eq("lead_id", fu.lead_id).neq("follow_up_id", followUpId).not("recording_url", "is", null);
+  const earlierUrls = (earlier || []).filter((e: any) => {
+    const t = e.communication_time || e.call_start_text;
+    return t && when && new Date(t).getTime() < new Date(when).getTime();
+  }).map((e: any) => e.recording_url);
+  let connectedBefore = false;
+  if (earlierUrls.length) {
+    const { count } = await db.schema("acc").from("call_transcripts")
+      .select("id", { count: "exact", head: true }).in("recording_url", earlierUrls).eq("status", "completed");
+    connectedBefore = (count ?? 0) > 0;
+  }
+
+  let check: Record<string, unknown>;
+  if (connectedBefore) {
+    check = { status: "Not Applicable", notes: "Not the first connected call for this lead - the EMI offer pitch is only checked on that one.",
+              source_id: sourceId, source_name: sourceName };
+  } else {
+    const { data: tr } = await db.schema("acc").from("call_transcripts")
+      .select("status, transcript_text").eq("recording_url", fu.recording_url).maybeSingle();
+    if (!tr || tr.status !== "completed" || !tr.transcript_text) return null;
+    if (!openaiKey) throw new Error("CHATGPT_API_KEY is not set");
+    const terms = await anantaEmiTerms(db);
+    const raw = await callOpenAiQa(openaiKey, qaModel, EMI_OFFER_PROMPT(terms),
+      `Lead: ${fu.lead_id} - project Ananta - source "${sourceName ?? "EMI"}"\n\nTRANSCRIPT:\n${tr.transcript_text}`);
+    const p = parseModelJson(raw);
+    const s = String(p?.status || "").trim().toLowerCase();
+    const label = s === "pass" ? "Pass" : s === "partial" ? "Partial" : s === "fail" ? "Fail" : null;
+    if (!label) throw new Error("the EMI-offer judge returned no Pass/Partial/Fail");
+    check = { status: label, evidence: p?.evidence ? String(p.evidence).slice(0, 500) : "",
+              notes: p?.notes ? String(p.notes).slice(0, 600) : "", first_connected_call: true,
+              terms_from_reckoner: !!terms, source_id: sourceId, source_name: sourceName, model: qaModel };
+  }
+  const { error } = await db.schema("acc").from("followup_qa")
+    .update({ emi_offer_check: check, emi_offer_status: check.status, updated_at: nowIso() })
+    .eq("follow_up_id", followUpId);
+  if (error) throw new Error("could not save the EMI-offer check: " + error.message);
+  return check;
+}
+
 /* ------------------------------------------------- DREAM WORLD CITY SPOT-BOOKING OFFER CHECK
    Dream World City only. A call is judged when it was made by a LEVEL 1 pre-sales caller AND the
    CRM status of that follow-up is Qualified (whatever the status was before): on that recording the
@@ -1308,6 +1415,10 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
   let spotBooking: unknown = null;
   try { spotBooking = (await spotBookingCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
   catch (e) { spotBooking = "error: " + String((e as any)?.message || e).slice(0, 200); }
+  // Ananta EMI-ad leads only; a failure here is left for the `emi_offer` action to redo.
+  let emiOffer: unknown = null;
+  try { emiOffer = (await emiOfferCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
+  catch (e) { emiOffer = "error: " + String((e as any)?.message || e).slice(0, 200); }
 
   await finish();
   return { follow_up_id: item.follow_up_id, phase: "qa", status: "completed", qa_id: saved.id,
@@ -1318,7 +1429,8 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
            model_assessed_status: modelStatus, qualification_ratcheted: derived.ratcheted,
            status_match: derived.status_match, mismatch_type: derived.mismatch_type,
            ...(launchOffer ? { launch_offer: launchOffer } : {}),
-           ...(spotBooking ? { spot_booking: spotBooking } : {}) };
+           ...(spotBooking ? { spot_booking: spotBooking } : {}),
+           ...(emiOffer ? { emi_offer: emiOffer } : {}) };
 }
 
 async function promoteRetries(db: DB) {
@@ -1697,6 +1809,37 @@ Deno.serve(async (req: Request) => {
       const results: any[] = [];
       for (const id of ids) {
         try { const c: any = await launchOfferCheck(db, id, OPENAI_KEY, qaModel);
+              results.push({ follow_up_id: id, status: c?.status ?? "out_of_scope" }); }
+        catch (e) { results.push({ follow_up_id: id, status: "error", error: String((e as any)?.message || e).slice(0, 300) }); }
+      }
+      return j({ ok: true, action, checked: results.length, results });
+    }
+
+    if (action === "emi_offer") {
+      /* Backfill / redo of the Ananta EMI-offer check on calls that already have a QA result. Optional
+         follow_up_id for one call; otherwise every Ananta call still missing a verdict (force: true
+         re-judges ones already done) - calls not from an EMI source come back out_of_scope. */
+      if (!OPENAI_KEY) return j({ error: "CHATGPT_API_KEY is not set in Edge Function Secrets" }, 500);
+      const one = Number(body.follow_up_id || 0);
+      let ids: number[] = [];
+      if (one) ids = [one];
+      else {
+        const { data: leads, error: lErr } = await db.schema("acc").from("crm_leads")
+          .select("lead_id, source_name:raw->>source_name").ilike("business_unit_name", "%ananta%");
+        if (lErr) return j({ error: lErr.message }, 500);
+        const emiLeads = (leads || []).filter((l: any) => /\bemi\b/i.test(String(l.source_name ?? ""))).map((l: any) => Number(l.lead_id));
+        if (emiLeads.length) {
+          let q = db.schema("acc").from("followup_qa").select("follow_up_id").in("lead_id", emiLeads);
+          if (!body.force) q = q.is("emi_offer_status", null);
+          const { data: rows, error: qErr } = await q.order("call_date", { ascending: true })
+            .limit(Math.min(Number(body.limit) || 200, 500));
+          if (qErr) return j({ error: qErr.message }, 500);
+          ids = (rows || []).map((r: any) => Number(r.follow_up_id));
+        }
+      }
+      const results: any[] = [];
+      for (const id of ids) {
+        try { const c: any = await emiOfferCheck(db, id, OPENAI_KEY, qaModel);
               results.push({ follow_up_id: id, status: c?.status ?? "out_of_scope" }); }
         catch (e) { results.push({ follow_up_id: id, status: "error", error: String((e as any)?.message || e).slice(0, 300) }); }
       }

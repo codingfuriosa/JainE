@@ -117,6 +117,17 @@ function trcQaTableHtml(r,m){
     topics.push({topic:'Launch offer status',status:status,score:null,
       why:join([lo.notes||fallback,lo.evidence?'"'+lo.evidence+'"':null])});
   }
+  /* Ananta EMI-ad leads ONLY ("EMI Video" / "EMI Image" sources): on the lead's first connected call,
+     did the agent pitch the EMI offer correctly (crm-snapshot-qa emiOfferCheck)? Every other lead never
+     shows this point. */
+  if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1&&trIsAnantaEmiSource(r.lead_source_name)){
+    const emi=r.emi_offer_check||{};
+    const status=r.emi_offer_status||'Not checked yet';
+    const fallback=r.emi_offer_status?null
+      :'This lead came in on "'+r.lead_source_name+'"; the EMI offer check has not run on this call yet.';
+    topics.push({topic:'Ananta EMI offer pitched correctly',status:status,score:null,
+      why:join([emi.notes||fallback,emi.evidence?'"'+emi.evidence+'"':null])});
+  }
   /* Dream World City ONLY: on a Level 1 pre-sales caller's call where the lead is Qualified, was the
      spot-booking offer pitched (crm-snapshot-qa spotBookingCheck)? Every DWC call carries the point;
      every other call is Not Applicable. Other projects never show it. */
@@ -1246,6 +1257,8 @@ function trCompGridHtml(leads){
 const TR_LAUNCH_SOURCE_ID=20741; // Ananta "Launch Offer - Image" (fallback when the CRM sends no source name)
 // A Launch Offer lead = any source whose NAME contains "launch offer" (e.g. 20741 and 20774 "Launch Offer - Image").
 function trIsLaunchSource(id,name){return /launch\s*offer/i.test(String(name||''))||Number(id)===TR_LAUNCH_SOURCE_ID;}
+// An Ananta EMI lead = a source whose NAME has the word EMI ("EMI Video", "EMI Image"); the caller also checks the project is Ananta.
+function trIsAnantaEmiSource(name){return /\bemi\b/i.test(String(name||''));}
 function trLeadSourceFill(row){
   if(!row||!row.id)return;
   Promise.resolve(sb.schema('acc').from('transcriptions')
