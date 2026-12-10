@@ -39217,6 +39217,7 @@ window.trcSetRange=async function(f,t){
      with, is what keeps that door closed now that the button for it is gone. */
   if(!f&&!t){const y=traYesterday();f=y;t=y;}
   TRC_F.from=f||null;TRC_F.to=t||null;
+  trcSyncLast7Btn();
   if($('trcDash'))return trcDashLoad(false);
   trcShowLoading();
   await trcFetchBoth();await trcEnsureFilterData();trcRender(true);
@@ -39600,7 +39601,7 @@ function trcRender(full,keepPage){
   const k=$('trcKpis');if(k)k.innerHTML=trcKpiHtml(scope,trcApply(all,true,true));
   if(full!==false){
     const f=$('trcFilters');if(f)f.innerHTML=trcFilterBar(all);
-    const d=$('trcDates');if(d)d.innerHTML=trcDateBar();
+    const d=$('trcDates');if(d)d.innerHTML=trcDateBar();trcSyncLast7Btn();
   }
   const cg=$('trcCols');if(cg)cg.innerHTML=trcColsHtml();
   const h=$('trcHead');if(h)h.innerHTML=trcHeadHtml();
@@ -39816,20 +39817,34 @@ function trcAfterListRender(){
    count and the date row: trcRender repaints #trcCount/#trcDates, and must never write list text into
    the Dashboard's header if a background job happens to call it while the Dashboard is on screen.
    "Last 7 days" replaced the Daily breakdown button (by request, 2026-12-09): the seven finished days
-   up to yesterday, the same window the breakdown table used to open on. */
+   up to yesterday, the same window the breakdown table used to open on. Since 2026-12-10 it is a
+   TOGGLE: blue (btn-primary) while the range is exactly those seven days, and a second click goes back
+   to the default range (Previous day). Its state is read from TRC_F itself, so it is right after a
+   reload or a range typed into From/To as well. */
 function trcHeadCardHtml(dash){
   return '<div class="card card-pad" style="margin:14px 0 0"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">'
       +'<div class="sec-title" style="margin:0"><i class="fa-solid fa-calendar-days" style="color:#0d9488"></i> Leads and their calls</div>'
       +'<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">'
         +'<div id="'+(dash?'trcDashCount':'trcCount')+'" style="font-size:12.5px;color:var(--slate)"></div>'
         +'<button class="btn btn-sm" onclick="trcRefresh()"><i class="fa-solid fa-rotate"></i> Refresh</button>'
-        +'<button class="btn btn-sm" onclick="trcLast7()" title="The last seven finished days, up to yesterday"><i class="fa-solid fa-calendar-week"></i> Last 7 days</button>'
+        +'<button class="btn btn-sm trcLast7Btn'+(trcIsLast7()?' btn-primary':'')+'" onclick="trcLast7()" aria-pressed="'+(trcIsLast7()?'true':'false')+'" title="The last seven finished days, up to yesterday. Click again to go back to the default range"><i class="fa-solid fa-calendar-week"></i> Last 7 days</button>'
       +'</div></div>'
       +'<div id="'+(dash?'trcDashDates':'trcDates')+'" style="margin-top:12px">'+trcDateBar()+'</div></div>';
 }
+function trcIsLast7(){
+  const y=traYesterday();
+  return TRC_F.from===trcAddDays(y,-6)&&TRC_F.to===y;
+}
+function trcSyncLast7Btn(){
+  const on=trcIsLast7();
+  document.querySelectorAll('.trcLast7Btn').forEach(function(b){
+    b.classList.toggle('btn-primary',on);b.setAttribute('aria-pressed',on?'true':'false');
+  });
+}
 window.trcLast7=function(){
   const y=traYesterday();
-  return trcSetRange(trcAddDays(y,-6),y);
+  // Second click on an active Last 7 days: back to the default range (Previous day).
+  return trcIsLast7()?trcSetRange(y,y):trcSetRange(trcAddDays(y,-6),y);
 };
 
 /* Every filter that needs more than the light crm_followups fetch carries, fetched before a render
@@ -39924,7 +39939,7 @@ async function trcDashLoad(force){
   const host=$('trcDash');if(!host)return;
   host.innerHTML=trcSkeletonKpis();
   const c=$('trcDashCount');if(c)c.textContent='';
-  const d=$('trcDashDates');if(d)d.innerHTML=trcDateBar();
+  const d=$('trcDashDates');if(d)d.innerHTML=trcDateBar();trcSyncLast7Btn();
   try{
     if(force)await Promise.all([trcFetch(true),trcKpiFastFetch(true)]);
     else await trcFetchBoth();
