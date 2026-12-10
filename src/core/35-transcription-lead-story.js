@@ -119,10 +119,13 @@ function trcQaTableHtml(r,m){
       why:join([(chk&&chk.notes)||fallback,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
   };
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1){
-    if(trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
+    /* Ananta launch offer row switched off (10 Dec 2026, by request) - the check is no longer judged.
+       To bring it back, remove the "false&&" guard below.
+    */
+    if(false&&trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
       offerRow('Ananta launch offer pitched (Level 1)','launch offer',r.launch_offer_status,r.launch_offer_check,
         'Launch Offer lead ("'+(r.lead_source_name||'Launch Offer')+'") on a Level 1 call - the launch offer check has not run on this call yet.');
-    }else{
+    }else if(false){
       const lo=r.launch_offer_check||{};
       topics.push({topic:'Ananta launch offer pitched (Level 1)',status:'Not Applicable',score:null,
         why:lo.notes||(r.lead_source_name?'This lead came in on "'+r.lead_source_name+'", not a Launch Offer source - the launch offer is only checked for Launch Offer leads.'

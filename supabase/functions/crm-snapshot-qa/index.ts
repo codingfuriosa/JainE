@@ -1298,10 +1298,15 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
 
   if (saveErr) return failQueue("could not save the QA result: " + saveErr.message);
 
+  /* ANANTA LAUNCH OFFER CHECK SWITCHED OFF (10 Dec 2026, by request: "as of now comment out all Ananta
+     launch offer code, also don't judge"). New calls are no longer judged; verdicts already stored are
+     left as they are. To bring it back, uncomment these lines and the `launch_offer` action below.
   // Ananta launch-offer leads only; a failure here is left for the `launch_offer` action to redo.
   let launchOffer: unknown = null;
   try { launchOffer = (await launchOfferCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
   catch (e) { launchOffer = "error: " + String((e as any)?.message || e).slice(0, 200); }
+  */
+  const launchOffer: unknown = null;
   // Dream World City calls only; a failure here is left for the `spot_booking` action to redo.
   let spotBooking: unknown = null;
   try { spotBooking = (await spotBookingCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
@@ -1681,6 +1686,10 @@ Deno.serve(async (req: Request) => {
       return j({ ok: !!rk, source: rk?.source ?? null, chars: rk?.text.length ?? 0, text: rk?.text ?? null });
     }
     if (action === "launch_offer") {
+      // Switched off with the launch offer check (10 Dec 2026) - see qaPhase.
+      return j({ error: "The Ananta launch offer check is switched off for now" }, 410);
+    }
+    if (action === "launch_offer_disabled") {
       /* Backfill / redo of the Ananta launch-offer check on calls that already have a QA result.
          Optional follow_up_id for one call; otherwise every in-scope call still missing a verdict
          (force: true re-judges ones already done). Never touches the main QA. */
