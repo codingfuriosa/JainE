@@ -1037,7 +1037,8 @@ function trcIsDwc(r){return /world\s*city/i.test(String((r&&r.business_unit_name
    Rule of 10 Dec 2026: every Level 1 call is in scope, whatever its CRM status; the check itself decides
    whether a proper conversation happened (Not Applicable when it did not). */
 function trcSpotBookingQualifying(r,sbr){
-  return trcNotConnectedLevel(r.personnel_email)===1;
+  // Lost calls are never checked for the offer.
+  return trcNotConnectedLevel(r.personnel_email)===1&&String(r.crm_status||'').trim().toLowerCase()!=='lost';
 }
 function trcSpotBookingPass(r){
   const v=TRC_F.spotBooking;
@@ -2503,13 +2504,10 @@ const TRC_DASH_SPECIAL=[
     note:'Did the agent ask for a personal mobile number besides the one on file',
     vals:[['Yes','Asked','#16a34a']]},
   {key:'launchOffer',label:'Ananta launch offer',icon:'fa-rocket',
-    note:'Ananta Launch Offer leads - Level 1 calls with a proper conversation',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
   {key:'spotBooking',label:'DWC spot booking',icon:'fa-bolt',
-    note:'Dream World City (every source) - Level 1 calls with a proper conversation',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
   {key:'emiOffer',label:'Ananta EMI offer',icon:'fa-indian-rupee-sign',
-    note:'Ananta EMI-ad leads - Level 1 calls with a proper conversation',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]}
 ];
 let TRC_DASH_GEN=0;

@@ -109,8 +109,10 @@ function trcQaTableHtml(r,m){
      Dream World City spot booking is for every DWC lead. */
   const offerRow=function(topic,label,status,chk,pending){
     const l1=trcNotConnectedLevel(r.personnel_email)===1;
-    const st=status||(l1?'Not checked yet':'Not Applicable');
+    const lost=String(r.crm_status||'').trim().toLowerCase()==='lost';
+    const st=status||(l1&&!lost?'Not checked yet':'Not Applicable');
     const fallback=status?null
+      :lost?'The lead is marked Lost on this call - the '+label+' is not checked for Lost leads.'
       :l1?pending
       :'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the '+label+' is only checked on Level 1 calls where a proper conversation happened.';
     topics.push({topic:topic,status:st,score:null,

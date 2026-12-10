@@ -879,7 +879,8 @@ async function callOpenAiQa(key: string, model: string, system: string, user: st
    project through - whatever the CRM status of that call is. A proper conversation in which the agent
    never brought up the offer is a FAIL: that is the fault this check exists to catch. A call that was
    not a proper conversation (busy, call back later, wrong number, cut off, a one-line reminder) is
-   Not Applicable, as is every call by a caller who is not Level 1.
+   Not Applicable, as is every call by a caller who is not Level 1, and every call on which the CRM marks
+   the lead Lost (the offer is never checked for Lost leads).
    - Ananta LAUNCH OFFER: only leads whose CRM source is a "Launch Offer" ad. Every other Ananta lead
      shows the point as Not Applicable, saying which source it came in on.
    - Ananta EMI OFFER: only leads whose CRM source is an EMI ad ("EMI Video", "EMI Image"). Every other
@@ -1028,6 +1029,11 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
       notes: sourceId
         ? `This lead came in on "${sourceName || "source " + sourceId}" (source ${sourceId}), not a Launch Offer source - the launch offer is only checked for Launch Offer leads.`
         : "The CRM sent no source for this lead, so it is not a Launch Offer lead - the launch offer is not checked." };
+  } else if (String(fu.status ?? "").trim().toLowerCase() === "lost") {
+    /* A lead closed as Lost on this call is never checked for the offer (10 Dec 2026). "Lost, then
+       Reopened" is a live lead and is still checked. */
+    check = { ...base, status: "Not Applicable",
+      notes: `The lead is marked Lost on this call - the ${label} is not checked for Lost leads.` };
   } else if (level !== 1) {
     check = { ...base, status: "Not Applicable",
       notes: `This call was made by ${level === 2 ? "a Level 2 caller" : "someone who is not a Level 1 pre-sales caller"} (${who}) - the ${label} is only checked on Level 1 calls.` };
