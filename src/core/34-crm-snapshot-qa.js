@@ -1019,7 +1019,7 @@ async function trcEnsureSpotBooking(force){
   try{
     const data=await trcReadAll(function(){
       let q=sb.schema('acc').from('followup_qa')
-        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level,sb_qual:spot_booking_check->>qualified_on_this_call')
+        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level')
         .not('spot_booking_status','is',null).order('follow_up_id',{ascending:false});
       if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
       if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
@@ -1034,12 +1034,10 @@ async function trcEnsureSpotBooking(force){
 }
 function trcIsDwc(r){return /world\s*city/i.test(String((r&&r.business_unit_name)||''));}
 /* Level 1 = every caller except Level 2 and mgr.presales - trcNotConnectedLevel, the same split.
-   A qualifying call = this call's CRM status is Qualified (whatever it was before); the check's own
-   verdict says so once it has run, the row's crm_status until then. */
+   Rule of 10 Dec 2026: every Level 1 call is in scope, whatever its CRM status; the check itself decides
+   whether a proper conversation happened (Not Applicable when it did not). */
 function trcSpotBookingQualifying(r,sbr){
-  if(trcNotConnectedLevel(r.personnel_email)!==1)return false;
-  if(sbr&&sbr.sb_qual!=null)return String(sbr.sb_qual)==='true';
-  return String(r.crm_status||'')==='Qualified';
+  return trcNotConnectedLevel(r.personnel_email)===1;
 }
 function trcSpotBookingPass(r){
   const v=TRC_F.spotBooking;
@@ -1053,9 +1051,9 @@ function trcSpotBookingPass(r){
 }
 /* ANANTA EMI OFFER FILTER (10 Dec 2026). Same pattern again: emi_offer_status lives only on
    acc.followup_qa and only Ananta EMI-ad leads ever carry one (crm-snapshot-qa emiOfferCheck), so it is
-   read in one small query over the date range and kept beside TRC_ROWS. Judged like spot booking: a
-   Level 1 caller's call where the lead is Qualified must pitch the EMI offer; every other call of an
-   EMI lead is Not Applicable. */
+   read in one small query over the date range and kept beside TRC_ROWS. Rule of 10 Dec 2026: every Level
+   1 call of an EMI lead where a proper conversation happened (any CRM status) must pitch the EMI offer;
+   other calls of an EMI lead are Not Applicable. */
 let TRC_EMI_MAP=null, TRC_EMI_RANGE=null;
 async function trcEnsureEmiOffer(force){
   const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
@@ -1063,7 +1061,7 @@ async function trcEnsureEmiOffer(force){
   try{
     const data=await trcReadAll(function(){
       let q=sb.schema('acc').from('followup_qa')
-        .select('follow_up_id,emi_offer_status,emi_qual:emi_offer_check->>qualified_on_this_call,emi_level:emi_offer_check->>level')
+        .select('follow_up_id,emi_offer_status,emi_level:emi_offer_check->>level')
         .not('emi_offer_status','is',null).order('follow_up_id',{ascending:false});
       if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
       if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
@@ -1083,8 +1081,7 @@ function trcEmiOfferPass(r){
   const er=(TRC_EMI_MAP||{})[String(r.follow_up_id)]||null;
   const st=er?String(er.emi_offer_status||''):'';
   if(v==='LEADS')return !!er;
-  const qualifying=!!er&&String(er.emi_level)==='1'&&String(er.emi_qual)==='true';
-  if(v==='L1')return qualifying;
+  if(v==='L1')return !!er&&String(er.emi_level)==='1';
   return st===v;
 }
 async function trcEnsureQaFieldsMerged(){
@@ -1959,7 +1956,7 @@ function trcFilterBar(all){
       +opt('No','Personal mobile asked: No',TRC_F.personalMobile)
       +opt('NONE','Personal mobile asked: Not yet assessed',TRC_F.personalMobile)
     +'</select>'
-    +'<select onchange="trcSet(\'launchOffer\',this.value)" style="padding:6px 8px" title="Ananta only - any choice here shows Ananta calls only. The launch-offer briefing is judged on the first connected call of a lead that came in on a Launch Offer source">'
+    +'<select onchange="trcSet(\'launchOffer\',this.value)" style="padding:6px 8px" title="Ananta only - any choice here shows Ananta calls only. Leads from a Launch Offer source: on every Level 1 call where a proper conversation happened (any status), the launch offer must be pitched">'
       +opt('all','Ananta launch offer: all',TRC_F.launchOffer)
       +opt('LEADS','Ananta: Launch Offer leads',TRC_F.launchOffer)
       +opt('OTHER','Ananta: other sources',TRC_F.launchOffer)
@@ -1969,19 +1966,19 @@ function trcFilterBar(all){
       +opt('Not Applicable','Launch offer: Not Applicable',TRC_F.launchOffer)
       +opt('NONE','Launch offer: Not yet assessed',TRC_F.launchOffer)
     +'</select>'
-    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. On a call by a Level 1 caller where the lead is Qualified, the spot-booking offer must be pitched; every other call is Not Applicable">'
+    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only (every source) - any choice here shows Dream World City calls only. On every Level 1 call where a proper conversation happened (any status), the spot-booking offer must be pitched; other calls are Not Applicable">'
       +opt('all','DWC spot booking: all',TRC_F.spotBooking)
-      +opt('L1','DWC: Level 1 Qualified calls',TRC_F.spotBooking)
+      +opt('L1','DWC: Level 1 calls',TRC_F.spotBooking)
       +opt('Pass','Spot booking: Pass',TRC_F.spotBooking)
       +opt('Partial','Spot booking: Partial',TRC_F.spotBooking)
       +opt('Fail','Spot booking: Fail',TRC_F.spotBooking)
       +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
-      +opt('NONE','Spot booking: Not yet assessed (Qualified)',TRC_F.spotBooking)
+      +opt('NONE','Spot booking: Not yet assessed (Level 1)',TRC_F.spotBooking)
     +'</select>'
-    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). On a call by a Level 1 caller where the lead is Qualified, the EMI offer must be pitched correctly; every other call is Not Applicable">'
+    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). On every Level 1 call where a proper conversation happened (any status), the EMI offer must be pitched correctly; other calls are Not Applicable">'
       +opt('all','Ananta EMI offer: all',TRC_F.emiOffer)
       +opt('LEADS','Ananta: EMI offer leads',TRC_F.emiOffer)
-      +opt('L1','EMI leads: Level 1 Qualified calls',TRC_F.emiOffer)
+      +opt('L1','EMI leads: Level 1 calls',TRC_F.emiOffer)
       +opt('Pass','EMI offer: Pass',TRC_F.emiOffer)
       +opt('Partial','EMI offer: Partial',TRC_F.emiOffer)
       +opt('Fail','EMI offer: Fail',TRC_F.emiOffer)
@@ -2506,13 +2503,13 @@ const TRC_DASH_SPECIAL=[
     note:'Did the agent ask for a personal mobile number besides the one on file',
     vals:[['Yes','Asked','#16a34a']]},
   {key:'launchOffer',label:'Ananta launch offer',icon:'fa-rocket',
-    note:'Ananta calls only - judged on the first connected call of a Launch Offer lead',
+    note:'Ananta Launch Offer leads - Level 1 calls with a proper conversation',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
   {key:'spotBooking',label:'DWC spot booking',icon:'fa-bolt',
-    note:'Dream World City only - Level 1 calls where the lead is Qualified',
+    note:'Dream World City (every source) - Level 1 calls with a proper conversation',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
   {key:'emiOffer',label:'Ananta EMI offer',icon:'fa-indian-rupee-sign',
-    note:'Ananta EMI-ad leads only - Level 1 calls where the lead is Qualified',
+    note:'Ananta EMI-ad leads - Level 1 calls with a proper conversation',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]}
 ];
 let TRC_DASH_GEN=0;

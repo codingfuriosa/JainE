@@ -102,50 +102,38 @@ function trcQaTableHtml(r,m){
                  ?'Qualified and wants to buy, but this is the FIRST call that qualifies this lead - the site visit being unsettled does not excuse it, so the CRM genuinely needs to be told.':null,
                m?m.label:null,sa.reason])}
   ].filter(Boolean);
-  /* Ananta ONLY: leads that came in on a CRM source whose name contains "Launch Offer" (20741, 20774, ...) get the launch-offer
-     briefing verdict, judged on the lead's first connected call (crm-snapshot-qa launchOfferCheck).
-     EVERY Ananta call carries this point; only a Launch Offer lead is actually judged - any other
-     source is Not Applicable, saying which source it came in on. Other projects never show it. */
+  /* OFFER PITCH POINTS (rule of 10 Dec 2026, crm-snapshot-qa offerPitchCheck). On every call by a LEVEL 1
+     pre-sales caller where a PROPER CONVERSATION happened - whatever the CRM status - the offer must be
+     pitched; a proper conversation without it is a Fail, and a call that was not a proper conversation
+     is Not Applicable. Ananta launch offer and EMI offer are source-wise (Launch Offer / EMI ad leads);
+     Dream World City spot booking is for every DWC lead. */
+  const offerRow=function(topic,label,status,chk,pending){
+    const l1=trcNotConnectedLevel(r.personnel_email)===1;
+    const st=status||(l1?'Not checked yet':'Not Applicable');
+    const fallback=status?null
+      :l1?pending
+      :'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the '+label+' is only checked on Level 1 calls where a proper conversation happened.';
+    topics.push({topic:topic,status:st,score:null,
+      why:join([(chk&&chk.notes)||fallback,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
+  };
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1){
-    const lo=r.launch_offer_check||{};
-    const fromLaunch=trIsLaunchSource(r.lead_source_id,r.lead_source_name);
-    const status=r.launch_offer_status||(fromLaunch?'Not checked yet':'Not Applicable');
-    const fallback=r.launch_offer_status?null
-      :fromLaunch?'This lead came in on "'+(r.lead_source_name||'Launch Offer - Image')+'"; the launch-offer briefing check has not run on this call yet.'
-      :(r.lead_source_name?'This lead came in on "'+r.lead_source_name+'", not a Launch Offer source - the launch-offer briefing is only checked for Launch Offer leads.'
-                          :'No CRM source recorded for this lead, so it is not a Launch Offer lead - the launch-offer briefing is not checked.');
-    topics.push({topic:'Launch offer status',status:status,score:null,
-      why:join([lo.notes||fallback,lo.evidence?'"'+lo.evidence+'"':null])});
+    if(trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
+      offerRow('Ananta launch offer pitched (Level 1)','launch offer',r.launch_offer_status,r.launch_offer_check,
+        'Launch Offer lead ("'+(r.lead_source_name||'Launch Offer')+'") on a Level 1 call - the launch offer check has not run on this call yet.');
+    }else{
+      const lo=r.launch_offer_check||{};
+      topics.push({topic:'Ananta launch offer pitched (Level 1)',status:'Not Applicable',score:null,
+        why:lo.notes||(r.lead_source_name?'This lead came in on "'+r.lead_source_name+'", not a Launch Offer source - the launch offer is only checked for Launch Offer leads.'
+                                         :'No CRM source recorded for this lead, so it is not a Launch Offer lead - the launch offer is not checked.')});
+    }
+    if(trIsAnantaEmiSource(r.lead_source_name)){
+      offerRow('Ananta EMI offer pitched (Level 1)','EMI offer',r.emi_offer_status,r.emi_offer_check,
+        'EMI lead ("'+r.lead_source_name+'") on a Level 1 call - the EMI offer check has not run on this call yet.');
+    }
   }
-  /* Ananta EMI-ad leads ONLY ("EMI Video" / "EMI Image" sources): on a Level 1 pre-sales caller's call
-     where the lead is Qualified, did the agent pitch the EMI offer correctly (crm-snapshot-qa
-     emiOfferCheck)? Every other call of an EMI lead is Not Applicable; other leads never show it. */
-  if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1&&trIsAnantaEmiSource(r.lead_source_name)){
-    const emi=r.emi_offer_check||{};
-    const l1=trcNotConnectedLevel(r.personnel_email)===1;
-    const qual=l1&&String(r.crm_status||'')==='Qualified';
-    const status=r.emi_offer_status||(qual?'Not checked yet':'Not Applicable');
-    const fallback=r.emi_offer_status?null
-      :qual?'Level 1 call where this EMI lead is Qualified - the EMI offer check has not run on this call yet.'
-      :!l1?'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the EMI offer is only checked on Level 1 calls where the lead is Qualified.'
-      :'The CRM status on this call is '+(r.crm_status||'not recorded')+', not Qualified - the EMI offer is only checked on Level 1 calls where the lead is Qualified.';
-    topics.push({topic:'Ananta EMI offer on Qualified call (Level 1)',status:status,score:null,
-      why:join([emi.notes||fallback,emi.evidence?'"'+emi.evidence+'"':null])});
-  }
-  /* Dream World City ONLY: on a Level 1 pre-sales caller's call where the lead is Qualified, was the
-     spot-booking offer pitched (crm-snapshot-qa spotBookingCheck)? Every DWC call carries the point;
-     every other call is Not Applicable. Other projects never show it. */
   if(/world\s*city/i.test(String(r.business_unit_name||''))){
-    const sbk=r.spot_booking_check||{};
-    const l1=trcNotConnectedLevel(r.personnel_email)===1;
-    const qual=l1&&String(r.crm_status||'')==='Qualified';
-    const status=r.spot_booking_status||(qual?'Not checked yet':'Not Applicable');
-    const fallback=r.spot_booking_status?null
-      :qual?'Level 1 call where the lead is Qualified - the spot-booking offer check has not run on this call yet.'
-      :!l1?'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the spot-booking offer is only checked on Level 1 calls where the lead is Qualified.'
-      :'The CRM status on this call is '+(r.crm_status||'not recorded')+', not Qualified - the spot-booking offer is only checked on Level 1 calls where the lead is Qualified.';
-    topics.push({topic:'Spot booking offer on Qualified call (Level 1)',status:status,score:null,
-      why:join([sbk.notes||fallback,sbk.evidence?'"'+sbk.evidence+'"':null])});
+    offerRow('DWC spot booking offer pitched (Level 1)','spot-booking offer',r.spot_booking_status,r.spot_booking_check,
+      'Level 1 call - the spot-booking offer check has not run on this call yet.');
   }
   if(Array.isArray(r.agent_qa)){
     r.agent_qa.forEach(function(a){
