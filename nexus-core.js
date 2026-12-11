@@ -38382,7 +38382,7 @@ async function trcEnsureSpotBooking(force){
   try{
     const data=await trcReadAll(function(){
       let q=sb.schema('acc').from('followup_qa')
-        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level,sb_source_name:spot_booking_check->>source_name')
+        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level')
         .not('spot_booking_status','is',null).order('follow_up_id',{ascending:false});
       if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
       if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
@@ -38398,16 +38398,12 @@ async function trcEnsureSpotBooking(force){
 function trcIsDwc(r){return /world\s*city/i.test(String((r&&r.business_unit_name)||''));}
 /* Level 1 = every caller except Level 2 and mgr.presales - trcNotConnectedLevel, the same split.
    Rule of 10 Dec 2026: every Level 1 call is in scope, whatever its CRM status; the check itself decides
-   whether a proper conversation happened (Not Applicable when it did not). Rule of 11 Dec 2026: only
-   leads from a spot-booking / Free Car Parking source, and the check marks the call Not Applicable unless
-   location + budget matched or a site visit was agreed. */
+   whether a proper conversation happened (Not Applicable when it did not). Rule of 11 Dec 2026: every
+   DWC lead, whatever its source; the check marks the call Not Applicable unless the budget was discussed
+   or the customer went straight to a site visit, or when the offer was already pitched on an earlier call. */
 function trcSpotBookingQualifying(r,sbr){
   // Lost calls are never checked for the offer.
-  // The list rows carry no lead source; a call already checked carries it in spot_booking_check. A call
-  // not checked yet stays in (its source is only known once the check has run).
-  const src=sbr?sbr.sb_source_name:r.lead_source_name;
-  return (src==null||trIsSpotBookingSource(src))
-    &&trcNotConnectedLevel(r.personnel_email)===1&&String(r.crm_status||'').trim().toLowerCase()!=='lost';
+  return trcNotConnectedLevel(r.personnel_email)===1&&String(r.crm_status||'').trim().toLowerCase()!=='lost';
 }
 function trcSpotBookingPass(r){
   const v=TRC_F.spotBooking;
@@ -39337,16 +39333,16 @@ function trcFilterBar(all){
       +opt('Not Applicable','Launch offer: Not Applicable',TRC_F.launchOffer)
       +opt('NONE','Launch offer: Not yet assessed',TRC_F.launchOffer)
     +'</select>'
-    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. Leads from a spot-booking / Free Car Parking source: on every Level 1 call where a proper conversation happened and location + budget matched or a site visit was agreed, the spot-booking offer must be pitched; other calls are Not Applicable">'
+    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only (every source) - any choice here shows Dream World City calls only. On every Level 1 call where the budget was discussed or the customer went straight to a site visit, the spot-booking offer must be pitched (never before the budget), unless it was already pitched on an earlier call; other calls are Not Applicable">'
       +opt('all','DWC spot booking: all',TRC_F.spotBooking)
-      +opt('L1','DWC: spot-booking leads, Level 1 calls',TRC_F.spotBooking)
+      +opt('L1','DWC: Level 1 calls',TRC_F.spotBooking)
       +opt('Pass','Spot booking: Pass',TRC_F.spotBooking)
       +opt('Partial','Spot booking: Partial',TRC_F.spotBooking)
       +opt('Fail','Spot booking: Fail',TRC_F.spotBooking)
       +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
       +opt('NONE','Spot booking: Not yet assessed (Level 1)',TRC_F.spotBooking)
     +'</select>'
-    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). On every Level 1 call where a proper conversation happened (any status), the EMI offer must be pitched correctly; other calls are Not Applicable">'
+    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). On every Level 1 call where the budget was discussed or the customer went straight to a site visit, the EMI offer must be pitched correctly (never before the budget), unless it was already pitched on an earlier call; other calls are Not Applicable">'
       +opt('all','Ananta EMI offer: all',TRC_F.emiOffer)
       +opt('LEADS','Ananta: EMI offer leads',TRC_F.emiOffer)
       +opt('L1','EMI leads: Level 1 calls',TRC_F.emiOffer)
@@ -40113,10 +40109,11 @@ function trcQaTableHtml(r,m){
   /* OFFER PITCH POINTS (rule of 10 Dec 2026, crm-snapshot-qa offerPitchCheck). On every call by a LEVEL 1
      pre-sales caller where a PROPER CONVERSATION happened - whatever the CRM status - the offer must be
      pitched; a proper conversation without it is a Fail, and a call that was not a proper conversation
-     is Not Applicable. All three are source-wise: Ananta Launch Offer ads, Ananta EMI ads, and Dream
-     World City spot-booking / Free Car Parking ads. Rule of 11 Dec 2026: the launch offer and the spot
-     booking offer are owed only when location + budget both match or the customer agrees to a site
-     visit on that call - otherwise the check stores Not Applicable. */
+     is Not Applicable. Ananta launch offer and EMI offer are source-wise (Launch Offer / EMI ad leads);
+     Dream World City spot booking is for every DWC lead. Rule of 11 Dec 2026: the launch offer is owed
+     when location + budget both match or a site visit is agreed; the EMI and spot-booking offers once the
+     budget is discussed or the customer goes straight to a site visit, and not again once pitched on an
+     earlier call - otherwise the check stores Not Applicable. */
   const offerRow=function(topic,label,status,chk,pending){
     const l1=trcNotConnectedLevel(r.personnel_email)===1;
     const lost=String(r.crm_status||'').trim().toLowerCase()==='lost';
@@ -40126,8 +40123,12 @@ function trcQaTableHtml(r,m){
       :l1?pending
       :'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the '+label+' is only checked on Level 1 calls where a proper conversation happened.';
     // Launch offer / spot booking (rule of 11 Dec 2026): say what decided whether the offer was due.
+    const yn=function(v){return v?'Yes':'No';};
     const due=chk&&chk.offer_due!=null
-      ?'Location + budget both match: '+(chk.location_budget_match?'Yes':'No')+'; site visit agreed: '+(chk.site_visit_agreed?'Yes':'No')+'.'
+      ?(chk.budget_discussed!=null
+        ?'Budget discussed: '+yn(chk.budget_discussed)+'; direct site visit: '+yn(chk.site_visit_agreed)
+          +'; all key points covered: '+yn(chk.all_points_covered)+'; already told on an earlier call: '+yn(chk.already_told_before)+'.'
+        :'Location + budget both match: '+yn(chk.location_budget_match)+'; site visit agreed: '+yn(chk.site_visit_agreed)+'.')
       :null;
     topics.push({topic:topic,status:st,score:null,
       why:join([(chk&&chk.notes)||fallback,due,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
@@ -40149,15 +40150,9 @@ function trcQaTableHtml(r,m){
     }
   }
   if(/world\s*city/i.test(String(r.business_unit_name||''))){
-    if(trIsSpotBookingSource(r.lead_source_name)){
-      offerRow('DWC spot booking offer pitched (Level 1)','spot-booking offer',r.spot_booking_status,r.spot_booking_check,
-        'Spot-booking lead ("'+r.lead_source_name+'") on a Level 1 call - the spot-booking offer check has not run on this call yet.');
-    }else{
-      const sbc=r.spot_booking_check||{};
-      topics.push({topic:'DWC spot booking offer pitched (Level 1)',status:'Not Applicable',score:null,
-        why:sbc.notes||(r.lead_source_name?'This lead came in on "'+r.lead_source_name+'", not a spot-booking / Free Car Parking source - the spot-booking offer is only checked for those leads.'
-                                          :'No CRM source recorded for this lead, so it is not a spot-booking lead - the spot-booking offer is not checked.')});
-    }
+    // Every Dream World City lead, whatever its source (11 Dec 2026).
+    offerRow('DWC spot booking offer pitched (Level 1)','spot-booking offer',r.spot_booking_status,r.spot_booking_check,
+      'Level 1 call - the spot-booking offer check has not run on this call yet.');
   }
   if(Array.isArray(r.agent_qa)){
     r.agent_qa.forEach(function(a){
@@ -41273,9 +41268,6 @@ function trCompGridHtml(leads){
 const TR_LAUNCH_SOURCE_ID=20741; // Ananta "Launch Offer - Image" (fallback when the CRM sends no source name)
 // A Launch Offer lead = any source whose NAME contains "launch offer" (e.g. 20741 and 20774 "Launch Offer - Image").
 function trIsLaunchSource(id,name){return /launch\s*offer/i.test(String(name||''))||Number(id)===TR_LAUNCH_SOURCE_ID;}
-// A DWC spot-booking lead = a source named for spot booking or Free Car Parking (keep in step with
-// isSpotBookingSource in supabase/functions/crm-snapshot-qa/index.ts).
-function trIsSpotBookingSource(name){return /spot\s*booking|free\s*(?:car\s*)?parking/i.test(String(name||''));}
 // An Ananta EMI lead = a source whose NAME has the word EMI ("EMI Video", "EMI Image"); the caller also checks the project is Ananta.
 function trIsAnantaEmiSource(name){return /\bemi\b/i.test(String(name||''));}
 function trLeadSourceFill(row){

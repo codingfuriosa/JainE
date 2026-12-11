@@ -883,14 +883,20 @@ async function callOpenAiQa(key: string, model: string, system: string, user: st
    the lead Lost (the offer is never checked for Lost leads).
    - Ananta LAUNCH OFFER: only leads whose CRM source is a "Launch Offer" ad. Every other Ananta lead
      shows the point as Not Applicable, saying which source it came in on.
-   - Ananta EMI OFFER: only leads whose CRM source is an EMI ad ("EMI Video", "EMI Image"). Every other
-     lead is left untouched (null) - the point exists only for EMI leads.
-   - Dream World City SPOT BOOKING OFFER: only leads whose CRM source is a spot-booking / Free Car
-     Parking ad (11 Dec 2026). Every other DWC lead shows the point as Not Applicable, with its source.
-   RULE OF 11 DEC 2026 (launch offer and spot booking only): even for a lead from the right source, the
-   offer is due only when, on that call, the customer's preferred LOCATION and BUDGET both match the
-   project, OR the customer directly agrees to a SITE VISIT. When neither happened the call is Not
-   Applicable - the offer is not owed yet. The EMI offer keeps the plain proper-conversation rule.
+   - Ananta EMI OFFER: only Ananta leads whose CRM source has "EMI" in its name ("EMI Video", "EMI
+     Image"). Every other lead is left untouched (null) - the point exists only for EMI leads.
+   - Dream World City SPOT BOOKING OFFER: every Dream World City lead, whatever its source (11 Dec 2026).
+   WHEN THE OFFER IS DUE (11 Dec 2026):
+   - Launch offer: the customer's preferred LOCATION and BUDGET both match the project, OR the customer
+     directly agrees to a SITE VISIT.
+   - EMI offer and spot booking: (1) the BUDGET has been properly discussed on the call - the offer is
+     never pitched before the budget (an offer pitched before the budget is at best Partial); OR (2) the
+     customer wants to go straight to a SITE VISIT without the other details - the offer must still be
+     told. (3) If the offer was already pitched to this lead on an earlier call (an earlier call's verdict
+     is Pass/Partial, or the customer says they were told already), it may be skipped: Not Applicable.
+     (4) A conversation that covered every key point (location, budget, size, possession) must have
+     pitched the offer - if not, Fail.
+   When the offer is not due, the call is Not Applicable.
    Level 1 = anyone on acc.crm_presales_personnel except the Level 2 callers and mgr.presales (keep
    OFFER_LEVEL2_EMAILS in step with TRC_LEVEL2_EMAILS in src/core/35-transcription-lead-story.js).
    Each runs after the main QA is saved, so it can never fail or change the main assessment. */
@@ -906,11 +912,6 @@ const isAnanta = (bu: unknown) => String(bu ?? "").toLowerCase().includes("anant
 const isAnantaEmiLead = (businessUnit: unknown, sourceName: unknown) =>
   isAnanta(businessUnit) && /\bemi\b/i.test(String(sourceName ?? ""));
 const isDwc = (bu: unknown) => /world\s*city/i.test(String(bu ?? ""));
-/* A DWC spot-booking lead = any CRM source whose NAME is a spot-booking or Free Car Parking ad
-   ("Video - Miraz Free Car Parking Short - Revised", "Image - Free Car Parking - v2 - July'26",
-   "Miraz Bare Flat Video – EMI + Free Parking", ...) - free car parking is the spot-booking benefit. */
-const isSpotBookingSource = (sourceName: unknown) =>
-  /spot\s*booking|free\s*(?:car\s*)?parking/i.test(String(sourceName ?? ""));
 
 async function callerLevel(db: DB, personnelEmail: unknown): Promise<number> {
   const email = String(personnelEmail ?? "").trim().toLowerCase();
@@ -948,8 +949,9 @@ const OFFER_LABEL: Record<OfferKind, string> = {
 };
 
 function offerPrompt(kind: OfferKind, emiTerms: string | null): string {
-  // Launch offer and spot booking are owed only once location + budget match or a site visit is agreed.
-  const gated = kind !== "emi";
+  // Every offer has a "due" step: launch = location + budget match or site visit; EMI / spot = budget
+  // discussed or a direct site visit, and not already pitched on an earlier call.
+  const budgetRule = kind !== "launch";
   const project = kind === "spot" ? "Dream World City" : "Dream Ananta";
   const what = kind === "launch"
     ? `THE OFFER: a LAUNCH OFFER is running on Dream Ananta, on a limited number of units. This lead enquired
@@ -973,8 +975,7 @@ condition the agent quotes as verified or as a failure: judge the pitch, not the
     : `THE OFFER: the Dream World City SPOT BOOKING OFFER (ready to move, Pailan / Joka) - a customer who books
 on the spot (for example on the day of the site visit) gets an extra benefit (free open car parking),
 and the offer is time-limited. It does NOT apply to 1BHK flats. Do NOT treat a specific figure the
-agent quotes as verified or as a failure: judge the pitch, not the number. This lead enquired through a Dream World City spot-booking /
-free car parking advertisement.
+agent quotes as verified or as a failure: judge the pitch, not the number.
 - Pass: the agent clearly told the customer that booking on the spot / at the site visit gets the
   benefit (free parking or similar wording).
 - Partial: only hinted at ("there is an offer" with no explanation, or no link to booking on the
@@ -982,7 +983,7 @@ free car parking advertisement.
 - Fail: never mentioned, or misrepresented (offered on a 1BHK, or presented as a permanent benefit).
 - The ONE extra Not Applicable: the customer wants a 1BHK and nothing else, where the offer does not apply.`;
   return `You review one sales call of Jain Group (real estate, Kolkata). The agent is a LEVEL 1 pre-sales caller.
-Company rule: on every call where a PROPER CONVERSATION happens${gated ? " and the offer is due (STEP 2)" : ""}, a Level 1 agent MUST pitch the offer
+Company rule: on every call where a PROPER CONVERSATION happens and the offer is due (STEP 2), a Level 1 agent MUST pitch the offer
 below - whatever the outcome of the call or its CRM status.
 
 STEP 1 - WAS THIS A PROPER CONVERSATION? true when the agent reached the customer and actually talked
@@ -991,7 +992,25 @@ project's details (configuration, price, location, possession, amenities, a site
 was not: wrong number, customer busy / driving / "call me later", call cut off, the customer refused to
 talk, or only a one-line exchange (a quick reminder, a missed-call callback with no discussion). Decide
 this on its own, before looking at the offer.
-${gated ? `
+${budgetRule ? `
+STEP 2 - ONLY IF IT WAS A PROPER CONVERSATION: WAS THE OFFER DUE ON THIS CALL?
+  (a) budget_discussed: the customer's BUDGET was properly discussed on this call - the customer gave
+      a budget, or the agent asked and got a clear answer, or the price was discussed against what the
+      customer can spend. Only mentioning a price list with no word from the customer is not enough.
+      The company rule: an offer is NEVER pitched before the budget has been discussed.
+  (b) site_visit_agreed: the customer wants to go directly to a SITE VISIT (agreed to visit, fixed a
+      day or time, "I will come and see"), even if other details were not discussed. Then the offer
+      must still be told to them.
+  (c) all_points_covered: the conversation covered all the key points - location, budget, preferred
+      size (square feet / configuration) and possession timeline. When true, the offer was certainly due.
+  (d) already_told_before: the transcript shows the customer was ALREADY told about this offer on an
+      earlier call ("you told me about the offer last time", the agent says "as I told you, the offer...").
+      Then it may be skipped on this call.
+offer_due is true when (a) or (b) or (c) is true AND (d) is false; otherwise false.
+
+STEP 3 - ONLY IF offer_due IS TRUE: did the agent pitch the offer, correctly?
+If the agent brought up the offer BEFORE the budget was discussed (and the customer had not asked to go
+straight to a site visit), the pitch is out of order: at best Partial.` : `
 STEP 2 - ONLY IF IT WAS A PROPER CONVERSATION: WAS THE OFFER DUE ON THIS CALL? The offer is owed only
 when at least one of these is true on this call:
   (a) location_budget_match: the customer's preferred location AND budget BOTH match ${project} - the
@@ -1001,22 +1020,26 @@ when at least one of these is true on this call:
       "yes I will come", a day or time for the visit).
 offer_due is true when (a) or (b) is true, otherwise false. Decide this before judging the pitch.
 
-STEP 3 - ONLY IF offer_due IS TRUE: did the agent pitch the offer, correctly?` : `
-STEP 2 - ONLY IF IT WAS A PROPER CONVERSATION: did the agent pitch the offer, correctly?`}
+STEP 3 - ONLY IF offer_due IS TRUE: did the agent pitch the offer, correctly?`}
 ${what}
 A proper conversation in which the agent pitched the project but never brought up the offer is FAIL -
 that is exactly the fault this check exists to catch. Base the status only on what the transcript shows
 was said; give no credit for anything not said. Pitching other projects as well is fine.
 
 Reply with JSON only:
-{ "proper_conversation": true | false,${gated ? `
+{ "proper_conversation": true | false,${budgetRule ? `
+  "budget_discussed": true | false,
+  "site_visit_agreed": true | false,
+  "all_points_covered": true | false,
+  "already_told_before": true | false,
+  "offer_due": true | false,` : `
   "location_budget_match": true | false,
   "site_visit_agreed": true | false,
-  "offer_due": true | false,` : ""}
+  "offer_due": true | false,`}
   "status": "Pass" | "Partial" | "Fail" | "Not Applicable",
   "evidence": "<short quote from the transcript, or empty>",
-  "notes": "<one or two sentences: was it a proper conversation,${gated ? " was the offer due (location + budget match, or site visit agreed)," : ""} and was the offer pitched>" }
-"status" is "Not Applicable" whenever proper_conversation is false${gated ? " or offer_due is false" : ""}.`;
+  "notes": "<one or two sentences: was it a proper conversation, was the offer due (${budgetRule ? "budget discussed, direct site visit, or already told before" : "location + budget match, or site visit agreed"}), and was the offer pitched>" }
+"status" is "Not Applicable" whenever proper_conversation is false or offer_due is false.`;
 }
 
 const OFFER_COLUMNS: Record<OfferKind, [string, string]> = {
@@ -1024,6 +1047,19 @@ const OFFER_COLUMNS: Record<OfferKind, [string, string]> = {
   emi: ["emi_offer_check", "emi_offer_status"],
   spot: ["spot_booking_check", "spot_booking_status"],
 };
+
+/* Rule 3 (11 Dec 2026): an EMI / spot-booking offer already pitched to the lead (Pass or Partial) on an
+   EARLIER call need not be pitched again. Earlier = a lower follow_up_id of the same lead. */
+async function earlierOfferPitch(db: DB, kind: OfferKind, leadId: unknown, followUpId: number) {
+  if (leadId == null) return null;
+  const statusCol = OFFER_COLUMNS[kind][1];
+  const { data } = await db.schema("acc").from("followup_qa")
+    .select(`follow_up_id, call_date, ${statusCol}`)
+    .eq("lead_id", leadId as any).lt("follow_up_id", followUpId).in(statusCol, ["Pass", "Partial"])
+    .order("follow_up_id", { ascending: false }).limit(1);
+  const r: any = (data || [])[0];
+  return r ? { follow_up_id: Number(r.follow_up_id), call_date: r.call_date ?? null, status: String(r[statusCol]) } : null;
+}
 
 /* Returns what was stored, or null when the call is outside the audience (or has no transcript yet).
    Throws only on a judge failure, which leaves the columns null so the backfill action can redo it. */
@@ -1051,16 +1087,12 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
   const label = OFFER_LABEL[kind];
 
   let check: Record<string, unknown>;
+  let earlier: { follow_up_id: number; call_date: string | null; status: string } | null = null;
   if (kind === "launch" && !isLaunchOfferSource(sourceId, sourceName)) {
     check = { ...base, status: "Not Applicable",
       notes: sourceId
         ? `This lead came in on "${sourceName || "source " + sourceId}" (source ${sourceId}), not a Launch Offer source - the launch offer is only checked for Launch Offer leads.`
         : "The CRM sent no source for this lead, so it is not a Launch Offer lead - the launch offer is not checked." };
-  } else if (kind === "spot" && !isSpotBookingSource(sourceName)) {
-    check = { ...base, status: "Not Applicable",
-      notes: sourceName
-        ? `This lead came in on "${sourceName}"${sourceId ? " (source " + sourceId + ")" : ""}, not a spot-booking / Free Car Parking source - the spot-booking offer is only checked for those leads.`
-        : "The CRM sent no source for this lead, so it is not a spot-booking lead - the spot-booking offer is not checked." };
   } else if (String(fu.status ?? "").trim().toLowerCase() === "lost") {
     /* A lead closed as Lost on this call is never checked for the offer (10 Dec 2026). "Lost, then
        Reopened" is a live lead and is still checked. */
@@ -1069,6 +1101,11 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
   } else if (level !== 1) {
     check = { ...base, status: "Not Applicable",
       notes: `This call was made by ${level === 2 ? "a Level 2 caller" : "someone who is not a Level 1 pre-sales caller"} (${who}) - the ${label} is only checked on Level 1 calls.` };
+  } else if (kind !== "launch" && (earlier = await earlierOfferPitch(db, kind, fu.lead_id, followUpId))) {
+    // Rule 3 (11 Dec 2026): already pitched to this lead on an earlier call - may be skipped now.
+    check = { ...base, status: "Not Applicable", rule: "level1_proper_conversation_offer_due",
+      already_pitched_on: earlier.follow_up_id, already_pitched_date: earlier.call_date ?? null,
+      notes: `The ${label} was already pitched to this lead on an earlier call (${earlier.call_date || "call " + earlier.follow_up_id}, ${earlier.status}) - it may be skipped on later calls.` };
   } else {
     const { data: tr } = await db.schema("acc").from("call_transcripts")
       .select("status, transcript_text").eq("recording_url", fu.recording_url).maybeSingle();
@@ -1081,11 +1118,16 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
     const p = parseModelJson(raw);
     const yes = (v: unknown) => v === true || String(v).toLowerCase() === "true";
     const proper = yes(p?.proper_conversation);
-    // Launch offer / spot booking: owed only when location + budget both match or a site visit is agreed.
-    const gated = kind !== "emi";
-    const locBudget = gated ? yes(p?.location_budget_match) : null;
-    const siteVisit = gated ? yes(p?.site_visit_agreed) : null;
-    const due = !gated || !!locBudget || !!siteVisit;
+    // Launch offer: owed when location + budget both match or a site visit is agreed. EMI / spot booking:
+    // owed when the budget was discussed, the customer goes straight to a site visit, or every key point
+    // was covered - unless the customer was already told about it on an earlier call.
+    const budgetRule = kind !== "launch";
+    const locBudget = budgetRule ? null : yes(p?.location_budget_match);
+    const budget = budgetRule ? yes(p?.budget_discussed) : null;
+    const allPoints = budgetRule ? yes(p?.all_points_covered) : null;
+    const toldBefore = budgetRule ? yes(p?.already_told_before) : null;
+    const siteVisit = yes(p?.site_visit_agreed);
+    const due = budgetRule ? (!!budget || siteVisit || !!allPoints) && !toldBefore : (!!locBudget || siteVisit);
     const s = String(p?.status || "").trim().toLowerCase().replace(/[^a-z]/g, "");
     let status = s === "pass" ? "Pass" : s === "partial" ? "Partial" : s === "fail" ? "Fail"
       : s === "notapplicable" || s === "na" ? "Not Applicable" : null;
@@ -1095,12 +1137,19 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
     if (!proper || !due) status = "Not Applicable";
     else if (status === "Not Applicable" && kind !== "spot") status = "Fail";
     check = { ...base, status, proper_conversation: proper,
-              ...(gated ? { location_budget_match: locBudget, site_visit_agreed: siteVisit, offer_due: proper && due,
-                            rule: "level1_proper_conversation_offer_due" } : {}),
+              ...(budgetRule
+                ? { budget_discussed: budget, site_visit_agreed: siteVisit, all_points_covered: allPoints,
+                    already_told_before: toldBefore }
+                : { location_budget_match: locBudget, site_visit_agreed: siteVisit }),
+              offer_due: proper && due, rule: "level1_proper_conversation_offer_due",
               evidence: p?.evidence ? String(p.evidence).slice(0, 500) : "",
               // A proper conversation where the offer was not due says so in plain words first.
               notes: (proper && !due
-                ? `Offer not due on this call - the customer's location and budget did not both match ${kind === "spot" ? "Dream World City" : "Dream Ananta"}, and no site visit was agreed, so the ${label} is Not Applicable. `
+                ? (budgetRule
+                  ? (toldBefore
+                    ? `Offer not due on this call - the customer had already been told about the ${label} on an earlier call, so it may be skipped. `
+                    : `Offer not due on this call - the budget was not discussed and the customer did not ask to go straight to a site visit, so the ${label} is Not Applicable (an offer is never pitched before the budget). `)
+                  : `Offer not due on this call - the customer's location and budget did not both match ${kind === "spot" ? "Dream World City" : "Dream Ananta"}, and no site visit was agreed, so the ${label} is Not Applicable. `)
                 : "") + (p?.notes ? String(p.notes).slice(0, 600) : ""),
               ...(kind === "emi" ? { terms_from_reckoner: !!emiTerms } : {}), model: qaModel };
   }
