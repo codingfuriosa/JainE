@@ -1019,7 +1019,7 @@ async function trcEnsureSpotBooking(force){
   try{
     const data=await trcReadAll(function(){
       let q=sb.schema('acc').from('followup_qa')
-        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level,sb_source_name:spot_booking_check->>source_name')
+        .select('follow_up_id,spot_booking_status,sb_level:spot_booking_check->>level')
         .not('spot_booking_status','is',null).order('follow_up_id',{ascending:false});
       if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
       if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
@@ -1035,16 +1035,12 @@ async function trcEnsureSpotBooking(force){
 function trcIsDwc(r){return /world\s*city/i.test(String((r&&r.business_unit_name)||''));}
 /* Level 1 = every caller except Level 2 and mgr.presales - trcNotConnectedLevel, the same split.
    Rule of 10 Dec 2026: every Level 1 call is in scope, whatever its CRM status; the check itself decides
-   whether a proper conversation happened (Not Applicable when it did not). Rule of 11 Dec 2026: only
-   leads from a spot-booking / Free Car Parking source, and the check marks the call Not Applicable unless
-   location + budget matched or a site visit was agreed. */
+   whether a proper conversation happened (Not Applicable when it did not). Rule of 11 Dec 2026: every
+   DWC lead, whatever its source; the check marks the call Not Applicable unless the budget was discussed
+   or the customer went straight to a site visit, or when the offer was already pitched on an earlier call. */
 function trcSpotBookingQualifying(r,sbr){
   // Lost calls are never checked for the offer.
-  // The list rows carry no lead source; a call already checked carries it in spot_booking_check. A call
-  // not checked yet stays in (its source is only known once the check has run).
-  const src=sbr?sbr.sb_source_name:r.lead_source_name;
-  return (src==null||trIsSpotBookingSource(src))
-    &&trcNotConnectedLevel(r.personnel_email)===1&&String(r.crm_status||'').trim().toLowerCase()!=='lost';
+  return trcNotConnectedLevel(r.personnel_email)===1&&String(r.crm_status||'').trim().toLowerCase()!=='lost';
 }
 function trcSpotBookingPass(r){
   const v=TRC_F.spotBooking;
@@ -1974,16 +1970,16 @@ function trcFilterBar(all){
       +opt('Not Applicable','Launch offer: Not Applicable',TRC_F.launchOffer)
       +opt('NONE','Launch offer: Not yet assessed',TRC_F.launchOffer)
     +'</select>'
-    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only - any choice here shows Dream World City calls only. Leads from a spot-booking / Free Car Parking source: on every Level 1 call where a proper conversation happened and location + budget matched or a site visit was agreed, the spot-booking offer must be pitched; other calls are Not Applicable">'
+    +'<select onchange="trcSet(\'spotBooking\',this.value)" style="padding:6px 8px" title="Dream World City only (every source) - any choice here shows Dream World City calls only. On every Level 1 call where the budget was discussed or the customer went straight to a site visit, the spot-booking offer must be pitched (never before the budget), unless it was already pitched on an earlier call; other calls are Not Applicable">'
       +opt('all','DWC spot booking: all',TRC_F.spotBooking)
-      +opt('L1','DWC: spot-booking leads, Level 1 calls',TRC_F.spotBooking)
+      +opt('L1','DWC: Level 1 calls',TRC_F.spotBooking)
       +opt('Pass','Spot booking: Pass',TRC_F.spotBooking)
       +opt('Partial','Spot booking: Partial',TRC_F.spotBooking)
       +opt('Fail','Spot booking: Fail',TRC_F.spotBooking)
       +opt('Not Applicable','Spot booking: Not Applicable',TRC_F.spotBooking)
       +opt('NONE','Spot booking: Not yet assessed (Level 1)',TRC_F.spotBooking)
     +'</select>'
-    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). On every Level 1 call where a proper conversation happened (any status), the EMI offer must be pitched correctly; other calls are Not Applicable">'
+    +'<select onchange="trcSet(\'emiOffer\',this.value)" style="padding:6px 8px" title="Ananta EMI-ad leads only (EMI Video / EMI Image sources). On every Level 1 call where the budget was discussed or the customer went straight to a site visit, the EMI offer must be pitched correctly (never before the budget), unless it was already pitched on an earlier call; other calls are Not Applicable">'
       +opt('all','Ananta EMI offer: all',TRC_F.emiOffer)
       +opt('LEADS','Ananta: EMI offer leads',TRC_F.emiOffer)
       +opt('L1','EMI leads: Level 1 calls',TRC_F.emiOffer)
