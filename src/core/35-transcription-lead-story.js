@@ -117,8 +117,12 @@ function trcQaTableHtml(r,m){
       :lost?'The lead is marked Lost on this call - the '+label+' is not checked for Lost leads.'
       :l1?pending
       :'Not a Level 1 caller ('+(r.personnel_name||r.personnel_email||'no caller recorded')+') - the '+label+' is only checked on Level 1 calls where a proper conversation happened.';
+    // Launch offer / spot booking (rule of 11 Dec 2026): say what decided whether the offer was due.
+    const due=chk&&chk.offer_due!=null
+      ?'Location + budget both match: '+(chk.location_budget_match?'Yes':'No')+'; site visit agreed: '+(chk.site_visit_agreed?'Yes':'No')+'.'
+      :null;
     topics.push({topic:topic,status:st,score:null,
-      why:join([(chk&&chk.notes)||fallback,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
+      why:join([(chk&&chk.notes)||fallback,due,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
   };
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1){
     // Ananta launch offer row back on (11 Dec 2026; it was switched off on 10 Dec 2026).
