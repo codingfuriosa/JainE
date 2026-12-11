@@ -1098,7 +1098,10 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
               ...(gated ? { location_budget_match: locBudget, site_visit_agreed: siteVisit, offer_due: proper && due,
                             rule: "level1_proper_conversation_offer_due" } : {}),
               evidence: p?.evidence ? String(p.evidence).slice(0, 500) : "",
-              notes: p?.notes ? String(p.notes).slice(0, 600) : "",
+              // A proper conversation where the offer was not due says so in plain words first.
+              notes: (proper && !due
+                ? `Offer not due on this call - the customer's location and budget did not both match ${kind === "spot" ? "Dream World City" : "Dream Ananta"}, and no site visit was agreed, so the ${label} is Not Applicable. `
+                : "") + (p?.notes ? String(p.notes).slice(0, 600) : ""),
               ...(kind === "emi" ? { terms_from_reckoner: !!emiTerms } : {}), model: qaModel };
   }
   const [checkCol, statusCol] = OFFER_COLUMNS[kind];
