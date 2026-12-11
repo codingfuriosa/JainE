@@ -1733,10 +1733,14 @@ Deno.serve(async (req: Request) => {
       const one = Number(body.follow_up_id || 0);
       let ids: number[] = [];
       if (one) ids = [one];
+      else if (Array.isArray(body.follow_up_ids)) ids = body.follow_up_ids.map(Number).filter(Boolean).slice(0, 50);
       else {
         // Every Ananta call with a QA result: Launch Offer leads are judged, the rest marked Not Applicable.
+        // Optionally limited to from/to call dates (11 Dec 2026, to redo one day under the offer-due rule).
         let q = db.schema("acc").from("followup_qa").select("follow_up_id").ilike("business_unit_name", "%ananta%");
         if (!body.force) q = q.is("launch_offer_status", null);
+        if (body.from) q = q.gte("call_date", String(body.from));
+        if (body.to) q = q.lte("call_date", String(body.to));
         const { data: rows, error: qErr } = await q.order("call_date", { ascending: true })
           .limit(Math.min(Number(body.limit) || 200, 500));
         if (qErr) return j({ error: qErr.message }, 500);
