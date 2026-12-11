@@ -38,6 +38,7 @@
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { PROMPT, CHECK_SYSTEM, canonicalProject, PROJECT_PLACE,
          PROJECT_BASE_RATE, rateKeyFor } from "./prompts.ts";
+import { crmFetch } from "../_shared/crm-key.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -167,12 +168,90 @@ function checkEmails(list: unknown[]) {
 // risks the platform's own request limit and losing everything - the cost sheet, the KYC, the
 // Aadhaar - not just this one line. Each try therefore gets a short clock of its own and is
 // abandoned, not waited out, if Realty Bucket does not answer in time.
-async function crmLeadLookup(mobiles: string[], email: string, name: string, bookingDateIso: string | null) {
+/* BOTH NAMES ON THE FORM, ANY CASE, NEAR SPELLINGS (8 Dec 2026: "booking form a 2to name thake then 2to nam diye
+   CRM theke khuje Lead Id tule anbe"). What a dry run over 37 forms with no Lead ID showed:
+   - Realty Bucket's name search is CASE-SENSITIVE: "SABITA GHOSH" as printed on the form finds nothing where the
+     CRM holds "Sabita Ghosh". Each name is now asked as printed, in Title Case, lower and upper case.
+   - The lead is often in the CO-APPLICANT's name (Sabita Ghosh's booking is Gaurav Kumar Ghosh's lead), so the
+     co-applicants the form names are tried too, after the applicant.
+   - The CRM spelling is often a letter out ("Gourav" on the form, "Gaurav" in the CRM; "Uddipta"/"Uddipto"). When
+     no row carries the same name, the surname is searched and a row whose name is within TWO letters (titles like
+     Mr./Mrs./Dr. ignored) is taken.
+   A name row is taken only when its booked_on is near this booking (180 days for the same name, 120 for a near
+   spelling; within the last year when the form's date was not read), and two equally near rows are reported as
+   ambiguous, never guessed between. Mobile and email still go first, exactly as before. 23 of the 37 found a lead. */
+const CRM_TITLES = /^\s*(MRS|MR|MS|MISS|DR|SMT|SHRI|SRI)\b\.?\s*/;
+const crmNorm = (s: unknown) => String(s ?? "").toUpperCase().replace(CRM_TITLES, "").replace(/[^A-Z]/g, "");
+const crmTitleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+async function crmByName(name: string, deadline: number): Promise<any[]> {
+  const seen = new Set<string>(), out: any[] = [];
+  for (const v of [...new Set([name, crmTitleCase(name), name.toLowerCase(), name.toUpperCase()])]) {
+    if (Date.now() > deadline) break;
+    try {
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), 6000);
+      let r: Response;
+      try {
+        r = await crmFetch(`${CRM_LOOKUP_URL}?name=${encodeURIComponent(v)}`, { headers: { Accept: "application/json" }, signal: ctrl.signal });
+      } finally { clearTimeout(to); }
+      if (!r.ok) continue;
+      const body = await r.json().catch(() => null);
+      if (!Array.isArray(body)) continue;
+      for (const row of body) { const k = String(row?.lead_id ?? ""); if (k && !seen.has(k)) { seen.add(k); out.push(row); } }
+    } catch (_e) { continue; }
+  }
+  return out;
+}
+function crmPickByDate(rows: any[], target: number, maxDays: number) {
+  const DAY = 864e5;
+  let c = rows.map((row: any) => ({ row, t: new Date(row?.booked_on).getTime() })).filter((x: any) => isFinite(x.t))
+    .map((x: any) => ({ row: x.row, d: Math.abs(x.t - target), age: Date.now() - x.t }));
+  if (isFinite(target)) c = c.filter((x: any) => x.d <= maxDays * DAY).sort((a: any, b: any) => a.d - b.d);
+  else c = c.filter((x: any) => x.age <= 365 * DAY).sort((a: any, b: any) => a.age - b.age);
+  if (!c.length) return null;
+  if (c.length > 1 && (!isFinite(target) || c[1].d === c[0].d)) return { ambiguous: true, candidates: c.length };
+  return { row: c[0].row, candidates: c.length };
+}
+/* ONE NAME OF SEVERAL IS ENOUGH (8 Dec 2026, Nirmal Ghosh's booking: "1ta millei seta niye nebe"). The CRM often
+   holds a lead as two people, "Pooja ghosh/ Sikha Ghosh", while the form prints "SHIKHA GHOSH". So the CRM's
+   lead_name is split on / & , and "and", and each part is compared with the form's name on its own: the same
+   name, or one within a letter or two (two for a name of 8+ letters, one for a shorter one). */
+const crmParts = (leadName: unknown) => [crmNorm(leadName),
+  ...String(leadName ?? "").split(/\s*(?:\/|&|,|\band\b)\s*/i).map(crmNorm)].filter((p) => p.length >= 4);
+const crmSameName = (leadName: unknown, want: string) =>
+  crmParts(leadName).some((g, i) => g === want || (i === 0 && g.includes(want)));
+const crmNearName = (leadName: unknown, want: string) =>
+  want.length >= 6 && crmParts(leadName).some((g) => g.length >= 6 && editDistance(g, want) <= (Math.min(g.length, want.length) >= 8 ? 2 : 1));
+async function crmLeadByNames(names: string[], target: number) {
+  const deadline = Date.now() + 18000;
+  let amb: any = null;
+  for (const nm of names) {                       // 1. the same name, as the CRM spells it in any case
+    if (Date.now() > deadline) break;
+    const want = crmNorm(nm);
+    const rows = (await crmByName(nm, deadline)).filter((r: any) => crmSameName(r?.lead_name, want));
+    const p = rows.length ? crmPickByDate(rows, target, 180) : null;
+    if (p && !(p as any).ambiguous) return { ...(p as any).row, matched_by: `name ${nm}`, ambiguous: false, candidates: rows.length };
+    if (p && !amb) amb = { ambiguous: true, matched_by: `name ${nm}`, candidates: (p as any).candidates };
+  }
+  for (const nm of names) {                       // 2. a near spelling, found through the surname
+    if (Date.now() > deadline) break;
+    const parts = nm.trim().split(/\s+/), sur = parts[parts.length - 1], want = crmNorm(nm);
+    if (parts.length < 2 || crmNorm(sur).length < 3 || want.length < 6) continue;
+    const rows = (await crmByName(sur, deadline)).filter((r: any) => crmNearName(r?.lead_name, want));
+    const p = rows.length ? crmPickByDate(rows, target, 120) : null;
+    if (p && !(p as any).ambiguous) return { ...(p as any).row, matched_by: `name ${nm} (CRM spells it "${String((p as any).row?.lead_name || "").trim()}")`, ambiguous: false, candidates: rows.length };
+    if (p && !amb) amb = { ambiguous: true, matched_by: `name ${nm} (near spelling)`, candidates: (p as any).candidates };
+  }
+  return amb;
+}
+async function crmLeadLookup(mobiles: string[], email: string, name: string, bookingDateIso: string | null, coNames: string[] = []) {
   const tries: Array<{ label: string; qs: string }> = [];
   for (const m of mobiles) tries.push({ label: `mobile ${m}`, qs: `mobile=${encodeURIComponent(m)}` });
   if (email) tries.push({ label: `email ${email}`, qs: `email=${encodeURIComponent(email)}` });
-  if (name) tries.push({ label: `name ${name}`, qs: `name=${encodeURIComponent(name)}` });
-  if (!tries.length) return null;
+  // the applicant (a form may print two names as "A / B" or "A & B"), then every co-applicant
+  const names = [...new Set([...String(name || "").split(/\s*(?:\/|&|,|\bAND\b)\s*/i), ...coNames.map((c) => String(c ?? ""))]
+    .map((s) => s.trim()).filter((s) => s && s.toUpperCase() !== "NIL" && crmNorm(s).length >= 4))];
+  if (!tries.length && !names.length) return null;
 
   const target = bookingDateIso ? new Date(bookingDateIso).getTime() : NaN;
   for (const t of tries) {
@@ -182,7 +261,7 @@ async function crmLeadLookup(mobiles: string[], email: string, name: string, boo
       const to = setTimeout(() => ctrl.abort(), 6000);
       let r: Response;
       try {
-        r = await fetch(`${CRM_LOOKUP_URL}?${t.qs}`, { headers: { Accept: "application/json" }, signal: ctrl.signal });
+        r = await crmFetch(`${CRM_LOOKUP_URL}?${t.qs}`, { headers: { Accept: "application/json" }, signal: ctrl.signal });
       } finally { clearTimeout(to); }
       if (!r.ok) continue;
       const body = await r.json().catch(() => null);
@@ -204,7 +283,7 @@ async function crmLeadLookup(mobiles: string[], email: string, name: string, boo
     // of plausible wrong answer this file goes out of its way elsewhere not to give.
     return { ambiguous: true, matched_by: t.label, candidates: rows.length };
   }
-  return null;
+  return names.length ? await crmLeadByNames(names, target) : null;
 }
 
 /* The PAN printed on the booking form must be a real PAN, and where the file also carries a PAN
@@ -1163,27 +1242,66 @@ async function audit(caseId: number, model: string, probe = false): Promise<any>
 
   // The quality check's second look starts now and runs beside the main read (see qualityLook).
   const lookP = QUALITY_GATE_ON ? qualityLook(parts, model) : Promise.resolve({ a: null, err: "switched off" });
+  /* 8 Dec 2026 (Id 60, a 16-page 8.6 MB booking form, failed three times with "Gemini's reply was not JSON"):
+     - the reply's text is every text part joined, not only the first part - a long reply can come in pieces;
+     - the read is given the most room the model allows (65536 output tokens, was 40000 - a thinking model
+       spends part of it thinking); a reply that is still cut off or does not parse is asked for once more,
+       if the first try took under 150 seconds (the function's time limit must not be hit);
+     - when it still fails, the error says why (finish reason, length, tokens used), so the next one can be fixed. */
   const t0 = Date.now();
-  let raw = "";
+  /* 8 Dec 2026, second finding on Id 60: "finish MAX_TOKENS, out 2606 / thinking 62916" - the model spent nearly
+     the whole budget THINKING and the answer was cut off. So when this booking's previous try ended that way, this
+     try caps the thinking (thinkingBudget; thinkingLevel "low" if the model refuses a budget), leaving room for the
+     answer. Every other booking is read exactly as before. */
+  let capThinking = false;
   try {
-    const gr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    const pr = await fetch(`${SB}/rest/v1/booking_audits?case_id=eq.${caseId}&select=error`, { headers: HA });
+    const pj = await pr.json().catch(() => []);
+    capThinking = /MAX_TOKENS/.test(String(pj?.[0]?.error || ""));
+  } catch (_) {}
+  const askMain = async (maxTok: number) => {
+    const ask = (thinkingConfig: any) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
         body: JSON.stringify({ contents: [{ parts }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 40000 } }) });
-    const gj = await gr.json().catch(() => ({}));
-    if (!gr.ok) return { error: `Gemini failed (${gr.status}): ${JSON.stringify(gj).slice(0,300)}`, fetched };
-    raw = String(gj?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-    if (!raw) return { error: `Gemini returned nothing (${gj?.candidates?.[0]?.finishReason || "no reason"})`, fetched };
+          generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: maxTok,
+                              ...(thinkingConfig ? { thinkingConfig } : {}) } }) });
+    let gr = await ask(capThinking ? { thinkingBudget: 16384 } : null);
+    if (capThinking && gr.status === 400) {
+      console.warn(`booking-audit ${caseId}: thinkingBudget refused - trying thinkingLevel low`);
+      gr = await ask({ thinkingLevel: "low" });
+    }
+    const gj: any = await gr.json().catch(() => ({}));
+    if (!gr.ok) return { fail: `Gemini failed (${gr.status}): ${JSON.stringify(gj).slice(0,300)}` };
+    const cand = gj?.candidates?.[0];
+    const text = (Array.isArray(cand?.content?.parts) ? cand.content.parts : [])
+      .filter((p: any) => p && typeof p.text === "string" && !p.thought).map((p: any) => p.text).join("").trim();
+    const u = gj?.usageMetadata || {};
+    const why = `${capThinking ? "thinking capped, " : ""}finish ${cand?.finishReason || "none"}, ${text.length} chars, out ${u.candidatesTokenCount ?? "?"}`
+      + ` / thinking ${u.thoughtsTokenCount ?? "?"} / in ${u.promptTokenCount ?? "?"} tokens`;
+    return { text, finish: String(cand?.finishReason || ""), why };
+  };
+  const parseMain = (t: string) => {
+    try { return JSON.parse(t); } catch (_) {}
+    const m = t.match(/\{[\s\S]*\}/);
+    try { return JSON.parse(m ? m[0] : ""); } catch (_) { return undefined; }
+  };
+  let ex: any, lastWhy = "";
+  try {
+    for (const tryNo of [1, 2]) {
+      const maxTok = 65536;
+      if (tryNo === 2 && Date.now() - t0 > 150000) break;
+      const a: any = await askMain(maxTok);
+      if (a.fail) return { error: a.fail, fetched };
+      lastWhy = a.why;
+      if (!a.text) { console.warn(`booking-audit ${caseId}: main read empty (${a.why})`); continue; }
+      ex = parseMain(a.text);
+      if (ex !== undefined) break;
+      console.warn(`booking-audit ${caseId}: main read unusable (${a.why}) - asking once more`);
+      ex = undefined;
+    }
   } catch (e) { return { error: `Gemini call threw: ${String(e)}`, fetched }; }
+  if (ex === undefined) return { error: `Gemini's reply was not JSON (${lastWhy})`, fetched };
   const geminiMs = Date.now() - t0;
-
-  let ex: any;
-  try { ex = JSON.parse(raw); }
-  catch (_) {
-    const m = raw.match(/\{[\s\S]*\}/);
-    try { ex = JSON.parse(m ? m[0] : ""); }
-    catch (_e) { return { error: "Gemini's reply was not JSON", fetched }; }
-  }
 
   /* See geminiRecheckParking above for why this exists. Only worth asking again when the first
      pass found nothing AND the cost sheet charges for parking anyway - a booking with no parking
@@ -1450,7 +1568,7 @@ async function audit(caseId: number, model: string, probe = false): Promise<any>
   const crmName = fields.customer_name.found ? String(fields.customer_name.value) : "";
   let crmBookingDateIso: string | null = null;
   {
-    const m = fields.booking_date.found ? String(fields.booking_date.value).match(/^(\d{2})\/(\d{2})\/(\d{4})$/) : null;
+    const m = fields.booking_date.found ? String(fields.booking_date.value).match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/) : null;
     if (m) crmBookingDateIso = `${m[3]}-${m[2]}-${m[1]}`;
   }
   // Belt and braces on top of each try's own 6s clock: whatever crmLeadLookup ends up doing,
@@ -1458,8 +1576,10 @@ async function audit(caseId: number, model: string, probe = false): Promise<any>
   let crmLead: any = null;
   try {
     crmLead = await Promise.race([
-      crmLeadLookup(crmMobiles, crmEmail, crmName, crmBookingDateIso),
-      new Promise((resolve) => setTimeout(() => resolve(null), 10000)),
+      crmLeadLookup(crmMobiles, crmEmail, crmName, crmBookingDateIso,
+                    Array.isArray(ex?.co_applicants) ? ex.co_applicants : []),
+      // 25s (was 10s): the names, each in four cases and then by surname, take more asks than mobile alone
+      new Promise((resolve) => setTimeout(() => resolve(null), 25000)),
     ]);
   } catch (_e) { crmLead = null; }
 
@@ -1863,6 +1983,55 @@ Deno.serve(async (req) => {
     if (wu) { (globalThis as any).EdgeRuntime.waitUntil(job()); return j({ ok: true, case_id: id, background: true }); }
     await job();
     return j({ ok: true, case_id: id, stored: true });
+  }
+
+  /* LOOK AGAIN LATER (8 Dec 2026). Nirmal Ghosh's form was read on 7 Dec; his lead was booked in the CRM on
+     8 Dec - so at reading time there was nothing to find, though the form's phone and email match it exactly.
+     The job asks again for every form read in the last 45 days that still has no Lead ID, using only what the
+     reading already stored (every valid phone, every email, applicant and co-applicant names, booking date).
+     Only a single clear match is written, through acc.booking_audit_set_crm_lead, which touches crm_lead and
+     the check-list line alone and fires no trigger (no Welcome Letter, no webhook). Nothing is read again by
+     Gemini, nothing is removed. */
+  if (body?.crm_recheck) {
+    if (!viaSecret) return j({ error: "the CRM re-check is only run by the job" }, 403);
+    const days = Math.min(Math.max(Number(body?.days || 45), 1), 120);
+    const r = await fetch(`${SB}/rest/v1/booking_audits?status=eq.done&finished_at=gte.${new Date(Date.now() - days * 864e5).toISOString()}&select=case_id,result`, { headers: HA });
+    const rows = await r.json().catch(() => []);
+    const out: any[] = [];
+    // A dry run answers in the request (2 min at most); the real run carries on in the background (5 min).
+    const cap = body?.dry ? 120000 : 300000;
+    const recheck = async () => {
+    const t0 = Date.now();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (Date.now() - t0 > cap) { out.push({ stopped: "time" }); break; }
+      const res = row?.result || {};
+      if (!res?.ok || res?.crm_lead?.lead_id) continue;
+      const v = res?.validation || {};
+      const mobs = Array.from(new Set((v?.mobile?.numbers || []).filter((n: any) => n?.valid)
+        .map((n: any) => tidyMobile(n?.printed)).filter((d: string) => /^[6-9]\d{9}$/.test(d)))) as string[];
+      const email = String((v?.email?.addresses || []).find((a: any) => a?.valid)?.printed || "").trim().toLowerCase();
+      const name = String(res?.fields?.customer_name?.value || "");
+      const m = String(res?.fields?.booking_date?.value || "").match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
+      let lead: any = null;
+      try {
+        lead = await Promise.race([crmLeadLookup(mobs, email, name, m ? `${m[3]}-${m[2]}-${m[1]}` : null,
+          Array.isArray(res?.co_applicants) ? res.co_applicants : []), new Promise((ok) => setTimeout(() => ok(null), 25000))]);
+      } catch (_e) { lead = null; }
+      if (!lead?.lead_id || lead.ambiguous) { out.push({ case_id: row.case_id, found: false, why: lead?.ambiguous ? lead.matched_by : null }); continue; }
+      const stored = { ...lead, rechecked: new Date().toISOString() };
+      const line = String(lead.lead_id) + (lead.source ? ` (${lead.source})` : "");
+      if (!body?.dry) {
+        try { await rpc("booking_audit_set_crm_lead", { p_case_id: Number(row.case_id), p_lead: stored, p_line: line }); }
+        catch (e) { out.push({ case_id: row.case_id, error: String(e) }); continue; }
+      }
+      out.push({ case_id: row.case_id, found: true, lead_id: lead.lead_id, matched_by: lead.matched_by, written: !body?.dry });
+    }
+    console.log("[booking-audit] crm_recheck " + JSON.stringify(out.filter((o) => o.found || o.error || o.stopped)));
+    };
+    const wu = (globalThis as any).EdgeRuntime?.waitUntil;
+    if (!body?.dry && wu) { (globalThis as any).EdgeRuntime.waitUntil(recheck()); return j({ ok: true, days, background: true }); }
+    await recheck();
+    return j({ ok: true, days, results: out });
   }
 
   const caseId = Number(body?.case_id || 0);

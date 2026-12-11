@@ -8,6 +8,7 @@ import { TRANSCRIBE_PROMPT } from "./transcribe-prompt.ts";
 import { QA_SYSTEM_PROMPT, buildQaSystemPrompt, buildQaUserMessage } from "./qa-prompt.ts";
 import { loadReckonerCatalogue } from "./reckoner-catalogue.ts";
 import type { QaContext, PriorCall, PriorQualification } from "./qa-prompt.ts";
+import { crmFetch } from "../_shared/crm-key.ts";
 
 type DB = ReturnType<typeof createClient>;
 
@@ -278,7 +279,7 @@ async function fetchFeed(from: string, to: string): Promise<{ leads: any[]; text
   for (let i = 0; i < FEED_ATTEMPTS; i++) {
     if (FEED_BACKOFF_MS[i]) await new Promise((r) => setTimeout(r, FEED_BACKOFF_MS[i]));
     try {
-      const res = await fetch(`${FEED_URL}?from=${from}&to=${to}`, { headers: { Accept: "application/json" } });
+      const res = await crmFetch(`${FEED_URL}?from=${from}&to=${to}`, { headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error(`feed returned ${res.status}`);
       const text = await res.text();
       const body = JSON.parse(text);

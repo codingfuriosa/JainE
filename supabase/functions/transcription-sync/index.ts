@@ -33,6 +33,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { encodeBase64 } from "https://deno.land/std@0.224.0/encoding/base64.ts";
 import { QA_RUBRIC } from "./qa-rubric.ts";
+import { crmFetch } from "../_shared/crm-key.ts";
 type DB = ReturnType<typeof createClient>;
 
 const CORS = {
@@ -615,7 +616,7 @@ async function fetchFeed(from: string, to: string): Promise<{ rows: FeedRow[]; r
   for (let i = 0; i < FEED_ATTEMPTS; i++) {
     if (FEED_BACKOFF_MS[i]) await new Promise((r) => setTimeout(r, FEED_BACKOFF_MS[i]));
     try {
-      const res = await fetch(`${FEED_URL}?from=${from}&to=${to}`, { headers: { Accept: "application/json" } });
+      const res = await crmFetch(`${FEED_URL}?from=${from}&to=${to}`, { headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error(`feed returned ${res.status}`);
       const body = await res.json();
       if (!Array.isArray(body)) throw new Error("feed did not return a JSON array");

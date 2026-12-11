@@ -19,6 +19,7 @@
 // Who may call: the cron (x-ads-secret = acc.job_secrets 'ads_daily').
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.10";
 import { zipSync, strToU8 } from "https://esm.sh/fflate@0.8.2";
+import { crmFetch } from "../_shared/crm-key.ts";
 
 const SB = Deno.env.get("SUPABASE_URL")!, SRV = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -46,7 +47,7 @@ async function readApi(from: string, to: string) {
   let last = "";
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch(`${API}?from=${from}&to=${to}`); const t = await r.json().catch(() => null);
+      const r = await crmFetch(`${API}?from=${from}&to=${to}`); const t = await r.json().catch(() => null);
       if (r.ok && t && Array.isArray(t.projects)) return t;
       last = "HTTP " + r.status;
     } catch (e) { last = String((e as Error).message || e); }

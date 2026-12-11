@@ -26,6 +26,7 @@
 // the accounts), falling back to META_ACCESS_TOKEN. Google - the GOOGLE_ADS_* secrets that
 // google-ads-live already uses.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.47.10";
+import { crmFetch } from "../_shared/crm-key.ts";
 
 const SB = Deno.env.get('SUPABASE_URL')!, SRV = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, ANON = Deno.env.get('SUPABASE_ANON_KEY') || '';
 const db = createClient(SB, SRV, { db: { schema: 'camp' } });
@@ -606,7 +607,7 @@ async function crmSync(o: any) {
   for (let d = to; d >= from; d = addD(d, -1)) {          // newest first: a run cut short keeps the days that matter most
     if (left() < 15_000) { notes.push('stopped at ' + d + ' (time)'); break; }
     const url = fb ? `${CRM_FB_URL}?from=${d}&to=${d}` : `${CRM_URL}?from=${d}T00:00:00%2B00:00&to=${d}T00:00:00%2B00:00`;
-    const r = await fetch(url); const t = await r.json().catch(() => null);
+    const r = await crmFetch(url); const t = await r.json().catch(() => null);
     if (!r.ok || !t || !Array.isArray(t.projects)) { notes.push(d + ': HTTP ' + r.status); continue; }
     const rows: any[] = [], now = new Date().toISOString();
     const row = (p: any, type: string, c: any) => ({ day: d, bu_id: Number(p.business_unit_id) || 0, business_unit: p.business_unit || '', campaign_type: type,
@@ -649,7 +650,7 @@ async function srcWiseSync(o: any) {
   let days = 0, rowsN = 0; const notes: string[] = [];
   for (let d = to; d >= from; d = addD(d, -1)) {
     if (left() < 15_000) { notes.push('stopped at ' + d + ' (time)'); break; }
-    const r = await fetch(`${CRM_SRC_URL}?from=${d}&to=${d}`); const t = await r.json().catch(() => null);
+    const r = await crmFetch(`${CRM_SRC_URL}?from=${d}&to=${d}`); const t = await r.json().catch(() => null);
     if (!r.ok || !t || !Array.isArray(t.projects)) { notes.push(d + ': HTTP ' + r.status); continue; }
     const rows: any[] = [], now = new Date().toISOString();
     const walk = (p: any, n: any, parent: number | null, level: number, top: string) => {
