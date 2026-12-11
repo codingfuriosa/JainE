@@ -105,8 +105,10 @@ function trcQaTableHtml(r,m){
   /* OFFER PITCH POINTS (rule of 10 Dec 2026, crm-snapshot-qa offerPitchCheck). On every call by a LEVEL 1
      pre-sales caller where a PROPER CONVERSATION happened - whatever the CRM status - the offer must be
      pitched; a proper conversation without it is a Fail, and a call that was not a proper conversation
-     is Not Applicable. Ananta launch offer and EMI offer are source-wise (Launch Offer / EMI ad leads);
-     Dream World City spot booking is for every DWC lead. */
+     is Not Applicable. All three are source-wise: Ananta Launch Offer ads, Ananta EMI ads, and Dream
+     World City spot-booking / Free Car Parking ads. Rule of 11 Dec 2026: the launch offer and the spot
+     booking offer are owed only when location + budget both match or the customer agrees to a site
+     visit on that call - otherwise the check stores Not Applicable. */
   const offerRow=function(topic,label,status,chk,pending){
     const l1=trcNotConnectedLevel(r.personnel_email)===1;
     const lost=String(r.crm_status||'').trim().toLowerCase()==='lost';
@@ -119,13 +121,11 @@ function trcQaTableHtml(r,m){
       why:join([(chk&&chk.notes)||fallback,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
   };
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1){
-    /* Ananta launch offer row switched off (10 Dec 2026, by request) - the check is no longer judged.
-       To bring it back, remove the "false&&" guard below.
-    */
-    if(false&&trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
+    // Ananta launch offer row back on (11 Dec 2026; it was switched off on 10 Dec 2026).
+    if(trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
       offerRow('Ananta launch offer pitched (Level 1)','launch offer',r.launch_offer_status,r.launch_offer_check,
         'Launch Offer lead ("'+(r.lead_source_name||'Launch Offer')+'") on a Level 1 call - the launch offer check has not run on this call yet.');
-    }else if(false){
+    }else{
       const lo=r.launch_offer_check||{};
       topics.push({topic:'Ananta launch offer pitched (Level 1)',status:'Not Applicable',score:null,
         why:lo.notes||(r.lead_source_name?'This lead came in on "'+r.lead_source_name+'", not a Launch Offer source - the launch offer is only checked for Launch Offer leads.'
@@ -137,8 +137,15 @@ function trcQaTableHtml(r,m){
     }
   }
   if(/world\s*city/i.test(String(r.business_unit_name||''))){
-    offerRow('DWC spot booking offer pitched (Level 1)','spot-booking offer',r.spot_booking_status,r.spot_booking_check,
-      'Level 1 call - the spot-booking offer check has not run on this call yet.');
+    if(trIsSpotBookingSource(r.lead_source_name)){
+      offerRow('DWC spot booking offer pitched (Level 1)','spot-booking offer',r.spot_booking_status,r.spot_booking_check,
+        'Spot-booking lead ("'+r.lead_source_name+'") on a Level 1 call - the spot-booking offer check has not run on this call yet.');
+    }else{
+      const sbc=r.spot_booking_check||{};
+      topics.push({topic:'DWC spot booking offer pitched (Level 1)',status:'Not Applicable',score:null,
+        why:sbc.notes||(r.lead_source_name?'This lead came in on "'+r.lead_source_name+'", not a spot-booking / Free Car Parking source - the spot-booking offer is only checked for those leads.'
+                                          :'No CRM source recorded for this lead, so it is not a spot-booking lead - the spot-booking offer is not checked.')});
+    }
   }
   if(Array.isArray(r.agent_qa)){
     r.agent_qa.forEach(function(a){
@@ -1254,6 +1261,9 @@ function trCompGridHtml(leads){
 const TR_LAUNCH_SOURCE_ID=20741; // Ananta "Launch Offer - Image" (fallback when the CRM sends no source name)
 // A Launch Offer lead = any source whose NAME contains "launch offer" (e.g. 20741 and 20774 "Launch Offer - Image").
 function trIsLaunchSource(id,name){return /launch\s*offer/i.test(String(name||''))||Number(id)===TR_LAUNCH_SOURCE_ID;}
+// A DWC spot-booking lead = a source named for spot booking or Free Car Parking (keep in step with
+// isSpotBookingSource in supabase/functions/crm-snapshot-qa/index.ts).
+function trIsSpotBookingSource(name){return /spot\s*booking|free\s*(?:car\s*)?parking/i.test(String(name||''));}
 // An Ananta EMI lead = a source whose NAME has the word EMI ("EMI Video", "EMI Image"); the caller also checks the project is Ananta.
 function trIsAnantaEmiSource(name){return /\bemi\b/i.test(String(name||''));}
 function trLeadSourceFill(row){

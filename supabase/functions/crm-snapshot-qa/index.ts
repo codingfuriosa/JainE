@@ -885,7 +885,12 @@ async function callOpenAiQa(key: string, model: string, system: string, user: st
      shows the point as Not Applicable, saying which source it came in on.
    - Ananta EMI OFFER: only leads whose CRM source is an EMI ad ("EMI Video", "EMI Image"). Every other
      lead is left untouched (null) - the point exists only for EMI leads.
-   - Dream World City SPOT BOOKING OFFER: NOT source-wise - every Dream World City lead.
+   - Dream World City SPOT BOOKING OFFER: only leads whose CRM source is a spot-booking / Free Car
+     Parking ad (11 Dec 2026). Every other DWC lead shows the point as Not Applicable, with its source.
+   RULE OF 11 DEC 2026 (launch offer and spot booking only): even for a lead from the right source, the
+   offer is due only when, on that call, the customer's preferred LOCATION and BUDGET both match the
+   project, OR the customer directly agrees to a SITE VISIT. When neither happened the call is Not
+   Applicable - the offer is not owed yet. The EMI offer keeps the plain proper-conversation rule.
    Level 1 = anyone on acc.crm_presales_personnel except the Level 2 callers and mgr.presales (keep
    OFFER_LEVEL2_EMAILS in step with TRC_LEVEL2_EMAILS in src/core/35-transcription-lead-story.js).
    Each runs after the main QA is saved, so it can never fail or change the main assessment. */
@@ -901,6 +906,11 @@ const isAnanta = (bu: unknown) => String(bu ?? "").toLowerCase().includes("anant
 const isAnantaEmiLead = (businessUnit: unknown, sourceName: unknown) =>
   isAnanta(businessUnit) && /\bemi\b/i.test(String(sourceName ?? ""));
 const isDwc = (bu: unknown) => /world\s*city/i.test(String(bu ?? ""));
+/* A DWC spot-booking lead = any CRM source whose NAME is a spot-booking or Free Car Parking ad
+   ("Video - Miraz Free Car Parking Short - Revised", "Image - Free Car Parking - v2 - July'26",
+   "Miraz Bare Flat Video – EMI + Free Parking", ...) - free car parking is the spot-booking benefit. */
+const isSpotBookingSource = (sourceName: unknown) =>
+  /spot\s*booking|free\s*(?:car\s*)?parking/i.test(String(sourceName ?? ""));
 
 async function callerLevel(db: DB, personnelEmail: unknown): Promise<number> {
   const email = String(personnelEmail ?? "").trim().toLowerCase();
@@ -938,6 +948,9 @@ const OFFER_LABEL: Record<OfferKind, string> = {
 };
 
 function offerPrompt(kind: OfferKind, emiTerms: string | null): string {
+  // Launch offer and spot booking are owed only once location + budget match or a site visit is agreed.
+  const gated = kind !== "emi";
+  const project = kind === "spot" ? "Dream World City" : "Dream Ananta";
   const what = kind === "launch"
     ? `THE OFFER: a LAUNCH OFFER is running on Dream Ananta, on a limited number of units. This lead enquired
 through the Dream Ananta "Launch Offer" advertisement. Dream Ananta is Phase 2 of Dream Gurukul, so an
@@ -960,7 +973,8 @@ condition the agent quotes as verified or as a failure: judge the pitch, not the
     : `THE OFFER: the Dream World City SPOT BOOKING OFFER (ready to move, Pailan / Joka) - a customer who books
 on the spot (for example on the day of the site visit) gets an extra benefit (free open car parking),
 and the offer is time-limited. It does NOT apply to 1BHK flats. Do NOT treat a specific figure the
-agent quotes as verified or as a failure: judge the pitch, not the number.
+agent quotes as verified or as a failure: judge the pitch, not the number. This lead enquired through a Dream World City spot-booking /
+free car parking advertisement.
 - Pass: the agent clearly told the customer that booking on the spot / at the site visit gets the
   benefit (free parking or similar wording).
 - Partial: only hinted at ("there is an offer" with no explanation, or no link to booking on the
@@ -968,7 +982,7 @@ agent quotes as verified or as a failure: judge the pitch, not the number.
 - Fail: never mentioned, or misrepresented (offered on a 1BHK, or presented as a permanent benefit).
 - The ONE extra Not Applicable: the customer wants a 1BHK and nothing else, where the offer does not apply.`;
   return `You review one sales call of Jain Group (real estate, Kolkata). The agent is a LEVEL 1 pre-sales caller.
-Company rule: on every call where a PROPER CONVERSATION happens, a Level 1 agent MUST pitch the offer
+Company rule: on every call where a PROPER CONVERSATION happens${gated ? " and the offer is due (STEP 2)" : ""}, a Level 1 agent MUST pitch the offer
 below - whatever the outcome of the call or its CRM status.
 
 STEP 1 - WAS THIS A PROPER CONVERSATION? true when the agent reached the customer and actually talked
@@ -977,19 +991,32 @@ project's details (configuration, price, location, possession, amenities, a site
 was not: wrong number, customer busy / driving / "call me later", call cut off, the customer refused to
 talk, or only a one-line exchange (a quick reminder, a missed-call callback with no discussion). Decide
 this on its own, before looking at the offer.
+${gated ? `
+STEP 2 - ONLY IF IT WAS A PROPER CONVERSATION: WAS THE OFFER DUE ON THIS CALL? The offer is owed only
+when at least one of these is true on this call:
+  (a) location_budget_match: the customer's preferred location AND budget BOTH match ${project} - the
+      customer said (or clearly accepted) that the location suits them and that the price / budget
+      discussed fits. Only one of the two matching is not enough.
+  (b) site_visit_agreed: the customer directly agreed to visit the site (fixed or accepted a visit,
+      "yes I will come", a day or time for the visit).
+offer_due is true when (a) or (b) is true, otherwise false. Decide this before judging the pitch.
 
-STEP 2 - ONLY IF IT WAS A PROPER CONVERSATION: did the agent pitch the offer, correctly?
+STEP 3 - ONLY IF offer_due IS TRUE: did the agent pitch the offer, correctly?` : `
+STEP 2 - ONLY IF IT WAS A PROPER CONVERSATION: did the agent pitch the offer, correctly?`}
 ${what}
 A proper conversation in which the agent pitched the project but never brought up the offer is FAIL -
 that is exactly the fault this check exists to catch. Base the status only on what the transcript shows
 was said; give no credit for anything not said. Pitching other projects as well is fine.
 
 Reply with JSON only:
-{ "proper_conversation": true | false,
+{ "proper_conversation": true | false,${gated ? `
+  "location_budget_match": true | false,
+  "site_visit_agreed": true | false,
+  "offer_due": true | false,` : ""}
   "status": "Pass" | "Partial" | "Fail" | "Not Applicable",
   "evidence": "<short quote from the transcript, or empty>",
-  "notes": "<one or two sentences: was it a proper conversation, and was the offer pitched>" }
-"status" is "Not Applicable" whenever proper_conversation is false.`;
+  "notes": "<one or two sentences: was it a proper conversation,${gated ? " was the offer due (location + budget match, or site visit agreed)," : ""} and was the offer pitched>" }
+"status" is "Not Applicable" whenever proper_conversation is false${gated ? " or offer_due is false" : ""}.`;
 }
 
 const OFFER_COLUMNS: Record<OfferKind, [string, string]> = {
@@ -1029,6 +1056,11 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
       notes: sourceId
         ? `This lead came in on "${sourceName || "source " + sourceId}" (source ${sourceId}), not a Launch Offer source - the launch offer is only checked for Launch Offer leads.`
         : "The CRM sent no source for this lead, so it is not a Launch Offer lead - the launch offer is not checked." };
+  } else if (kind === "spot" && !isSpotBookingSource(sourceName)) {
+    check = { ...base, status: "Not Applicable",
+      notes: sourceName
+        ? `This lead came in on "${sourceName}"${sourceId ? " (source " + sourceId + ")" : ""}, not a spot-booking / Free Car Parking source - the spot-booking offer is only checked for those leads.`
+        : "The CRM sent no source for this lead, so it is not a spot-booking lead - the spot-booking offer is not checked." };
   } else if (String(fu.status ?? "").trim().toLowerCase() === "lost") {
     /* A lead closed as Lost on this call is never checked for the offer (10 Dec 2026). "Lost, then
        Reopened" is a live lead and is still checked. */
@@ -1047,15 +1079,24 @@ async function offerPitchCheck(kind: OfferKind, db: DB, followUpId: number, open
     const raw = await callOpenAiQa(openaiKey, qaModel, offerPrompt(kind, emiTerms),
       `Lead: ${fu.lead_id} - project ${project} - source "${sourceName ?? "(none)"}" - Level 1 caller ${who} - CRM status on this call: ${fu.status || "(none)"}\n\nTRANSCRIPT:\n${tr.transcript_text}`);
     const p = parseModelJson(raw);
-    const proper = p?.proper_conversation === true || String(p?.proper_conversation).toLowerCase() === "true";
+    const yes = (v: unknown) => v === true || String(v).toLowerCase() === "true";
+    const proper = yes(p?.proper_conversation);
+    // Launch offer / spot booking: owed only when location + budget both match or a site visit is agreed.
+    const gated = kind !== "emi";
+    const locBudget = gated ? yes(p?.location_budget_match) : null;
+    const siteVisit = gated ? yes(p?.site_visit_agreed) : null;
+    const due = !gated || !!locBudget || !!siteVisit;
     const s = String(p?.status || "").trim().toLowerCase().replace(/[^a-z]/g, "");
     let status = s === "pass" ? "Pass" : s === "partial" ? "Partial" : s === "fail" ? "Fail"
       : s === "notapplicable" || s === "na" ? "Not Applicable" : null;
     if (!status) throw new Error(`the ${label} judge returned no Pass/Partial/Fail/Not Applicable`);
     // No proper conversation, no verdict. A proper conversation is never excused, except DWC's 1BHK-only case.
-    if (!proper) status = "Not Applicable";
+    // Not due (neither location + budget match nor a site visit agreed): no verdict either.
+    if (!proper || !due) status = "Not Applicable";
     else if (status === "Not Applicable" && kind !== "spot") status = "Fail";
     check = { ...base, status, proper_conversation: proper,
+              ...(gated ? { location_budget_match: locBudget, site_visit_agreed: siteVisit, offer_due: proper && due,
+                            rule: "level1_proper_conversation_offer_due" } : {}),
               evidence: p?.evidence ? String(p.evidence).slice(0, 500) : "",
               notes: p?.notes ? String(p.notes).slice(0, 600) : "",
               ...(kind === "emi" ? { terms_from_reckoner: !!emiTerms } : {}), model: qaModel };
@@ -1298,15 +1339,11 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
 
   if (saveErr) return failQueue("could not save the QA result: " + saveErr.message);
 
-  /* ANANTA LAUNCH OFFER CHECK SWITCHED OFF (10 Dec 2026, by request: "as of now comment out all Ananta
-     launch offer code, also don't judge"). New calls are no longer judged; verdicts already stored are
-     left as they are. To bring it back, uncomment these lines and the `launch_offer` action below.
-  // Ananta launch-offer leads only; a failure here is left for the `launch_offer` action to redo.
+  /* Ananta launch offer back on (11 Dec 2026), with the source + "offer due" rule above (it was switched
+     off on 10 Dec 2026). Ananta launch-offer leads only; a failure is left for the `launch_offer` action. */
   let launchOffer: unknown = null;
   try { launchOffer = (await launchOfferCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
   catch (e) { launchOffer = "error: " + String((e as any)?.message || e).slice(0, 200); }
-  */
-  const launchOffer: unknown = null;
   // Dream World City calls only; a failure here is left for the `spot_booking` action to redo.
   let spotBooking: unknown = null;
   try { spotBooking = (await spotBookingCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
@@ -1686,10 +1723,6 @@ Deno.serve(async (req: Request) => {
       return j({ ok: !!rk, source: rk?.source ?? null, chars: rk?.text.length ?? 0, text: rk?.text ?? null });
     }
     if (action === "launch_offer") {
-      // Switched off with the launch offer check (10 Dec 2026) - see qaPhase.
-      return j({ error: "The Ananta launch offer check is switched off for now" }, 410);
-    }
-    if (action === "launch_offer_disabled") {
       /* Backfill / redo of the Ananta launch-offer check on calls that already have a QA result.
          Optional follow_up_id for one call; otherwise every in-scope call still missing a verdict
          (force: true re-judges ones already done). Never touches the main QA. */
