@@ -434,7 +434,7 @@ const PAGE_EXTRA_SCRIPT={tasks:'accountability.js',inspection:'insp-items.js',po
    postsales.js?v=20261214 from its own script tag - a DIFFERENT url, a different cached file.
    Two people on the same build could see two different apps, which is exactly what "for some
    it is still the same" was. Both spellings are bumped together from now on. */
-const PAGE_SCRIPT_VERSION={'accountability.js':'30b69d2616','insp-items.js':'7b022b36bf','postsales.js':'ce716b7e10','scheduling.js':'724e365b36','accounts.js':'c69fd87dca','accounts-bank.js':'d127977980','accounts-books.js':'9a7060ae47','purchase.js':'de3d9e4107','purchase-indent.js':'c9c138b6fd','purchase-rfq.js':'3e159eff0a','purchase-po.js':'7896a91708','purchase-stores.js':'7ed802f801','purchase-reports.js':'7636d57fc8','engineering.js':'5e87aed3fd','engineering-boq.js':'87be928a08','engineering-wo.js':'3e075d95c5','engineering-amend.js':'2de7a60e3a','engineering-ra.js':'4b0d9a0c71','engineering-ret.js':'f956c58ac6'};
+const PAGE_SCRIPT_VERSION={'accountability.js':'30b69d2616','insp-items.js':'7b022b36bf','postsales.js':'cac5483467','scheduling.js':'724e365b36','accounts.js':'c69fd87dca','accounts-bank.js':'d127977980','accounts-books.js':'9a7060ae47','purchase.js':'de3d9e4107','purchase-indent.js':'c9c138b6fd','purchase-rfq.js':'3e159eff0a','purchase-po.js':'7896a91708','purchase-stores.js':'7ed802f801','purchase-reports.js':'7636d57fc8','engineering.js':'5e87aed3fd','engineering-boq.js':'87be928a08','engineering-wo.js':'3e075d95c5','engineering-amend.js':'2de7a60e3a','engineering-ra.js':'4b0d9a0c71','engineering-ret.js':'f956c58ac6'};
 /* Where module scripts are loaded from. '' in the readable nexus-core.js; the build sets it to 'min/'
    in the copy the pages actually load (min/nexus-core.js), so that copy pulls in the shrunk module
    files beside it. See tools/build.mjs. */
@@ -808,7 +808,7 @@ async function boot(){
     if(PAGE!=='customer'){
       // A customer JWT trying to load a staff page. Sign out rather than silently redirect — an
       // active staff session must never keep running for someone who is, in fact, a customer.
-      try{ await sb.auth.signOut(); }catch(e){}
+      try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
       location.replace('customer-login.html'); return;
     }
     await customerBoot(custRow,false);
@@ -871,12 +871,12 @@ async function boot(){
     const _viaGoogle=!!(state.user.app_metadata&&state.user.app_metadata.provider==='google');
     const _completed=!!(state.profile&&state.profile.onboarded);
     if(_viaGoogle && _intent==='login' && !_completed){
-      try{ await sb.auth.signOut(); }catch(e){}
+      try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
       location.replace('signup.html?notsignedup=1');
       return;
     }
     if(_viaGoogle && _intent==='signup' && _completed){
-      try{ await sb.auth.signOut(); }catch(e){}
+      try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
       location.replace('login.html?alreadyhave=1');
       return;
     }
@@ -1075,7 +1075,7 @@ function startSessionGuard(){
         // let the next periodic check retry.
         const status=error.status||(error.originalError&&error.originalError.status);
         const isAuthRejection=status===401||status===403||/invalid|expired|not.?found|jwt/i.test(error.message||'');
-        if(isAuthRejection){ try{await sb.auth.signOut();}catch(e){} location.replace(LOGIN_PAGE); }
+        if(isAuthRejection){ try{await sb.auth.signOut({scope:'local'});}catch(e){} location.replace(LOGIN_PAGE); }
       }
     }catch(e){ /* network hiccup — don't log the user out over a transient failure */ }
     finally{ kickingHard=false; }
@@ -1230,6 +1230,7 @@ function expandModules(ss){
   if(ss.has('competitors_jg')) ss.add('competitors');   // Competitor Data, Jain Group tabs only (18 Nov 2026) - see cdJgOnly()
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
   if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
+  if(ss.has('ps_tat')) ss.add('postsales');   // Post Sales, Agreement TAT Report only (10 Dec 2026) - see psTatOnly()
   if(ss.has('cp_whatsapp')) ss.add('cp_monitor');   // CP Monitoring > WhatsApp Monitoring (4 Dec 2026) - alone it opens only that part, see wamOnly() in 65-wa-monitor.js
   ALWAYS_ON.forEach(function(id){ ss.add(id); });
   return ss;
@@ -1257,6 +1258,10 @@ function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state
    to Suchandra Das"). Someone who also holds 'crm' sees every tab; with 'crm_perf' as well, those two tabs. acc.crm_qualified_report
    is readable by every signed-in person, so the database needs nothing more. */
 /* 4 Dec 2026: crm_ql also opens the Site Visit Leads tab (Ayush: give both tabs to Shuchandra Das, Gokul Saha, Tanushree Chatterjee). */
+/* 'ps_tat' = Post Sales limited to Reports > Agreement TAT Report (10 Dec 2026, Ayush: give auditcaller2 "Post Sales but only
+   Agreement TAT will be visible"). Someone who also holds 'postsales' sees everything. The Farvision tables behind the report are
+   staff-only in the database, so a ps_tat-only account reads the report through postsales.agreement_tat_rows() instead. */
+function psTatOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('ps_tat')!==-1&&m.indexOf('postsales')===-1; }
 function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
 function cdJgOnly(){ if(state.super)return CD_ADMIN_NO_COMPETITORS; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('competitors_jg')!==-1&&m.indexOf('competitors')===-1; }
 /* 'custportal_photos' = Customer Portal Admin limited to its Photos & Videos tab. The database
@@ -1586,7 +1591,7 @@ function renderShell(){
   var bd=$('sbBackdrop'); if(bd) bd.onclick=function(){ document.body.classList.remove('nav-open'); };
   document.querySelectorAll('.sb-item').forEach(function(a){ a.addEventListener('click',function(){ document.body.classList.remove('nav-open'); }); });
 }
-async function doSignOut(){ bgForget(); try{ await sb.auth.signOut(); }catch(e){} try{ Object.keys(localStorage).forEach(function(k){ if(/sb-.*-auth-token/.test(k)||k.indexOf('supabase')>=0) localStorage.removeItem(k); }); }catch(e){} try{ sessionStorage.removeItem(BOOT_CACHE_KEY); }catch(e){} location.replace(LOGIN_PAGE); }
+async function doSignOut(){ bgForget(); try{ await sb.auth.signOut({scope:'local'}); }catch(e){} try{ Object.keys(localStorage).forEach(function(k){ if(/sb-.*-auth-token/.test(k)||k.indexOf('supabase')>=0) localStorage.removeItem(k); }); }catch(e){} try{ sessionStorage.removeItem(BOOT_CACHE_KEY); }catch(e){} location.replace(LOGIN_PAGE); }
 window.doSignOut=doSignOut;
 
 /* Where a typed lead id lives. crm_lead_detail answers every id asked for, so an unknown id still
@@ -10601,6 +10606,8 @@ async function secUserDetail(v,email){
               .concat(m.id==='wa_templates'?['<label class="chk-tile" title="Opens WhatsApp Templates with only the Templates tab"><input type="checkbox" class="secMod" value="wa_tpl" '+(mods.includes('wa_tpl')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-brands fa-whatsapp tile-ic"></i>WhatsApp Templates: Templates tab only</label>',
               '<label class="chk-tile" title="May change the text, picture and buttons of the project templates at Meta (WhatsApp Templates &gt; Master Edit). Needs WhatsApp Templates as well"><input type="checkbox" class="secMod" value="wat_edit" '+(mods.includes('wat_edit')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-pen-to-square tile-ic"></i>WhatsApp Templates: Master Edit</label>']:[])
             .concat(m.id==='cp_monitor'?['<label class="chk-tile" title="Opens CP Monitoring &gt; WhatsApp Monitoring. Alone, it opens only that part; with CP Monitoring as well, all three parts"><input type="checkbox" class="secMod" value="cp_whatsapp" '+(mods.includes('cp_whatsapp')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-brands fa-whatsapp tile-ic"></i>CP Monitoring: WhatsApp Monitoring</label>']:[])
+            .concat(m.id==='organic'?['<label class="chk-tile" title="Opens the JainE Desk phone app (desk.html) with only its Social Media Report"><input type="checkbox" class="secMod" value="desk_social" '+(mods.includes('desk_social')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-mobile-screen tile-ic"></i>JainE Desk: Social Media Report only</label>']:[])
+            .concat(m.id==='postsales'?['<label class="chk-tile" title="Opens Post Sales with only Reports &gt; Agreement TAT Report"><input type="checkbox" class="secMod" value="ps_tat" '+(mods.includes('ps_tat')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-stopwatch tile-ic"></i>Post Sales: Agreement TAT only</label>']:[])
             .concat(m.id==='competitors'?['<label class="chk-tile" title="Opens Competitor Data with only the Jain Group Fb Ads and Jain Group Google Ads tabs"><input type="checkbox" class="secMod" value="competitors_jg" '+(mods.includes('competitors_jg')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-building-flag tile-ic"></i>Competitor Data: Jain Group tabs only</label>']:[]))];}).join('')}</div>
       </div>
     </div>
@@ -18742,6 +18749,25 @@ VIEWS.crm=function(v,seg){
    each morning (replacing the old "CRM Updates" Google Sheet). Nothing on this tab writes data —
    it only ever selects from the table, one report_date at a time, most recent first by default,
    with a date picker so any past day can be reopened. */
+/* OTHER VISITS (12 Dec 2026, Ayush: "for the other rows not included excluding CP make a new Row for it in CRM Updates and JainE Desk
+   as well named Other Visits"): every CRM source whose site visits are in neither Site Visits (Online, Hoarding, Other Project
+   Campaign, Newspaper, Kiosk) nor Agent Visits - Walk In, Reference, Leaflet, Event and any other or bracketed source (ChatGPT and Social Media count in Site Visits). Read from the
+   same CRM pull (verification.excluded), so every saved day has it; agents / channel partners are left out. Returns
+   {month, yesterday, types:{source:{month,yesterday}}}; null when the day was saved without that detail. */
+function crmOtherVisits(r){
+  const V=r&&r.verification; if(!V||(!V.month&&!V.yesterday)) return null;
+  const o={month:0,yesterday:0,types:{}};
+  ['month','yesterday'].forEach(function(w){ ((V[w]&&V[w].excluded)||[]).forEach(function(x){
+    const n=String(x.source||'').trim(); if(!n||/^agent|channel\s*partner|^cp\b|^chatgpt$|^social\s*media$/i.test(n)) return;   // ChatGPT / Social Media count in Site Visits (12 Dec 2026)
+    const v=Number(x.v)||0, t=o.types[n]=o.types[n]||{month:0,yesterday:0}; t[w]+=v; o[w]+=v; }); });
+  return o;
+}
+function crmOtherVisitsTotal(rows){
+  let any=false; const o={month:0,yesterday:0,types:{}};
+  rows.forEach(function(r){ const x=crmOtherVisits(r); if(!x) return; any=true; o.month+=x.month; o.yesterday+=x.yesterday;
+    Object.keys(x.types).forEach(function(n){ const t=o.types[n]=o.types[n]||{month:0,yesterday:0}; t.month+=x.types[n].month; t.yesterday+=x.types[n].yesterday; }); });
+  return any?o:null;
+}
 let CRM_DU_DATE=null; // yyyy-mm-dd string picked by the user; null = "most recent available"
 async function crmDuLoad(){
   const wrap=$('crmDuWrap'); if(!wrap)return;
@@ -18776,18 +18802,20 @@ function crmDuRender(dateStr,rows){
   const props=rows.filter(function(r){return !r.is_total;});
   const total=rows.find(function(r){return r.is_total;});
   // Leads added 23 Nov 2026 (the CRM report now carries them); a day saved before then shows a dash
+  const ov=function(o){ return o?o.month+' / '+o.yesterday:'—'; };   // no per-source split (12 Dec 2026)
   const ld=function(r){ return (r.month_leads==null&&r.yesterday_leads==null)?'—':((r.month_leads||0)+' / '+(r.yesterday_leads||0)); };
   const rowsHtml=props.map(function(r){
-    return [r.property_label,ld(r),r.month_qualified+' / '+r.yesterday_qualified,r.month_visits+' / '+r.yesterday_visits,r.agent_month_visits+' / '+r.agent_yesterday_visits];
+    return [r.property_label,ld(r),r.month_qualified+' / '+r.yesterday_qualified,r.month_visits+' / '+r.yesterday_visits,r.agent_month_visits+' / '+r.agent_yesterday_visits,ov(crmOtherVisits(r))];
   });
   if(total){
-    rowsHtml.push(['<b>Total</b>','<b>'+ld(total)+'</b>','<b>'+total.month_qualified+' / '+total.yesterday_qualified+'</b>','<b>'+total.month_visits+' / '+total.yesterday_visits+'</b>','<b>'+total.agent_month_visits+' / '+total.agent_yesterday_visits+'</b>']);
+    rowsHtml.push(['<b>Total</b>','<b>'+ld(total)+'</b>','<b>'+total.month_qualified+' / '+total.yesterday_qualified+'</b>','<b>'+total.month_visits+' / '+total.yesterday_visits+'</b>','<b>'+total.agent_month_visits+' / '+total.agent_yesterday_visits+'</b>','<b>'+ov(crmOtherVisitsTotal(props))+'</b>']);
   }
   const tableHtml=rowsHtml.length
-    ? mTable(['Property','Leads (Month / Yesterday)','Qualified (Month / Yesterday)','Site Visits (Month / Yesterday)','Agent Visits (Month / Yesterday)'],rowsHtml)
+    ? mTable(['Property','Leads (Month / Yesterday)','Qualified (Month / Yesterday)','Site Visits (Month / Yesterday)','Agent Visits (Month / Yesterday)','Other Visits (Month / Yesterday)'],rowsHtml)
     : '<div class="card card-pad empty" style="padding:32px;text-align:center">No rows recorded for '+esc(fmtDate(dateStr))+'</div>';
   const runAt=props.length&&props[0].run_at?('<div style="font-size:12px;color:var(--slate);margin-top:10px">Last extracted '+esc(fmtDate(props[0].run_at))+'</div>'):'';
-  wrap.innerHTML=crmDuDatePicker(dateStr)+tableHtml+runAt;
+  const otNote=rowsHtml.length?'<div style="font-size:12px;color:var(--slate);margin-top:10px">Other Visits = Walk In, Reference, Leaflet, Event, Brochure and any other source that is in neither Site Visits nor Agent Visits.</div>':'';
+  wrap.innerHTML=crmDuDatePicker(dateStr)+tableHtml+otNote+runAt;
 }
 window.crmDuOnDateChange=function(v){ CRM_DU_DATE=v||null; crmDuLoad(); };
 
@@ -19469,7 +19497,9 @@ VIEWS.postsales=async function(v,seg){
   setCrumb(['Sales','Post Sales']);
   // The old MIS tab (built by hand from Farvision files) was retired 02-Oct-2026 - the MIS Report now
   // lives under Reports and is built from Post Sales data. An old #/mis link lands on Bookings.
-  const tabs=[['bookings','Bookings'],['tickets','Customer Tickets'],['reminders','Outstanding Reminders'],['invoices','Invoices'],['receipts','Receipts'],['reports','Reports'],['adhoc','Contracted Extra Charges'],['setup','Setup']];
+  // 'ps_tat' only (10 Dec 2026): Reports alone, and inside it only the Agreement TAT Report - see psTatOnly() in 06-nav.js
+  const tabs=psTatOnly()?[['reports','Reports']]:[['bookings','Bookings'],['tickets','Customer Tickets'],['reminders','Outstanding Reminders'],['invoices','Invoices'],['receipts','Receipts'],['reports','Reports'],['adhoc','Contracted Extra Charges'],['setup','Setup']];
+  if(psTatOnly()&&!(seg&&seg[0]==='reports'&&seg[1]==='agreement')){ seg=['reports','agreement']; }
   const tab=tabs.some(function(t){return t[0]===(seg&&seg[0]);})?seg[0]:'bookings';
   // One body div per tab rather than one shared one: they are rendered by different code
   // that each look up their own host by id, and a shared id would have them fighting over it.
@@ -53080,7 +53110,7 @@ window.wcInstall=async function(){ wcMenuClose();
   if(WC_INST){ try{ WC_INST.prompt(); await WC_INST.userChoice; }catch(_e){} WC_INST=null; return; }
   wamModal('Get JainE Chat on your phone','<div class="wc-how"><p>Open <b>'+wamE(location.origin+location.pathname.replace(/[^/]*$/,'')+'cpchat.html')+'</b> on the phone and sign in with your JainE login. It stays signed in.</p>'
     +'<p><b>Android (Chrome):</b> tap the menu <i class="fa-solid fa-ellipsis-vertical"></i> then <b>Install app</b> / <b>Add to Home screen</b>.</p><p><b>iPhone (Safari):</b> tap Share <i class="fa-solid fa-arrow-up-from-bracket"></i> then <b>Add to Home Screen</b>.</p><p>It then opens full screen with its own icon, like any other app.</p></div>',480); };
-window.wcSignOut=async function(){ wcMenuClose(); try{ await sb.auth.signOut(); }catch(_e){} location.replace(LOGIN_PAGE); };
+window.wcSignOut=async function(){ wcMenuClose(); try{ await sb.auth.signOut({scope:'local'}); }catch(_e){} location.replace(LOGIN_PAGE); };
 
 /* ---------------------------------------------------------------- popup menu (a popover on a laptop, a bottom sheet on a phone) */
 function wcMenuOpen(e,head,items,title){ wcMenuClose(); const sheet=wcMob()||!e, d=document.createElement('div'); d.id='wcMenu'; d.className='wc-mnbg'+(sheet?' sheet':'');
@@ -53673,7 +53703,12 @@ if(!window._monTrackWired){ window._monTrackWired=true;
      sysfb   Systems Feedbacks      feedback.system_modules / system_items / system_responses / system_response_comments
    ============================================================================================= */
 const DESK_ADMIN='ayushruia1@gmail.com';
-function canDesk(){ return String((state&&state.email)||'').toLowerCase()===DESK_ADMIN; }
+/* 11 Dec 2026 (Ayush: "in JainE Desk give Sandip Das and Akashnil Basu access of Social Media Report only"): 'desk_social' in a
+   person's modules opens JainE Desk with the Social Media Report alone. Everything else in the Desk stays the Administrator's. */
+function dkAdmin(){ return String((state&&state.email)||'').toLowerCase()===DESK_ADMIN; }
+function dkSocialOnly(){ const m=state&&state.roles&&state.roles.modules; return !dkAdmin()&&Array.isArray(m)&&m.indexOf('desk_social')!==-1; }
+function canDesk(){ return dkAdmin()||dkSocialOnly(); }
+function dkSecs(){ return dkSocialOnly()?DK_SECS.filter(s=>s.id==='social'):DK_SECS; }
 
 const DK={seq:0,range:null,cache:{},crm:{date:null,max:null},avail:{p:''},rate:{p:''},mis:{asOf:null},tat:{st:'all',p:'',q:'',n:50},reck:{p:''},social:{tab:'instagram'},sysfb:{m:'',k:'',st:'all',q:''}};
 const DK_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -53895,7 +53930,7 @@ function dkShellHtml(){
   return '<style>'+DK_CSS+'</style><div class="dk" id="dk">'
     +'<div class="dk-top"><button class="dk-ib" id="dkMenu" onclick="dkDrawer(true)" aria-label="Menu"><i class="fa-solid fa-bars"></i></button><b id="dkTitle">JainE Desk</b></div>'
     +'<div class="dk-wrap"><nav class="dk-nav" id="dkNav"><div class="dk-nh"><b>JainE Desk</b><span>'+esc((state&&state.email)||'')+'</span></div><div class="dk-nl">'
-    +DK_SECS.map(s=>'<a class="dk-ni" data-id="'+s.id+'" href="#/desk/'+s.id+'" onclick="dkDrawer(false)"><i class="fa-solid '+s.icon+'"></i>'+esc(s.label)+'</a>').join('')
+    +dkSecs().map(s=>'<a class="dk-ni" data-id="'+s.id+'" href="#/desk/'+s.id+'" onclick="dkDrawer(false)"><i class="fa-solid '+s.icon+'"></i>'+esc(s.label)+'</a>').join('')
     +'</div></nav><div class="dk-back" onclick="dkDrawer(false)"></div>'
     +'<main class="dk-main" id="dkMain"><div id="dkBar"></div><div class="dk-in" id="dkBody"></div></main></div></div>';
 }
@@ -53915,13 +53950,13 @@ function dkAuto(){
 }
 VIEWS.desk=function(v,seg){
   if(!canDesk()) return noAccess(v);
-  const id=(DK_SECS.find(s=>s.id===seg[0])||DK_SECS[0]).id;
+  const id=(dkSecs().find(s=>s.id===seg[0])||dkSecs()[0]).id;
   DK.sysfb.item=id==='sysfb'&&seg[1]?String(seg[1]):null;   // #/desk/sysfb/<id> = one feedback's own page
   if(!v.querySelector('#dkBody')) v.innerHTML=dkShellHtml();
   dkAuto(); dkOpen(id);
 };
 async function dkOpen(id,force,silent){
-  const s=DK_SECS.find(x=>x.id===id)||DK_SECS[0];
+  const s=dkSecs().find(x=>x.id===id)||dkSecs()[0];
   DK.cur=s.id; const seq=++DK.seq; DK.silent=!!silent; DK.at=Date.now();
   if(silent) DK.cache={};
   document.querySelectorAll('.dk-ni').forEach(a=>a.classList.toggle('on',a.dataset.id===s.id));
@@ -53960,7 +53995,12 @@ async function dkCrm(){
   const ctl='<div class="dk-ctl"><button class="dk-btn ghost" onclick="dkCrmStep(-1)" aria-label="Previous day"><i class="fa-solid fa-chevron-left"></i></button><input type="date" class="dk-sel" value="'+d+'" max="'+DK.crm.max+'" onchange="dkCrmSet(this.value)"><button class="dk-btn ghost" onclick="dkCrmStep(1)" aria-label="Next day"'+(d>=DK.crm.max?' disabled':'')+'><i class="fa-solid fa-chevron-right"></i></button></div>';
   const rows=data||[], tot=rows.find(r=>r.is_total), props=rows.filter(r=>!r.is_total).sort(dkBy(r=>r.property_label));
   const nn=v=>v==null?dkDash:dkN(v);
-  const tbl=r=>dkTbl(['','Month','Yesterday'],[dkTr(['Leads',nn(r.month_leads),nn(r.yesterday_leads)]),dkTr(['Qualified',nn(r.month_qualified),nn(r.yesterday_qualified)]),dkTr(['Site visits',nn(r.month_visits),nn(r.yesterday_visits)]),dkTr(['Agent visits',nn(r.agent_month_visits),nn(r.agent_yesterday_visits)])]);
+  /* OTHER VISITS (12 Dec 2026, Ayush): one "Other visits" row = every source in neither Site visits nor Agent visits (crmOtherVisits,
+     shared with CRM & Sales -> Daily Updates), one row only, no per-source lines. */
+  const oth={}; props.forEach(r=>{ oth[r.id]=crmOtherVisits(r); }); if(tot) oth[tot.id]=crmOtherVisitsTotal(props);
+  // 12 Dec 2026, Ayush: just the one Other visits row, no per-source lines under it
+  const othRows=r=>{ const o=oth[r.id]; return [dkTr(['Other visits',o?dkN(o.month):dkDash,o?dkN(o.yesterday):dkDash])]; };
+  const tbl=r=>dkTbl(['','Month','Yesterday'],[dkTr(['Leads',nn(r.month_leads),nn(r.yesterday_leads)]),dkTr(['Qualified',nn(r.month_qualified),nn(r.yesterday_qualified)]),dkTr(['Site visits',nn(r.month_visits),nn(r.yesterday_visits)]),dkTr(['Agent visits',nn(r.agent_month_visits),nn(r.agent_yesterday_visits)])].concat(othRows(r)));
   if(!rows.length){ dkBody(ctl+dkEmpty('No rows for '+dkD(d))); return; }
   dkBody(ctl+(tot?'<div class="dk-c hi"><div class="dk-h">All projects</div>'+tbl(tot)+'</div>':'')
     +props.map(r=>'<div class="dk-c"><div class="dk-h">'+esc(r.property_label)+'</div>'+tbl(r)+'</div>').join('')
@@ -54207,12 +54247,13 @@ async function dkMisRem(){
 window.dkMisSet=function(v){ if(v){ DK.mis.asOf=v; DK.mis.auto=false; dkOpen('mis',true); } };
 
 /* ================================================================== 7. AGREEMENT TAT (Post Sales -> Reports, same rules) */
-const DK_AGR_FROM='2026-01-01'; /* 9 Dec 2026, Ayush: "I want data of the whole year" - was 2026-12-04 */
+/* 11 Dec 2026, Ayush: "Make Agreement TAT Last 3 Months" - bookings dated in the last 3 months only; moves with today (same as Post Sales agrFrom) */
+const dkAgrFrom=()=>{ const d=new Date(dkToday()+'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()-3); return d.toISOString().slice(0,10); };
 const dkDays=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
 async function dkTatData(){
   if(DK.cache.tat) return DK.cache.tat;
   const C=()=>sb.schema('cust'), td=dkToday();
-  const fc=await dkPaged(()=>C().from('farvision_contacts').select('id,booking_no,booking_date,agreement_date,unit_id,unit_code,contact_name,co_applicant_name').eq('is_current',true).is('deleted_at',null).or('agreement_date.not.is.null,booking_date.gte.'+DK_AGR_FROM).order('booking_date',{ascending:false}).order('id'));
+  const fc=await dkPaged(()=>C().from('farvision_contacts').select('id,booking_no,booking_date,agreement_date,unit_id,unit_code,contact_name,co_applicant_name').eq('is_current',true).is('deleted_at',null).gte('booking_date',dkAgrFrom()).order('booking_date',{ascending:false}).order('id'));
   const uids=[...new Set(fc.map(r=>r.unit_id).filter(Boolean))]; let units=[];
   for(let k=0;k<uids.length;k+=300){ const {data}=await C().from('units').select('id,project_id,tower').in('id',uids.slice(k,k+300)); units=units.concat(data||[]); }
   const {data:projs}=await C().from('projects').select('id,name');
@@ -54229,7 +54270,8 @@ async function dkTat(){
   const med=a=>{ if(!a.length) return null; const s=a.slice().sort((x,y)=>x-y), m=Math.floor(s.length/2); return s.length%2?s[m]:Math.round((s[m-1]+s[m])/2); };
   const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null, dd=dn.map(r=>r.days), in30=dn.filter(r=>r.days<=30).length;
   const rows=scope.filter(r=>(S.st==='all'||(S.st==='done')===r.done)&&(!q||[r.no,r.flat,r.cust].join(' ').toLowerCase().includes(q)))
-    .sort((a,b)=>(a.done-b.done)||(a.done?String(b.adate).localeCompare(String(a.adate)):b.days-a.days)||String(b.bdate).localeCompare(String(a.bdate)));
+    // 12 Dec 2026, Ayush: "the Rows show according to booking date sorted from Latest to Oldest Bookings" (was pending first, then by days)
+    .sort((a,b)=>String(b.bdate).localeCompare(String(a.bdate))||String(b.no).localeCompare(String(a.no)));
   const byP={}; all.forEach(r=>{ const o=byP[r.project]||(byP[r.project]={project:r.project,n:0,done:0,pend:0,d:[]}); o.n++; if(r.done){ o.done++; o.d.push(r.days); } else o.pend++; });
   const prow=Object.values(byP).sort(dkBy(o=>o.project)).map(o=>dkTr([esc(o.project),String(o.n),String(o.done),String(o.pend),avg(o.d)==null?dkDash:String(avg(o.d))]));
   /* COMPACT (8 Dec 2026, Ayush: "too much text, hard to spot the Booking Date and Agreement Date ... not long in height"): one line per
@@ -54246,7 +54288,7 @@ async function dkTat(){
     +'<div class="dk-c dk-tl"><div class="dk-lh"><span>Customer</span><span>Booked</span><span>Agreement</span><span>Days</span></div>'
       +(rows.length?rows.slice(0,S.n).map(item).join('')+(rows.length>S.n?'<div style="text-align:center;padding:8px 0 4px"><button class="dk-btn ghost" onclick="DK.tat.n+=50;dkOpen(\'tat\',true)">Show more ('+(rows.length-S.n)+' left)</button></div>':''):'<div class="dk-empty">No bookings for these filters</div>')+'</div>'
     +'<div class="dk-c" style="padding:4px 14px"><details class="dk-det" style="border:0;margin:0"><summary>By project<span>'+prow.length+'</span></summary><div class="dk-sc">'+dkTbl(['Project','Bkgs','Done','Pend.','Avg d'],prow)+'</div></details></div>'
-    +'<div class="dk-hint">'+(dn.filter(r=>r.days===0).length?'<b>'+dn.filter(r=>r.days===0).length+' of '+dn.length+' done bookings show 0 days</b> (amber) - Farvision itself holds the same date in Booking date and Agreement date for them, and every agreement date first reached JainE on 4-7 Dec. Worth checking in Farvision whether those were typed as the booking date by default. '+'':'')+'Days = Agreement date − Booked date; a pending booking counts up daily (amber over 30, red over 60). Bookings before '+dkD(DK_AGR_FROM)+' without an agreement date are not listed; cancelled ones are left out.</div>');
+    +'<div class="dk-hint">'+(dn.filter(r=>r.days===0).length?'<b>'+dn.filter(r=>r.days===0).length+' of '+dn.length+' done bookings show 0 days</b> (amber) - Farvision itself holds the same date in Booking date and Agreement date for them, and every agreement date first reached JainE on 4-7 Dec. Worth checking in Farvision whether those were typed as the booking date by default. '+'':'')+'Days = Agreement date − Booked date; a pending booking counts up daily (amber over 30, red over 60). Only bookings from '+dkD(dkAgrFrom())+' (the last 3 months) are listed; cancelled ones are left out.</div>');
 }
 
 /* ================================================================== 8. RECKONER (project > BHK > sq ft and price) */
@@ -54305,12 +54347,13 @@ async function dkSocial(){
   const seq=DK.seq, t=dkToday(), y=+t.slice(0,4), m=+t.slice(5,7)-1, C=()=>sb.schema('camp');
   const mons=[]; for(let i=3;i>=0;i--){ const d=new Date(Date.UTC(y,m-i,1)); mons.push({k:d.toISOString().slice(0,7),y:d.getUTCFullYear(),m:d.getUTCMonth()}); }
   const from=mons[0].k+'-01', multi=mons[0].y!==mons[3].y;
+  const boostP=dkSocBoostCached(from);   // asked at the same time as the tables, not after them
   const [pages,daily,posts]=await Promise.all([
     C().from('social_pages').select('id,network'),
     dkPaged(()=>C().from('social_page_daily').select('page_id,day,viewers,views,new_follows,unfollows,engagements,page_visits,video_views').gte('day',from).order('day').order('page_id')),
     dkPaged(()=>C().from('social_posts').select('id,network,kind,created_time,views,plays,video_views,reach,interactions,shares,video_total_time_ms,follows').gte('created_time',from).order('created_time').order('id'))]);
   if(pages.error) throw pages.error; if(dkStale(seq)) return;
-  const boost=await dkSocBoost(from, posts); if(dkStale(seq)) return;
+  const boost=await boostP; if(dkStale(seq)) return;
   const net={}; (pages.data||[]).forEach(p=>{ net[p.id]=p.network; });
   const blank=()=>({days:0,reach:0,views:0,nf:0,uf:0,eng:0,pv:0,vv:0,pub:0,pubv:0,pubp:0,pubc:0,plays:0,watch:0,shares:0,fol:0,preach:0,pviews:0,pinter:0});
   const A={facebook:{},instagram:{}}; mons.forEach(o=>{ A.facebook[o.k]=blank(); A.instagram[o.k]=blank(); });
@@ -54338,34 +54381,55 @@ async function dkSocial(){
     : '<tr><td class="l">'+esc(nm)+'</td>'+cells(k)+'</tr>')
     .concat('<tr class="sep"><td class="l">Boost spend</td>'+cells('boost')+'</tr>');
   const tabs='<div class="dk-tabs"><button class="'+(fb?'':'on')+'" onclick="dkSocTab(\'instagram\')">Instagram</button><button class="'+(fb?'on':'')+'" onclick="dkSocTab(\'facebook\')">Facebook</button></div>';
-  dkBody(tabs+'<div class="dk-c dk-socc"><table class="dk-soc"><thead><tr>'+head.map((h,i)=>'<th'+(i?(i===4?' class="cur"':''):' class="l"')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>');
+  dkBody(tabs+'<div class="dk-c dk-socc"><table class="dk-soc"><thead><tr>'+head.map((h,i)=>'<th'+(i?(i===4?' class="cur"':''):' class="l"')+'>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+dkBoostPosts(boost,mons));
 }
-/* BOOST SPEND (9 Dec 2026, Ayush: "for Instagram and Facebook the Amount in Total paid for Boost is required ... pulled from Meta").
-   ads-daily-sync keeps, for every Meta ad, the post it promotes (camp.ads_entities.post_id = effective_object_story_id,
-   ig_media_id = effective_instagram_media_id). An ad whose post is one of our Facebook posts counts for Facebook (a reel is
-   matched on the part after the Page id), else one of our Instagram posts for Instagram. Its spend (camp.ads_ad_daily) is
-   counted in the month it was spent, from every ad account JainE syncs - the Jain Group page boosts run from the Durbaar
-   Banquets account. null (a dash) until those columns exist / when they cannot be read. */
-async function dkSocBoost(from, posts){
+/* BOOST SPEND (9 Dec 2026, Ayush: "for Instagram and Facebook the Amount in Total paid for Boost is required ... pulled from Meta";
+   11 Dec 2026: "Not ads, the organic posts" - only the money paid to boost the Jain Group page's own posts).
+   A boost = a Meta ad that promotes a Jain Group page post (camp.ads_entities.post_id starts with the Page id) in a campaign that is
+   not lead generation (the Dream Exotica lead ads also run under the Jain Group page and are left out). Those boosts run from the
+   Durbaar Banquets account on Facebook and Instagram at once, so Meta splits the spend by where each was shown (edge function
+   ad-reach, boost mode, publisher_platform), month by month. null (dashes) when it cannot be read. */
+const DK_JG_PAGE='126182354123789';
+// campaign name -> the post it boosts: "Oct'26 - PropNex CP Testimonial - Engagement campaign" -> "PropNex CP Testimonial"
+const dkBoostName=n=>String(n||'').replace(/[\s\-–]*engagement\s*(campaign|camp\w*)?\s*$/i,'').replace(/^(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\s*'?\s*\d{0,4}\s*[\-–]*\s*/i,'').replace(/^[\s\-–]+|[\s\-–]+$/g,'').trim()||String(n||'');
+// Meta is asked at most once every 15 minutes (the screen reloads itself every 2 minutes); a failed answer is not kept
+function dkSocBoostCached(from){ const c=DK.boostC; if(c&&c.from===from&&Date.now()-c.at<9e5) return c.p;
+  const p=dkSocBoost(from).then(v=>{ if(v==null&&DK.boostC&&DK.boostC.p===p) DK.boostC=null; return v; }); DK.boostC={from:from,at:Date.now(),p:p}; return p; }
+async function dkSocBoost(from){
   try{
-    const ents=await dkPaged(()=>sb.schema('camp').from('ads_entities').select('id,post_id,ig_media_id')
-      .eq('platform','meta').eq('kind','ad').or('post_id.not.is.null,ig_media_id.not.is.null').order('id'));
-    const fbIds={}, igIds={};
-    posts.forEach(p=>{ const id=String(p.id); if(p.network==='facebook'){ fbIds[id]=1; fbIds[id.split('_').pop()]=1; } else if(p.network==='instagram') igIds[id]=1; });
-    // the posts list above starts at the report's first month; a boost can run on an older post, so the ads' own posts are looked up too
-    const cand=[...new Set([].concat(...ents.map(e=>[e.post_id,String(e.post_id||'').split('_').pop(),e.ig_media_id])).filter(Boolean).map(String))];
-    let all=[]; for(let i=0;i<cand.length;i+=150){ const r=await sb.schema('camp').from('social_posts').select('id,network').in('id',cand.slice(i,i+150)); if(r.error) throw r.error; all=all.concat(r.data||[]); }
-    all.forEach(p=>{ const id=String(p.id); if(p.network==='facebook'){ fbIds[id]=1; fbIds[id.split('_').pop()]=1; } else if(p.network==='instagram') igIds[id]=1; });
-    const net={};
-    ents.forEach(e=>{ const sp=String(e.post_id||''), ig=String(e.ig_media_id||'');
-      if(sp&&(fbIds[sp]||fbIds[sp.split('_').pop()])) net[e.id]='facebook'; else if(ig&&igIds[ig]) net[e.id]='instagram'; });
-    const ids=Object.keys(net), out={facebook:{},instagram:{}};
-    for(let i=0;i<ids.length;i+=150){
-      const rows=await dkPaged(()=>sb.schema('camp').from('ads_ad_daily').select('ad_id,day,spend').eq('platform','meta').in('ad_id',ids.slice(i,i+150)).gte('day',from).order('day').order('ad_id'));
-      rows.forEach(r=>{ const n=net[r.ad_id], m=String(r.day).slice(0,7); out[n][m]=(out[n][m]||0)+dkNum(r.spend); });
-    }
+    const C=()=>sb.schema('camp');
+    const ads=await dkPaged(()=>C().from('ads_entities').select('id,account_id,campaign_id').eq('platform','meta').eq('kind','ad').like('post_id',DK_JG_PAGE+'_%').order('id'));
+    const cids=[...new Set(ads.map(a=>a.campaign_id).filter(Boolean))], lead={}, cname={};
+    for(let i=0;i<cids.length;i+=150){ const r=await C().from('ads_entities').select('id,objective,name').eq('kind','campaign').in('id',cids.slice(i,i+150)); if(r.error) throw r.error; (r.data||[]).forEach(c=>{ if(/LEAD/i.test(c.objective||'')) lead[c.id]=1; cname[c.id]=c.name||''; }); }
+    const keep=ads.filter(a=>!lead[a.campaign_id]), spent={}, camp={}, adC={}; keep.forEach(a=>{ adC[a.id]=a.campaign_id; });
+    const ids=keep.map(a=>a.id);
+    for(let i=0;i<ids.length;i+=150){ const rows=await dkPaged(()=>C().from('ads_ad_daily').select('ad_id,day,spend').eq('platform','meta').in('ad_id',ids.slice(i,i+150)).gte('day',from).gt('spend',0).order('day').order('ad_id'));
+      rows.forEach(r=>{ spent[r.ad_id]=1; const cid=adC[r.ad_id], d=String(r.day).slice(0,10), k=cid+'|'+d.slice(0,7), o=camp[k]=camp[k]||{mon:d.slice(0,7),name:dkBoostName(cname[cid]),first:d,last:d,spend:0};
+        o.spend+=dkNum(r.spend); if(d<o.first) o.first=d; if(d>o.last) o.last=d; }); }
+    const byAcc={}; keep.forEach(a=>{ if(spent[a.id]) (byAcc[a.account_id]=byAcc[a.account_id]||[]).push(a.id); });
+    // one boost campaign = one post; spend per post per month (the month a day's spend falls in), biggest first
+    const out={facebook:{},instagram:{},posts:Object.values(camp).sort((a,b)=>b.mon.localeCompare(a.mon)||b.spend-a.spend)};
+    if(!Object.keys(byAcc).length) return out;
+    const {data:{session}}=await sb.auth.getSession();
+    const res=await fetch(SUPABASE_URL+'/functions/v1/ad-reach',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+((session&&session.access_token)||'')},body:JSON.stringify({from:from,to:dkToday(),boost:byAcc})});
+    const t=await res.json().catch(()=>({}));
+    if(!res.ok||!t.ok||(t.errors&&t.errors.length)) return null;
+    Object.keys(t.boost||{}).forEach(m=>{ out.facebook[m]=dkNum(t.boost[m].facebook); out.instagram[m]=dkNum(t.boost[m].instagram); });
     return out;
   }catch(_e){ return null; }
+}
+/* BOOST SPEND BY POST (11 Dec 2026, Ayush: "give a breakdown in which Post how much was spent ... add this data in Social Media Report").
+   One box per month (newest open): every boosted Jain Group post, its boost dates in that month and the money spent - Facebook and
+   Instagram together, since one boost runs on both. Same ads and same days as the Boost spend row. */
+function dkBoostPosts(boost,mons){
+  if(!boost||!boost.posts) return '';
+  const by={}; boost.posts.forEach(p=>{ (by[p.mon]=by[p.mon]||[]).push(p); });
+  const ks=mons.map(o=>o.k).reverse().filter(k=>by[k]&&by[k].length); if(!ks.length) return '';
+  const dd=s=>{ const p=s.split('-'); return (+p[2])+' '+DK_MON[+p[1]-1]; };
+  return '<div class="dk-c"><b>Boost spend by post</b><div class="dk-hint" style="margin:2px 0 8px">Each boost promotes one Jain Group post; Facebook and Instagram together.</div>'
+    +ks.map((k,i)=>{ const L=by[k], tot=L.reduce((a,p)=>a+p.spend,0);
+      return '<details'+(i?'':' open')+' style="margin-top:6px"><summary><b>'+esc(dkMonthLbl(k))+'</b> · '+L.length+' post'+(L.length===1?'':'s')+' · '+dkInr(tot)+'</summary>'
+        +dkTbl(['Post','Dates','Spent'],L.map(p=>dkTr([esc(p.name),esc(p.first===p.last?dd(p.first):dd(p.first)+' – '+dd(p.last)),dkInr(p.spend)]))) +'</details>'; }).join('')+'</div>';
 }
 window.dkSocTab=function(t){ DK.social.tab=t; dkOpen('social',true); };
 window.dkSocPub=function(tr){ const on=!DK.social.pubOpen; DK.social.pubOpen=on;
