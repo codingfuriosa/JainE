@@ -125,7 +125,7 @@ window.wcInstall=async function(){ wcMenuClose();
   if(WC_INST){ try{ WC_INST.prompt(); await WC_INST.userChoice; }catch(_e){} WC_INST=null; return; }
   wamModal('Get JainE Chat on your phone','<div class="wc-how"><p>Open <b>'+wamE(location.origin+location.pathname.replace(/[^/]*$/,'')+'cpchat.html')+'</b> on the phone and sign in with your JainE login. It stays signed in.</p>'
     +'<p><b>Android (Chrome):</b> tap the menu <i class="fa-solid fa-ellipsis-vertical"></i> then <b>Install app</b> / <b>Add to Home screen</b>.</p><p><b>iPhone (Safari):</b> tap Share <i class="fa-solid fa-arrow-up-from-bracket"></i> then <b>Add to Home Screen</b>.</p><p>It then opens full screen with its own icon, like any other app.</p></div>',480); };
-window.wcSignOut=async function(){ wcMenuClose(); try{ await sb.auth.signOut(); }catch(_e){} location.replace(LOGIN_PAGE); };
+window.wcSignOut=async function(){ wcMenuClose(); try{ await sb.auth.signOut({scope:'local'}); }catch(_e){} location.replace(LOGIN_PAGE); };
 
 /* ---------------------------------------------------------------- popup menu (a popover on a laptop, a bottom sheet on a phone) */
 function wcMenuOpen(e,head,items,title){ wcMenuClose(); const sheet=wcMob()||!e, d=document.createElement('div'); d.id='wcMenu'; d.className='wc-mnbg'+(sheet?' sheet':'');

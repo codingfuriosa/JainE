@@ -26,7 +26,9 @@ VIEWS.postsales=async function(v,seg){
   setCrumb(['Sales','Post Sales']);
   // The old MIS tab (built by hand from Farvision files) was retired 02-Oct-2026 - the MIS Report now
   // lives under Reports and is built from Post Sales data. An old #/mis link lands on Bookings.
-  const tabs=[['bookings','Bookings'],['tickets','Customer Tickets'],['reminders','Outstanding Reminders'],['invoices','Invoices'],['receipts','Receipts'],['reports','Reports'],['adhoc','Contracted Extra Charges'],['setup','Setup']];
+  // 'ps_tat' only (10 Dec 2026): Reports alone, and inside it only the Agreement TAT Report - see psTatOnly() in 06-nav.js
+  const tabs=psTatOnly()?[['reports','Reports']]:[['bookings','Bookings'],['tickets','Customer Tickets'],['reminders','Outstanding Reminders'],['invoices','Invoices'],['receipts','Receipts'],['reports','Reports'],['adhoc','Contracted Extra Charges'],['setup','Setup']];
+  if(psTatOnly()&&!(seg&&seg[0]==='reports'&&seg[1]==='agreement')){ seg=['reports','agreement']; }
   const tab=tabs.some(function(t){return t[0]===(seg&&seg[0]);})?seg[0]:'bookings';
   // One body div per tab rather than one shared one: they are rendered by different code
   // that each look up their own host by id, and a shared id would have them fighting over it.

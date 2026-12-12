@@ -38,6 +38,9 @@ const PROPS = [
   { key: "new_project", label: "Ananta", pid: 171, sort: 11 },
 ];
 const COUNTED = ["Online", "Hoarding", "Other Project Campaign", "Newspaper", "Kiosk"];
+// 12 Dec 2026, Ayush: "ChatGPT and Social Media in Site Visits instead of Other Visits" - their site visits go into Site Visits
+// (month_visits / yesterday_visits). Only the visits: Leads and Qualified keep the COUNTED rule above. Matched in any case (CRM: "Chatgpt").
+const VISITS_ALSO = ["chatgpt", "social media"];
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 const addD = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
@@ -67,6 +70,7 @@ function figures(api: any, pid: number) {
     out.pageQ += q; out.pageV += v;
     if (name.includes("(")) { out.excluded.push({ source: name, q, v }); continue; }
     if (/^agent/i.test(name)) { out.aq += q; out.av += v; out.src.Agent = { q: (out.src.Agent?.q || 0) + q, v: (out.src.Agent?.v || 0) + v }; out.excluded.push({ source: name, q, v }); continue; }
+    if (VISITS_ALSO.includes(name.toLowerCase())) { out.v += v; out.src[name] = { q: (out.src[name]?.q || 0) + q, v: (out.src[name]?.v || 0) + v }; continue; }
     if (COUNTED.includes(name)) { out.l += l; out.q += q; out.v += v; out.src[name] = { q: (out.src[name]?.q || 0) + q, v: (out.src[name]?.v || 0) + v }; continue; }
     out.excluded.push({ source: name, q, v });
   }
@@ -102,19 +106,25 @@ async function rowsFor(date: string) {
    stored too, so every mail app's preview shows them). */
 const xmlEsc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function buildXlsx(date: string, mFrom: string, rows: any[]) {
-  const col = "ABCDEFGHI";
+  const col = "ABCDEFGHIJK";
   const str = (ref: string, s: string, st: number) => `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
   const n = (ref: string, v: number, st = 0) => `<c r="${ref}" s="${st}"><v>${v}</v></c>`;
-  const head = ["Property", "Leads (Month)", "Leads (Yesterday)", "Qualified (Month)", "Qualified (Yesterday)", "Site Visits (Month)", "Site Visits (Yesterday)", "Agent Visits (Month)", "Agent Visits (Yesterday)"];
-  const keys = ["month_leads", "yesterday_leads", "month_qualified", "yesterday_qualified", "month_visits", "yesterday_visits", "agent_month_visits", "agent_yesterday_visits"];
+  const head = ["Property", "Leads (Month)", "Leads (Yesterday)", "Qualified (Month)", "Qualified (Yesterday)", "Site Visits (Month)", "Site Visits (Yesterday)", "Agent Visits (Month)", "Agent Visits (Yesterday)", "Other Visits (Month)", "Other Visits (Yesterday)"];
+  const keys = ["month_leads", "yesterday_leads", "month_qualified", "yesterday_qualified", "month_visits", "yesterday_visits", "agent_month_visits", "agent_yesterday_visits", "other_month", "other_yesterday"];
+  /* OTHER VISITS (12 Dec 2026, Ayush): site visits from every source in neither Site Visits (COUNTED) nor Agent - Walk In, Reference,
+     Leaflet, ChatGPT, bracketed sources - read from the same pull (verification.excluded); agents / channel partners left out.
+     Only in the Excel: worked out here, never written to the table. */
+  const oth = (r: any, w: string) => ((r.verification && r.verification[w] && r.verification[w].excluded) || [])
+    .filter((x: any) => !/^agent|channel\s*partner|^cp\b|^chatgpt$|^social\s*media$/i.test(String(x.source || "").trim())).reduce((a: number, x: any) => a + (Number(x.v) || 0), 0);
+  const val = (r: any, k: string) => k === "other_month" ? oth(r, "month") : k === "other_yesterday" ? oth(r, "yesterday") : (Number(r[k]) || 0);
   const props = rows.filter((r) => !r.is_total);
   let sd = `<row r="1">${str("A1", "Daily CRM Updates", 1)}</row>`;
   sd += `<row r="2">${str("A2", `Report date: ${date}   |   Month-to-date range: ${mFrom} to ${date}`, 2)}</row>`;
   sd += `<row r="4">${head.map((h, i) => str(col[i] + "4", h, 3)).join("")}</row>`;
-  props.forEach((r, i) => { const rn = 5 + i; sd += `<row r="${rn}">${str("A" + rn, r.property_label, 0)}${keys.map((k, c) => n(col[c + 1] + rn, Number(r[k]) || 0)).join("")}</row>`; });
+  props.forEach((r, i) => { const rn = 5 + i; sd += `<row r="${rn}">${str("A" + rn, r.property_label, 0)}${keys.map((k, c) => n(col[c + 1] + rn, val(r, k))).join("")}</row>`; });
   const tr = 5 + props.length, last = tr - 1;
-  sd += `<row r="${tr}">${str("A" + tr, "Total", 4)}${keys.map((k, c) => `<c r="${col[c + 1]}${tr}" s="4"><f>SUM(${col[c + 1]}5:${col[c + 1]}${last})</f><v>${props.reduce((a, r) => a + (Number(r[k]) || 0), 0)}</v></c>`).join("")}</row>`;
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="9" width="20" customWidth="1"/></cols><sheetData>${sd}</sheetData></worksheet>`;
+  sd += `<row r="${tr}">${str("A" + tr, "Total", 4)}${keys.map((k, c) => `<c r="${col[c + 1]}${tr}" s="4"><f>SUM(${col[c + 1]}5:${col[c + 1]}${last})</f><v>${props.reduce((a, r) => a + val(r, k), 0)}</v></c>`).join("")}</row>`;
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="11" width="20" customWidth="1"/></cols><sheetData>${sd}</sheetData></worksheet>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`
     + `<fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><i/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts>`
     + `<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2937"/><bgColor indexed="64"/></patternFill></fill></fills>`

@@ -45,6 +45,25 @@ Deno.serve(async (req) => {
       return j({ ok: true, rows: rows.slice(0, 200) });
     } catch (e) { return j({ ok: false, error: String((e as Error).message || e) }); }
   }
+  /* BOOST SPEND ({from,to,boost:{'<ad account id>':[ad ids]}}; 11 Dec 2026, Ayush: the JainE Desk Social Media Report's Boost
+     row must be what was paid to boost the Jain Group page's own posts). Those ads run on Facebook and Instagram at once, so the
+     money is split by where Meta showed them (publisher_platform), month by month. Answer: { ok, boost:{ 'YYYY-MM':{facebook,instagram} } }. */
+  if (body.boost && typeof body.boost === 'object') {
+    const res: any = { ok: true, boost: {}, errors: [] };
+    const jobs2: Promise<void>[] = [];
+    for (const acc0 of Object.keys(body.boost).slice(0, 20)) {
+      const acc = acc0.replace(/\D/g, ''); const ids: string[] = (Array.isArray(body.boost[acc0]) ? body.boost[acc0] : []).map((x: any) => String(x).replace(/\D/g, '')).filter(Boolean);
+      for (let i = 0; acc && i < ids.length; i += 50) {
+        const filt = encodeURIComponent(JSON.stringify([{ field: 'ad.id', operator: 'IN', value: ids.slice(i, i + 50) }]));
+        jobs2.push(all(`https://graph.facebook.com/${FBV}/act_${acc}/insights?level=account&time_range=${tr}&time_increment=monthly&breakdowns=publisher_platform&filtering=${filt}&fields=spend&limit=500&access_token=${ADS}`)
+          .then((rows) => { rows.forEach((r: any) => { const m = String(r.date_start || '').slice(0, 7), p = r.publisher_platform === 'instagram' ? 'instagram' : 'facebook';
+            const o = res.boost[m] = res.boost[m] || { facebook: 0, instagram: 0 }; o[p] += Number(r.spend || 0); }); })
+          .catch((e) => { res.errors.push(acc + ': ' + String(e.message || e).slice(0, 160)); }));
+      }
+    }
+    await Promise.all(jobs2);
+    return j(res);
+  }
   const out: any = { ok: true, ad: {}, adset: {}, campaign: {}, account: {}, errors: [] };
   const accs = body.accounts && typeof body.accounts === 'object' ? body.accounts : {};
   const jobs: Promise<void>[] = [];

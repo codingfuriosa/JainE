@@ -3100,7 +3100,7 @@ const REPORTS=[
   ['demand','Demand vs Collection','fa-scale-balanced','Per milestone: invoiced, collected, balance and % collected.'],
   ['cancellation','Cancellation / Refund Register','fa-ban','Cancelled and transferred bookings with charge, waivers, refund paid and pending, and recoverable shortfall.'],
   ['register','Sales / Booking Register','fa-file-signature','Bookings for a period with flat, applicants, rate, discount, consideration, plan, sales person and source.'],
-  ['agreement','Agreement TAT Report','fa-stopwatch','Days from booking to agreement, from Farvision: every booking with an Agreement Date, and every booking since 1 Jan 2026 - still pending ones count up day by day until the Agreement Date is put.']
+  ['agreement','Agreement TAT Report','fa-stopwatch','Days from booking to agreement, from Farvision: every booking of the last 3 months - still pending ones count up day by day until the Agreement Date is put.']
 ];
 const fyStart=()=>{const d=new Date(today());const y=d.getMonth()>=3?d.getFullYear():d.getFullYear()-1;return y+'-04-01';};
 const RP={pid:null,tower:'',from:null,to:null,asOf:null,q:'',view:'grid',booking:null,cols:null,rows:null,title:'',sub:''};
@@ -3426,7 +3426,8 @@ window.psrpRender=async function(host,seg){
      +(key!=='availability'&&key!=='demand'?fl('Search','<span class="mu-sw"><i class="fa-solid fa-magnifying-glass"></i><input id="psrpQ" value="'+esc(RP.q)+'" placeholder="Booking, flat or customer" oninput="RP_q(this.value)"></span>'):'');
   // Was an underlined <a>. Every other Back in Post Sales is a button, and this one is the same
   // action, so it is the same control.
-  host.innerHTML='<div class="toolbar" style="margin-bottom:12px"><button class="btn btn-sm" onclick="navTo(\'postsales/reports\')"><i class="fa-solid fa-arrow-left"></i> All reports</button></div>'
+  const tatOnly=typeof psTatOnly==='function'&&psTatOnly();   // 'ps_tat': only this one report, so no way back to the list
+  host.innerHTML=(tatOnly?'':'<div class="toolbar" style="margin-bottom:12px"><button class="btn btn-sm" onclick="navTo(\'postsales/reports\')"><i class="fa-solid fa-arrow-left"></i> All reports</button></div>')
     +'<div class="ps-head"><div class="t"><div class="sec-title"><i class="fa-solid '+R_[2]+'" style="color:var(--ps-brand,#1e40af)"></i> '+esc(R_[1])+'</div><div class="pss-hint" style="margin:2px 0 0">'+esc(R_[3])+'</div></div>'
     +'<div class="acts"><button class="btn" onclick="psrpExcel(this)"><i class="fa-solid fa-file-excel" style="color:#15803d"></i> Excel</button><button class="btn" onclick="psrpPdf(this)"><i class="fa-solid fa-file-pdf" style="color:#dc2626"></i> PDF</button></div></div>'
     +'<div class="ps-filters">'+filters+'</div>'
@@ -3635,12 +3636,27 @@ const MIS_MIN_DUE=5000;   // smaller balances are left out, as in Outstanding Re
    Agreement Date, plus every booking from AGR_FROM on (4 Dec 2026, when Agreement Dates started being entered). Older bookings
    without an Agreement Date are left out - before 4 Dec a blank date does not mean the agreement is pending.
    Days = Agreement Date - Booking Date; while there is no Agreement Date, today - Booking Date (counts up every day). */
-const AGR_FROM='2026-01-01'; /* 9 Dec 2026, Ayush: "I want data of the whole year" - was 2026-12-04; same cut-off as JainE Desk (DK_AGR_FROM) */
+/* 11 Dec 2026, Ayush: "Make Agreement TAT Last 3 Months" - bookings dated in the last 3 months only (was every booking since 1 Jan
+   plus any older one with an Agreement Date). Moves with today. Same rule as JainE Desk (dkAgrFrom). */
+const agrFrom=()=>{ const d=new Date(today()+'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()-3); return d.toISOString().slice(0,10); };
 const agrDays=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
 async function repAgreementTat(host,stale){
+  const pretty=n=>String(n||'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+  const td=today();
+  let all;
+  if(typeof psTatOnly==='function'&&psTatOnly()){
+    /* 'ps_tat' only (10 Dec 2026): the Farvision tables are Post Sales staff only, so these rows come from
+       postsales.agreement_tat_rows() - the same rows, joins and cut-off as below, done in the database for that grant. */
+    const {data,error}=await PS().rpc('agreement_tat_rows',{p_from:agrFrom()});
+    if(stale()) return;
+    if(error){ host.innerHTML='<div class="empty"><div>'+esc(error.message)+'</div></div>'; return; }
+    all=(data||[]).filter(r=>r.booking_date&&r.booking_date>=agrFrom()).map(r=>{ const done=!!r.agreement_date, days=agrDays(r.booking_date,done?r.agreement_date:td);
+      return {booking_no:r.booking_no||'',project:pretty(r.project),flat:[r.tower,r.unit_code].filter(Boolean).join(' - '),cust:[r.contact_name,r.co_applicant_name].filter(Boolean).join(' & '),
+        bdate:r.booking_date,adate:r.agreement_date,days:days,status:done?'Agreement done':'Pending',done:done}; });
+  } else {
   const C=()=>sb.schema('cust');
   const fc=await allRows(()=>C().from('farvision_contacts').select('id,booking_no,booking_date,agreement_date,unit_id,unit_code,contact_name,co_applicant_name')
-    .eq('is_current',true).is('deleted_at',null).or('agreement_date.not.is.null,booking_date.gte.'+AGR_FROM).order('booking_date',{ascending:false}).order('id'));
+    .eq('is_current',true).is('deleted_at',null).gte('booking_date',agrFrom()).order('booking_date',{ascending:false}).order('id'));
   if(stale()) return;
   const uids=[...new Set(fc.map(r=>r.unit_id).filter(Boolean))];
   let units=[]; for(let k=0;k<uids.length;k+=300){ const {data}=await C().from('units').select('id,project_id,tower').in('id',uids.slice(k,k+300)); units=units.concat(data||[]); }
@@ -3650,13 +3666,12 @@ async function repAgreementTat(host,stale){
   for(let k=0;k<bnos.length;k+=200){ const {data}=await PS().from('bookings').select('booking_no,status').in('booking_no',bnos.slice(k,k+200)); psb=psb.concat(data||[]); }
   if(stale()) return;
   const U={}; units.forEach(u=>U[u.id]=u); const P={}; (projs||[]).forEach(p=>P[p.id]=p.name); const PSS={}; psb.forEach(b=>PSS[b.booking_no]=b.status);
-  const pretty=n=>String(n||'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
-  const td=today();
-  const all=fc.filter(r=>r.booking_date&&!/cancel/i.test(PSS[r.booking_no]||'')).map(r=>{
+  all=fc.filter(r=>r.booking_date&&!/cancel/i.test(PSS[r.booking_no]||'')).map(r=>{
     const u=U[r.unit_id]||{}, done=!!r.agreement_date, days=agrDays(r.booking_date,done?r.agreement_date:td);
     return {booking_no:r.booking_no||'',project:pretty(P[u.project_id]),flat:[u.tower,r.unit_code].filter(Boolean).join(' - '),cust:[r.contact_name,r.co_applicant_name].filter(Boolean).join(' & '),
       bdate:r.booking_date,adate:r.agreement_date,days:days,status:done?'Agreement done':'Pending',done:done};
   });
+  }
   RP.agrSt=RP.agrSt||'all'; RP.agrP=RP.agrP||'';
   RP._redraw=function(){
     const pl=[...new Set(all.map(r=>r.project))].sort();
@@ -3671,7 +3686,7 @@ async function repAgreementTat(host,stale){
     const cols=[{h:'Booking',k:'booking_no'},{h:'Project',k:'project'},{h:'Flat',k:'flat'},{h:'Customer',k:'cust'},{h:'Booking Date',k:'bdate',t:'d'},{h:'Agreement Date',k:'adate',t:'d',html:r=>r.adate?dmy(r.adate):'<span style="color:#b45309;font-weight:600">Not yet</span>'},
       {h:'Days',k:'days',t:'n',html:r=>'<b'+(r.done?'':' style="color:'+(r.days>60?'#b91c1c':r.days>30?'#b45309':'#0f172a')+'"')+'>'+r.days+'</b>'+(r.done?'':' <span class="pss-hint" style="display:inline">and counting</span>')},
       {h:'Status',k:'status',html:r=>r.done?'<span class="tag t-green">Agreement done</span>':'<span class="tag t-amber">Pending</span>'}];
-    repSet('Agreement TAT Report',(RP.agrP||'All projects')+' · as on '+dmy(td)+' · bookings with an Agreement Date, and every booking since '+dmy(AGR_FROM),cols,rows);
+    repSet('Agreement TAT Report',(RP.agrP||'All projects')+' · as on '+dmy(td)+' · bookings from '+dmy(agrFrom())+' (last 3 months)',cols,rows);
     const byP={}; scope.forEach(r=>{ const o=byP[r.project]=byP[r.project]||{project:r.project,n:0,done:0,pend:0,d:[]}; o.n++; if(r.done){ o.done++; o.d.push(r.days); } else o.pend++; });
     const pcols=[{h:'Project',k:'project'},{h:'Bookings',k:'n',t:'n',sum:1},{h:'Agreement done',k:'done',t:'n',sum:1},{h:'Pending',k:'pend',t:'n',sum:1},{h:'Average days',k:'avg',t:'n'},{h:'Median days',k:'med',t:'n'},{h:'Longest',k:'mx',t:'n'}];
     const prow=Object.values(byP).map(o=>({project:o.project,n:o.n,done:o.done,pend:o.pend,avg:avg(o.d),med:med(o.d),mx:o.d.length?Math.max(...o.d):null})).sort((a,b)=>b.n-a.n);
@@ -3683,7 +3698,7 @@ async function repAgreementTat(host,stale){
       +'<select style="margin-left:auto;height:32px" onchange="RP.agrP=this.value;RP._redraw()"><option value="">All projects</option>'+pl.map(p=>'<option'+(p===RP.agrP?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select></div>'
       +'<div style="margin-top:10px">'+repTable(cols,rows,{empty:'No bookings for these filters'})+'</div>'
       +'<div class="sec-title" style="margin:18px 0 8px">By project</div>'+repTable(pcols,prow)
-      +'<div class="pss-hint" style="margin-top:10px">Days = Agreement Date minus Booking Date. A pending booking counts up every day until its Agreement Date is entered in Farvision; then the days stop. Amber = over 30 days pending, red = over 60. New bookings and Agreement Dates come in with each Farvision import. Bookings before '+dmy(AGR_FROM)+' with no Agreement Date are not listed - those dates were not being entered then. Cancelled bookings are left out.</div>';
+      +'<div class="pss-hint" style="margin-top:10px">Days = Agreement Date minus Booking Date. A pending booking counts up every day until its Agreement Date is entered in Farvision; then the days stop. Amber = over 30 days pending, red = over 60. New bookings and Agreement Dates come in with each Farvision import. Only bookings from '+dmy(agrFrom())+' (the last 3 months) are listed. Cancelled bookings are left out.</div>';
   };
   RP._redraw();
 }

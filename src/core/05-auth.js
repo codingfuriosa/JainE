@@ -130,7 +130,7 @@ async function boot(){
     if(PAGE!=='customer'){
       // A customer JWT trying to load a staff page. Sign out rather than silently redirect — an
       // active staff session must never keep running for someone who is, in fact, a customer.
-      try{ await sb.auth.signOut(); }catch(e){}
+      try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
       location.replace('customer-login.html'); return;
     }
     await customerBoot(custRow,false);
@@ -193,12 +193,12 @@ async function boot(){
     const _viaGoogle=!!(state.user.app_metadata&&state.user.app_metadata.provider==='google');
     const _completed=!!(state.profile&&state.profile.onboarded);
     if(_viaGoogle && _intent==='login' && !_completed){
-      try{ await sb.auth.signOut(); }catch(e){}
+      try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
       location.replace('signup.html?notsignedup=1');
       return;
     }
     if(_viaGoogle && _intent==='signup' && _completed){
-      try{ await sb.auth.signOut(); }catch(e){}
+      try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
       location.replace('login.html?alreadyhave=1');
       return;
     }
@@ -397,7 +397,7 @@ function startSessionGuard(){
         // let the next periodic check retry.
         const status=error.status||(error.originalError&&error.originalError.status);
         const isAuthRejection=status===401||status===403||/invalid|expired|not.?found|jwt/i.test(error.message||'');
-        if(isAuthRejection){ try{await sb.auth.signOut();}catch(e){} location.replace(LOGIN_PAGE); }
+        if(isAuthRejection){ try{await sb.auth.signOut({scope:'local'});}catch(e){} location.replace(LOGIN_PAGE); }
       }
     }catch(e){ /* network hiccup — don't log the user out over a transient failure */ }
     finally{ kickingHard=false; }
