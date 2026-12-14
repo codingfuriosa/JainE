@@ -72,6 +72,8 @@ const SF_CSS=`<style id="sfCss">
 .sf-stars{display:inline-flex;gap:2px;color:#f59e0b;font-size:12px}.sf-stars .off{color:#e2e8f0}
 /* the New / Edit popup: one width, however much is in it */
 .modal:has(.sf-form){width:680px;max-width:calc(100vw - 32px)}
+.modal:has(.sf-pr){width:480px;max-width:calc(100vw - 32px)}
+.sf-pr .hint{font-size:12px;color:var(--slate);line-height:1.5;margin-top:8px}
 .sf-form .sf-ppl{min-width:0}.sf-form .sf-person{max-width:100%}
 .sf-form label.l{display:block;font-size:12.5px;font-weight:600;margin:0 0 6px;color:var(--ink)}
 .sf-form label.l .req{color:var(--err)}
@@ -256,7 +258,7 @@ async function sfManage(){
   SF_DATA={items:items,by:by};
   b.innerHTML='<div class="sf-bar"><div><h2>System Feedbacks</h2><p>New features and bug fixes by module, rated by Sales and Pre Sales. Only the Systems department sees the ratings.</p></div>'
     +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-    +'<div class="fh-row-actions"><button class="btn" id="sfRepPrintBtn" onclick="sfPrintReport()" title="A report of every rating and remark that came in, for printing or saving as PDF"><i class="fa-solid fa-print"></i> <span>Print report</span></button>'
+    +'<div class="fh-row-actions"><button class="btn" id="sfRepPrintBtn" onclick="sfPrintReport()" title="A report of every rating and remark that came in, arranged by module or by who executed it, for everyone or one person - for printing or saving as PDF"><i class="fa-solid fa-print"></i> <span>Print report</span></button>'
     +'<button class="btn" id="sfRepXlsBtn" onclick="sfExportReport()" title="Every rating and remark in one Excel file: by module, by feedback, and the full list"><i class="fa-solid fa-file-excel"></i> <span>Download Excel</span></button></div>'
     +'<button class="btn btn-primary" onclick="sfOpenNew()"><i class="fa-solid fa-plus"></i> New System Feedback</button></div></div>'
     +'<div class="sf-tools">'
@@ -395,9 +397,11 @@ function sfReportHtml(d){
   }).join('');
   const note=!d.ratings.length?'<p class="none"><b>No ratings have come in yet.</b></p>'
     :(unrated.length?'<p class="none"><b>No ratings yet:</b> '+unrated.map(function(m){ return esc(m.name); }).join(' · ')+'</p>':'');
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System Feedbacks - report</title><style>'+sfPrintCss()+'</style></head><body>'
+  // d.who: the report is for one person's feedbacks only (14 Dec 2026), named in the heading
+  const whoName=d.who?esc(nameOf(d.who)):'';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System Feedbacks - report'+(whoName?' - '+whoName:'')+'</title><style>'+sfPrintCss()+'</style></head><body>'
     +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
-    +'<header class="top"><div class="brand">THE JAIN GROUP</div><h1>System Feedbacks — report</h1>'
+    +'<header class="top"><div class="brand">THE JAIN GROUP</div><h1>System Feedbacks — report'+(whoName?' — executed by '+whoName:'')+'</h1>'
     +'<div class="meta">Prepared by '+esc(nameOf(fhMe()))+' · '+esc(fhNiceWhen(new Date()))+' · '+plural(d.mods.length,'module')+' · '+plural(allEntries.length,'feedback')+' · '+plural(d.ratings.length,'rating')+' from '+plural(Object.keys(raters).length,'person').replace('persons','people')+' · average '+avgAll+'</div></header>'
     +byType
     +'<h3 class="sec">By module</h3>'
@@ -405,9 +409,63 @@ function sfReportHtml(d){
     +'<tfoot><tr><td>Total</td><td class="r">'+sfKindN(allEntries,true)+'</td><td class="r">'+sfKindN(allEntries,false)+'</td><td class="r">'+d.ratings.length+'</td><td class="r">'+avgAll+'</td></tr></tfoot></table>'
     +note+sections+'</body></html>';
 }
-window.sfPrintReport=function(){
+/* Print report asks how to arrange it (14 Dec 2026, Prerna: "an option to print feedback according to people
+   or executed by"): BY MODULE (the report as it always was) or BY EXECUTED BY (person by person, the same
+   printout as the By Executed By tab), for everyone or for one chosen person. A chosen person narrows the
+   by-module report to the feedbacks that person executed. A person is a canonical executor (sfCanon), so the
+   Administrator login's feedbacks count as Sriyans Ruia's here too. */
+let SF_PR_MODE='module';
+function sfReportFor(d,who){
+  if(!who) return d;
+  const mods=d.mods.map(function(m){
+    return {id:m.id, name:m.name, entries:m.entries.filter(function(e){ return sfExec(e.item.executed_by).indexOf(who)!==-1; })};
+  }).filter(function(m){ return m.entries.length; });
+  if(!mods.length) throw new Error(nameOf(who)+' has not executed any feedback yet.');
+  const ratings=[].concat.apply([],mods.map(sfModRatings));
+  return {mods:mods, ratings:ratings, who:who};
+}
+function sfPrintPeople(items){
+  const n={}; items.forEach(function(i){ sfExec(i.executed_by).forEach(function(e){ n[e]=(n[e]||0)+1; }); });
+  return Object.keys(n).sort(function(a,c){ return n[c]-n[a]||nameOf(a).localeCompare(nameOf(c)); }).map(function(e){ return {email:e, n:n[e]}; });
+}
+window.sfPrMode=function(m){
+  SF_PR_MODE=m==='exec'?'exec':'module';
+  document.querySelectorAll('#sfPrMode button').forEach(function(b){ b.classList.toggle('on',b.dataset.m===SF_PR_MODE); });
+  const h=$('sfPrHint'); if(h) h.textContent=SF_PR_MODE==='exec'
+    ?'Person by person, each on their own page: the feedbacks they executed, module by module, with every rating and remark. Feedbacks nobody has rated yet are included.'
+    :'Module by module, every feedback with its ratings and remarks. Choose a person to print only the feedbacks that person executed.';
+};
+window.sfPrintReport=async function(){
   if(!fhIsSystems()) return;
-  return fhPrintTab('sfRepPrintBtn',async function(){ return sfReportHtml(await sfReportData()); });
+  let items;
+  try{ await getPeople(); items=SF_DATA?SF_DATA.items:await sfLoadItems(); }
+  catch(e){ toast('Could not open the print options: '+(e.message||e),'err'); return; }
+  const ppl=sfPrintPeople(items);
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-print"></i> Print report</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+    +'<div class="modal-body sf-form sf-pr">'
+    +'<div class="row"><label class="l">Arrange the report by</label>'
+    +'<div class="sf-seg" id="sfPrMode"><button type="button" data-m="module" class="'+(SF_PR_MODE==='module'?'on':'')+'" onclick="sfPrMode(\'module\')"><i class="fa-solid fa-cube"></i> Module</button>'
+    +'<button type="button" data-m="exec" class="'+(SF_PR_MODE==='exec'?'on':'')+'" onclick="sfPrMode(\'exec\')"><i class="fa-solid fa-user-gear"></i> Executed by</button></div>'
+    +'<div class="hint" id="sfPrHint"></div></div>'
+    +'<div class="row" style="margin-bottom:0"><label class="l" for="sfPrWho">Whose feedbacks</label>'
+    +'<select id="sfPrWho"><option value="">Everyone</option>'+ppl.map(function(p){ return '<option value="'+esc(p.email)+'">'+esc(nameOf(p.email))+' — '+p.n+' feedback'+(p.n===1?'':'s')+'</option>'; }).join('')+'</select></div></div>'
+    +'<div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="sfPrGo" onclick="sfPrintGo()"><i class="fa-solid fa-print"></i> Print</button></div>');
+  sfPrMode(SF_PR_MODE);
+};
+window.sfPrintGo=function(){
+  if(!fhIsSystems()) return;
+  const sel=$('sfPrWho'), who=sel?String(sel.value||''):'', mode=SF_PR_MODE;
+  closeModal();
+  // the print tab is opened by fhPrintTab inside this click, as the pop-up blocker needs
+  return fhPrintTab('sfRepPrintBtn',async function(){
+    if(mode==='exec'){
+      const d=await sfExecLoad();
+      if(!d.items.length) throw new Error('There are no System Feedbacks yet.');
+      if(who&&!d.items.some(function(i){ return sfExec(i.executed_by).indexOf(who)!==-1; })) throw new Error(nameOf(who)+' has not executed any feedback yet.');
+      return sfExecReportHtml(d,who||null);
+    }
+    return sfReportHtml(sfReportFor(await sfReportData(),who));
+  });
 };
 window.sfExportReport=function(){
   if(!fhIsSystems()) return;
@@ -449,12 +507,15 @@ async function sfByExec(){
 }
 /* Print report: the same people as the tab, one section (new page) each - their feedbacks module by module,
    every rating and remark - behind a one-page overview. Run by the same runner as the other reports. */
-function sfExecReportHtml(d){
+function sfExecReportHtml(d,only){
   const plural=function(n,w){ return n+' '+w+(n===1?'':'s'); };
   const people={}; d.items.forEach(function(i){ sfExec(i.executed_by).forEach(function(e){ (people[e]=people[e]||[]).push(i); }); });
-  const emails=Object.keys(people).sort(function(a,c){ return people[c].length-people[a].length||nameOf(a).localeCompare(nameOf(c)); });
+  let emails=Object.keys(people).sort(function(a,c){ return people[c].length-people[a].length||nameOf(a).localeCompare(nameOf(c)); });
+  // only: one person's page alone (Print report on System Feedbacks, 14 Dec 2026); the totals are then that person's too
+  if(only) emails=emails.filter(function(e){ return e===only; });
+  const scope=only?(people[only]||[]):d.items;
   const avgTxt=function(rs){ return rs.length?sfAvg(rs).toFixed(1)+' / 10':'—'; };
-  const allRs=[].concat.apply([],d.items.map(function(i){ return d.by[i.id]||[]; }));
+  const allRs=[].concat.apply([],scope.map(function(i){ return d.by[i.id]||[]; }));
   const stat=emails.map(function(e){ return {e:e, its:people[e], s:sfExecStats(people[e],d.by)}; });
   const overview=stat.map(function(x){
     const nf=x.its.filter(function(i){ return i.kind==='New Feature'; }).length;
@@ -478,10 +539,11 @@ function sfExecReportHtml(d){
     }).join('');
     return '<section class="form"><h2>'+esc(nameOf(x.e))+'</h2><div class="meta">'+plural(x.its.length,'feedback')+' · '+plural(x.s.rs.length,'rating')+' · average '+avgTxt(x.s.rs)+'</div>'+blocks+'</section>';
   }).join('');
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System Feedbacks - by executed by</title><style>'+sfPrintCss()+'</style></head><body>'
+  const whoName=only?esc(nameOf(only)):'';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System Feedbacks - by executed by'+(whoName?' - '+whoName:'')+'</title><style>'+sfPrintCss()+'</style></head><body>'
     +'<div class="bar noprint"><span>The print window opens by itself. To keep a copy instead, choose “Save as PDF” as the printer.</span><button onclick="window.print()">Print</button></div>'
-    +'<header class="top"><div class="brand">THE JAIN GROUP</div><h1>System Feedbacks — by executed by</h1>'
-    +'<div class="meta">Prepared by '+esc(nameOf(fhMe()))+' · '+esc(fhNiceWhen(new Date()))+' · '+plural(emails.length,'person').replace('persons','people')+' · '+plural(d.items.length,'feedback')+' · '+plural(allRs.length,'rating')+' · average '+avgTxt(allRs)+'</div></header>'
+    +'<header class="top"><div class="brand">THE JAIN GROUP</div><h1>System Feedbacks — '+(whoName?'executed by '+whoName:'by executed by')+'</h1>'
+    +'<div class="meta">Prepared by '+esc(nameOf(fhMe()))+' · '+esc(fhNiceWhen(new Date()))+' · '+plural(emails.length,'person').replace('persons','people')+' · '+plural(scope.length,'feedback')+' · '+plural(allRs.length,'rating')+' · average '+avgTxt(allRs)+'</div></header>'
     +'<h3 class="sec">Overview</h3>'
     +'<table class="toc"><thead><tr><th>Executed by</th><th class="r">Feedbacks</th><th class="r">New Features</th><th class="r">Bugs Fixed</th><th class="r">Not rated yet</th><th class="r">Ratings</th><th class="r">Average</th></tr></thead><tbody>'+overview+'</tbody></table>'
     +sections+'</body></html>';
