@@ -1355,7 +1355,7 @@ Tell everyone in the room it is being recorded. Put this phone or laptop in the 
             </div></div>
         </div>
       </div>
-      ${o&&!r?`<div class="wm-mh-r">${l?`<div class="wm-clock" title="Meeting running since ${esc(wmClock(l))}"><i class="fa-regular fa-clock"></i><b id="wmTimer">0m 00s</b></div>`:""}<span id="wmRecBtn"></span><button class="wm-btn wm-red" onclick="wmEndMeeting()">End meeting</button></div>`:""}
+      ${o&&!r?`<div class="wm-mh-r">${l?`<div class="wm-clock" title="Meeting running since ${esc(wmClock(l))}"><i class="fa-regular fa-clock"></i><b id="wmTimer">0m 00s</b></div>`:""}<span id="wmRecBtn"></span><button class="wm-btn wm-red" onclick="wmEndMeeting()">End meeting</button></div>`:'<div class="wm-mh-r"><span id="wmRecBtn"></span></div>'}
     </div>
     <div class="wm-recs" id="wmRecs"></div><div id="wmLive"></div>
     ${t.agenda?'<div class="wm-ag wm-bd-ag" id="wmAg"></div>':'<div class="wm-addsec" style="margin:0 22px 16px"><button class="wm-quiet" onclick="wmAgAdd()"><i class="fa-solid fa-stopwatch"></i> Run this meeting on the timed agenda</button></div>'}
