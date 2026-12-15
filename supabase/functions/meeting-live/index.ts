@@ -50,6 +50,61 @@ async function gemini(mime: string, b64: string, prev: string, think: boolean) {
   return Array.isArray(o?.lines) ? o.lines : Array.isArray(o) ? o : [];
 }
 
+/* 15 Dec: tasks spotted DURING the meeting. The recording device posts {action:"spot", today, lines: the newest
+   live lines (English, with seconds), context: a few lines before them, people: staff names, existing: what the
+   meeting already has [{id, text, label}], spotted: tasks already shown this meeting}. Gemini returns each task
+   given in the NEW lines - who it is for, by when, the words said - and whether it is the same work as one
+   existing entry. The page shows each as a pop-up to add, replace or dismiss. Nothing is saved here. */
+const cut = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+async function spot(b: any) {
+  const ln = (a: any[]) => (Array.isArray(a) ? a : []).slice(-40).map((l: any) => `[${Math.floor((Number(l?.s) || 0) / 60)}:${String(Math.floor((Number(l?.s) || 0) % 60)).padStart(2, "0")}] ${cut(l?.en || l?.text, 400)}`).join("\n");
+  const lines = ln(b?.lines);
+  if (!lines) return { tasks: [] };
+  const people = (Array.isArray(b?.people) ? b.people : []).slice(0, 400).map((p: unknown) => cut(p, 60)).filter(Boolean);
+  const existing = (Array.isArray(b?.existing) ? b.existing : []).slice(0, 150).map((e: any) => `${cut(e?.id, 20)}: ${cut(e?.text, 200)}${e?.label ? " (" + cut(e.label, 60) + ")" : ""}`).join("\n");
+  const spotted = (Array.isArray(b?.spotted) ? b.spotted : []).slice(-40).map((t: unknown) => "- " + cut(t, 200)).join("\n");
+  const prompt = `You listen to an office meeting of the Jain Group, a real-estate company in Kolkata, while it happens. Today is ${cut(b?.today, 10)}.
+Below are the NEWEST lines of the live transcript (in English, with the time said), after a few lines of context.
+Find every TASK given in the NEW lines: a clear piece of work someone is asked to do, or says they will do. Not: ideas only discussed,
+questions, things already done, general talk, or what a company did. Only from the NEW lines - the context is there to understand them.
+For each task give:
+- "title": what is to be done, short plain English, starting with a verb (e.g. "Send the Tower B price list to brokers"),
+- "person": the one it is given to, written EXACTLY as one name in the staff list, or "" if no one is named or you are not sure,
+- "due": the date it is due as YYYY-MM-DD if a day or date was said (resolve "Friday", "tomorrow" from today), else "",
+- "quote": the words said, from the line,
+- "at": the time of that line as written, e.g. "12:34",
+- "same": the id of ONE existing entry that is the SAME piece of work (doing one would finish the other), else "",
+- "why": when "same" is set, a few words on why.
+Do not list a task that is already in the list of tasks shown before. When nothing new was given, return no tasks.
+STAFF: ${people.join(", ") || "(none given)"}
+EXISTING ENTRIES IN THIS MEETING:
+${existing || "(none)"}
+TASKS ALREADY SHOWN:
+${spotted || "(none)"}
+CONTEXT (said just before):
+${ln(b?.context) || "(none)"}
+NEW LINES:
+${lines}
+Answer only with JSON: {"tasks":[{"title":"","person":"","due":"","quote":"","at":"","same":"","why":""}]}`;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${SPOT_MODEL}:generateContent`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], safetySettings: SAFETY_OFF,
+      generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 1024 } } }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Gemini ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`);
+  const out = (body?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || "").join("");
+  let o: any = {}; try { o = JSON.parse(out || "{}"); } catch (_) { o = {}; }
+  const ids = new Set((Array.isArray(b?.existing) ? b.existing : []).map((e: any) => String(e?.id)));
+  const tasks = (Array.isArray(o?.tasks) ? o.tasks : []).map((t: any) => ({
+    title: cut(t?.title, 300), person: people.includes(cut(t?.person, 60)) ? cut(t?.person, 60) : "",
+    due: /^\d{4}-\d{2}-\d{2}$/.test(cut(t?.due, 10)) ? cut(t?.due, 10) : "", quote: cut(t?.quote, 300), at: cut(t?.at, 10),
+    same: ids.has(cut(t?.same, 20)) ? cut(t?.same, 20) : "", why: cut(t?.why, 200),
+  })).filter((t: any) => t.title).slice(0, 8);
+  return { tasks };
+}
+const SPOT_MODEL = Deno.env.get("MEETING_SPOT_MODEL") || MODEL;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return j({ error: "POST only" }, 405);
@@ -57,6 +112,12 @@ Deno.serve(async (req) => {
   if (!auth.startsWith("Bearer ")) return j({ error: "Sign in first" }, 401);
   if (!GKEY) return j({ error: "No Gemini key" }, 500);
   let b: any; try { b = await req.json(); } catch (_) { return j({ error: "Bad request" }, 400); }
+  if (b?.action === "spot") {
+    // a signed-in person only (the site's public key alone is not enough)
+    const u = await fetch(`${SB}/auth/v1/user`, { headers: { apikey: ANON, Authorization: auth } }).catch(() => null);
+    if (!u || !u.ok) return j({ error: "Sign in first" }, 401);
+    try { return j(await spot(b)); } catch (e: any) { return j({ error: String(e?.message || e) }, 502); }
+  }
   const id = Number(b?.id), chunk = Number(b?.chunk), s0 = Number(b?.s0) || 0;
   const mime = String(b?.mime || "audio/webm").split(";")[0], audio = String(b?.audio || "");
   if (!id || !chunk || !audio) return j({ error: "id, chunk and audio are needed" }, 400);
