@@ -13326,7 +13326,7 @@ function wmTabOf(k){ return k==='kpi'?'kpi':k==='oo'?'oo':'td'; }
 function wmPaintWTabs(){
   const h=$('wmWTabs'), m=wmMeeting(WM.cur); if(!h||!m) return;
   if(!['td','kpi','oo'].includes(WM.wtab)) WM.wtab='td';
-  const td=WM_TD_SECS.flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved).length+WM_TD_SECS.flatMap(s=>wmTdTasks(m,s)).filter(wmOpen).length, oo=['opportunity','obstacle'].flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved).length;
+  const td=WM_TD_SECS.flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved&&!n.ptask_id).length+WM_TD_SECS.flatMap(s=>wmTdTasks(m,s)).filter(wmOpen).length, oo=['opportunity','obstacle'].flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved).length;
   const tb=(k,ic,l,n,sh)=>`<button class="wm-wtab ${WM.wtab===k?'on':''}" role="tab" aria-selected="${WM.wtab===k}" title="${l}" onclick="wmWTab('${k}')"><i class="fa-solid ${ic}"></i><span class="lg">${l}</span><span class="sh">${sh||l}</span>${n?`<em>${n}</em>`:''}</button>`;
   h.innerHTML=tb('td','fa-bullseye','To-dos',td)+tb('kpi','fa-chart-line','KPIs',0)+tb('oo','fa-scale-balanced','Opportunities & Obstacles',oo,'O&amp;O')+'<span class="wm-bd-stats" id="wmBdStats"></span>';
   wmPaintBoardStats();
@@ -13463,7 +13463,7 @@ const WM_TD_TAG={target:'Target',trying:'Trying',future:'Future'};
 const WM_TD_COL={target:'#5B4BE8',trying:'#E08A1E',future:'#C4C8D6'};
 function wmTdHtml(m){
   const old=String((m.agenda_notes||{}).todos||'').trim(), fold=wmTdFoldState(), cardOff=wmTdCardOff();
-  const secs=WM_TD.map(([sec,l,i,ph])=>({sec,l,i,ph,tasks:wmTdTasks(m,sec),notes:sec==='target'?[]:wmNotesFor(m,sec),off:!!fold[sec]}));
+  const secs=WM_TD.map(([sec,l,i,ph])=>({sec,l,i,ph,tasks:wmTdTasks(m,sec),notes:sec==='target'?[]:wmNotesFor(m,sec).filter(n=>!n.ptask_id),off:!!fold[sec]}));
   const open=secs.filter(s=>!s.off);
   const drop=sec=>`ondragover="wmTdOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="wmTdDrop(event,'${sec}',this)"`;
   const chips=secs.map(s=>{ const n=s.tasks.filter(wmOpen).length;   // 9 Dec: typed to-dos no longer shown here
@@ -13563,7 +13563,7 @@ window.wmTdMove=async function(id,sec){
    then the typed to-dos. Sections hidden with the chips on top are left out of the printout too (it says so);
    a folded card is printed in full. Same page as the recording's printout (WM_REC_PRINT_CSS). */
 function wmTdPrintHtml(m){
-  const fold=wmTdFoldState(), secs=WM_TD.filter(x=>!fold[x[0]]).map(([sec,l])=>({sec,l,tasks:wmTdTasks(m,sec),notes:sec==='target'?[]:wmNotesFor(m,sec)}));
+  const fold=wmTdFoldState(), secs=WM_TD.filter(x=>!fold[x[0]]).map(([sec,l])=>({sec,l,tasks:wmTdTasks(m,sec),notes:sec==='target'?[]:wmNotesFor(m,sec).filter(n=>!n.ptask_id)}));
   const hidden=WM_TD.filter(x=>fold[x[0]]).map(x=>x[1]);
   const len=k=>secs.reduce((a,s)=>a+s.tasks.filter(it=>wmWhoKeys(it).includes(k)).length,0);
   const keys=[...new Set(secs.flatMap(s=>s.tasks.flatMap(wmWhoKeys)))].sort((x,y)=>(len(x)-len(y))||(wmKeyName(x)<wmKeyName(y)?-1:1));
@@ -13600,7 +13600,7 @@ window.wmTdPrint=function(){
 };
 function wmRepaintTd(focusSec){
   const m=wmMeeting(WM.cur), c=$('wmTdCard'); if(!m||!c) return;
-  const open=WM_TD_SECS.flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved).length+WM_TD_SECS.flatMap(s=>wmTdTasks(m,s)).filter(wmOpen).length;
+  const open=WM_TD_SECS.flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved&&!n.ptask_id).length+WM_TD_SECS.flatMap(s=>wmTdTasks(m,s)).filter(wmOpen).length;
   c.innerHTML=wmCardHead('td','wmTdCard','fa-list-check','To-dos',`<button type="button" class="wm-quiet wm-td-prb" onclick="event.stopPropagation();wmTdPrint()" title="Print these to-dos (or save them as a PDF)"><i class="fa-solid fa-print"></i> Print</button><span class="wm-fh-n">${open} to do</span>`)+`<div class="wm-bd-in"><div class="wm-kpi-grey" style="margin:8px 0 4px">A to-do not ticked comes back at the next ${esc(m.kind||'')} meeting.</div>${wmTdHtml(m)}</div>`;
   c.classList.toggle('folded',wmFolded('td'));
   if(focusSec){ const i=$('wmNtAdd_'+focusSec); if(i) i.focus(); }
@@ -13646,7 +13646,7 @@ window.wmNoteTaskSave=async function(id){
     const tid=await wmCreateTask(title,mem,due,'none');
     const r1=await sb.rpc('ops_item_add',{p_meeting:m.id,p_item:title,p_ptask:tid,p_owner:mem.map(wmName).join(', '),p_due:due}); if(r1.error) throw r1.error;
     const r2=await sb.rpc('ops_note_link_task',{p_id:id,p_ptask:tid}); if(r2.error) throw r2.error;
-    { const nn=(WM.notes||[]).find(x=>x.id===id); if(nn&&(nn.section==='trying'||nn.section==='future')&&r1.data){ const r3=await sb.rpc('ops_item_set_section',{p_id:r1.data,p_section:nn.section}); if(r3.error) throw r3.error; } }
+    // 15 Dec: a to-do made a task is a normal task (Target) - it leaves No one yet and shows in the person's card
     closeModal(); toast('Task created for '+mem.map(wmName).join(', '),'ok');
     await Promise.all([wmReload(),wmReloadNotes()]); wmCounts(); wmPaintOo(); wmPaintTabs(); wmPaintNav();
   }catch(e){ b.disabled=false; wmErr('Could not finish that',e); }
