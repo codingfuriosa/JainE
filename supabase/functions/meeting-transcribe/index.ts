@@ -28,6 +28,10 @@
 // a user's token is checked here against /auth/v1/user.
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 
+// 15 Dec: a meeting is people at work talking - Gemini's safety filter blocked a 42-minute Systems session
+// ("returned nothing (SAFETY)") three times, so the filter is switched off for these calls.
+const SAFETY_OFF = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT", "HARM_CATEGORY_CIVIC_INTEGRITY"]
+  .map((category) => ({ category, threshold: "OFF" }));
 const SB = Deno.env.get("SUPABASE_URL")!;
 const SRV = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -270,6 +274,7 @@ async function geminiRaw(text: string): Promise<any> {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text }] }],
+      safetySettings: SAFETY_OFF,
       generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 },
     }),
   });
@@ -377,6 +382,7 @@ async function hear(rec: any, p0: number, p1: number, long: boolean, part = "") 
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ file_data: { mime_type: mime, file_uri: up.uri } }, { text: prompt(rec, long) }] }],
+        safetySettings: SAFETY_OFF,
         generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 },
       }),
     });

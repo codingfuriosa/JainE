@@ -7,6 +7,10 @@
 // The full transcript is still written from the whole recording after Stop by meeting-transcribe.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
+// 15 Dec: a meeting is people at work talking - Gemini's safety filter blocked a 42-minute Systems session
+// ("returned nothing (SAFETY)") three times, so the filter is switched off for these calls.
+const SAFETY_OFF = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT", "HARM_CATEGORY_CIVIC_INTEGRITY"]
+  .map((category) => ({ category, threshold: "OFF" }));
 const SB = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const GKEY = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GEMINI_KEY") || "";
@@ -35,7 +39,7 @@ async function gemini(mime: string, b64: string, prev: string, think: boolean) {
   if (!think) gen.thinkingConfig = { thinkingBudget: 512 };
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
-    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: PROMPT(prev) }, { inlineData: { mimeType: mime, data: b64 } }] }], generationConfig: gen }),
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: PROMPT(prev) }, { inlineData: { mimeType: mime, data: b64 } }] }], safetySettings: SAFETY_OFF, generationConfig: gen }),
   });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(`Gemini ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`), { status: r.status });
