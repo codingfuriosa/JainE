@@ -1164,7 +1164,7 @@ function wmRecRowHtml(k){
     }
     // 15 Dec: a to-do can be given to people too (it then goes in as their task, in To try / For later)
     const sel=k[0]==='d'?`${wmRecWhoHtml(k)}<input type="date" id="wmRtDue" value="" title="Due date - only when it is given to someone"><select id="wmRtList">${['trying','future'].map(s=>`<option value="${s}" ${x.list===s?'selected':''}>${WM_RT_L[s]}</option>`).join('')}</select>`
-      :`<select id="wmRtList">${['obstacle','opportunity'].map(s=>`<option value="${s}" ${x.kind===s?'selected':''}>${s==='obstacle'?'Obstacle':'Opportunity'}</option>`).join('')}</select>`;
+      :`${wmRecWhoHtml(k)}<input type="date" id="wmRtDue" value="" title="Due date - only when it is given to someone"><select id="wmRtList">${['obstacle','opportunity'].map(s=>`<option value="${s}" ${x.kind===s?'selected':''}>${s==='obstacle'?'Obstacle':'Opportunity'}</option>`).join('')}</select>`;
     return `<div class="wm-rt-it ed" data-k="${k}"><div class="wm-rt-f"><input id="wmRtTitle" value="${esc(x.text)}"><div class="r">${sel}</div>
       <div class="b"><button class="wm-btn wm-sm" onclick="wmRecAdd('${k}',true)">Add</button>${repEd}<button class="wm-quiet" onclick="wmRecEdit(null)">Cancel</button></div></div></div>`;
   }
@@ -1178,7 +1178,7 @@ function wmRecRowHtml(k){
     main=`<b>${esc(x.title)}</b>`; const q=x.quote_en||x.quote; sub=[who,due,q?'“'+esc(q)+'”':''].filter(Boolean).join(' · ');
     if(pickNow) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`;
   } else { main=esc(x.text); if(x.quote) sub='“'+esc(x.quote)+'”';
-    if(k[0]==='d'&&!rv&&can&&!busy) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`; }
+    if(!rv&&can&&!busy) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`; }
   // 3 Dec: where it was said - a click shows that line, highlighted, in the transcript
   const at=wmRecSugAt().byKey[k];
   if(at) sub=`<button type="button" class="wm-rt-at" onclick="wmRecGoLine('${k}')" title="Show where this was said in the transcript"><i class="fa-solid fa-quote-left"></i> ${at.secs!=null?wmRecClk(at.secs):'in the transcript'}</button>`+(sub?' · '+sub:'');
@@ -1406,7 +1406,9 @@ function wmRecSugLabel(k){
   if(k[0]==='d'){ const l=x.list==='future'?'For later':'To try', v=WM.recView, d=(((v&&v.r&&v.r.suggestions)||{}).review||{})[k];
     const who=!d&&v?wmRecWhoGet(k).map(wmFirst).filter(Boolean):[];
     return l+(who.length?' · '+who.join(', '):''); }
-  if(k[0]==='n') return x.kind==='opportunity'?'Opportunity':'Obstacle';
+  if(k[0]==='n'){ const l=x.kind==='opportunity'?'Opportunity':'Obstacle', v=WM.recView, d=(((v&&v.r&&v.r.suggestions)||{}).review||{})[k];
+    const who=!d&&v?wmRecWhoGet(k).map(wmFirst).filter(Boolean):[];
+    return l+(who.length?' · '+who.join(', '):''); }
   const n='Task '+(Number(k.slice(1))+1), v=WM.recView, d=(((v&&v.r&&v.r.suggestions)||{}).review||{})[k];
   if(d&&d.kind&&d.kind!=='task') return n+' · '+(d.kind==='opportunity'?'Opportunity':'Obstacle');
   if(d&&d.s==='skipped') return n+' · Skipped';
@@ -1611,17 +1613,18 @@ window.wmRecMark=async function(k,state){
 function wmRecBuild(k,fromEdit){
   const x=wmRecItem(k); if(!x) return null;
   let title, due='', list, kind;
-  const emails=k[0]!=='n'?wmRecWhoGet(k).slice():[];
+  const emails=wmRecWhoGet(k).slice();
   if(fromEdit){
     title=(($('wmRtTitle')||{}).value||'').replace(/\s+/g,' ').trim();
     if(k[0]==='t'){ due=($('wmRtDue')||{}).value||''; list=($('wmRtList')||{}).value||'target'; }
     else if(k[0]==='d'){ due=($('wmRtDue')||{}).value||''; list=($('wmRtList')||{}).value||'trying'; }
-    else kind=($('wmRtList')||{}).value||'obstacle';
+    else { due=($('wmRtDue')||{}).value||''; kind=($('wmRtList')||{}).value||'obstacle'; }
   } else if(k[0]==='t'){ title=x.title; due=x.due||''; list=x.list||'target'; }
   else { title=x.text; list=x.list; kind=x.kind; }
   if(!title){ toast('Type what it is first','err'); return null; }
   if(k[0]==='t'||(k[0]==='d'&&emails.length)) return {task:true,title,emails,due,list};
-  return {sec:k[0]==='d'?list:kind,title};
+  // 15 Dec: an obstacle / opportunity given to people goes in as itself, made a task for them (as Make a task does)
+  return k[0]==='n'&&emails.length?{sec:kind,title,emails,due}:{sec:k[0]==='d'?list:kind,title};
 }
 window.wmRecAdd=async function(k,fromEdit,force){
   const v=WM.recView, m=wmMeeting(v.r.meeting_id); if(!m||!wmRecCanAct()||v.busy) return;
@@ -1686,6 +1689,7 @@ async function wmRecSwap(m,ex,o){
       return {ref:put.ref,msg:'Replaced'};
     }
     const {error}=await sb.rpc('ops_note_set',{p_id:ex.id,p_body:o.title,p_solved:null}); if(error) throw error;
+    if((o.emails||[]).length&&!(n&&n.ptask_id)){ const who=await wmRecNoteTask(m,ex.id,o); return {ref:ex.id,msg:'Replaced - and made a task for '+who}; }
     return {ref:ex.id,msg:'Replaced - the one already there now reads as the new one'};
   }
   const put=await wmRecPut(m,o);
@@ -1783,9 +1787,19 @@ async function wmRecPut(m,o){
     if(ref&&o.list&&o.list!=='target'){ const {error}=await sb.rpc('ops_item_set_section',{p_id:ref,p_section:o.list}); if(error) throw error; }
   } else {
     const {data,error}=await sb.rpc('ops_note_add',{p_meeting:m.id,p_section:o.sec,p_body:o.title}); if(error) throw error;
-    ref=data; msg=WM_RT_L[o.sec]?'Added to No one yet ('+WM_RT_L[o.sec]+') on To-dos':'Added to '+(o.sec==='opportunity'?'Opportunities':'Obstacles');
+    ref=data;
+    if(ref&&(o.emails||[]).length){ const who=await wmRecNoteTask(m,ref,o); msg='Added to '+(o.sec==='opportunity'?'Opportunities':'Obstacles')+' - a task for '+who; return {ref,msg}; }
+    msg=WM_RT_L[o.sec]?'Added to No one yet ('+WM_RT_L[o.sec]+') on To-dos':'Added to '+(o.sec==='opportunity'?'Opportunities':'Obstacles');
   }
   return {ref,msg};
+}
+// A note (obstacle / opportunity) made a task for o.emails - what Make a task does (wmNoteTaskSave).
+async function wmRecNoteTask(m,noteId,o){
+  const em=o.emails.filter(Boolean), who=em.map(wmName).join(', ');
+  const tid=await wmCreateTask(o.title,em,o.due||null,'none');
+  const r1=await sb.rpc('ops_item_add',{p_meeting:m.id,p_item:o.title,p_ptask:tid,p_owner:who,p_due:o.due||null}); if(r1.error) throw r1.error;
+  const r2=await sb.rpc('ops_note_link_task',{p_id:noteId,p_ptask:tid}); if(r2.error) throw r2.error;
+  return who;
 }
 async function wmRecAfterAdd(m){
   try{ await wmReload(); await wmReloadNotes(); }catch(_e){}
@@ -1831,9 +1845,9 @@ window.wmRecWhoTog=function(k,email,on){
   if(on&&i<0) mem.push(email); else if(!on&&i>=0) mem.splice(i,1);
   document.querySelectorAll(`[data-who="${k}"]`).forEach(b=>{ b.innerHTML=wmRecWhoChip(k); b.classList.toggle('set',mem.length>0); });
   const n=document.querySelector('.wm-rt-pk .b .wm-mute'); if(n) n.textContent=mem.length?'':wmRecNoOne(k);
-  if(k[0]==='d') wmRecRetag();
+  if(k[0]!=='t') wmRecRetag();
 };
-const wmRecNoOne=k=>k[0]==='d'?'No one picked - it goes in as a to-do for no one':'No one picked - it goes in as an unassigned line';
+const wmRecNoOne=k=>k[0]==='d'?'No one picked - it goes in as a to-do for no one':k[0]==='n'?'No one picked - it goes in with no task':k[0]==='l'&&(WM.recView||{}).lineKind&&WM.recView.lineKind!=='task'?'No one picked - it goes in with no task':'No one picked - it goes in as an unassigned line';
 
 /* 28 Nov: any line of the transcript can be made a task, an obstacle or an opportunity (the starter or an
    editor; the + at the end of the line). The words said are the starting text, to be shortened. What a line
@@ -1865,7 +1879,7 @@ window.wmRecLineAdd=async function(i){
   const v=WM.recView, m=wmMeeting(v.r.meeting_id); if(!m||!wmRecCanAct()||v.busy) return;
   const ty=v.lineKind||'task', k=wmRecLineKey(i), title=(($('wmRlText')||{}).value||'').replace(/\s+/g,' ').trim();
   if(!title){ toast('Type what it is first','err'); return; }
-  const o=ty==='task'?{task:true,title,emails:wmRecWhoGet(k).slice(),due:($('wmRlDue')||{}).value||'',list:($('wmRlList')||{}).value||'target'}:{sec:ty,title};
+  const o=ty==='task'?{task:true,title,emails:wmRecWhoGet(k).slice(),due:($('wmRlDue')||{}).value||'',list:($('wmRlList')||{}).value||'target'}:{sec:ty,title,emails:wmRecWhoGet(k).slice(),due:($('wmRlDue')||{}).value||''};
   await wmRecGo(k,o,ty);
 };
 
@@ -4168,7 +4182,7 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rt-dup .ex .wm-quiet{flex:none;font-size:12px;white-space:nowrap}'
   +'.wm-rt-dup .b{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}'
   +'.wm-rl-f{background:#fff;border:1px solid #DDD8FF;border-radius:8px;padding:8px 10px;margin:4px 0 8px}'
-  +'.wm-rl-f .r.tk{display:none}.wm-rl-f.task .r.tk{display:flex}'
+  +'.wm-rl-f .r.tk{display:flex}.wm-rl-f:not(.task) #wmRlList{display:none}'
   +'.wm-rl-seg{display:inline-flex;border:1px solid #E3E5EC;border-radius:20px;padding:2px;margin-bottom:6px}'
   +'.wm-rl-seg button{border:0;background:none;font:inherit;font-size:12px;font-weight:700;color:#6B7083;padding:3px 12px;border-radius:20px;cursor:pointer}'
   +'.wm-rl-f.task .wm-rl-seg .on{background:#5B4BE8;color:#fff}.wm-rl-f.obstacle .wm-rl-seg .on{background:#D97706;color:#fff}.wm-rl-f.opportunity .wm-rl-seg .on{background:#16A34A;color:#fff}'
