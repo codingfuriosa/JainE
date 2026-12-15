@@ -11870,6 +11870,8 @@ function wmRecRowHtml(k){
   if(!x) return '';
   if(v.dup&&v.dup.k===k) return `<div class="wm-rt-it ed" data-k="${k}">${wmRecDupHtml()}</div>`;
   const tag=k[0]==='n'?`<span class="wm-tdb-tag">${x.kind==='opportunity'?'Opportunity':'Obstacle'}</span>`:`<span class="wm-tdb-tag ${x.list}">${WM_RT_L[x.list]||'Target'}</span>`;
+  // 15 Dec: the AI said it is work already there - the edited one can take its place
+  const repEd=x.same&&!rv?`<button class="wm-quiet" onclick="wmRecReplace('${k}',true)" title="The one already there takes these words (and people, date)">Replace the one already there</button>`:'';
   if(ed){
     if(k[0]==='t'){
       return `<div class="wm-rt-it ed" data-k="${k}"><div class="wm-rt-f">
@@ -11877,12 +11879,13 @@ function wmRecRowHtml(k){
         <div class="r">${wmRecWhoHtml(k)}
         <input type="date" id="wmRtDue" value="${esc(x.due||'')}">
         <select id="wmRtList">${['target','trying','future'].map(s=>`<option value="${s}" ${x.list===s?'selected':''}>${WM_RT_L[s]}</option>`).join('')}</select></div>
-        <div class="b"><button class="wm-btn wm-sm" onclick="wmRecAdd('${k}',true)">Add</button><button class="wm-quiet" onclick="wmRecEdit(null)">Cancel</button></div></div></div>`;
+        <div class="b"><button class="wm-btn wm-sm" onclick="wmRecAdd('${k}',true)">Add</button>${repEd}<button class="wm-quiet" onclick="wmRecEdit(null)">Cancel</button></div></div></div>`;
     }
-    const sel=k[0]==='d'?`<select id="wmRtList">${['trying','future'].map(s=>`<option value="${s}" ${x.list===s?'selected':''}>${WM_RT_L[s]}</option>`).join('')}</select>`
+    // 15 Dec: a to-do can be given to people too (it then goes in as their task, in To try / For later)
+    const sel=k[0]==='d'?`${wmRecWhoHtml(k)}<input type="date" id="wmRtDue" value="" title="Due date - only when it is given to someone"><select id="wmRtList">${['trying','future'].map(s=>`<option value="${s}" ${x.list===s?'selected':''}>${WM_RT_L[s]}</option>`).join('')}</select>`
       :`<select id="wmRtList">${['obstacle','opportunity'].map(s=>`<option value="${s}" ${x.kind===s?'selected':''}>${s==='obstacle'?'Obstacle':'Opportunity'}</option>`).join('')}</select>`;
     return `<div class="wm-rt-it ed" data-k="${k}"><div class="wm-rt-f"><input id="wmRtTitle" value="${esc(x.text)}"><div class="r">${sel}</div>
-      <div class="b"><button class="wm-btn wm-sm" onclick="wmRecAdd('${k}',true)">Add</button><button class="wm-quiet" onclick="wmRecEdit(null)">Cancel</button></div></div></div>`;
+      <div class="b"><button class="wm-btn wm-sm" onclick="wmRecAdd('${k}',true)">Add</button>${repEd}<button class="wm-quiet" onclick="wmRecEdit(null)">Cancel</button></div></div></div>`;
   }
   let main, sub='', pick='';
   if(k[0]==='t'){
@@ -11893,7 +11896,8 @@ function wmRecRowHtml(k){
     const who=rv?(p?esc(p.name):x.person_said?esc(x.person_said):''):pickNow?(x.person_said&&!p?'<em>said: '+esc(x.person_said)+'</em>':''):p?esc(p.name):x.person_said?esc(x.person_said):'<em>no one named</em>';
     main=`<b>${esc(x.title)}</b>`; const q=x.quote_en||x.quote; sub=[who,due,q?'“'+esc(q)+'”':''].filter(Boolean).join(' · ');
     if(pickNow) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`;
-  } else { main=esc(x.text); if(x.quote) sub='“'+esc(x.quote)+'”'; }
+  } else { main=esc(x.text); if(x.quote) sub='“'+esc(x.quote)+'”';
+    if(k[0]==='d'&&!rv&&can&&!busy) pick=`<div class="wm-rt-whorow">${wmRecWhoHtml(k)}</div>`; }
   // 3 Dec: where it was said - a click shows that line, highlighted, in the transcript
   const at=wmRecSugAt().byKey[k];
   if(at) sub=`<button type="button" class="wm-rt-at" onclick="wmRecGoLine('${k}')" title="Show where this was said in the transcript"><i class="fa-solid fa-quote-left"></i> ${at.secs!=null?wmRecClk(at.secs):'in the transcript'}</button>`+(sub?' · '+sub:'');
@@ -11902,7 +11906,7 @@ function wmRecRowHtml(k){
   const sm=x.same&&!rv?x.same:null;
   const same=sm?`<div class="wm-rt-same"><div class="hd"><i class="fa-solid fa-clone"></i> Same work as ${sm.this_meeting?'something already in this meeting':'an open one from '+esc(wmFmtS(sm.from))}</div><div class="ex"><span class="lb">${esc(sm.label||'')}</span>${esc(sm.text)}</div>${sm.why?`<div class="why">${esc(sm.why)}</div>`:''}</div>`:'';
   const st=rv?`<span class="wm-rt-st ${rv.s}">${rv.s==='added'?'<i class="fa-solid fa-check"></i> Added':'Skipped'}${can&&rv.s==='skipped'?` <button class="wm-quiet" onclick="wmRecMark('${k}','')">Undo</button>`:''}</span>`
-    :can?`<span class="wm-rt-acts">${busy?'<i class="fa-solid fa-spinner fa-spin"></i>':sm?`<button class="wm-btn wm-sm" onclick="wmRecKeepOld('${k}')" title="Nothing new is added">Keep existing</button><button class="wm-quiet" onclick="wmRecAdd('${k}',false,true)">Add anyway</button><button class="wm-quiet" onclick="wmRecEdit('${k}')">Edit</button>`:`<button class="wm-btn wm-sm" onclick="wmRecAdd('${k}')">Add</button><button class="wm-quiet" onclick="wmRecEdit('${k}')">Edit</button><button class="wm-quiet" onclick="wmRecMark('${k}','skipped')">Skip</button>`}</span>`:'';
+    :can?`<span class="wm-rt-acts">${busy?'<i class="fa-solid fa-spinner fa-spin"></i>':sm?`<button class="wm-btn wm-sm" onclick="wmRecKeepOld('${k}')" title="Nothing new is added">Keep existing</button><button class="wm-quiet" onclick="wmRecReplace('${k}')" title="The one already there takes this one's words (and people, date)">Replace</button><button class="wm-quiet" onclick="wmRecAdd('${k}',false,true)">Add anyway</button><button class="wm-quiet" onclick="wmRecEdit('${k}')">Edit</button>`:`<button class="wm-btn wm-sm" onclick="wmRecAdd('${k}')">Add</button><button class="wm-quiet" onclick="wmRecEdit('${k}')">Edit</button><button class="wm-quiet" onclick="wmRecMark('${k}','skipped')">Skip</button>`}</span>`:'';
   return `<div class="wm-rt-it ${rv?'rv '+rv.s:''}${sm?' sm':''}" data-k="${k}">${tag}<div class="tx">${main}${sub?`<small>${sub}</small>`:''}${same}${pick}</div>${st}</div>`;
 }
 /* 3 Dec: both AIs. After Gemini's transcript, ChatGPT hears the sound too and both write the analysis, put together
@@ -12118,7 +12122,9 @@ function wmRecSugAt(){
    obstacle or opportunity says that instead. */
 function wmRecSugLabel(k){
   const x=wmRecItem(k)||{};
-  if(k[0]==='d') return x.list==='future'?'For later':'To try';
+  if(k[0]==='d'){ const l=x.list==='future'?'For later':'To try', v=WM.recView, d=(((v&&v.r&&v.r.suggestions)||{}).review||{})[k];
+    const who=!d&&v?wmRecWhoGet(k).map(wmFirst).filter(Boolean):[];
+    return l+(who.length?' · '+who.join(', '):''); }
   if(k[0]==='n') return x.kind==='opportunity'?'Opportunity':'Obstacle';
   const n='Task '+(Number(k.slice(1))+1), v=WM.recView, d=(((v&&v.r&&v.r.suggestions)||{}).review||{})[k];
   if(d&&d.kind&&d.kind!=='task') return n+' · '+(d.kind==='opportunity'?'Opportunity':'Obstacle');
@@ -12319,20 +12325,93 @@ window.wmRecMark=async function(k,state){
   try{ await wmRecSave(k,state); }catch(e){ wmErr('Could not save that',e); }
   finally{ v.busy=null; wmRecPaintSug(); }
 };
-window.wmRecAdd=async function(k,fromEdit,force){
-  const v=WM.recView, x=wmRecItem(k), m=wmMeeting(v.r.meeting_id); if(!x||!m||!wmRecCanAct()||v.busy) return;
+/* What Add (or Replace) puts in, from the suggestion or its open edit form. 15 Dec: a to-do (To try / For later)
+   given to people goes in as their task in that list; with no one it stays a to-do note, as before. */
+function wmRecBuild(k,fromEdit){
+  const x=wmRecItem(k); if(!x) return null;
   let title, due='', list, kind;
-  const emails=k[0]==='t'?wmRecWhoGet(k).slice():[];
+  const emails=k[0]!=='n'?wmRecWhoGet(k).slice():[];
   if(fromEdit){
     title=(($('wmRtTitle')||{}).value||'').replace(/\s+/g,' ').trim();
     if(k[0]==='t'){ due=($('wmRtDue')||{}).value||''; list=($('wmRtList')||{}).value||'target'; }
-    else if(k[0]==='d') list=($('wmRtList')||{}).value||'trying'; else kind=($('wmRtList')||{}).value||'obstacle';
+    else if(k[0]==='d'){ due=($('wmRtDue')||{}).value||''; list=($('wmRtList')||{}).value||'trying'; }
+    else kind=($('wmRtList')||{}).value||'obstacle';
   } else if(k[0]==='t'){ title=x.title; due=x.due||''; list=x.list||'target'; }
   else { title=x.text; list=x.list; kind=x.kind; }
-  if(!title){ toast('Type what it is first','err'); return; }
+  if(!title){ toast('Type what it is first','err'); return null; }
+  if(k[0]==='t'||(k[0]==='d'&&emails.length)) return {task:true,title,emails,due,list};
+  return {sec:k[0]==='d'?list:kind,title};
+}
+window.wmRecAdd=async function(k,fromEdit,force){
+  const v=WM.recView, m=wmMeeting(v.r.meeting_id); if(!m||!wmRecCanAct()||v.busy) return;
+  const o=wmRecBuild(k,fromEdit); if(!o) return;
   v.edit=null; v.whoOpen=null;
-  await wmRecGo(k,k[0]==='t'?{task:true,title,emails,due,list}:{sec:k[0]==='d'?list:kind,title},null,!!force);
+  await wmRecGo(k,o,null,!!force);
 };
+// 15 Dec: Replace - the AI said it is work already there (x.same); that one takes the new words (people, date).
+window.wmRecReplace=async function(k,fromEdit){
+  const v=WM.recView, x=wmRecItem(k), m=wmMeeting(v.r.meeting_id); if(!x||!x.same||!m||!wmRecCanAct()||v.busy) return;
+  const o=wmRecBuild(k,fromEdit); if(!o) return;
+  v.edit=null; v.whoOpen=null; v.busy=k; wmRecPaintSug();
+  try{ const {ref,msg}=await wmRecSwap(m,{what:x.same.what,id:x.same.id},o); await wmRecSave(k,'added',ref); toast(msg,'ok'); await wmRecAfterAdd(m); }
+  catch(e){ wmErr('Could not replace it',e); }
+  finally{ v.busy=null; wmRecPaintSug(); }
+};
+/* The one already there (ex: {what:'item'|'note', id}) is replaced by o (as wmRecPut takes it).
+   A task keeps its place, history and status and takes the new words, the new due date (when one is given) and
+   the people picked (when any are). An unassigned line or a note of this meeting is removed and the new one put
+   in; one from an earlier meeting is kept but takes the new words (a note) or is closed (a note replaced by a task). */
+async function wmRecSwap(m,ex,o){
+  if(ex.what==='item'){
+    const it=wmFind(ex.id); if(!it) throw new Error('the one already there is not on this page any more - reload and try again');
+    if(it.linked){
+      const text=o.title;
+      if(text!==it.t){
+        let r=await ACCX().from('ptasks').update({title:text}).eq('id',it.ptask); if(r.error) throw r.error;
+        await ACCX().from('ptask_activity').insert({task_id:it.ptask,action:'edited',detail:'replaced from a meeting recording: "'+text+'"'});
+        r=await sb.rpc('ops_item_set_text',{p_id:it.id,p_item:text}); if(r.error) throw r.error;
+      }
+      const due=o.task&&o.due?o.due:null, oldDue=it.due?String(it.due).slice(0,10):null;
+      if(due&&due!==oldDue){
+        let r=await ACCX().from('ptasks').update({due_date:due,overdue_emailed:false,due_emailed:false}).eq('id',it.ptask); if(r.error) throw r.error;
+        await ACCX().from('ptask_activity').insert({task_id:it.ptask,action:'edited',detail:'due date set to '+due});
+        r=await sb.rpc('ops_item_set_due',{p_id:it.id,p_due:due}); if(r.error) throw r.error;
+      }
+      const mem=o.task?(o.emails||[]).map(e=>String(e).toLowerCase()):[];
+      if(mem.length){
+        const was=new Set((it.mem||[]).map(e=>String(e).toLowerCase())), add=mem.filter(e=>!was.has(e)), drop=[...was].filter(e=>!mem.includes(e));
+        if(add.length||drop.length){
+          if(add.length){ const r=await ACCX().from('ptask_assignees').insert(add.map(e=>({task_id:it.ptask,email:e}))); if(r.error) throw r.error; }
+          for(const e of drop){ const r=await ACCX().from('ptask_assignees').delete().eq('task_id',it.ptask).eq('email',e); if(r.error) throw r.error; }
+          await ACCX().from('ptask_activity').insert({task_id:it.ptask,action:'edited',detail:'people: '+mem.map(wmName).join(', ')});
+          const r=await sb.rpc('ops_item_set_owner',{p_id:it.id,p_owner:mem.map(wmName).join(', ')}); if(r.error) throw r.error;
+        }
+      }
+      return {ref:it.id,msg:'Replaced - the task already there now reads as the new one'};
+    }
+    if(it.meeting===m.id&&it.draft){
+      const put=await wmRecPut(m,o);
+      const {error}=await sb.rpc('ops_item_delete_draft',{p_id:it.id}); if(error) throw error;
+      return {ref:put.ref,msg:'Replaced - '+put.msg.charAt(0).toLowerCase()+put.msg.slice(1)};
+    }
+    let r=await sb.rpc('ops_item_set_text',{p_id:it.id,p_item:o.title}); if(r.error) throw r.error;
+    if(o.task&&o.due){ r=await sb.rpc('ops_item_set_due',{p_id:it.id,p_due:o.due}); if(r.error) throw r.error; }
+    return {ref:it.id,msg:'Replaced - the line already there now reads as the new one'};
+  }
+  const n=(WM.notes||[]).find(x=>x.id===ex.id);
+  if(!o.task){
+    if(n&&n.meeting_id===m.id&&n.section!==o.sec){
+      const put=await wmRecPut(m,o); const {error}=await sb.rpc('ops_note_delete',{p_id:ex.id}); if(error) throw error;
+      return {ref:put.ref,msg:'Replaced'};
+    }
+    const {error}=await sb.rpc('ops_note_set',{p_id:ex.id,p_body:o.title,p_solved:null}); if(error) throw error;
+    return {ref:ex.id,msg:'Replaced - the one already there now reads as the new one'};
+  }
+  const put=await wmRecPut(m,o);
+  const {error}=n&&n.meeting_id!==m.id?await sb.rpc('ops_note_set',{p_id:ex.id,p_body:null,p_solved:true}):await sb.rpc('ops_note_delete',{p_id:ex.id});
+  if(error) throw error;
+  return {ref:put.ref,msg:'Replaced - '+put.msg.charAt(0).toLowerCase()+put.msg.slice(1)};
+}
 /* 30 Nov: before anything is added from a recording, it is compared with what this meeting already has -
    its tasks and unassigned lines (and tasks still open from earlier meetings of the same kind), and its
    to-dos, obstacles and opportunities (with the unsolved ones carried over). If something looks the same
@@ -12380,7 +12459,7 @@ function wmRecDupHtml(){
   return `<div class="wm-rt-dup"><div class="hd"><i class="fa-solid fa-clone"></i> This looks like ${d.list.length===1?'something':'things'} already in the meeting. Which one do you keep?</div>
     <div class="nw"><div><span class="lb">New ${esc(t)}</span>${esc(d.o.title)}</div></div>
     ${d.list.map((x,i)=>`<div class="ex"><div><span class="lb">${esc(x.label)}${x.from?' · from '+esc(wmFmtS(x.from)):''}</span>${esc(x.text)}</div>
-      ${x.removable?`<button class="wm-quiet" onclick="wmRecDupNew(${i})" title="Adds the new one and removes this one">Keep the new one, remove this</button>`:''}</div>`).join('')}
+      <button class="wm-quiet" onclick="wmRecDupNew(${i})" title="${x.what==='item'&&!x.removable?'This one takes the new words (and people, date) - its history stays':'The new one goes in and this one is removed'}">Replace this with the new one</button></div>`).join('')}
     <div class="b"><button class="wm-btn wm-sm" onclick="wmRecDupOld()">Keep ${d.list.length===1?'the one':'what is'} already there</button>
       <button class="wm-quiet" onclick="wmRecDupBoth()">Keep both</button><button class="wm-quiet" onclick="wmRecDupCancel()">Cancel</button></div></div>`;
 }
@@ -12393,15 +12472,16 @@ window.wmRecDupOld=async function(){
   catch(e){ wmErr('Could not save that',e); }
   finally{ v.busy=null; wmRecRepaint(d.k); }
 };
-// The new one goes in and the old note / unassigned line is removed.
+// 15 Dec: Replace - the new one takes the place of this one (wmRecSwap: a task keeps its history and takes the new words).
 window.wmRecDupNew=async function(i){
-  const v=WM.recView, d=v.dup, x=d&&d.list[i]; if(!x||!x.removable||v.busy) return;
-  const m=wmMeeting(v.r.meeting_id);
-  await wmRecGo(d.k,d.o,d.lineKind,true);
-  const rv=((v.r.suggestions||{}).review||{})[d.k]; if(!rv||rv.s!=='added') return; // the add did not go through
-  try{ const {error}=await sb.rpc(x.what==='note'?'ops_note_delete':'ops_item_delete_draft',{p_id:x.id}); if(error) throw error;
-    toast('Removed the old one','ok'); await wmRecAfterAdd(m); }
-  catch(e){ wmErr('The new one was added, but the old one could not be removed',e); }
+  const v=WM.recView, d=v.dup, x=d&&d.list[i]; if(!x||v.busy) return;
+  const m=wmMeeting(v.r.meeting_id); if(!m) return;
+  v.dup=null; v.busy=d.k; wmRecRepaint(d.k);
+  try{ const {ref,msg}=await wmRecSwap(m,{what:x.what,id:x.id},d.o);
+    if(d.lineKind) v.line=null;
+    await wmRecSave(d.k,'added',ref,d.lineKind); toast(msg,'ok'); await wmRecAfterAdd(m); }
+  catch(e){ wmErr('Could not replace it',e); }
+  finally{ v.busy=null; wmRecRepaint(d.k); }
 };
 /* Puts one item in the meeting through its own paths - a task: with a person a real Accountability task
    (wmCreateTask + ops_item_add), else an unassigned line, in its list; a to-do / obstacle / opportunity:
@@ -12454,7 +12534,7 @@ function wmRecWhoHtml(k){
   const row=p=>`<label><input type="checkbox" ${pick.has(p.email)?'checked':''} onchange="wmRecWhoTog('${k}','${esc(p.email)}',this.checked)">${wmAvatar(p.name,26)} ${esc(p.name)}${wmIsMe(p.email)?' <b style="font-weight:600;color:#e0121c">(you)</b>':''}<span>${esc(p.dept||'')}</span></label>`;
   return h+`<div class="wm-pk wm-rt-pk"><input type="text" placeholder="Search people" oninput="const q=this.value.toLowerCase();this.parentNode.querySelectorAll('label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(q)?'':'none')">
     <div class="ls">${inRoom.length?`<div class="g">In this meeting</div>${inRoom.map(row).join('')}<div class="g">Everyone else</div>`:''}${rest.map(row).join('')}</div>
-    <div class="b"><span class="wm-mute">${mem.length?'':'No one picked - it goes in as an unassigned line'}</span><button type="button" class="wm-btn wm-sm" onclick="wmRecWhoOpen(null)">Done</button></div></div>`;
+    <div class="b"><span class="wm-mute">${mem.length?'':wmRecNoOne(k)}</span><button type="button" class="wm-btn wm-sm" onclick="wmRecWhoOpen(null)">Done</button></div></div>`;
 }
 function wmRecWhoRepaint(k){ if(k[0]==='l') wmRecPaintTx(); else wmRecPaintSug(); }
 window.wmRecWhoOpen=function(k){
@@ -12469,8 +12549,10 @@ window.wmRecWhoTog=function(k,email,on){
   const mem=wmRecWhoGet(k), i=mem.indexOf(email);
   if(on&&i<0) mem.push(email); else if(!on&&i>=0) mem.splice(i,1);
   document.querySelectorAll(`[data-who="${k}"]`).forEach(b=>{ b.innerHTML=wmRecWhoChip(k); b.classList.toggle('set',mem.length>0); });
-  const n=document.querySelector('.wm-rt-pk .b .wm-mute'); if(n) n.textContent=mem.length?'':'No one picked - it goes in as an unassigned line';
+  const n=document.querySelector('.wm-rt-pk .b .wm-mute'); if(n) n.textContent=mem.length?'':wmRecNoOne(k);
+  if(k[0]==='d') wmRecRetag();
 };
+const wmRecNoOne=k=>k[0]==='d'?'No one picked - it goes in as a to-do for no one':'No one picked - it goes in as an unassigned line';
 
 /* 28 Nov: any line of the transcript can be made a task, an obstacle or an opportunity (the starter or an
    editor; the + at the end of the line). The words said are the starting text, to be shortened. What a line
