@@ -12502,7 +12502,7 @@ async function wmRecPut(m,o){
     if(ref&&o.list&&o.list!=='target'){ const {error}=await sb.rpc('ops_item_set_section',{p_id:ref,p_section:o.list}); if(error) throw error; }
   } else {
     const {data,error}=await sb.rpc('ops_note_add',{p_meeting:m.id,p_section:o.sec,p_body:o.title}); if(error) throw error;
-    ref=data; msg=WM_RT_L[o.sec]?'Added to Typed to-dos ('+WM_RT_L[o.sec]+')':'Added to '+(o.sec==='opportunity'?'Opportunities':'Obstacles');
+    ref=data; msg=WM_RT_L[o.sec]?'Added to No one yet ('+WM_RT_L[o.sec]+') on To-dos':'Added to '+(o.sec==='opportunity'?'Opportunities':'Obstacles');
   }
   return {ref,msg};
 }
@@ -13360,9 +13360,9 @@ function wmTdHtml(m){
     const rows=all.map(x=>wmTdWrap(x.it,m,k).replace('<span class="tx1">',tag(x.sec)+'<span class="tx1">')).join('');
     return `<div class="wm-tdb-card ${off?'off':''}" data-k="${esc(k)}" ondragover="wmTdCardOver(event,this)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('drop')" ondrop="wmTdCardDrop(event,this)"><button type="button" class="wm-tdb-hd" onclick="wmTdCardFold('${esc(k)}')" aria-expanded="${!off}" title="${off?'Show':'Fold'} these tasks">${wmAvatar(wmKeyName(k),24)}<span class="nm"><b>${esc(wmKeyName(k))}</b><span>${esc(wmKeyDept(k))}</span></span><span class="sp">${split}</span><span class="cnt">${n} to do</span><i class="fa-solid fa-chevron-${off?'down':'up'} chev"></i></button>${off?'':`<div class="wm-tdb-c"><div class="wm-v6">${rows}</div></div>`}</div>`; }).join('');
   const empty=keys.length?'':`<div class="wm-tdb-card wm-tdb-none"><div class="wm-mute wm-td-empty">No tasks yet. Every task given in this meeting shows here, under Target.</div></div>`;
-  // 9 Dec: the "Typed to-dos" card is gone (the owner's ask) - only tasks given to people show on To-dos.
-  const nsecs=[];
-  const notes=nsecs.length?`<div class="wm-tdb-card wm-tdb-notes"><div class="wm-tdb-hd static"><i class="fa-regular fa-note-sticky"></i><span class="nm"><b>Typed to-dos</b><span>Not given to anyone yet - add more on the action line with Trying or Future</span></span></div>${nsecs.map(s=>`<div class="wm-tdb-ns">${tag(s.sec)}<div class="wm-nt-list">${s.notes.map(n=>wmNoteRow(n,m)).join('')}</div></div>`).join('')}</div>`:'';
+  // 9 Dec: the "Typed to-dos" card went. 15 Dec: back as "No one yet" - to-dos (Trying / Future) not given to anyone, which showed nowhere else.
+  const nsecs=open.filter(s=>s.sec!=='target'&&s.notes.length);
+  const notes=nsecs.length?`<div class="wm-tdb-card wm-tdb-notes"><div class="wm-tdb-hd static"><i class="fa-regular fa-note-sticky"></i><span class="nm"><b>No one yet</b><span>To-dos not given to anyone - make one a task to give it to someone</span></span></div>${nsecs.map(s=>`<div class="wm-tdb-ns">${tag(s.sec)}<div class="wm-nt-list">${s.notes.map(n=>wmNoteRow(n,m)).join('')}</div></div>`).join('')}</div>`:'';
   return (old?`<div class="wm-oo-old"><div><b>To-do notes written earlier</b><div>${esc(old).replace(/\n/g,'<br>')}</div></div></div>`:'')
     +bar+`<div class="wm-tdb">${cards}${empty}${notes}</div>`;
 }
@@ -13454,7 +13454,7 @@ function wmTdPrintHtml(m){
       return `<tr class="${it.st==='done'?'dn':''}"><td class="n">${i+1}</td><td class="ls ${x.sec}">${WM_TD_TAG[x.sec]}</td><td><b>${esc(it.t)}</b>${others.length?`<span class="q">With ${esc(others.join(', '))}</span>`:''}</td><td>${due?esc(wmFmtS(due)):''}</td><td>${stat(it)}</td><td>${it.meeting!==m.id?esc(wmFmtS(it.date)):'This meeting'}</td></tr>`; }).join('');
     return `<h2>${esc(wmKeyName(k))}${wmKeyDept(k)?` <span class="dp">${esc(wmKeyDept(k))}</span>`:''}<small>${n} to do · ${rows.length} in all</small></h2><table class="tk"><thead><tr><th></th><th>List</th><th>Task</th><th>Due</th><th>Status</th><th>Given</th></tr></thead><tbody>${tr}</tbody></table>`; }).join('');
   const typed=secs.flatMap(s=>s.notes.map(n=>({n,sec:s.sec})));
-  const notes=typed.length?`<h2>Typed to-dos<small>${typed.filter(x=>!x.n.solved).length} to do · not given to anyone yet</small></h2><table><thead><tr><th></th><th>List</th><th>To-do</th><th>Status</th><th>Written</th></tr></thead><tbody>${typed.map((x,i)=>`<tr class="${x.n.solved?'dn':''}"><td class="n">${i+1}</td><td class="ls ${x.sec}">${WM_TD_TAG[x.sec]}</td><td><b>${esc(x.n.body)}</b></td><td>${x.n.solved?'<span class="st added">Done</span>':'<span class="st pend">To do</span>'}</td><td>${x.n.meeting_id!==m.id?esc(wmFmtS(x.n.meeting_date)):'This meeting'}</td></tr>`).join('')}</tbody></table>`:'';
+  const notes=typed.length?`<h2>No one yet<small>${typed.filter(x=>!x.n.solved).length} to do · not given to anyone yet</small></h2><table><thead><tr><th></th><th>List</th><th>To-do</th><th>Status</th><th>Written</th></tr></thead><tbody>${typed.map((x,i)=>`<tr class="${x.n.solved?'dn':''}"><td class="n">${i+1}</td><td class="ls ${x.sec}">${WM_TD_TAG[x.sec]}</td><td><b>${esc(x.n.body)}</b></td><td>${x.n.solved?'<span class="st added">Done</span>':'<span class="st pend">To do</span>'}</td><td>${x.n.meeting_id!==m.id?esc(wmFmtS(x.n.meeting_date)):'This meeting'}</td></tr>`).join('')}</tbody></table>`:'';
   const open=secs.reduce((a,s)=>a+s.tasks.filter(wmOpen).length+s.notes.filter(n=>!n.solved).length,0);
   const old=String((m.agenda_notes||{}).todos||'').trim();
   const css=WM_REC_PRINT_CSS+'h2 .dp{font-weight:400;color:#7A8095;font-size:11.5px;margin-left:6px;margin-right:auto}h2{gap:8px}'
@@ -13921,7 +13921,7 @@ window.wmParse=function(){
     `<button class="ctl" onclick="wmPickPeople(WM.parsed.mem,'Assign to',m=>{WM.picked.mem=m;wmParse()})"><i class="fa-solid fa-plus" style="font-size:10px"></i> ${mem.length?'Person':'Assign to'}</button>`+
     `<span class="tok"><i class="fa-regular fa-calendar"></i><input type="date" min="${wmToday()}" value="${due||''}" onchange="WM.picked.due=this.value||null;wmParse()"></span>`+
     (due?`<span class="tok"><i class="fa-solid fa-repeat"></i><select onchange="WM.picked.recur=this.value;wmParse()">${Object.entries(WM_RECUR).map(([k,v])=>`<option value="${k}" ${recur===k?'selected':''}>${v}</option>`).join('')}</select></span>`:'')+
-    `<span style="margin-left:auto">${mem.length?'Enter creates the task':sec==='target'?'Enter saves it — assign later':'Enter adds it to Typed to-dos ('+(sec==='trying'?'Trying':'Future work')+') — @person makes it a task'}</span>`;
+    `<span style="margin-left:auto">${mem.length?'Enter creates the task':sec==='target'?'Enter saves it — assign later':'Enter adds it to No one yet ('+(sec==='trying'?'Trying':'Future work')+') — @person makes it a task'}</span>`;
   wmSuggest();
 };
 /* 24 Nov: Target / Trying / Future sits on the action line (the owner's ask), so typed to-dos are added there
@@ -13998,7 +13998,7 @@ async function wmAdd1(){
       const body=($('wmSmart').value||'').replace(/\s+/g,' ').trim()||c.title;
       const {error}=await sb.rpc('ops_note_add',{p_meeting:m.id,p_section:WM.tdSec,p_body:body}); if(error) throw error;
       await wmReloadNotes();
-      toast('Added to Typed to-dos ('+(WM.tdSec==='trying'?'Trying':'Future work')+')','ok');
+      toast('Added to No one yet ('+(WM.tdSec==='trying'?'Trying':'Future work')+')','ok');
     } else {
       const {data,error}=await sb.rpc('ops_item_add',{p_meeting:m.id,p_item:c.title,p_ptask:null,p_owner:null,p_due:c.due||null}); if(error) throw error;
       await wmSetSec(data);
