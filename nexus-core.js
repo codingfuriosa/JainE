@@ -13415,8 +13415,8 @@ const wmIsTd=n=>WM_TD_SECS.includes(n&&n.section);
    over, marked "From <date>", like a to-do note. A task made from a to-do note is shown by that note, not
    twice. Only the starter and editors can move a task (ops_item_set_section checks the same). */
 function wmTdTasks(m,sec){
-  const fromNote=new Set((WM.notes||[]).filter(n=>n.ptask_id&&WM_TD_SECS.includes(n.section)).map(n=>n.ptask_id));
-  const ok=it=>it.linked&&!it.draft&&!fromNote.has(it.ptask)&&(it.sec||'target')===sec;
+  // 15 Dec: a task made from a to-do shows here too (No one yet no longer lists it)
+  const ok=it=>it.linked&&!it.draft&&(it.sec||'target')===sec;
   const here=WM.items.filter(it=>it.meeting===m.id&&ok(it));
   const carried=WM.items.filter(it=>it.meeting!==m.id&&it.kind===m.kind&&String(it.date)<String(m.meeting_date)&&wmOpen(it)&&ok(it));
   // 1 Dec: in the order of priority the starter dragged them into (todo_prio), the rest after as before
@@ -14900,6 +14900,8 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-tdb-c .wm-v6 .task .mt>span:first-child:not(.from),.wm-tdb-c .wm-v6 .task .mt .aw{display:none}'
   +'.wm-tdt2{position:relative}'
   +'@media(hover:hover){.wm-tdt2 .wm-tdmv-s{position:absolute;right:4px;top:3px;margin:0;z-index:2;box-shadow:0 2px 8px rgba(20,20,60,.12)}}'
+  // 15 Dec: on a long task the Move to box covered the edit pen - while hovered the line makes room for the box
+  +'@media(hover:hover){.wm-tdt2 .wm-tdmv-s{max-width:118px}.wm-tdb-c .wm-tdt2:hover .task,.wm-tdb-c .wm-tdt2:focus-within .task{padding-right:126px}.wm-tdt2:hover .wm-ed,.wm-tdt2:focus-within .wm-ed{opacity:1}}'
   +'@media(max-width:600px){.wm-tdb-c .wm-v6 .task .mt{display:none}}'
   +'.wm-tdb-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}'
   +'.wm-tdb-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #E3E5EC;border-radius:20px;background:#fff;padding:5px 11px;font:inherit;font-size:12px;font-weight:700;color:#4A4F63;cursor:pointer}'
