@@ -11289,6 +11289,22 @@
   const WF_MB={flowId:26, rows:[], sel:new Set(), status:'all', step:'all', q:'', loadedAt:0, busy:false, pick:{}};
   function wfMbReset(){ WF_MB.rows=[]; WF_MB.sel=new Set(); WF_MB.status='all'; WF_MB.step='all'; WF_MB.q=''; WF_MB.loadedAt=0; WF_MB.busy=false; WF_MB.pick={}; }
   function wfMbIn(list){ const out=[]; for(let i=0;i<list.length;i+=150) out.push(list.slice(i,i+150)); return out; }   // ids go in a URL: 150 at a time
+  /* The database hands back at most 1000 rows per request and says nothing when it cuts a list short.
+     150 bills x 12 steps is 1800 rows, so the "every step of those bills" request lost steps at random: a bill
+     whose later steps were cut off read as being at its FINAL step, and offered Receive only - never
+     Receive & forward. So anything that can return more than a page is read a page at a time, in a fixed
+     order, until a page comes back short. `make` builds a fresh query each time (a query runs only once). */
+  async function wfMbPaged(make){
+    let out=[];
+    for(let from=0;;from+=1000){
+      const r=await make().order('id',{ascending:true}).range(from,from+999);
+      if(r.error) throw r.error;
+      const rows=r.data||[];
+      out=out.concat(rows);
+      if(rows.length<1000) break;
+    }
+    return out;
+  }
 
   async function wfMbFetch(){
     const flowId=WF_MB.flowId;
@@ -11300,11 +11316,9 @@
     const who=all.filter(function(e,i){ return e && all.indexOf(e)===i && /^[\w.+'-]+@[\w.-]+$/.test(e); });
     if(!who.length) return [];
     const orStr=who.map(function(e){ return 'person.eq.'+e+',candidates.cs.{'+e+'}'; }).join(',');
-    const sr=await ACC().from('flow_case_steps')
+    const steps=await wfMbPaged(function(){ return ACC().from('flow_case_steps')
       .select('id,case_id,seq,title,person,candidates,received_at,appeared_at,due_at,task_id,status,duration_value,duration_unit')
-      .is('forwarded_at',null).not('appeared_at','is',null).or(orStr);
-    if(sr.error) throw sr.error;
-    const steps=sr.data||[];
+      .is('forwarded_at',null).not('appeared_at','is',null).or(orStr); });
     if(!steps.length) return [];
     const caseIds=[...new Set(steps.map(function(s){ return s.case_id; }))];
     let cases=[];
@@ -11328,9 +11342,8 @@
     // every step of those bills, to say where each goes next
     let allSteps=[];
     for(const part of wfMbIn([...new Set(mine.map(function(s){ return s.case_id; }))])){
-      const ar=await ACC().from('flow_case_steps').select('case_id,seq,title,person,candidates').in('case_id',part);
-      if(ar.error) throw ar.error;
-      allSteps=allSteps.concat(ar.data||[]);
+      allSteps=allSteps.concat(await wfMbPaged(function(){
+        return ACC().from('flow_case_steps').select('case_id,seq,title,person,candidates').in('case_id',part); }));
     }
     const stepsOf={}; allSteps.forEach(function(x){ (stepsOf[x.case_id]=stepsOf[x.case_id]||[]).push(x); });
     const now=Date.now();
