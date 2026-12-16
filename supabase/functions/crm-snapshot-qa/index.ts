@@ -1166,9 +1166,78 @@ const launchOfferCheck = (db: DB, id: number, key: string, model: string) => off
 const emiOfferCheck = (db: DB, id: number, key: string, model: string) => offerPitchCheck("emi", db, id, key, model);
 const spotBookingCheck = (db: DB, id: number, key: string, model: string) => offerPitchCheck("spot", db, id, key, model);
 
-async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
+/* THE FOLLOW-UP DATE, COMPARED HERE BY CALENDAR DAY (16 Dec 2026). The judge reads the dates out of the
+   call; the comparison is done in code, because the judge kept failing dates on the time of day ("today
+   after 7 PM" against 3 PM) and passing a follow-up set ON the site visit day.
+     - Site visit agreed for a later day: any follow-up day before it is Accurate, however early; the visit
+       day itself, any later day, or no follow-up at all is Inaccurate. A visit on the day of the call has
+       no day before it to call on, so this rule leaves it alone.
+     - No visit: an "Inaccurate" whose CRM day is inside the agreed day or window becomes Accurate.
+   Times are never looked at. The judge's own answer is kept in model_*. */
+const isoDay = (v: unknown): string | null => {
+  const m = String(v ?? "").match(/^\d{4}-\d{2}-\d{2}/);
+  return m ? m[0] : null;
+};
+function settleFollowupDate(fdate: any, crmNext: unknown, callDate: unknown) {
+  const crm = isoDay(crmNext), call = isoDay(callDate), visit = isoDay(fdate?.site_visit_date);
+  const set = (status: string, score: number, reason: string) =>
+    ({ ...fdate, status, score, reason, model_status: fdate.status ?? null, model_score: fdate.score ?? null,
+       model_reason: fdate.reason ?? null, settled_by: "calendar_day" });
+  if (visit && call && visit > call) {
+    const v = fmtWallDate(visit + "T00:00") ?? visit;
+    if (!crm) return set("Inaccurate", 0, `Site visit agreed for ${v}, but no follow-up date was set before it.`);
+    const c = fmtWallDate(crm + "T00:00") ?? crm;
+    if (crm < visit) return set("Accurate", 100, `Site visit agreed for ${v}; the follow-up on ${c} is before the visit day.`);
+    return set("Inaccurate", 0, crm === visit
+      ? `Site visit agreed for ${v}, and the follow-up is on the visit day itself - it must be on a day before the visit.`
+      : `Site visit agreed for ${v}, but the follow-up is on ${c}, after the visit - it must be on a day before the visit.`);
+  }
+  const from = isoDay(fdate?.agreed_from), to = isoDay(fdate?.agreed_to) ?? from;
+  if (String(fdate?.status || "").trim() === "Inaccurate" && crm && from && to && crm >= from && crm <= to) {
+    return set("Accurate", 100, `The follow-up is on the day agreed with the customer (${fmtWallDate(crm + "T00:00") ?? crm}). Only the date is checked, never the time.`);
+  }
+  return fdate;
+}
+
+/* A NUMBER THE CUSTOMER OFFERED IS NOT ONE THE AGENT ASKED FOR (16 Dec 2026): never flagged as "personal
+   mobile asked". The number itself is kept. */
+function settleMobileAsk(m: any) {
+  if (String(m?.status || "").trim() !== "Yes" || String(m?.started_by || "").trim() !== "customer") return m;
+  return { ...m, status: "No", model_status: m.status,
+           reason: "The customer offered another number themselves - the agent did not ask for it." };
+}
+
+/* THE SWITCH TO ANOTHER PROJECT NEVER COSTS THE AGENT (16 Dec 2026). The prompt says so, but the judge
+   still lists things like "gave no price for the lead's own project" after a justified switch. It labels
+   every issue line (issue_kinds); when the call moved to another project for one of the three accepted
+   reasons, the lines about the switch itself, about the project left behind, or about something that was
+   correct are taken out here. If nothing else is left the pitch is Accurate. Wrong facts and points
+   missing about the project pitched always stay, and then the judge's own score and status stand. The
+   judge's untouched answer is kept beside it in model_*. Labels that do not line up change nothing. */
+const SWITCH_TRIGGERS = new Set(["customer_asked", "customer_not_interested", "matched_requirement"]);
+const SWITCH_EXCUSED = new Set(["own_project_not_covered", "switch", "not_a_problem"]);
+function excuseProjectSwitch(pitch: any) {
+  if (!SWITCH_TRIGGERS.has(String(pitch?.redirect?.trigger || ""))) return pitch;
+  const issues = Array.isArray(pitch.issues) ? pitch.issues : [];
+  const kinds = Array.isArray(pitch.issue_kinds) ? pitch.issue_kinds.map((k: unknown) => String(k).trim()) : [];
+  if (!issues.length || kinds.length !== issues.length) return pitch;
+  const keep = issues.map((_: unknown, i: number) => i).filter((i: number) => !SWITCH_EXCUSED.has(kinds[i]));
+  if (keep.length === issues.length) return pitch;
+  const out = { ...pitch, issues: keep.map((i: number) => issues[i]), issue_kinds: keep.map((i: number) => kinds[i]),
+                model_issues: issues, switch_issues_excused: issues.length - keep.length };
+  if (keep.length || String(pitch.status || "").trim() === "Not Applicable") return out;
+  const score = Number(pitch.score);
+  return { ...out, status: "Accurate", score: Number.isFinite(score) ? Math.max(95, score) : 95,
+           reason: "The agent moved to another project to suit the customer, and nothing said about it was wrong.",
+           model_status: pitch.status ?? null, model_score: pitch.score ?? null, model_reason: pitch.reason ?? null };
+}
+
+/* preview (16 Dec 2026): judge the call with the current rules and hand the verdict back WITHOUT saving
+   anything - no followup_qa row, no queue change - so a rule change can be checked on real calls. */
+async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, preview = false) {
   const attempt = Number(item.qa_attempt_count || 0) + 1;
   const failQueue = async (msg: string) => {
+    if (preview) return { follow_up_id: item.follow_up_id, phase: "qa", status: "failed", error: msg };
     const retryable = attempt < MAX_ATTEMPTS;
     await db.schema("acc").from("transcription_queue").update({
       status: "failed", fail_phase: "qa", qa_attempt_count: attempt,
@@ -1188,7 +1257,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
   // ---- 1. already assessed? One QA result per follow-up, ever.
   const { data: already } = await db.schema("acc").from("followup_qa")
     .select("id").eq("follow_up_id", item.follow_up_id).maybeSingle();
-  if (already) {
+  if (already && !preview) {
     await finish();
     return { follow_up_id: item.follow_up_id, phase: "qa", status: "already_assessed", qa_id: already.id };
   }
@@ -1205,6 +1274,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
     .select("id, status, transcript_text, transcript, languages, duration_seconds")
     .eq("recording_url", item.recording_url).maybeSingle();
   if (!tr || tr.status !== "completed" || !tr.transcript_text) {
+    if (preview) return failQueue("there is no usable transcript for this call");
     if (tr && tr.status === "non_transcribable") {
       await finish();
       return { follow_up_id: item.follow_up_id, phase: "qa", status: "no_conversation" };
@@ -1257,6 +1327,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
     crm_lost_reason: fu.lost_reason ?? null,
     call_started: fmtWallClock(fu.call_start_text, true),
     call_date_label: fmtWallDate(fu.call_start_text) ?? (fu.call_date ? fmtWallDate(fu.call_date + "T00:00") : null),
+    call_date_iso: isoDay(fu.call_date) ?? isoDay(fu.call_start_text),
     next_follow_up_label: fmtWallClock(fu.next_follow_up_text, true),
     call_duration: fu.call_duration === null || fu.call_duration === undefined ? null : Number(fu.call_duration),
     languages: Array.isArray(tr.languages) ? tr.languages.map((l: string) => LANG_LABEL[l] || l) : null,
@@ -1289,14 +1360,15 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
     return failQueue("the QA reply was not valid JSON");
   }
 
-  const pitch = p.pitch_accuracy && typeof p.pitch_accuracy === "object" ? p.pitch_accuracy : null;
-  const fdate = p.followup_date_accuracy && typeof p.followup_date_accuracy === "object" ? p.followup_date_accuracy : null;
+  const pitch = p.pitch_accuracy && typeof p.pitch_accuracy === "object" ? excuseProjectSwitch(p.pitch_accuracy) : null;
+  const fdate = p.followup_date_accuracy && typeof p.followup_date_accuracy === "object"
+    ? settleFollowupDate(p.followup_date_accuracy, fu.next_follow_up_text, fu.call_date ?? fu.call_start_text) : null;
   const lreason = p.lost_reason_accuracy && typeof p.lost_reason_accuracy === "object" ? p.lost_reason_accuracy : null;
   const retention = p.retention_effort && typeof p.retention_effort === "object" ? p.retention_effort : null;
   const rem = p.remarks_accuracy && typeof p.remarks_accuracy === "object" ? p.remarks_accuracy : null;
   const sa = p.status_assessment && typeof p.status_assessment === "object" ? p.status_assessment : null;
   const mobileAsk = p.personal_mobile_requested && typeof p.personal_mobile_requested === "object"
-    ? p.personal_mobile_requested : null;
+    ? settleMobileAsk(p.personal_mobile_requested) : null;
   if (!pitch || !fdate || !lreason || !retention || !rem || !sa || !mobileAsk) {
     return failQueue("the QA reply was missing one of the seven required assessments");
   }
@@ -1315,7 +1387,14 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
   }
 
   const visitPending = sa.visit_pending === true;
-  const derived = deriveStatusMatch(ctx.crm_status, String(sa.ai_assessed_status || ""), priorQual, visitPending);
+  let derived = deriveStatusMatch(ctx.crm_status, String(sa.ai_assessed_status || ""), priorQual, visitPending);
+  /* "In Follow Up that should have been Qualified" is a Level 1 check only (16 Dec 2026): qualifying a lead
+     is the Level 1 caller's job. On anyone else's call it is neither a match nor a mismatch. */
+  if (derived.mismatch_type === "in_followup_should_have_been_qualified"
+      && (await callerLevel(db, fu.personnel_email)) !== 1) {
+    derived = { ...derived, status_match: null, mismatch_type: null,
+      note: "The call reads as Qualified while the CRM has it In Follow Up, but this is only checked on Level 1 calls - not counted as a mismatch." };
+  }
   /* A pitch that never happened has no score. Storing 0 would drag the day's average down as though
      the agent had pitched badly. */
   const modelStatus = String(sa.ai_assessed_status || "").trim() || null;
@@ -1334,6 +1413,16 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string) {
   const pitchStatus = String(pitch.status || "").trim() || null;
   const pitchScore = pitchStatus === "Not Applicable" || pitch.score === null || pitch.score === undefined
     ? null : Math.max(0, Math.min(100, Math.round(Number(pitch.score))));
+
+  if (preview) {
+    return { follow_up_id: item.follow_up_id, status: "preview", business_unit_name: ctx.business_unit_name,
+             pitch_status: pitchStatus, pitch_score: pitchScore, pitch_accuracy: pitch,
+             query_handling_status: agentQaStatusFor(p.agent_qa, "Query Handling"),
+             followup_date: fdateFinal, crm_next_follow_up: fu.next_follow_up_text ?? null,
+             personal_mobile: mobileAsk, crm_status: ctx.crm_status,
+             status_match: derived.status_match, mismatch_type: derived.mismatch_type, status_note: derived.note,
+             ai_assessed_status: aiStatus, catalogue_source: catalogueSource };
+  }
 
   const { data: saved, error: saveErr } = await db.schema("acc").from("followup_qa").upsert({
     follow_up_id: Number(fu.follow_up_id),
@@ -1774,6 +1863,21 @@ Deno.serve(async (req: Request) => {
     if (action === "reckoner_catalogue") {
       const rk = await loadReckonerCatalogue(db);
       return j({ ok: !!rk, source: rk?.source ?? null, chars: rk?.text.length ?? 0, text: rk?.text ?? null });
+    }
+    // Read-only: re-judge calls with the current rules and return the verdicts. Saves nothing.
+    if (action === "qa_preview") {
+      if (!OPENAI_KEY) return j({ error: "CHATGPT_API_KEY is not set in Edge Function Secrets" }, 500);
+      const ids = (Array.isArray(body.follow_up_ids) ? body.follow_up_ids : [body.follow_up_id])
+        .map(Number).filter(Boolean).slice(0, 5);
+      const results = await Promise.all(ids.map(async (id: number) => {
+        try {
+          const { data: f } = await db.schema("acc").from("followup_qa")
+            .select("recording_url").eq("follow_up_id", id).maybeSingle();
+          if (!f?.recording_url) return { follow_up_id: id, status: "error", error: "no judged recording for this call" };
+          return await qaPhase(db, { follow_up_id: id, recording_url: f.recording_url }, OPENAI_KEY, qaModel, true);
+        } catch (e) { return { follow_up_id: id, status: "error", error: String((e as any)?.message || e).slice(0, 300) }; }
+      }));
+      return j({ ok: true, action, results });
     }
     if (action === "launch_offer") {
       /* Backfill / redo of the Ananta launch-offer check on calls that already have a QA result.

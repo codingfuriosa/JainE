@@ -45,7 +45,9 @@ refused to engage, say so in "notes" and do not fail the agent for it.
    Fail    - invented an answer, passed the customer off to someone else instead of answering, named
              a competitor's project, or denied a fact about the project that is true.
    Pitching another Jain Group project as well, or a merge option of two or more Jain Group projects,
-   is completely fine for every project and is never a reason to mark this down.
+   is completely fine for every project and is never a reason to mark this down. So is moving to another
+   Jain Group project because the customer asked for it, did not want this one, or needs a budget,
+   location, possession or size that the other project fits.
    Asking for a configuration the project does not offer is handled by saying so plainly and offering
    what does exist - not by pretending it is available.
 
