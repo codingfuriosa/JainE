@@ -192,6 +192,36 @@ const SF_CSS=`<style id="sfCss">
 .sf-hits-lbl{font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--slate);padding:9px 16px 0}
 @media(max-width:640px){.sf-mrow .ppl,.sf-mrow .sub{display:none}.sf-mcard-rt{margin-left:0}}
 @media(max-width:640px){.sf-card{flex-direction:column;gap:10px}.sf-sum{grid-template-columns:1fr 1fr 1fr}.sf-tbl .hide-m{display:none}.sf-mod-hd .rt{display:none}}
+/* usage: how often a feature is used, and the files that show it (Systems only, 14 Dec 2026) */
+.sf-use{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:12px}
+.sf-use-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sf-use-hd .sub{font-size:12.5px;color:var(--slate);margin-top:3px;line-height:1.45}
+.sf-use-list{margin-top:8px}
+.sf-use-row{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid #eef1f4}
+.sf-use-list .sf-use-row:first-child{border-top:none}
+.sf-use-row .m{flex:1;min-width:0}
+.sf-use-row .freq{font-size:14.5px;font-weight:700;color:var(--ink)}
+.sf-use-row .as{font-size:12px;color:var(--slate);margin-left:8px}
+.sf-use-row .nt{font-size:13px;color:#334155;line-height:1.5;margin-top:3px;white-space:pre-wrap}
+.sf-use-row .by{font-size:11.5px;color:var(--slate);margin-top:6px}
+.sf-use-row .acts{display:flex;gap:2px;flex:none}
+.sf-use-empty{font-size:12.5px;color:var(--slate);margin-top:10px;padding:10px 12px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px}
+.sf-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.sf-file{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--line);background:#f8fafc;border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink);cursor:pointer}
+.sf-file:hover{border-color:var(--brand);color:var(--brand)}
+.sf-file>span{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sf-file i{color:var(--slate);font-size:11px}
+.sf-file .rm{border:none;background:none;color:var(--slate);cursor:pointer;padding:0 0 0 2px;font-size:12px}
+.sf-file .rm:hover{color:var(--err)}
+.sf-usechip{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:11.5px;font-weight:600;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;border-radius:999px;padding:1px 9px;white-space:nowrap}
+.sf-usechip i{font-size:10.5px}
+.modal:has(.sf-usef){width:560px;max-width:calc(100vw - 32px)}
+.sf-form input[type=number],.sf-form input[type=date]{border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;font-size:13.5px;background:#fff}
+.sf-form input[type=number]:focus,.sf-form input[type=date]:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(29,78,216,.12)}
+.sf-form .bad input[type=number],.sf-form .bad input[type=date]{border-color:var(--err)}
+.sf-freq{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--slate)}
+.sf-freq input[type=number]{width:140px}.sf-freq select{width:130px}
+@media(max-width:640px){.sf-usechip{display:none}.sf-use-row{flex-wrap:wrap}}
 </style>`;
 
 function sfKindTag(k){ const m=SF_KIND_META[k]||SF_KIND_META['New Feature']; return '<span class="sf-kind '+m.cls+'"><i class="fa-solid '+m.icon+'"></i>'+esc(k)+'</span>'; }
@@ -255,7 +285,8 @@ async function sfManage(){
     if(items.length){ const r=await sb.schema('feedback').from('system_responses').select('item_id,rating').in('item_id',items.map(function(i){ return i.id; })); if(r.error) throw r.error; resp=r.data||[]; }
   }catch(e){ b.innerHTML=sfEmpty('fa-triangle-exclamation','System Feedbacks could not load',e.message||String(e)); return; }
   const by={}; resp.forEach(function(r){ (by[r.item_id]=by[r.item_id]||[]).push(r); });
-  SF_DATA={items:items,by:by};
+  const use=await sfLoadUsage(items.map(function(i){ return i.id; }),false);
+  SF_DATA={items:items,by:by,use:use.entries};
   b.innerHTML='<div class="sf-bar"><div><h2>System Feedbacks</h2><p>New features and bug fixes by module, rated by Sales and Pre Sales. Only the Systems department sees the ratings.</p></div>'
     +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
     +'<div class="fh-row-actions"><button class="btn" id="sfRepPrintBtn" onclick="sfPrintReport()" title="A report of every rating and remark that came in, arranged by module or by who executed it, for everyone or one person - for printing or saving as PDF"><i class="fa-solid fa-print"></i> <span>Print report</span></button>'
@@ -284,14 +315,15 @@ function sfManageList(){
     return '<div class="sf-mcard"><div class="sf-mcard-hd">'+sfModTitle(m)+sfKindCounts(m.items)
         +'<span class="sf-mcard-rt">'+(rs.length?sfStars(Math.round(avg))+'<b>'+avg.toFixed(1)+'</b> / 10 · '+rs.length+' rating'+(rs.length===1?'':'s'):'No ratings yet')+'</span>'
         +'<button class="btn" style="margin-left:0" onclick="navTo(\'feedback_hub/sys/m'+m.id+'\')">View feedbacks <i class="fa-solid fa-arrow-right"></i></button></div>'
-      +(hits.length?'<div class="sf-mrows"><div class="sf-hits-lbl">Matching feedbacks</div>'+hits.map(function(i){ return sfSysRow(i,by); }).join('')+'</div>':'')
+      +(hits.length?'<div class="sf-mrows"><div class="sf-hits-lbl">Matching feedbacks</div>'+hits.map(function(i){ return sfSysRow(i,by,SF_DATA.use); }).join('')+'</div>':'')
       +'</div>'; }).join('');
 }
-function sfSysRow(i,by){
+function sfSysRow(i,by,use){
   const rs=by[i.id]||[], avg=sfAvg(rs);
   return '<div class="sf-mrow click" onclick="navTo(\'feedback_hub/sys/'+i.id+'\')">'+sfKindTag(i.kind)
     // an archived one is marked on its row rather than listed apart
     +'<div class="t"><div class="nm">'+sfHi(i.title)+(i.is_active?'':' <span class="sf-closed" style="margin-left:6px"><i class="fa-solid fa-box-archive"></i> Archived</span>')+'</div><div class="sub">'+sfHi(sfFirstLine(i.description))+'</div></div>'
+    +sfUseChip(use&&use[i.id])
     +'<span class="ppl">'+sfPeople(i.executed_by)+'</span>'
     +'<span class="rt">'+(rs.length?'<b>'+avg.toFixed(1)+'</b> / 10 · '+rs.length:'No ratings')+'</span>'
     +'<i class="fa-solid fa-chevron-right go"></i></div>';
@@ -569,11 +601,12 @@ async function sfExecPage(v,who){
     +'<div style="flex:1;min-width:0"><div class="sf-top" style="margin:0 0 4px">'+sfKindCounts(its)+'</div><h1 style="font-size:19px;margin:0">'+esc(nameOf(email))+'</h1></div>'
     +'<div class="sf-mcard-rt" style="margin:0">'+(s.rs.length?sfStars(Math.round(s.avg))+'<b>'+s.avg.toFixed(1)+'</b> / 10 · '+s.rs.length+' rating'+(s.rs.length===1?'':'s'):'No ratings yet')+'</div></div>';
   if(!its.length){ v.innerHTML=FH_CSS+SF_CSS+head+'<div style="margin-top:14px">'+sfEmpty('fa-comment-dots','No feedbacks executed by this person')+'</div>'; return; }
+  const useMap=(await sfLoadUsage(its.map(function(i){ return i.id; }),false)).entries;
   const sum='<div class="sf-sum"><div><b>'+its.length+'</b><span>Feedbacks</span></div><div><b>'+s.rs.length+'</b><span>Ratings</span></div><div><b>'+(s.rs.length?s.avg.toFixed(1)+' <small style="font-size:12px;color:var(--slate);font-weight:500">/ 10</small>':'—')+'</b><span>Average rating</span></div></div>';
   const mods=sfByModule(its).map(function(m){
     return '<div class="sf-mcard"><div class="sf-mcard-hd">'+sfModTitle(m)+sfKindCounts(m.items)+'</div><div class="sf-mrows" style="border-top:none">'+m.items.map(function(i){
       const rs=d.by[i.id]||[];
-      return sfSysRow(i,d.by)
+      return sfSysRow(i,d.by,useMap)
         +(rs.length?'<div style="padding:0 16px 10px 16px"><table class="sf-tbl"><tbody>'+rs.map(function(r){
           return '<tr><td style="white-space:nowrap">'+esc(nameOf(r.rater_email))+'</td><td style="white-space:nowrap">'+sfStars(r.rating)+' <b style="margin-left:4px">'+r.rating+'</b></td><td><div style="white-space:pre-wrap">'+(esc(r.remarks||'')||'<span style="color:var(--slate-2)">—</span>')+'</div></td><td class="hide-m" style="white-space:nowrap;color:var(--slate)">'+esc(sfDate(r.updated_at||r.submitted_at))+'</td></tr>'; }).join('')+'</tbody></table></div>':''); }).join('')+'</div></div>';
   }).join('');
@@ -591,8 +624,9 @@ async function sfModPage(v,modId){
   }catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
   setCrumb(['Feedback','Feedback Hub','System Feedbacks']);
   const by={}; resp.forEach(function(r){ (by[r.item_id]=by[r.item_id]||[]).push(r); });
+  const use=(await sfLoadUsage(items.map(function(i){ return i.id; }),false)).entries;
   const avg=sfAvg(resp), q=SF_Q; SF_Q='';
-  const sect=function(label,list){ return list.length?'<div class="sf-mcard"><div class="sf-hits-lbl" style="padding:11px 16px 2px">'+label+' · '+list.length+'</div><div class="sf-mrows" style="border-top:none">'+list.map(function(i){ return sfSysRow(i,by); }).join('')+'</div></div>':''; };
+  const sect=function(label,list){ return list.length?'<div class="sf-mcard"><div class="sf-hits-lbl" style="padding:11px 16px 2px">'+label+' · '+list.length+'</div><div class="sf-mrows" style="border-top:none">'+list.map(function(i){ return sfSysRow(i,by,use); }).join('')+'</div></div>':''; };
   v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+fhTabIndex('system')+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
     +'<div style="flex:1;min-width:0"><div class="sf-top" style="margin:0 0 4px">'+sfKindCounts(items)+'</div><h1 style="font-size:19px;margin:0">'+esc(sfModName(modId))+'</h1></div>'
     +'<div class="sf-mcard-rt" style="margin:0">'+(resp.length?sfStars(Math.round(avg))+'<b>'+avg.toFixed(1)+'</b> / 10 · '+resp.length+' rating'+(resp.length===1?'':'s'):'No ratings yet')+'</div></div>'
@@ -783,6 +817,165 @@ window.sfAddComment=async function(respId,itemId){
   toast('Comment added','ok'); navTo('feedback_hub/give/'+itemId);
 };
 
+/* ---- USAGE: how often a feature is used, and the files that show it (14 Dec 2026, Prerna: "a separate option for
+   the systems department to enter the frequency of the feature used and an attachment for the same for each and
+   every feedback") ----
+   Systems only, and apart from the ratings: on a feedback's page a Usage card lists what Systems recorded -
+   "40 times a week, as on 14 Dec 2026", a note, and the files (a telemetry export, a screenshot, a sheet) - newest
+   first, with Add usage. A feedback can hold several entries because the answer changes. Tables
+   feedback.system_usage / system_usage_files (20261214150000_system_feedback_usage.sql); the files are in S3 like
+   every other attachment. Only the person who entered an entry can change or remove it - the database says so; the
+   buttons only mirror it. */
+const SF_PER_WORD={day:'day',week:'week',month:'month',year:'year'};
+const SF_USE_MAX_FILES=10, SF_USE_MAX_MB=25;
+function sfUseText(u){ const n=Number(u.times); return n.toLocaleString('en-IN')+' time'+(n===1?'':'s')+' a '+(SF_PER_WORD[u.per]||u.per); }
+function sfUseShort(u){ return Number(u.times).toLocaleString('en-IN')+' / '+(SF_PER_WORD[u.per]||u.per); }
+// a plain date column ('2026-12-14'), read as that day wherever the browser is
+function sfDay(s){ try{ return new Date(String(s).slice(0,10)+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}); }catch(e){ return String(s||''); } }
+function sfToday(){ return new Date().toLocaleDateString('en-CA'); }   // YYYY-MM-DD
+function sfSize(n){ n=Number(n)||0; return n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB'; }
+function sfUseKey(itemId,name){ return 'feedback/system-usage/'+itemId+'/'+s3Stamp()+'_'+s3SafeName(name); }
+/* The entries of these feedbacks, newest first: { entries:{itemId:[...]}, files:{entryId:[...]}, ok }. A failed read
+   (the tables not there yet, a network blip) gives an empty answer - the page then simply shows no usage. */
+async function sfLoadUsage(ids,withFiles){
+  const out={entries:{},files:{},ok:true}; if(!ids.length) return out;
+  try{
+    const r=await sb.schema('feedback').from('system_usage').select('*').in('item_id',ids).order('as_on',{ascending:false}).order('id',{ascending:false});
+    if(r.error) throw r.error;
+    (r.data||[]).forEach(function(u){ (out.entries[u.item_id]=out.entries[u.item_id]||[]).push(u); });
+    const uids=(r.data||[]).map(function(u){ return u.id; });
+    if(withFiles&&uids.length){
+      const f=await sb.schema('feedback').from('system_usage_files').select('*').in('usage_id',uids).order('id',{ascending:true});
+      if(f.error) throw f.error;
+      (f.data||[]).forEach(function(x){ (out.files[x.usage_id]=out.files[x.usage_id]||[]).push(x); });
+    }
+  }catch(e){ out.ok=false; }
+  return out;
+}
+// the little "40 / week" on a feedback's row: the newest entry
+function sfUseChip(list){
+  if(!list||!list.length) return '';
+  return '<span class="sf-usechip" title="Used '+esc(sfUseText(list[0]))+', as on '+esc(sfDay(list[0].as_on))+(list.length>1?' · '+list.length+' entries':'')+'"><i class="fa-solid fa-chart-line"></i>'+esc(sfUseShort(list[0]))+'</span>';
+}
+function sfUseFileChip(f,rmAttr){
+  return '<span class="sf-file" title="'+esc(f.file_name)+(f.size_bytes?' · '+esc(sfSize(f.size_bytes)):'')+'" onclick="'+(rmAttr?'':'sfUseOpenFile(\''+f.id+'\')')+'"><i class="fa-solid fa-paperclip"></i><span>'+esc(f.file_name)+'</span>'+(rmAttr||'')+'</span>';
+}
+function sfUseCardHtml(item,entries,files,ok){
+  const me=fhMe();
+  const rows=(entries||[]).map(function(u){
+    const mine=u.entered_by===me, fl=files[u.id]||[];
+    return '<div class="sf-use-row"><div class="m"><div><span class="freq">'+esc(sfUseText(u))+'</span><span class="as">as on '+esc(sfDay(u.as_on))+'</span></div>'
+      +(String(u.note||'').trim()?'<div class="nt">'+esc(u.note)+'</div>':'')
+      +(fl.length?'<div class="sf-files">'+fl.map(function(f){ return sfUseFileChip(f); }).join('')+'</div>':'')
+      +'<div class="by">Entered by '+esc(nameOf(u.entered_by))+' · '+esc(sfDate(u.created_at))+'</div></div>'
+      +(mine?'<div class="acts"><button type="button" class="sf-x" title="Edit this entry" onclick="sfUseOpen('+u.id+')"><i class="fa-solid fa-pen"></i></button>'
+        +'<button type="button" class="sf-x" title="Delete this entry" onclick="sfUseDelete('+u.id+')"><i class="fa-solid fa-trash"></i></button></div>':'')+'</div>';
+  }).join('');
+  return '<div class="sf-use"><div class="sf-use-hd"><div><span class="sf-lbl"><i class="fa-solid fa-chart-line" style="margin-right:5px"></i>Usage · only the Systems department sees this</span>'
+    +'<div class="sub">How often this feature is used, with the files that show it. Add a new entry whenever the number changes.</div></div>'
+    +'<button class="btn btn-primary" onclick="sfUseOpen()"><i class="fa-solid fa-plus"></i> Add usage</button></div>'
+    +(ok===false?'<div class="sf-use-empty">Usage could not be loaded just now - reload the page to try again.</div>'
+      :rows?'<div class="sf-use-list">'+rows+'</div>':'<div class="sf-use-empty">Nothing recorded yet. Use Add usage to say how often it is used and attach what shows it.</div>')+'</div>';
+}
+window.sfUseOpenFile=function(fileId){
+  const U=window.__sfUse; if(!U) return;
+  let f=null; Object.keys(U.files).some(function(k){ f=(U.files[k]||[]).find(function(x){ return String(x.id)===String(fileId); }); return !!f; });
+  if(f) s3OpenSigned(f.storage_path);
+};
+let SF_USE=null;
+function sfUseFilesRender(){
+  const box=$('sfUseFiles'); if(!box||!SF_USE) return;
+  const keep=SF_USE.existing.filter(function(f){ return SF_USE.removed.indexOf(f.id)===-1; });
+  box.innerHTML=keep.map(function(f){ return sfUseFileChip(f,'<button type="button" class="rm" title="Remove this file" onclick="event.stopPropagation();sfUseFileRm(\'old\','+f.id+')"><i class="fa-solid fa-xmark"></i></button>'); }).join('')
+    +SF_USE.added.map(function(f,i){ return '<span class="sf-file" title="'+esc(f.name)+' · '+esc(sfSize(f.size))+'"><i class="fa-solid fa-paperclip"></i><span>'+esc(f.name)+'</span><button type="button" class="rm" title="Remove" onclick="sfUseFileRm(\'new\','+i+')"><i class="fa-solid fa-xmark"></i></button></span>'; }).join('');
+}
+window.sfUseFilesPicked=function(input){
+  if(!SF_USE) return;
+  const room=SF_USE_MAX_FILES-(SF_USE.existing.length-SF_USE.removed.length)-SF_USE.added.length;
+  [].slice.call(input.files||[]).forEach(function(f,i){
+    if(i>=room){ if(i===room) toast('At most '+SF_USE_MAX_FILES+' files for one entry','err'); return; }
+    if(f.size>SF_USE_MAX_MB*1048576){ toast(f.name+' is larger than '+SF_USE_MAX_MB+' MB','err'); return; }
+    SF_USE.added.push(f);
+  });
+  input.value=''; sfUseFilesRender();
+};
+window.sfUseFileRm=function(kind,x){
+  if(!SF_USE) return;
+  if(kind==='new') SF_USE.added.splice(x,1); else if(SF_USE.removed.indexOf(x)===-1) SF_USE.removed.push(x);
+  sfUseFilesRender();
+};
+window.sfUseOpen=function(editId){
+  const U=window.__sfUse; if(!U||!fhIsSystems()) return;
+  const e=editId?(U.entries[U.item.id]||[]).find(function(x){ return x.id===editId; }):null;
+  SF_USE={itemId:U.item.id, editId:e?e.id:null, existing:e?(U.files[e.id]||[]).slice():[], removed:[], added:[], busy:false};
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-chart-line"></i> '+(e?'Edit usage':'Add usage')+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+    +'<div class="modal-body sf-form sf-usef"><div class="hint" style="font-size:12.5px;color:var(--slate);margin:0 0 14px;line-height:1.5">'+esc(U.item.title)+'</div>'
+    +'<div class="row" id="sfUR-n"><label class="l" for="sfUseN">How often is it used? <span class="req">*</span></label>'
+      +'<div class="sf-freq"><input type="number" id="sfUseN" min="0" max="100000000" step="1" inputmode="numeric" placeholder="e.g. 40" value="'+(e?esc(e.times):'')+'" oninput="this.closest(\'.row\').classList.remove(\'bad\')">'
+      +'<span>times a</span><select id="sfUseP">'+['day','week','month','year'].map(function(p){ return '<option value="'+p+'"'+((e?e.per:'week')===p?' selected':'')+'>'+p+'</option>'; }).join('')+'</select></div>'
+      +'<div class="err">Enter a whole number, 0 or more</div></div>'
+    +'<div class="row" id="sfUR-d"><label class="l" for="sfUseD">As on <span class="req">*</span></label><input type="date" id="sfUseD" max="'+sfToday()+'" value="'+esc(e?String(e.as_on).slice(0,10):sfToday())+'" oninput="this.closest(\'.row\').classList.remove(\'bad\')"><div class="err">Pick the day this count is as on - not in the future</div></div>'
+    +'<div class="row"><label class="l" for="sfUseT">Note <small style="font-weight:400;color:var(--slate)">(optional)</small></label><textarea id="sfUseT" maxlength="1500" placeholder="How it was counted, who uses it, anything the number needs">'+esc(e?e.note||'':'')+'</textarea></div>'
+    +'<div class="row" style="margin-bottom:0"><label class="l">Attachment <small style="font-weight:400;color:var(--slate)">(optional · up to '+SF_USE_MAX_FILES+' files, '+SF_USE_MAX_MB+' MB each)</small></label>'
+      +'<div class="sf-files" id="sfUseFiles" style="margin:0 0 8px"></div>'
+      +'<label class="sf-ghost" style="margin-top:0"><i class="fa-solid fa-paperclip"></i> Choose files<input type="file" id="sfUseFile" multiple style="display:none" onchange="sfUseFilesPicked(this)"></label></div></div>'
+    +'<div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="sfUseSaveBtn" onclick="sfUseSave()">Save</button></div>');
+  sfUseFilesRender();
+  const n=$('sfUseN'); if(n) n.focus();
+};
+window.sfUseSave=async function(){
+  if(!fhIsSystems()||!SF_USE||SF_USE.busy) return;
+  const nEl=$('sfUseN'), dEl=$('sfUseD'), pEl=$('sfUseP'), tEl=$('sfUseT');
+  const raw=nEl?String(nEl.value).trim():'', times=Number(raw), per=pEl?pEl.value:'week', asOn=dEl?dEl.value:'', note=tEl?tEl.value.trim():'';
+  let ok=true;
+  const bad=function(id,b){ const r=$(id); if(r) r.classList.toggle('bad',b); if(b) ok=false; };
+  bad('sfUR-n',!(raw!==''&&Number.isInteger(times)&&times>=0&&times<=100000000));
+  bad('sfUR-d',!(/^\d{4}-\d{2}-\d{2}$/.test(asOn)&&asOn<=sfToday()));
+  if(!ok) return;
+  SF_USE.busy=true; const btn=$('sfUseSaveBtn'); if(btn) btn.disabled=true;
+  const itemId=SF_USE.itemId, failed=[];
+  try{
+    let id=SF_USE.editId;
+    if(id){
+      const u=await sb.schema('feedback').from('system_usage').update({times:times,per:per,as_on:asOn,note:note||null,updated_at:new Date().toISOString()}).eq('id',id).select('id');
+      if(u.error) throw u.error;
+      if(!(u.data||[]).length) throw new Error('Only the person who entered this can change it');
+    }else{
+      const ins=await sb.schema('feedback').from('system_usage').insert({item_id:itemId,times:times,per:per,as_on:asOn,note:note||null}).select('id').single();
+      if(ins.error) throw ins.error; id=ins.data.id;
+    }
+    // files taken off the entry: the row goes, then the stored copy (best effort, like everywhere else)
+    for(const fid of SF_USE.removed){
+      const f=SF_USE.existing.find(function(x){ return x.id===fid; }); if(!f) continue;
+      const d=await sb.schema('feedback').from('system_usage_files').delete().eq('id',fid).select('id');
+      if(!d.error&&(d.data||[]).length){ try{ await s3Delete(f.storage_path); }catch(_e){} }
+    }
+    for(const file of SF_USE.added){
+      try{
+        const up=await uploadFileToS3(sfUseKey(itemId,file.name),file);
+        if(up.error) throw up.error;
+        const r=await sb.schema('feedback').from('system_usage_files').insert({usage_id:id,storage_path:up.data.path,file_name:file.name,size_bytes:file.size});
+        if(r.error) throw r.error;
+      }catch(e){ failed.push(file.name+' ('+((e&&e.message)||e)+')'); }
+    }
+  }catch(e){ SF_USE.busy=false; if(btn) btn.disabled=false; toast('Could not save: '+((e&&e.message)||e),'err'); return; }
+  closeModal(); SF_USE=null;
+  if(failed.length) toast('Saved, but '+failed.length+' file'+(failed.length===1?'':'s')+' could not be attached: '+failed.join('; ')+'. Open Edit to add '+(failed.length===1?'it':'them')+' again.','err');
+  else toast('Usage saved','ok');
+  navTo('feedback_hub/sys/'+itemId);
+};
+window.sfUseDelete=async function(id){
+  const U=window.__sfUse; if(!U||!fhIsSystems()) return;
+  if(!await confirmDialog('The entry and its files are removed. This cannot be undone.',{title:'Delete this usage entry?',okLabel:'Delete'})) return;
+  const fl=(U.files[id]||[]).slice();
+  // .select() so that "nothing was deleted" (somebody else's entry: the database quietly matches no row) is not reported as done
+  const del=await sb.schema('feedback').from('system_usage').delete().eq('id',id).select('id');
+  if(del.error){ toast('Could not delete: '+del.error.message,'err'); return; }
+  if(!(del.data||[]).length){ toast('Only the person who entered this can delete it','err'); return; }
+  for(const f of fl){ try{ await s3Delete(f.storage_path); }catch(_e){} }
+  toast('Deleted','ok'); navTo('feedback_hub/sys/'+U.item.id);
+};
+
 /* ---- Systems: one item and every rating it got ---- */
 async function sfItemPage(v,id){
   v.innerHTML=FH_CSS+SF_CSS+'<div class="loader"><div class="spin"></div></div>';
@@ -794,9 +987,10 @@ async function sfItemPage(v,id){
     const r=await sb.schema('feedback').from('system_responses').select('*').eq('item_id',id).order('submitted_at',{ascending:false}); if(r.error) throw r.error; rows=r.data||[];
   }catch(e){ v.innerHTML=FH_CSS+SF_CSS+sfEmpty('fa-triangle-exclamation','Could not load',e.message||String(e)); return; }
   const cms=await sfLoadComments(rows.map(function(r){ return r.id; }));
+  const use=await sfLoadUsage([id],true);
   setCrumb(['Feedback','Feedback Hub','System Feedbacks']);
   const sysTab=fhTabIndex('system'); // System Feedbacks' place among this person's tabs
-  SF_FORM=null; window.__sfItem=item;
+  SF_FORM=null; window.__sfItem=item; window.__sfUse={item:item,entries:use.entries,files:use.files};
   const avg=sfAvg(rows), remarks=rows.filter(function(r){ return (r.remarks||'').trim(); }).length;
   v.innerHTML=FH_CSS+SF_CSS+'<div class="fh-page-head"><button class="fh-page-back" title="Back" onclick="goBack(\'feedback_hub/'+sysTab+'\')"><i class="fa-solid fa-arrow-left"></i></button>'
     +'<div style="flex:1;min-width:0"><div class="sf-top" style="margin:0 0 4px">'+sfModTag(item.module_id)+sfKindTag(item.kind)+(item.is_active?'':'<span class="sf-closed"><i class="fa-solid fa-box-archive"></i> Archived</span>')+'<span class="sf-date">'+esc(sfDate(item.created_at))+' · by '+esc(nameOf(item.created_by))+'</span></div>'
@@ -806,6 +1000,7 @@ async function sfItemPage(v,id){
     +'<button class="btn fh-danger" onclick="sfDelete('+item.id+')"><i class="fa-solid fa-trash"></i> Delete</button></div></div>'
     +'<div class="sf-card" style="margin-top:14px"><div class="sf-main"><div class="sf-lbl" style="margin-bottom:4px">Description</div><div class="sf-desc">'+esc(item.description)+'</div>'
     +'<div class="sf-by"><span class="sf-lbl">Executed by</span>'+sfPeople(item.executed_by)+'</div></div></div>'
+    +sfUseCardHtml(item,use.entries[item.id]||[],use.files,use.ok)
     +'<div class="sf-sum"><div><b>'+(rows.length?avg.toFixed(1)+' <small style="font-size:12px;color:var(--slate);font-weight:500">/ 10</small>':'—')+'</b><span>Average rating</span></div><div><b>'+rows.length+'</b><span>Ratings</span></div><div><b>'+remarks+'</b><span>Remarks</span></div></div>'
     +(!rows.length?sfEmpty('fa-inbox','No ratings yet',item.is_active?'Sales and Pre Sales see this under Give Feedback.':'This feedback is archived, so no new ratings can come in.')
     :'<table class="sf-tbl"><thead><tr><th>Person</th><th>Rating</th><th>Remarks</th><th class="hide-m">Date</th></tr></thead><tbody>'
