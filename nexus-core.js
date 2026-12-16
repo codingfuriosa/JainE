@@ -11784,8 +11784,8 @@ async function wmLiveStop(R){
 }
 /* 15 Dec: tasks spotted DURING the meeting. While this device records, the newest live lines (about every
    30 seconds of talk, or 3 new lines) go to meeting-live (action "spot") with the staff names and what the
-   meeting already has. Gemini finds each task given - who it is for, by when, the words said - and whether it
-   is the same work as something already there. Each one pops up on this device (the one recording - its
+   meeting already has. Gemini and ChatGPT (both, 16 Dec) find each task given - who it is for, by when, the words said - and whether it
+   is the same work as something already there. Each is added to one pop-up on this device (the one recording - its
    person may edit the meeting) to Add as a task, Replace the one already there, or dismiss. Nothing is added
    without a click. The full transcript and suggestions after Stop are still written as before; a task added
    from a pop-up is then "already there" for them. */
@@ -11824,6 +11824,7 @@ async function wmSpotRun(R){
       body:JSON.stringify({action:'spot',id:R.id,today:wmToday(),lines,context:S.ctx.slice(-6),people,
         existing:ex.map(e=>({id:e.key,text:e.text,label:e.label})),spotted:S.shown.slice(-40)})});
     const o=await r.json().catch(()=>({})); if(!r.ok) throw new Error(o.error||('error '+r.status));
+    if((o.failed||[]).length) console.warn('[meetings] live task spotting: no answer from '+o.failed.join(', '));
     S.ctx=S.ctx.concat(lines).slice(-12); S.fails=0;
     (o.tasks||[]).forEach(x=>{
       if(S.shown.some(t=>wmDupLike(t,x.title))) return;
@@ -11832,7 +11833,7 @@ async function wmSpotRun(R){
       let same=null; const e=x.same?ex.find(y=>y.key===x.same):null;
       if(e) same={what:e.what,id:e.id,text:e.text,label:e.label,why:x.why||''};
       else { const d=wmRecDupes(m,x.title)[0]; if(d) same={what:d.what,id:d.id,text:d.text,label:d.label,why:''}; }
-      wmSpotAdd(m,{title:x.title,emails:p?[p.email]:[],said:x.person&&!p?x.person:'',due:x.due&&x.due>=wmToday()?x.due:'',quote:x.quote||'',at:x.at||'',same});
+      wmSpotAdd(m,{title:x.title,emails:p?[p.email]:[],said:x.person&&!p?x.person:'',due:x.due&&x.due>=wmToday()?x.due:'',quote:x.quote||'',at:x.at||'',note:x.note||'',same});
     });
   }catch(e){ S.buf=lines.concat(S.buf).slice(-60); S.fails++; console.warn('[meetings] live task spotting:',e&&e.message||e); }
   finally{ S.busy=false; }
@@ -11856,10 +11857,11 @@ function wmSpotPick(x){
 }
 function wmSpotCard(x){
   const sm=x.same, busy=x.busy?'disabled':'';
-  return `<div class="wm-sp-c${sm?' dup':''}" data-sp="${x.id}">
+  return `<div class="wm-sp-c${sm?' dup':''}${x.seen?'':' new'}" data-sp="${x.id}">
     <div class="hd"><i class="fa-solid ${sm?'fa-clone':'fa-wand-magic-sparkles'}"></i> ${sm?'Task heard - looks like one already there':'Task heard'}${x.at?' · '+esc(x.at):''}<button type="button" class="x" onclick="wmSpotDrop(${x.id})" title="Dismiss - nothing is added">&times;</button></div>
     <textarea id="wmSpT${x.id}" rows="2" placeholder="What is to be done">${esc(x.title)}</textarea>
     <div class="r"><button type="button" class="wm-rt-who${x.emails.length?' set':''}${x.pick?' on':''}" onclick="wmSpotWho(${x.id})" title="Choose who it is given to">${wmSpotChip(x)}</button><input type="date" id="wmSpD${x.id}" value="${esc(x.due||'')}" title="Due date"></div>
+    ${x.note?`<div class="nt"><i class="fa-solid fa-circle-question"></i> ${esc(x.note)}</div>`:''}
     ${x.pick?wmSpotPick(x):''}
     ${x.quote?`<div class="q">“${esc(x.quote)}”</div>`:''}
     ${sm?`<div class="dp"><b>Same work as</b><span class="lb">${esc(sm.label||'')}</span>${esc(sm.text)}${sm.why?`<div class="why">${esc(sm.why)}</div>`:''}</div>`:''}
@@ -11867,14 +11869,23 @@ function wmSpotCard(x){
       ?`<button class="wm-btn wm-sm" onclick="wmSpotGo(${x.id},'replace')" title="The one already there takes these words (and people, date)" ${busy}>Replace</button><button class="wm-quiet" onclick="wmSpotGo(${x.id},'add')" ${busy}>Add anyway</button><button class="wm-quiet" onclick="wmSpotDrop(${x.id})">Keep existing</button>`
       :`<button class="wm-btn wm-sm" onclick="wmSpotGo(${x.id},'add')" ${busy}>Add task</button><button class="wm-quiet" onclick="wmSpotDrop(${x.id})">Dismiss</button>`}</div></div>`;
 }
+// 16 Dec: ONE pop-up for the whole meeting - each task heard is added at the end of its list. A repaint keeps
+// where the list was scrolled and the box being typed in; at the end of the list it follows the newest task.
 function wmSpotPaint(){
   wmSpotSync();
   let box=$('wmSpot'); const list=WM.spots||[];
   if(!list.length){ if(box) box.remove(); return; }
-  if(!box){ box=document.createElement('div'); box.id='wmSpot'; box.setAttribute('aria-live','polite'); document.body.appendChild(box); }
-  const shown=list.slice(0,3), more=list.length-shown.length;
-  box.innerHTML=shown.map(wmSpotCard).join('')+(more?`<div class="wm-sp-more">+${more} more task${more===1?'':'s'} heard</div>`:'');
+  if(!box){ box=document.createElement('div'); box.id='wmSpot'; box.setAttribute('role','region'); box.setAttribute('aria-label','Tasks heard in this meeting'); document.body.appendChild(box); }
+  const ol=box.querySelector('.wm-sp-l'), top=ol?ol.scrollTop:0, atEnd=ol&&ol.scrollHeight-ol.scrollTop-ol.clientHeight<40;
+  const f=document.activeElement, fid=f&&box.contains(f)?f.id:'', sel=fid&&f.tagName==='TEXTAREA'?[f.selectionStart,f.selectionEnd]:null;
+  const fold=!!WM.spotFold, fresh=list.some(x=>!x.seen);
+  box.innerHTML=`<div class="wm-sp-hd${fresh?' new':''}"><i class="fa-solid fa-wand-magic-sparkles"></i><b aria-live="polite">${list.length} task${list.length===1?'':'s'} heard</b><button type="button" onclick="wmSpotFold()" title="${fold?'Show the tasks':'Fold it away - tasks are still collected'}" aria-expanded="${!fold}"><i class="fa-solid fa-chevron-${fold?'up':'down'}"></i></button></div>
+    ${fold?'':`<div class="wm-sp-l">${list.map(wmSpotCard).join('')}</div>`}`;
+  list.forEach(x=>{ x.seen=true; });
+  const nl=box.querySelector('.wm-sp-l'); if(nl) nl.scrollTop=atEnd&&fresh&&!fid&&!list.some(x=>x.pick)?nl.scrollHeight:top;
+  const nf=fid&&$(fid); if(nf){ nf.focus({preventScroll:true}); if(sel) nf.setSelectionRange(sel[0],sel[1]); }
 }
+window.wmSpotFold=function(){ wmSpotSync(); WM.spotFold=!WM.spotFold; wmSpotPaint(); };
 window.wmSpotWho=function(id){ wmSpotSync(); (WM.spots||[]).forEach(x=>{ x.pick=x.id===id?!x.pick:false; }); wmSpotPaint(); const s=document.querySelector('#wmSpot .wm-pk input[type=text]'); if(s) s.focus(); };
 window.wmSpotTog=function(id,email,on){
   const x=(WM.spots||[]).find(y=>y.id===id); if(!x) return; const i=x.emails.indexOf(email);
@@ -15010,8 +15021,10 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-rt-dup .ex .wm-quiet{flex:none;font-size:12px;white-space:nowrap}'
   +'.wm-rt-dup .b{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}'
   +'.wm-rl-f{background:#fff;border:1px solid #DDD8FF;border-radius:8px;padding:8px 10px;margin:4px 0 8px}'
-  +'#wmSpot{position:fixed;right:18px;bottom:18px;z-index:1200;width:360px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 36px);overflow-y:auto}'
-  +'.wm-sp-c{background:#fff;border:1px solid #DAD5FF;border-left:4px solid #5B4BE8;border-radius:10px;box-shadow:0 10px 28px rgba(31,36,51,.18);padding:10px 12px;font-size:13px;animation:wmSpIn .25s ease}'
+  +'#wmSpot{position:fixed;right:18px;bottom:18px;z-index:1200;width:370px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;max-height:min(620px,calc(100vh - 36px));background:#fff;border:1px solid #DAD5FF;border-radius:12px;box-shadow:0 10px 28px rgba(31,36,51,.18);overflow:hidden}'
+  +'.wm-sp-hd{flex:none;display:flex;align-items:center;gap:8px;background:#5B4BE8;color:#fff;padding:9px 12px;font-size:13px}.wm-sp-hd button{margin-left:auto;border:0;background:none;color:#fff;cursor:pointer;padding:2px 6px}.wm-sp-hd.new{animation:wmSpHd 1.2s ease}@keyframes wmSpHd{0%,60%{background:#D97706}100%{background:#5B4BE8}}'
+  +'.wm-sp-l{overflow-y:auto;min-height:0}'
+  +'.wm-sp-c{border-left:4px solid #5B4BE8;border-bottom:1px solid #E3E5EC;padding:10px 12px;font-size:13px}.wm-sp-c:last-child{border-bottom:0}.wm-sp-c.new{animation:wmSpIn .25s ease}'
   +'.wm-sp-c.dup{border-left-color:#D97706}@keyframes wmSpIn{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}'
   +'.wm-sp-c .hd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:#5B4BE8;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}.wm-sp-c.dup .hd{color:#B45309}'
   +'.wm-sp-c .hd .x{margin-left:auto;border:0;background:none;color:#9AA0B2;font-size:16px;cursor:pointer;line-height:1;padding:0 2px}'
@@ -15019,8 +15032,8 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-sp-c .r{display:flex;gap:6px;margin-top:6px;align-items:center}.wm-sp-c .r input[type=date]{border:1px solid #E3E5EC;border-radius:6px;padding:4px 6px;font:inherit;font-size:12px}'
   +'.wm-sp-c .r .wm-rt-who{flex:1}.wm-sp-c .q{color:#5C6275;font-size:12px;margin-top:6px}'
   +'.wm-sp-c .dp{margin-top:8px;background:#FFF7E6;border:1px solid #F5D9A8;border-radius:6px;padding:6px 8px;font-size:12px}.wm-sp-c .dp b{display:block;color:#B45309;margin-bottom:2px}.wm-sp-c .dp .lb{font-size:10.5px;color:#7A8095;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}.wm-sp-c .dp .why{color:#7A6A4F;font-style:italic;margin-top:2px}'
-  +'.wm-sp-c .b{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}.wm-sp-more{align-self:flex-end;background:#5B4BE8;color:#fff;border-radius:14px;padding:4px 10px;font-size:12px}'
-  +'.wm-sp-c .wm-pk{margin-top:6px}'
+  +'.wm-sp-c .b{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}'
+  +'.wm-sp-c .wm-pk{margin-top:6px}.wm-sp-c .nt{color:#B45309;font-size:12px;margin-top:6px}'
   +'.wm-rl-f .r.tk{display:flex}.wm-rl-f:not(.task) #wmRlList{display:none}'
   +'.wm-rl-seg{display:inline-flex;border:1px solid #E3E5EC;border-radius:20px;padding:2px;margin-bottom:6px}'
   +'.wm-rl-seg button{border:0;background:none;font:inherit;font-size:12px;font-weight:700;color:#6B7083;padding:3px 12px;border-radius:20px;cursor:pointer}'
