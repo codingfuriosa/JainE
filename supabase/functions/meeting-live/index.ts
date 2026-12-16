@@ -54,7 +54,10 @@ async function gemini(mime: string, b64: string, prev: string, think: boolean) {
    live lines (English, with seconds), context: a few lines before them, people: staff names, existing: what the
    meeting already has [{id, text, label}], spotted: tasks already shown this meeting}. Gemini returns each task
    given in the NEW lines - who it is for, by when, the words said - and whether it is the same work as one
-   existing entry. The page shows each as a pop-up to add, replace or dismiss. Nothing is saved here. */
+   existing entry. The page shows each as a pop-up to add, replace or dismiss. Nothing is saved here.
+   16 Dec: Gemini AND ChatGPT each read the same lines, at the same time, and their tasks are put together: the
+   same piece of work once, what only one of them heard kept. Where they heard a different person or date it is
+   left for the person to choose, with a note. When one of them fails, the other's tasks still show. */
 const cut = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 async function spot(b: any) {
   const ln = (a: any[]) => (Array.isArray(a) ? a : []).slice(-40).map((l: any) => `[${Math.floor((Number(l?.s) || 0) / 60)}:${String(Math.floor((Number(l?.s) || 0) % 60)).padStart(2, "0")}] ${cut(l?.en || l?.text, 400)}`).join("\n");
@@ -86,23 +89,93 @@ ${ln(b?.context) || "(none)"}
 NEW LINES:
 ${lines}
 Answer only with JSON: {"tasks":[{"title":"","person":"","due":"","quote":"","at":"","same":"","why":""}]}`;
+  const ids = new Set((Array.isArray(b?.existing) ? b.existing : []).map((e: any) => String(e?.id)));
+  const shape = (o: any) => (Array.isArray(o?.tasks) ? o.tasks : []).map((t: any) => ({
+    title: cut(t?.title, 300), person: people.includes(cut(t?.person, 60)) ? cut(t?.person, 60) : "",
+    due: /^\d{4}-\d{2}-\d{2}$/.test(cut(t?.due, 10)) ? cut(t?.due, 10) : "", quote: cut(t?.quote, 300), at: cut(t?.at, 10),
+    same: ids.has(cut(t?.same, 20)) ? cut(t?.same, 20) : "", why: cut(t?.why, 200), note: "",
+  })).filter((t: any) => t.title).slice(0, 8) as Spot[];
+  const [g, c] = await Promise.allSettled([spotGemini(prompt, 1024, 25000).then(shape), spotGpt(prompt, 25000).then(shape)]);
+  const failed: string[] = [];
+  for (const [who, x] of [["gemini", g], ["chatgpt", c]] as const) {
+    if (x.status === "rejected") { failed.push(who); console.error(`[meeting-live] spot: ${who} failed: ${String(x.reason?.message || x.reason)}`); }
+  }
+  if (g.status === "rejected" && c.status === "rejected") throw new Error(`${String(g.reason?.message || g.reason)}; ${String(c.reason?.message || c.reason)}`);
+  const G = g.status === "fulfilled" ? g.value : [], C = c.status === "fulfilled" ? c.value : [];
+  return { tasks: await spotJoin(G, C), heard: { gemini: G.length, chatgpt: C.length }, failed };
+}
+type Spot = { title: string; person: string; due: string; quote: string; at: string; same: string; why: string; note: string };
+
+async function spotGemini(prompt: string, think: number, ms: number): Promise<any> {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${SPOT_MODEL}:generateContent`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
+    method: "POST", signal: AbortSignal.timeout(ms), headers: { "Content-Type": "application/json", "x-goog-api-key": GKEY },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], safetySettings: SAFETY_OFF,
-      generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 1024 } } }),
+      generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: think } } }),
   });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Gemini ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`);
   const out = (body?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || "").join("");
-  let o: any = {}; try { o = JSON.parse(out || "{}"); } catch (_) { o = {}; }
-  const ids = new Set((Array.isArray(b?.existing) ? b.existing : []).map((e: any) => String(e?.id)));
-  const tasks = (Array.isArray(o?.tasks) ? o.tasks : []).map((t: any) => ({
-    title: cut(t?.title, 300), person: people.includes(cut(t?.person, 60)) ? cut(t?.person, 60) : "",
-    due: /^\d{4}-\d{2}-\d{2}$/.test(cut(t?.due, 10)) ? cut(t?.due, 10) : "", quote: cut(t?.quote, 300), at: cut(t?.at, 10),
-    same: ids.has(cut(t?.same, 20)) ? cut(t?.same, 20) : "", why: cut(t?.why, 200),
-  })).filter((t: any) => t.title).slice(0, 8);
-  return { tasks };
+  return JSON.parse(out || "{}");
 }
+async function spotGpt(prompt: string, ms: number): Promise<any> {
+  if (!OKEY) throw new Error("CHATGPT_API_KEY is not set");
+  const reasoning = /^(o\d|gpt-5)/i.test(SPOT_GPT);
+  const r = await fetch(`${OURL}/chat/completions`, {
+    method: "POST", signal: AbortSignal.timeout(ms), headers: { "Content-Type": "application/json", Authorization: `Bearer ${OKEY}` },
+    body: JSON.stringify({ model: SPOT_GPT, messages: [{ role: "user", content: prompt }], response_format: { type: "json_object" },
+      ...(reasoning ? { max_completion_tokens: 8000 } : { temperature: 0, max_tokens: 4096 }) }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`ChatGPT ${r.status}: ${String(body?.error?.message || "").slice(0, 200)}`);
+  return JSON.parse(String(body?.choices?.[0]?.message?.content || "{}"));
+}
+
+// Two lists -> one. Which tasks are the same work is asked of Gemini (the two word the same task differently, and
+// one line can give two tasks); when that cannot be had, tasks whose titles share most of their words are joined.
+const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length > 2 && !["the", "and", "for", "with", "from"].includes(w)));
+function alike(a: string, b: string) {
+  const A = words(a), B = words(b); if (!A.size || !B.size) return false;
+  const n = [...A].filter((w) => B.has(w)).length;
+  return (n === A.size && n === B.size) || (n >= 2 && n / Math.min(A.size, B.size) >= 0.7);
+}
+async function spotJoin(G: Spot[], C: Spot[]): Promise<Spot[]> {
+  if (!G.length || !C.length) return G.length ? G : C;
+  const pair = new Map<number, number>();   // ChatGPT's task -> Gemini's
+  try {
+    const row = (k: string, t: Spot, i: number) => `${k}${i}: ${t.title}${t.person ? " - for " + t.person : ""} (said at ${t.at || "?"}: "${t.quote}")`;
+    const o = await spotGemini(`Two assistants listened to the same few lines of a meeting and each listed the tasks given. Say which tasks of list A and list B are the SAME piece of work (doing one would finish the other), however they are worded. Two different tasks said in one line are not the same.
+LIST A:
+${G.map((t, i) => row("a", t, i)).join("\n")}
+LIST B:
+${C.map((t, i) => row("b", t, i)).join("\n")}
+Answer only with JSON: {"same":[["a0","b0"]]} - an empty list when none are.`, 256, 8000);
+    if (!Array.isArray(o?.same)) throw new Error("no answer");
+    const used = new Set<number>();
+    for (const p of o.same) {
+      const a = /^a(\d+)$/.exec(String(p?.[0])), b = /^b(\d+)$/.exec(String(p?.[1])); if (!a || !b) continue;
+      const x = Number(a[1]), y = Number(b[1]);
+      if (G[x] && C[y] && !pair.has(y) && !used.has(x)) { pair.set(y, x); used.add(x); }
+    }
+  } catch (e: any) {
+    console.error(`[meeting-live] spot: joining by words: ${String(e?.message || e)}`);
+    const used = new Set<number>();
+    C.forEach((t, y) => { const x = G.findIndex((g, i) => !used.has(i) && alike(g.title, t.title)); if (x >= 0) { pair.set(y, x); used.add(x); } });
+  }
+  const out = G.map((t) => ({ ...t }));
+  C.forEach((t, y) => {
+    const x = pair.get(y); if (x === undefined) { out.push(t); return; }
+    const m = out[x], notes: string[] = [];
+    if (m.person && t.person && m.person !== t.person) { notes.push(`Heard for ${m.person} or ${t.person} - pick who`); m.person = ""; } else m.person ||= t.person;
+    if (m.due && t.due && m.due !== t.due) { notes.push(`Heard for ${m.due.split("-").reverse().join("/")} or ${t.due.split("-").reverse().join("/")} - pick the date`); m.due = ""; } else m.due ||= t.due;
+    if (!m.same && t.same) { m.same = t.same; m.why = t.why; }
+    m.quote ||= t.quote; m.at ||= t.at; m.note = notes.join(". ");
+  });
+  return out;
+}
+// ChatGPT: the same key and model family as the analysis after the meeting (meeting-transcribe).
+const OKEY = Deno.env.get("CHATGPT_API_KEY") || Deno.env.get("OPENAI_API_KEY") || "";
+const OURL = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
+const SPOT_GPT = Deno.env.get("MEETING_SPOT_GPT_MODEL") || Deno.env.get("MEETING_ANALYSIS_MODEL") || "gpt-4.1";
 const SPOT_MODEL = Deno.env.get("MEETING_SPOT_MODEL") || MODEL;
 
 Deno.serve(async (req) => {
