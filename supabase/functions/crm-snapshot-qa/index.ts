@@ -1166,6 +1166,111 @@ const launchOfferCheck = (db: DB, id: number, key: string, model: string) => off
 const emiOfferCheck = (db: DB, id: number, key: string, model: string) => offerPitchCheck("emi", db, id, key, model);
 const spotBookingCheck = (db: DB, id: number, key: string, model: string) => offerPitchCheck("spot", db, id, key, model);
 
+/* ------------------------------------------------- QUALIFICATION PARAMETERS PITCHED (16 Dec 2026)
+   On a Level 1 call where the CUSTOMER WAS WILLING TO LISTEN THROUGH THE CONVERSATION, did the agent take
+   up all four qualification parameters: location, budget, size / configuration, possession? Whether the
+   customer's answers FIT the project is a different question (qualification_check in the main QA).
+   - Customer not willing (busy, call later, cut the call, not interested, wrong number): Not Applicable.
+   - A parameter already settled on an earlier call of the lead (its qualification_check read Match or
+     Mismatch) need not be asked again and counts as covered; all four settled = Not Applicable.
+   - Pass = all four covered. Fail = none or one covered. Partial = anything between.
+   The judge reads the call; the verdict is worked out here. Like the offer checks it runs after the main
+   QA is saved, so it can never fail or change the main assessment. */
+const QUAL_PARAMS: [string, string][] = [
+  ["location", "location"], ["budget", "budget"], ["area_sqft", "size / configuration"], ["position", "possession"],
+];
+const QUAL_PITCH_PROMPT = `You review one sales call of Jain Group (real estate, Kolkata). The agent is a LEVEL 1 pre-sales caller,
+whose job is to qualify the customer on four parameters. Judge only what the transcript shows.
+
+STEP 1 - customer_willing: was the customer willing to listen through the whole conversation? true when the
+customer stayed on the line and engaged - answered questions, asked their own, or let the agent explain -
+so the agent had a fair chance to take up all four parameters, even if the customer said no at the end.
+false when they were not: busy, driving or "call me later", asked only for details on WhatsApp and wanted
+to end the call, not interested from the start, cut the call or it dropped, wrong number, a broker, or only
+a short exchange such as a reminder or confirming a visit. Also false when the customer ruled the project
+out on one point (usually the location) and no other Jain Group project suited them either, so the call
+rightly ended there: there was nothing left to pitch. An agent who ends the call early although the
+customer was still willing does NOT make this false. Decide this before looking at the parameters.
+
+STEP 2 - for each parameter, did the agent take it up with the customer?
+- location: asked which area the customer wants, or told them where the project is and checked that it suits.
+- budget: asked the customer's budget, or told them the price and checked that it suits.
+- area_sqft: asked which configuration (BHK) or size the customer wants, or told them the sizes on offer
+  and checked that they suit.
+- position: asked when they need the flat or ready-to-move versus under-construction, or told them the
+  possession status or date of the project.
+"Yes"    - the agent asked or explained it clearly, or the customer raised it and the agent dealt with it.
+"Partly" - mentioned only in passing, or stated vaguely, with the customer left unclear.
+"No"     - never came up, or the customer asked and the agent did not answer.
+Pitching another Jain Group project is fine: judge the parameters on the project being pitched. Do not
+judge whether the facts were correct or whether the customer's answer fits the project.
+
+Reply with JSON only:
+{ "customer_willing": true | false,
+  "willing_reason": "<short reason>",
+  "parameters": { "location": "Yes" | "Partly" | "No", "budget": "Yes" | "Partly" | "No",
+                  "area_sqft": "Yes" | "Partly" | "No", "position": "Yes" | "Partly" | "No" },
+  "evidence": "<short quote from the transcript, or empty>",
+  "notes": "<one or two sentences on what the agent took up and what was missed>" }`;
+
+async function qualPitchCheck(db: DB, followUpId: number, openaiKey: string, qaModel: string) {
+  const { data: fu } = await db.schema("acc").from("crm_followups")
+    .select("follow_up_id, lead_id, business_unit_name, personnel_email, personnel_name, recording_url, status")
+    .eq("follow_up_id", followUpId).maybeSingle();
+  if (!fu) return null;
+  const level = await callerLevel(db, fu.personnel_email);
+  const who = fu.personnel_name || fu.personnel_email || "no caller recorded";
+  const base = { level: level || null, rule: "level1_customer_willing" };
+
+  let check: Record<string, unknown>;
+  if (level !== 1) {
+    check = { ...base, status: "Not Applicable",
+      notes: `This call was made by ${level === 2 ? "a Level 2 caller" : "someone who is not a Level 1 pre-sales caller"} (${who}) - the qualification parameters are only checked on Level 1 calls.` };
+  } else {
+    const { data: earlier, error: eErr } = await db.schema("acc").from("followup_qa")
+      .select("gates:status_assessment->qualification_check")
+      .eq("lead_id", fu.lead_id).lt("follow_up_id", followUpId);
+    if (eErr) throw new Error("could not read the lead's earlier calls: " + eErr.message);
+    const known = QUAL_PARAMS.map(([k]) => k).filter((k) =>
+      (earlier || []).some((r: any) => /^(mis)?match$/i.test(String(r.gates?.[k] ?? "").trim())));
+    if (known.length === QUAL_PARAMS.length) {
+      check = { ...base, status: "Not Applicable", known_before: known,
+        notes: "Location, budget, size and possession were all settled with this lead on earlier calls - nothing was left to pitch." };
+    } else {
+      const { data: tr } = await db.schema("acc").from("call_transcripts")
+        .select("status, transcript_text").eq("recording_url", fu.recording_url).maybeSingle();
+      if (!tr || tr.status !== "completed" || !tr.transcript_text) return null; // judged once a transcript exists
+      if (!openaiKey) throw new Error("CHATGPT_API_KEY is not set");
+      const p = parseModelJson(await callOpenAiQa(openaiKey, qaModel, QUAL_PITCH_PROMPT,
+        `Project: ${fu.business_unit_name || "(none)"} - Level 1 caller ${who}\n\nTRANSCRIPT:\n${tr.transcript_text}`));
+      if (!p || typeof p.customer_willing !== "boolean") throw new Error("the qualification pitch judge did not say whether the customer was willing");
+      const params: Record<string, string> = {};
+      for (const [k] of QUAL_PARAMS) {
+        const v = String(p.parameters?.[k] ?? "").trim().toLowerCase();
+        const read = v === "yes" ? "Yes" : v === "partly" ? "Partly" : v === "no" ? "No" : null;
+        if (!read && p.customer_willing) throw new Error(`the qualification pitch judge gave no answer for ${k}`);
+        params[k] = read === "Yes" ? "Yes" : known.includes(k) ? "Known earlier" : read ?? "No";
+      }
+      const list = (f: (v: string) => boolean) => QUAL_PARAMS.filter(([k]) => f(params[k])).map(([, label]) => label);
+      const missed = list((v) => v === "No"), partly = list((v) => v === "Partly");
+      const status = !p.customer_willing ? "Not Applicable"
+        : !missed.length && !partly.length ? "Pass"
+        : missed.length >= QUAL_PARAMS.length - 1 ? "Fail" : "Partial";
+      const lead = !p.customer_willing
+        ? `The customer was not willing to listen through the conversation${p.willing_reason ? " (" + String(p.willing_reason).slice(0, 200) + ")" : ""} - not checked. `
+        : (missed.length ? `Not taken up: ${missed.join(", ")}. ` : "") + (partly.length ? `Only in passing: ${partly.join(", ")}. ` : "");
+      check = { ...base, status, customer_willing: p.customer_willing, parameters: params, known_before: known,
+        evidence: p.evidence ? String(p.evidence).slice(0, 500) : "",
+        notes: (lead + (p.customer_willing && p.notes ? String(p.notes).slice(0, 600) : "")).trim(), model: qaModel };
+    }
+  }
+  const { error } = await db.schema("acc").from("followup_qa")
+    .update({ qual_pitch_check: check, qual_pitch_status: check.status, updated_at: nowIso() })
+    .eq("follow_up_id", followUpId);
+  if (error) throw new Error("could not save the qualification pitch check: " + error.message);
+  return check;
+}
+
 /* THE FOLLOW-UP DATE, COMPARED HERE BY CALENDAR DAY (16 Dec 2026). The judge reads the dates out of the
    call; the comparison is done in code, because the judge kept failing dates on the time of day ("today
    after 7 PM" against 3 PM) and passing a follow-up set ON the site visit day.
@@ -1481,6 +1586,10 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, pr
 
   if (saveErr) return failQueue("could not save the QA result: " + saveErr.message);
 
+  /* Started before the offer checks and awaited after them, so it adds little or no time to the step. A
+     failure here is left for the `qual_pitch` action to redo. */
+  const qualPitchRun = qualPitchCheck(db, Number(fu.follow_up_id), openaiKey, qaModel)
+    .then((c: any) => c?.status ?? null, (e: any) => "error: " + String(e?.message || e).slice(0, 200));
   /* Ananta launch offer back on (11 Dec 2026), with the source + "offer due" rule above (it was switched
      off on 10 Dec 2026). Ananta launch-offer leads only; a failure is left for the `launch_offer` action. */
   let launchOffer: unknown = null;
@@ -1494,6 +1603,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, pr
   let emiOffer: unknown = null;
   try { emiOffer = (await emiOfferCheck(db, Number(fu.follow_up_id), openaiKey, qaModel))?.status ?? null; }
   catch (e) { emiOffer = "error: " + String((e as any)?.message || e).slice(0, 200); }
+  const qualPitch = await qualPitchRun;
 
   await finish();
   return { follow_up_id: item.follow_up_id, phase: "qa", status: "completed", qa_id: saved.id,
@@ -1503,6 +1613,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, pr
            crm_status: ctx.crm_status, ai_assessed_status: aiStatus,
            model_assessed_status: modelStatus, qualification_ratcheted: derived.ratcheted,
            status_match: derived.status_match, mismatch_type: derived.mismatch_type,
+           ...(qualPitch ? { qual_pitch: qualPitch } : {}),
            ...(launchOffer ? { launch_offer: launchOffer } : {}),
            ...(spotBooking ? { spot_booking: spotBooking } : {}),
            ...(emiOffer ? { emi_offer: emiOffer } : {}) };
@@ -1878,6 +1989,31 @@ Deno.serve(async (req: Request) => {
         } catch (e) { return { follow_up_id: id, status: "error", error: String((e as any)?.message || e).slice(0, 300) }; }
       }));
       return j({ ok: true, action, results });
+    }
+    if (action === "qual_pitch") {
+      /* Backfill / redo of the qualification-parameters check on calls that already have a QA result.
+         follow_up_id or follow_up_ids for named calls; otherwise every call in from/to (default yesterday)
+         still missing a verdict (force: true re-judges ones already done). Never touches the main QA. */
+      if (!OPENAI_KEY) return j({ error: "CHATGPT_API_KEY is not set in Edge Function Secrets" }, 500);
+      let ids: number[] = (Array.isArray(body.follow_up_ids) ? body.follow_up_ids : [body.follow_up_id])
+        .map(Number).filter(Boolean).slice(0, 60);
+      if (!ids.length) {
+        let q = db.schema("acc").from("followup_qa").select("follow_up_id").gte("call_date", from).lte("call_date", to);
+        if (!body.force) q = q.is("qual_pitch_status", null);
+        const { data: rows, error: qErr } = await q.order("follow_up_id", { ascending: true })
+          .limit(Math.min(Number(body.limit) || 60, 60));
+        if (qErr) return j({ error: qErr.message }, 500);
+        ids = (rows || []).map((r: any) => Number(r.follow_up_id));
+      }
+      const results: any[] = [];
+      for (let i = 0; i < ids.length; i += 6) {
+        results.push(...await Promise.all(ids.slice(i, i + 6).map(async (id) => {
+          try { const c: any = await qualPitchCheck(db, id, OPENAI_KEY, qaModel);
+                return { follow_up_id: id, status: c?.status ?? "out_of_scope" }; }
+          catch (e) { return { follow_up_id: id, status: "error", error: String((e as any)?.message || e).slice(0, 300) }; }
+        })));
+      }
+      return j({ ok: true, action, checked: results.length, results });
     }
     if (action === "launch_offer") {
       /* Backfill / redo of the Ananta launch-offer check on calls that already have a QA result.

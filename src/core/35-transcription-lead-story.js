@@ -139,6 +139,17 @@ function trcQaTableHtml(r,m){
     topics.push({topic:topic,status:st,score:null,
       why:join([(chk&&chk.notes)||fallback,due,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
   };
+  /* Qualification parameters pitched (16 Dec 2026): Level 1 calls where the customer was willing to listen
+     through the conversation - see crm-snapshot-qa qualPitchCheck. */
+  {
+    const qp=r.qual_pitch_check||{},ps=qp.customer_willing&&qp.parameters;
+    const l1=trcNotConnectedLevel(r.personnel_email)===1;
+    topics.push({topic:'Qualification parameters pitched (Level 1)',score:null,
+      status:r.qual_pitch_status||(l1?'Not checked yet':'Not Applicable'),
+      why:join([qp.notes||(l1?'This check has not run on this call yet.':'Only checked on Level 1 calls where the customer was willing to listen through the conversation.'),
+        ps?[['location','Location'],['budget','Budget'],['area_sqft','Size'],['position','Possession']].map(function(p){return p[1]+': '+(ps[p[0]]||'-');}).join('; ')+'.':null,
+        qp.evidence?'"'+qp.evidence+'"':null])});
+  }
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1){
     // Ananta launch offer row back on (11 Dec 2026; it was switched off on 10 Dec 2026).
     if(trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
