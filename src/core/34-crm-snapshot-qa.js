@@ -2641,7 +2641,7 @@ const TRC_DASH_SPECIAL=[
 /* Counted in LEADS, by request (16 Dec 2026): the calls are only the small print. */
 const TRC_DASH_QUAL={key:'qualPitch',label:'Qualification parameters pitched',icon:'fa-list-check',leads:true,
   note:'Location, budget, size and possession. Only Level 1 calls where the customer was willing to listen through the conversation.',
-  vals:[['Pass','Pitched properly','#16a34a'],['Partial','Partly pitched',TRC_DASH_AMBER],['Fail','Not pitched properly',TRC_DASH_RED]]};
+  vals:[['Partial','Partly pitched',TRC_DASH_AMBER],['Fail','Not pitched properly',TRC_DASH_RED]]};
 let TRC_DASH_GEN=0;
 
 /* The scope the Dashboard counts in: date range, personnel and business unit only. Every other filter
