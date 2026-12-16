@@ -38092,7 +38092,8 @@ function trCacheClear(key){try{sessionStorage.removeItem(key);}catch(e){}}
 // v2 (19 Nov 2026): call rows now carry lead_source_* and launch_offer_*; older cached leads lack them.
 // v3 (8 Dec 2026): and spot_booking_* (Dream World City).
 // v4 (10 Dec 2026): and emi_offer_* (Ananta EMI-ad leads).
-const TRC_LEAD_CACHE_PREFIX='trc_lead4_';
+// v5 (16 Dec 2026): and qual_pitch_* (qualification parameters pitched).
+const TRC_LEAD_CACHE_PREFIX='trc_lead5_';
 let TRC_LEAD_MEM=Object.create(null);
 function trcLeadCacheRead(id){
   const k=String(id);
@@ -38302,7 +38303,7 @@ function trcSortHistory(rows){
      that transition is visible - which resets TRC_F back to these same defaults and clears this same
      key, so a reload caught right after landing here restores THIS visit, not the one before it. */
 const TRC_F=(function(){
-  const fallback={from:traYesterday(),to:traYesterday(),proc:'all',match:'all',crm:'all',bu:'all',q:'',mismatch:'all',personnel:'all',fdate:'all',remarks:'all',pitch:'all',missedIn:'all',cadence:'all',promised:'all',notConn:'all',etiquette:'all',queryHandling:'all',retention:'all',lostReason:'all',launchOffer:'all',spotBooking:'all',emiOffer:'all',personalMobile:'all'};
+  const fallback={from:traYesterday(),to:traYesterday(),proc:'all',match:'all',crm:'all',bu:'all',q:'',mismatch:'all',personnel:'all',fdate:'all',remarks:'all',pitch:'all',missedIn:'all',cadence:'all',promised:'all',notConn:'all',etiquette:'all',queryHandling:'all',retention:'all',lostReason:'all',launchOffer:'all',spotBooking:'all',emiOffer:'all',qualPitch:'all',personalMobile:'all'};
   try{
     const saved=JSON.parse(sessionStorage.getItem('trc_filters_state')||'null');
     if(saved&&typeof saved==='object')return Object.assign(fallback,saved);
@@ -38322,7 +38323,7 @@ function trcResetFilters(){
   TRC_F.from=y;TRC_F.to=y;TRC_F.proc='all';TRC_F.match='all';TRC_F.mismatch='all';
   TRC_F.crm='all';TRC_F.bu='all';TRC_F.personnel='all';TRC_F.q='';
   TRC_F.fdate='all';TRC_F.remarks='all';TRC_F.pitch='all';TRC_F.missedIn='all';
-  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';TRC_F.emiOffer='all';
+  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';TRC_F.emiOffer='all';TRC_F.qualPitch='all';
   TRC_PAGE=0;
   TRC_ROWS=null;TRC_ROWS_RANGE=null;TRC_ROWS_ENRICHED=false;TRC_QA_MERGED_RANGE=null;
   TRC_KPI_FAST=null;TRC_KPI_FAST_RANGE=null;
@@ -38918,6 +38919,36 @@ function trcSpotBookingPass(r){
   if(v==='NONE')return trcSpotBookingQualifying(r,sbr)&&!st;
   return st===v;
 }
+/* QUALIFICATION PARAMETERS PITCHED (16 Dec 2026). Same pattern as the offer filters: qual_pitch_status
+   lives only on acc.followup_qa (crm-snapshot-qa qualPitchCheck). Level 1 calls where the customer was
+   willing to listen through the conversation: Pass = location, budget, size and possession all taken up,
+   Partial = some missed, Fail = none or only one. Every other call is Not Applicable. */
+let TRC_QP_MAP=null, TRC_QP_RANGE=null;
+async function trcEnsureQualPitch(force){
+  const rangeKey=(TRC_F.from||'')+'|'+(TRC_F.to||'');
+  if(!force&&TRC_QP_MAP&&TRC_QP_RANGE===rangeKey)return;
+  try{
+    const data=await trcReadAll(function(){
+      let q=sb.schema('acc').from('followup_qa').select('follow_up_id,qual_pitch_status')
+        .not('qual_pitch_status','is',null).order('follow_up_id',{ascending:false});
+      if(TRC_F.from)q=q.gte('call_date',TRC_F.from);
+      if(TRC_F.to)q=q.lte('call_date',TRC_F.to);
+      return q;
+    });
+    const m={};
+    (data||[]).forEach(function(r){m[String(r.follow_up_id)]=String(r.qual_pitch_status);});
+    TRC_QP_MAP=m;TRC_QP_RANGE=rangeKey;
+  }catch(e){
+    // Never keep another range's verdicts under this one.
+    TRC_QP_MAP=null;TRC_QP_RANGE=null;
+    toast('Could not load the qualification pitch check: '+((e&&e.message)||e),'err');
+  }
+}
+function trcQualPitchPass(r){
+  const v=TRC_F.qualPitch;
+  if(!v||v==='all')return true;
+  return (TRC_QP_MAP||{})[String(r.follow_up_id)]===v;
+}
 /* ANANTA EMI OFFER FILTER (10 Dec 2026). Same pattern again: emi_offer_status lives only on
    acc.followup_qa and only Ananta EMI-ad leads ever carry one (crm-snapshot-qa emiOfferCheck), so it is
    read in one small query over the date range and kept beside TRC_ROWS. Rule of 10 Dec 2026: every Level
@@ -39192,6 +39223,7 @@ async function trcFetchBoth(){
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer();
   if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking();
   if(TRC_F.emiOffer&&TRC_F.emiOffer!=='all')await trcEnsureEmiOffer();
+  if(TRC_F.qualPitch&&TRC_F.qualPitch!=='all')await trcEnsureQualPitch();
 }
 
 /* Makes good on the promise above: if the lead a deep link names isn't in the date-ranged fetch at
@@ -39274,6 +39306,7 @@ function trcApply(rows,skipCards,allCalls){
     if(!trcLaunchOfferPass(r))return false;
     if(!trcSpotBookingPass(r))return false;
     if(!trcEmiOfferPass(r))return false;
+    if(!trcQualPitchPass(r))return false;
     if(!skipCards){
       if(TRC_F.proc!=='all'&&trcEligBucket(r)!==TRC_F.proc)return false;
       // MATCH/MISMATCH mean "currently" (see trcCountsMatch/trcCountsMismatch) - a superseded old
@@ -39899,6 +39932,13 @@ function trcFilterBar(all){
       +opt('Fail','EMI offer: Fail',TRC_F.emiOffer)
       +opt('Not Applicable','EMI offer: Not Applicable',TRC_F.emiOffer)
     +'</select>'
+    +'<select onchange="trcSet(\'qualPitch\',this.value)" style="padding:6px 8px" title="Level 1 calls where the customer was willing to listen through the conversation: did the agent take up location, budget, size and possession? Other calls are Not Applicable">'
+      +opt('all','Qualification pitch: all',TRC_F.qualPitch)
+      +opt('Pass','Qualification pitch: Pitched properly',TRC_F.qualPitch)
+      +opt('Partial','Qualification pitch: Partly pitched',TRC_F.qualPitch)
+      +opt('Fail','Qualification pitch: Not pitched properly',TRC_F.qualPitch)
+      +opt('Not Applicable','Qualification pitch: Not Applicable',TRC_F.qualPitch)
+    +'</select>'
     +'<input id="trcQ" placeholder="Search lead ID, name, personnel or follow-up ID…" value="'+esc(TRC_F.q||'')+'" oninput="trcSet(\'q\',this.value)" style="padding:6px 10px;min-width:250px">'
     +'<div class="grow"></div>'
     // Refresh now lives at the top of the page, beside the count it reloads - see trcView.
@@ -39919,13 +39959,14 @@ window.trcSet=async function(k,v){
   if(k==='launchOffer'&&v!=='all')await trcEnsureLaunchOffer();
   if(k==='spotBooking'&&v!=='all')await trcEnsureSpotBooking();
   if(k==='emiOffer'&&v!=='all')await trcEnsureEmiOffer();
+  if(k==='qualPitch'&&v!=='all')await trcEnsureQualPitch();
   // The search box must not lose focus on every keystroke, so text filtering repaints the table only.
   trcRender(k!=='q');
 };
 window.trcClear=async function(){
   TRC_F.proc='all';TRC_F.match='all';TRC_F.crm='all';TRC_F.bu='all';TRC_F.mismatch='all';
   TRC_F.personnel='all';TRC_F.fdate='all';TRC_F.remarks='all';TRC_F.pitch='all';TRC_F.missedIn='all';
-  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';TRC_F.emiOffer='all';
+  TRC_F.cadence='all';TRC_F.promised='all';TRC_F.notConn='all';TRC_F.etiquette='all';TRC_F.queryHandling='all';TRC_F.retention='all';TRC_F.lostReason='all';TRC_F.personalMobile='all';TRC_F.launchOffer='all';TRC_F.spotBooking='all';TRC_F.emiOffer='all';TRC_F.qualPitch='all';
   TRC_F.q='';
   // Not null/null - that was "All time". Clearing the filters resets the date range to the same
   // Previous day default the page opens with, rather than reopening that door.
@@ -39940,18 +39981,19 @@ window.trcClear=async function(){
 window.trcRefresh=async function(){
   if($('trcDash')){
     trcLeadCacheClearAll();
-    TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;TRC_EMI_MAP=null;TRC_EMI_RANGE=null;
+    TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;TRC_EMI_MAP=null;TRC_EMI_RANGE=null;TRC_QP_MAP=null;TRC_QP_RANGE=null;
     return trcDashLoad(true);
   }
   trcShowLoading();
   trcLeadCacheClearAll();TRC_MISSED_QUAL={};
   // keepPage: Refresh means "get me current data for exactly what I'm looking at", not "start over" -
   // every filter in TRC_F is already untouched by this function, and the page number should be too.
-  TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;TRC_EMI_MAP=null;TRC_EMI_RANGE=null;
+  TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;TRC_EMI_MAP=null;TRC_EMI_RANGE=null;TRC_QP_MAP=null;TRC_QP_RANGE=null;
   await Promise.all([trcFetch(true),trcKpiFastFetch(true)]);
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer(true);
   if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking(true);
   if(TRC_F.emiOffer&&TRC_F.emiOffer!=='all')await trcEnsureEmiOffer(true);
+  if(TRC_F.qualPitch&&TRC_F.qualPitch!=='all')await trcEnsureQualPitch(true);
   await trcEnsureFilterData();
   trcRender(true,true);
   trcAfterListRender();
@@ -40425,11 +40467,13 @@ window.trcLast7=function(){
    through either, and would otherwise filter rows that do not carry the field yet and show nothing. */
 const TRC_QA_FILTER_KEYS=['fdate','remarks','pitch','etiquette','queryHandling','retention','lostReason','personalMobile'];
 async function trcEnsureFilterData(){
-  if(TRC_F.proc!=='all')await trcEnsureFullEnrichment();
+  // The whole-history chips skip Lost leads, and only the full join carries the lead's current status.
+  if(TRC_F.proc!=='all'||trcHistChipOn())await trcEnsureFullEnrichment();
   else if(TRC_F.match!=='all'||TRC_F.mismatch!=='all'||TRC_QA_FILTER_KEYS.some(function(k){return TRC_F[k]!=='all';}))await trcEnsureQaFieldsMerged();
   if(TRC_F.launchOffer&&TRC_F.launchOffer!=='all')await trcEnsureLaunchOffer();
   if(TRC_F.spotBooking&&TRC_F.spotBooking!=='all')await trcEnsureSpotBooking();
   if(TRC_F.emiOffer&&TRC_F.emiOffer!=='all')await trcEnsureEmiOffer();
+  if(TRC_F.qualPitch&&TRC_F.qualPitch!=='all')await trcEnsureQualPitch();
 }
 
 /* ============================================================ DASHBOARD
@@ -40439,7 +40483,7 @@ async function trcEnsureFilterData(){
    the list it opens cannot disagree. Clicking a number clears every other list filter, sets that one,
    and opens the list (#/0). */
 const TRC_DASH_RESET_KEYS=['proc','match','mismatch','crm','fdate','remarks','pitch','missedIn','cadence','promised',
-  'notConn','etiquette','queryHandling','retention','lostReason','personalMobile','launchOffer','spotBooking','emiOffer'];
+  'notConn','etiquette','queryHandling','retention','lostReason','personalMobile','launchOffer','spotBooking','emiOffer','qualPitch'];
 const TRC_DASH_AMBER='#d97706', TRC_DASH_RED='#dc2626';
 const TRC_DASH_CHECKS=[
   {key:'pitch',label:'Pitch accuracy',icon:'fa-bullhorn',vals:[['Partially Accurate','Partially accurate',TRC_DASH_AMBER],['Inaccurate','Inaccurate',TRC_DASH_RED]]},
@@ -40460,6 +40504,10 @@ const TRC_DASH_SPECIAL=[
   {key:'emiOffer',label:'Ananta EMI offer',icon:'fa-indian-rupee-sign',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]}
 ];
+/* Counted in LEADS, by request (16 Dec 2026): the calls are only the small print. */
+const TRC_DASH_QUAL={key:'qualPitch',label:'Qualification parameters pitched',icon:'fa-list-check',leads:true,
+  note:'Location, budget, size and possession. Only Level 1 calls where the customer was willing to listen through the conversation.',
+  vals:[['Pass','Pitched properly','#16a34a'],['Partial','Partly pitched',TRC_DASH_AMBER],['Fail','Not pitched properly',TRC_DASH_RED]]};
 let TRC_DASH_GEN=0;
 
 /* The scope the Dashboard counts in: date range, personnel and business unit only. Every other filter
@@ -40517,21 +40565,81 @@ async function trcDashLoad(force){
     else await trcFetchBoth();
     if(!trcDashFast())await trcEnsureFullEnrichment();
     else await trcEnsureQaFieldsMerged();
-    await Promise.all([trcEnsureLaunchOffer(force),trcEnsureSpotBooking(force),trcEnsureEmiOffer(force)]);
+    await Promise.all([trcEnsureLaunchOffer(force),trcEnsureSpotBooking(force),trcEnsureEmiOffer(force),trcEnsureQualPitch(force)]);
   }catch(e){toast('Could not load the dashboard: '+((e&&e.message)||e),'err');}
   if(gen!==TRC_DASH_GEN||!$('trcDash'))return;
   trcSaveFilterState();
   trcDashRender();
+  trcDashLateLoad(gen);
 }
 
-function trcDashNum(key,val,colour,label){
+/* LATE FOLLOW-UPS, leads only (by request, 16 Dec 2026) - the same number as the list's Late follow-ups
+   chip: the same leads (every lead with a call in range, see trcHistChipOn), the same rule
+   (trcCadenceIssues, mode 'late'). It needs each lead's whole history, so it fills in after the rest of
+   the Dashboard is on screen. Only the six columns the rule reads are fetched, not the transcripts the
+   list warms its lead pages with; a lead already in that cache is read from it, as the list does. */
+async function trcDashLateCount(gen){
+  let rows=TRC_ROWS||[];
+  if(!TRC_ROWS_ENRICHED){
+    /* The light rows lack the lead's current status (Lost leads are skipped) and what marks a skipped
+       Sales call. Read on the side and never put into TRC_ROWS: this runs in the background, and the
+       range may have been changed by the time it lands. */
+    const from=TRC_F.from,to=TRC_F.to,more=Object.create(null);
+    (await trcReadAll(function(){
+      let q=sb.schema('acc').from('followup_timeline_v')
+        .select('follow_up_id,lead_current_status,personnel_team,transcription_status').order('follow_up_id',{ascending:false});
+      if(from)q=q.gte('call_date',from);
+      if(to)q=q.lte('call_date',to);
+      return q;
+    })).forEach(function(r){more[String(r.follow_up_id)]=r;});
+    if(gen!==TRC_DASH_GEN)return null;
+    rows=rows.map(function(r){return Object.assign({},r,more[String(r.follow_up_id)]||{});});
+  }
+  const leads=trcDashWith({},function(){return trcLeads(trcApply(rows,false,true));});
+  const hist=Object.create(null),todo=[];
+  leads.forEach(function(g){const c=trcLeadCacheRead(g.lead_id);if(c)hist[String(g.lead_id)]=c.rows;else todo.push(g.lead_id);});
+  const chunks=[];
+  for(let i=0;i<todo.length;i+=100)chunks.push(todo.slice(i,i+100));
+  for(let i=0;i<chunks.length;i+=4){
+    const got=await Promise.all(chunks.slice(i,i+4).map(function(ids){
+      return trcReadAll(function(){
+        return sb.schema('acc').from('crm_followups')
+          .select('follow_up_id,lead_id,communication_time,call_date,next_follow_up_text,crm_remarks:remarks')
+          .in('lead_id',ids).order('follow_up_id',{ascending:true});
+      });
+    }));
+    got.forEach(function(rows){rows.forEach(function(r){const k=String(r.lead_id);(hist[k]=hist[k]||[]).push(r);});});
+  }
+  if(gen!==TRC_DASH_GEN)return null;   // the rule reads the selected range's last day
+  return leads.filter(function(g){return trcCadenceIssues(g.status,trcSortHistory(hist[String(g.lead_id)]),'late');}).length;
+}
+async function trcDashLateLoad(gen){
+  let n=null;
+  try{n=await trcDashLateCount(gen);}catch(e){}
+  if(gen!==TRC_DASH_GEN)return;
+  const el=$('trcDashLate');if(el)el.innerHTML=trcDashLateHtml(n===null?'err':n);
+}
+/* n: null while it loads, 'err' when it could not be counted. */
+function trcDashLateHtml(n){
+  const num=typeof n==='number',on=num&&n>0;
+  return '<div'+(on?' onclick="trcDashGo(\'cadence\',\'1\')" title="Open these leads in Automatic Processing"':'')
+      +' style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;'+(on?'cursor:pointer':'opacity:.65')+'">'
+    +'<div style="font-size:12px;font-weight:600;color:'+TRC_DASH_AMBER+'">Total leads</div>'
+    +'<div style="font-size:26px;font-weight:700;line-height:1.15;margin-top:4px">'+(num?n:n==='err'?'—':'…')+'</div>'
+    +'<div style="font-size:11.5px;color:var(--slate)">'+(num?'lead'+(n===1?'':'s')+' with a late follow-up':n==='err'?'could not be counted - press Refresh':'counting…')+'</div>'
+  +'</div>';
+}
+
+function trcDashNum(key,val,colour,label,byLead){
   const n=trcDashCount(key,val);
   const on=n.calls>0;
   return '<div'+(on?' onclick="trcDashGo(\''+key+'\',\''+esc(val)+'\')" title="Open these leads in Automatic Processing"':'')
       +' style="flex:1;min-width:120px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;'+(on?'cursor:pointer':'opacity:.65')+'">'
     +'<div style="font-size:12px;font-weight:600;color:'+colour+'">'+esc(label)+'</div>'
-    +'<div style="font-size:26px;font-weight:700;line-height:1.15;margin-top:4px">'+n.calls+'</div>'
-    +'<div style="font-size:11.5px;color:var(--slate)">call'+(n.calls===1?'':'s')+', in '+n.leads+' lead'+(n.leads===1?'':'s')+'</div>'
+    +'<div style="font-size:26px;font-weight:700;line-height:1.15;margin-top:4px">'+(byLead?n.leads:n.calls)+'</div>'
+    +'<div style="font-size:11.5px;color:var(--slate)">'+(byLead
+      ?'lead'+(n.leads===1?'':'s')+', '+n.calls+' call'+(n.calls===1?'':'s')
+      :'call'+(n.calls===1?'':'s')+', in '+n.leads+' lead'+(n.leads===1?'':'s'))+'</div>'
   +'</div>';
 }
 function trcDashCheckCard(chk){
@@ -40539,7 +40647,7 @@ function trcDashCheckCard(chk){
     +'<div style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px"><i class="fa-solid '+chk.icon+'" style="color:#0d9488"></i> '+esc(chk.label)+'</div>'
     +(chk.note?'<div style="font-size:11.5px;color:var(--slate);margin-top:3px">'+esc(chk.note)+'</div>':'')
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
-    +chk.vals.map(function(v){return trcDashNum(chk.key,v[0],v[2],v[1]);}).join('')
+    +chk.vals.map(function(v){return trcDashNum(chk.key,v[0],v[2],v[1],chk.leads);}).join('')
     +'</div></div>';
 }
 
@@ -40569,6 +40677,13 @@ function trcDashRender(){
     +'<div class="sec-title" style="margin:22px 0 10px"><i class="fa-solid fa-clipboard-check" style="color:#0d9488"></i> Call quality checks'
       +'<span style="font-weight:400;color:var(--slate);font-size:12.5px;margin-left:8px">Calls the QA did not pass. Click a number to open those leads.</span></div>'
     +'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">'+TRC_DASH_CHECKS.map(trcDashCheckCard).join('')+'</div>'
+    +'<div class="sec-title" style="margin:22px 0 10px"><i class="fa-solid fa-users" style="color:#0d9488"></i> Lead checks'
+      +'<span style="font-weight:400;color:var(--slate);font-size:12.5px;margin-left:8px">Counted in leads. Click a number to open those leads.</span></div>'
+    +'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">'+trcDashCheckCard(TRC_DASH_QUAL)
+      +'<div class="card card-pad" style="margin:0">'
+        +'<div style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px"><i class="fa-solid fa-hourglass-half" style="color:#0d9488"></i> Late follow-ups</div>'
+        +'<div style="font-size:11.5px;color:var(--slate);margin-top:3px">The next call came after the follow-up date the agent had set. Checked over each lead\'s whole call history.</div>'
+        +'<div id="trcDashLate" style="margin-top:10px">'+trcDashLateHtml(null)+'</div></div></div>'
     +'<div class="sec-title" style="margin:22px 0 10px"><i class="fa-solid fa-star" style="color:#0d9488"></i> Exceptional cases</div>'
     +'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">'+TRC_DASH_SPECIAL.map(trcDashCheckCard).join('')+'</div>';
 }
@@ -40713,6 +40828,17 @@ function trcQaTableHtml(r,m){
     topics.push({topic:topic,status:st,score:null,
       why:join([(chk&&chk.notes)||fallback,due,chk&&chk.evidence?'"'+chk.evidence+'"':null])});
   };
+  /* Qualification parameters pitched (16 Dec 2026): Level 1 calls where the customer was willing to listen
+     through the conversation - see crm-snapshot-qa qualPitchCheck. */
+  {
+    const qp=r.qual_pitch_check||{},ps=qp.customer_willing&&qp.parameters;
+    const l1=trcNotConnectedLevel(r.personnel_email)===1;
+    topics.push({topic:'Qualification parameters pitched (Level 1)',score:null,
+      status:r.qual_pitch_status||(l1?'Not checked yet':'Not Applicable'),
+      why:join([qp.notes||(l1?'This check has not run on this call yet.':'Only checked on Level 1 calls where the customer was willing to listen through the conversation.'),
+        ps?[['location','Location'],['budget','Budget'],['area_sqft','Size'],['position','Possession']].map(function(p){return p[1]+': '+(ps[p[0]]||'-');}).join('; ')+'.':null,
+        qp.evidence?'"'+qp.evidence+'"':null])});
+  }
   if(String(r.business_unit_name||'').toLowerCase().indexOf('ananta')!==-1){
     // Ananta launch offer row back on (11 Dec 2026; it was switched off on 10 Dec 2026).
     if(trIsLaunchSource(r.lead_source_id,r.lead_source_name)){
