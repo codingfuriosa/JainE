@@ -37893,7 +37893,7 @@ const TRC_MISMATCH = {
   in_followup_should_have_been_qualified: {
     label: 'In Follow Up that should have been Qualified', short: 'Should be Qualified',
     tag: 't-green', icon: 'fa-circle-up', colour: '#16a34a',
-    blurb: 'The CRM has this lead in follow-up, but the call already meets the qualification test. Move it on.' }
+    blurb: 'Level 1 calls only. The CRM has this lead in follow-up, but the call already meets the qualification test. Move it on.' }
 };
 const TRC_MISMATCH_KEYS = Object.keys(TRC_MISMATCH);
 
@@ -39076,7 +39076,7 @@ async function trcBackfillLastJudgement(){
   try{
     const {data,error}=await sb.schema('acc').from('followup_qa')
       .select('lead_id,follow_up_id,ai_assessed_status,visit_pending,status_match,mismatch_type,'
-        +'call_date,call_start_text')
+        +'call_date,call_start_text,crm_status')
       .in('lead_id',ids).eq('is_latest_assessed',true);
     if(error)throw error;
     if(gen!==TRC_BACKFILL_GEN)return;
@@ -39093,6 +39093,50 @@ async function trcBackfillLastJudgement(){
     /* Silent, same as trcEnrichVisiblePage - the row just keeps showing a dash until a later render
        (a re-sort, a page revisit) tries again; nothing is cached on failure so it does retry. */
   }
+}
+
+/* "SHOULD BE QUALIFIED ON <DATE>" (by request, 2026-12-16). A lead the CRM kept In Follow Up on a call that
+   already met the qualification test, and moved to Qualified only on a later day: today's status agrees
+   with the call, so the row read a plain "Agrees" and the late day was lost. These are the days it should
+   have been Qualified, oldest first, per lead: [{follow_up_id,call_date}]. Level 1 calls only, because
+   the pipeline records that mismatch on nobody else's. Kept per lead like TRC_LAST_JUDGEMENT_CACHE,
+   dropped by Refresh. */
+let TRC_MISSED_QUAL={};
+let TRC_MISSED_QUAL_GEN=0;
+async function trcBackfillMissedQualified(){
+  if(TRC_F.match==='MISMATCH')return;
+  const gen=++TRC_MISSED_QUAL_GEN, ids=[];
+  (TRC_PAGE_ROWS||[]).forEach(function(g){
+    if(g&&g.lead_id!=null&&!TRC_MISSED_QUAL[String(g.lead_id)]&&ids.indexOf(g.lead_id)<0)ids.push(g.lead_id);
+  });
+  if(!ids.length)return;
+  try{
+    const {data,error}=await sb.schema('acc').from('followup_qa').select('lead_id,follow_up_id,call_date')
+      .in('lead_id',ids).eq('mismatch_type','in_followup_should_have_been_qualified')
+      .order('call_date',{ascending:true}).order('follow_up_id',{ascending:true});
+    if(error)throw error;
+    ids.forEach(function(id){TRC_MISSED_QUAL[String(id)]=[];});
+    (data||[]).forEach(function(r){const l=TRC_MISSED_QUAL[String(r.lead_id)];if(l&&r.call_date)l.push(r);});
+    if(gen===TRC_MISSED_QUAL_GEN&&(data||[]).length)trcRender(false,true);
+  }catch(e){/* Silent, same as trcBackfillLastJudgement: the tag appears on a later render instead. */}
+}
+/* The days to show on one call. `missed` is the lead's list above. A call that agrees as Qualified gets
+   every earlier day it should already have been Qualified; the late call itself gets its own day. */
+function trcMissedQualFor(r,missed){
+  if(!r||!missed||!missed.length)return [];
+  const d=trcRowDate(r);
+  if(missed.some(function(x){return String(x.follow_up_id)===String(r.follow_up_id);}))return [d];
+  if(r.status_match!==true||r.ai_assessed_status!=='Qualified'||r.crm_status!=='Qualified'||!d)return [];
+  const days=[];
+  missed.forEach(function(x){if(x.call_date<d&&days.indexOf(x.call_date)<0)days.push(x.call_date);});
+  return days;
+}
+function trcMissedQualTag(days){
+  if(!days||!days.length)return '';
+  const all=days.map(function(d){return trcWall(d)||d;});
+  return '<span class="tag t-amber" style="white-space:normal;text-align:center;line-height:1.35" title="'
+    +esc('The CRM kept this lead In Follow Up on '+all.join(', ')+', but the call that day already met the qualification test')+'">'
+    +'<i class="fa-solid fa-clock-rotate-left"></i> '+esc('Should be Qualified on '+all[0]+(all.length>1?' (+'+(all.length-1)+' more)':''))+'</span>';
 }
 
 function trcRowDate(r){
@@ -39291,6 +39335,7 @@ function trcLeads(rows){
        Kept as a SEPARATE field from g.lastAssessed, never merged into it, so trcLeadRowHtml can tell
        "this call, in this range" from "carried over from another date" and label it accordingly. */
     g.lastAssessedOutside=g.lastAssessed?null:(TRC_LAST_JUDGEMENT_CACHE[k]||null);
+    g.missedQual=trcMissedQualFor(g.lastAssessed||g.lastAssessedOutside,TRC_MISSED_QUAL[k]);
     g.recordings=g.rows.filter(function(r){return r.has_recording;}).length;
     g.transcribed=g.rows.filter(function(r){return r.transcription_status==='completed';}).length;
     g.assessed=g.rows.filter(function(r){return r.qa_id;}).length;
@@ -39722,7 +39767,7 @@ window.trcSetRange=async function(f,t){
      with, is what keeps that door closed now that the button for it is gone. */
   if(!f&&!t){const y=traYesterday();f=y;t=y;}
   TRC_F.from=f||null;TRC_F.to=t||null;
-  trcSyncLast7Btn();
+  trcSyncRangeBtns();
   if($('trcDash'))return trcDashLoad(false);
   trcShowLoading();
   await trcFetchBoth();await trcEnsureFilterData();trcRender(true);
@@ -39820,7 +39865,7 @@ function trcFilterBar(all){
       +opt('Not Applicable','Lost reason: Not Applicable',TRC_F.lostReason)
       +opt('NONE','Lost reason: Not yet assessed',TRC_F.lostReason)
     +'</select>'
-    +'<select onchange="trcSet(\'personalMobile\',this.value)" style="padding:6px 8px" title="Did the agent ask for a personal mobile number additional to the one already on file">'
+    +'<select onchange="trcSet(\'personalMobile\',this.value)" style="padding:6px 8px" title="Did the agent ask for a personal mobile number additional to the one already on file. A number the customer offered themselves does not count">'
       +opt('all','Personal mobile asked: all',TRC_F.personalMobile)
       +opt('Yes','Personal mobile asked: Yes',TRC_F.personalMobile)
       +opt('No','Personal mobile asked: No',TRC_F.personalMobile)
@@ -39899,7 +39944,7 @@ window.trcRefresh=async function(){
     return trcDashLoad(true);
   }
   trcShowLoading();
-  trcLeadCacheClearAll();
+  trcLeadCacheClearAll();TRC_MISSED_QUAL={};
   // keepPage: Refresh means "get me current data for exactly what I'm looking at", not "start over" -
   // every filter in TRC_F is already untouched by this function, and the page number should be too.
   TRC_LO_MAP=null;TRC_LO_RANGE=null;TRC_SB_MAP=null;TRC_SB_RANGE=null;TRC_EMI_MAP=null;TRC_EMI_RANGE=null;
@@ -40016,9 +40061,14 @@ function trcLeadRowHtml(g,sl){
           +'<div style="font-size:11px;color:var(--slate);margin-top:2px">Last judged '
           +esc(trcWall(g.lastAssessedOutside.call_start_text)||trcWall(g.lastAssessedOutside.call_date)||'')+'</div></td>'
         :trcClipCell('<span style="color:var(--slate)">—</span>'))
-    +trcClipCell(g.mismatches
+    /* Today's status agrees but an earlier day should already have been Qualified: both are said. On the
+       late day itself (a range that ends there) the call did not agree, so only the dated tag shows. */
+    +(!g.mismatches&&g.missedQual.length
+      ?'<td style="text-align:center">'+((g.lastAssessed||g.lastAssessedOutside).status_match===true
+          ?'<div style="margin-bottom:4px">'+trcTag('t-green','fa-equals','Agrees')+'</div>':'')+trcMissedQualTag(g.missedQual)+'</td>'
+      :trcClipCell(g.mismatches
         ? trcTag('t-red','fa-not-equal',g.mismatches+' mismatch'+(g.mismatches===1?'':'es'))
-        : (g.assessed?trcTag('t-green','fa-equals','Agrees'):'<span style="color:var(--slate)">not checked</span>'))
+        : (g.assessed?trcTag('t-green','fa-equals','Agrees'):'<span style="color:var(--slate)">not checked</span>')))
     +trcTextCell(g.bu,160)
     +(trcAnantaSourceOn()?trcLeadSourceCell(g.lead_id):'')
     /* Whoever was on the phone for the LATEST call, not the lead as a whole - a lead's calls can move
@@ -40106,7 +40156,7 @@ function trcRender(full,keepPage){
   const k=$('trcKpis');if(k)k.innerHTML=trcKpiHtml(scope,trcApply(all,true,true));
   if(full!==false){
     const f=$('trcFilters');if(f)f.innerHTML=trcFilterBar(all);
-    const d=$('trcDates');if(d)d.innerHTML=trcDateBar();trcSyncLast7Btn();
+    const d=$('trcDates');if(d)d.innerHTML=trcDateBar();trcSyncRangeBtns();
   }
   const cg=$('trcCols');if(cg)cg.innerHTML=trcColsHtml();
   const h=$('trcHead');if(h)h.innerHTML=trcHeadHtml();
@@ -40310,6 +40360,7 @@ function trcPrefetchListedHistories(){
 function trcAfterListRender(){
   trcEnrichVisiblePage();
   trcBackfillLastJudgement();
+  trcBackfillMissedQualified();
   trcPrefetchListedHistories();
   trcWarmListHistories();
 }
@@ -40333,6 +40384,7 @@ function trcHeadCardHtml(dash){
         +'<div id="'+(dash?'trcDashCount':'trcCount')+'" style="font-size:12.5px;color:var(--slate)"></div>'
         +'<button class="btn btn-sm" onclick="trcRefresh()"><i class="fa-solid fa-rotate"></i> Refresh</button>'
         +'<button class="btn btn-sm trcLast7Btn'+(trcIsLast7()?' btn-primary':'')+'" onclick="trcLast7()" aria-pressed="'+(trcIsLast7()?'true':'false')+'" title="The last seven finished days, up to yesterday. Click again to go back to the default range"><i class="fa-solid fa-calendar-week"></i> Last 7 days</button>'
+        +'<button class="btn btn-sm trcMonthBtn'+(trcIsThisMonth()?' btn-primary':'')+'" onclick="trcThisMonth()" aria-pressed="'+(trcIsThisMonth()?'true':'false')+'" title="From the 1st of this month up to yesterday. Click again to go back to the default range"><i class="fa-solid fa-calendar-days"></i> This month</button>'
       +'</div></div>'
       +'<div id="'+(dash?'trcDashDates':'trcDates')+'" style="margin-top:12px">'+trcDateBar()+'</div></div>';
 }
@@ -40340,12 +40392,27 @@ function trcIsLast7(){
   const y=traYesterday();
   return TRC_F.from===trcAddDays(y,-6)&&TRC_F.to===y;
 }
-function trcSyncLast7Btn(){
-  const on=trcIsLast7();
-  document.querySelectorAll('.trcLast7Btn').forEach(function(b){
-    b.classList.toggle('btn-primary',on);b.setAttribute('aria-pressed',on?'true':'false');
+/* "This month" (by request, 2026-12-16): the 1st up to yesterday, finished days only, and the same
+   toggle as Last 7 days. On the 1st itself no day has finished yet, so it is just that day. */
+function trcMonthRange(){
+  const y=traYesterday(), first=traToday().slice(0,8)+'01';
+  return {from:first,to:y<first?first:y};
+}
+function trcIsThisMonth(){
+  const m=trcMonthRange();
+  return TRC_F.from===m.from&&TRC_F.to===m.to;
+}
+function trcSyncRangeBtns(){
+  [['.trcLast7Btn',trcIsLast7()],['.trcMonthBtn',trcIsThisMonth()]].forEach(function(p){
+    document.querySelectorAll(p[0]).forEach(function(b){
+      b.classList.toggle('btn-primary',p[1]);b.setAttribute('aria-pressed',p[1]?'true':'false');
+    });
   });
 }
+window.trcThisMonth=function(){
+  const y=traYesterday(), m=trcMonthRange();
+  return trcIsThisMonth()?trcSetRange(y,y):trcSetRange(m.from,m.to);
+};
 window.trcLast7=function(){
   const y=traYesterday();
   // Second click on an active Last 7 days: back to the default range (Previous day).
@@ -40384,7 +40451,7 @@ const TRC_DASH_CHECKS=[
 ];
 const TRC_DASH_SPECIAL=[
   {key:'personalMobile',label:'Personal mobile asked',icon:'fa-mobile-screen',
-    note:'Did the agent ask for a personal mobile number besides the one on file',
+    note:'Did the agent ask for a personal mobile number besides the one on file (not counted when the customer offered it)',
     vals:[['Yes','Asked','#16a34a']]},
   {key:'launchOffer',label:'Ananta launch offer',icon:'fa-rocket',
     vals:[['Partial','Partial',TRC_DASH_AMBER],['Fail','Fail',TRC_DASH_RED]]},
@@ -40444,7 +40511,7 @@ async function trcDashLoad(force){
   const host=$('trcDash');if(!host)return;
   host.innerHTML=trcSkeletonKpis();
   const c=$('trcDashCount');if(c)c.textContent='';
-  const d=$('trcDashDates');if(d)d.innerHTML=trcDateBar();trcSyncLast7Btn();
+  const d=$('trcDashDates');if(d)d.innerHTML=trcDateBar();trcSyncRangeBtns();
   try{
     if(force)await Promise.all([trcFetch(true),trcKpiFastFetch(true)]);
     else await trcFetchBoth();
@@ -40559,12 +40626,22 @@ function trcQaResultIcon(s){
     :/^(inaccurate|fail|mismatch)$/i.test(s)?'fa-xmark'
     :/^(partial|partially accurate)$/i.test(s)?'fa-circle-half-stroke':'fa-circle-question';
 }
+/* Why the call moved to another project (qa-prompt.ts SWITCHING TO ANOTHER PROJECT, 16 Dec 2026): the
+   customer asked for it, did not want the lead's own, or it fits what they need. None of these counts
+   against pitch accuracy. Results judged before that rule carry only customer_declined_own_project. */
 function trPitchRedirectNote(pitch,r){
   const rd=pitch&&pitch.redirect;
-  if(!rd||rd.customer_declined_own_project!==true)return null;
-  return 'Customer did not want '+(r.business_unit_name||'the lead\'s own project')
-    +(rd.project_pitched_instead?', so the agent pitched '+rd.project_pitched_instead:', so the agent pitched another project')
-    +(rd.why?' ('+rd.why+')':'')+' - this is fine and does not count against pitch accuracy.';
+  if(!rd)return null;
+  const trigger=rd.trigger||(rd.customer_declined_own_project===true?'customer_not_interested':null);
+  const own=r.business_unit_name||'the lead\'s own project', other=rd.project_pitched_instead||'another project';
+  const on=(Array.isArray(rd.matched_on)?rd.matched_on:[])
+    .filter(function(x){return /^(budget|location|possession|area|configuration)/i.test(String(x));})
+    .map(function(x){return String(x).toLowerCase();}).join(', ');
+  const lead=trigger==='customer_asked'?'Customer asked for another project or location, so the agent pitched '+other
+    :trigger==='customer_not_interested'?'Customer did not want '+own+', so the agent pitched '+other
+    :trigger==='matched_requirement'?'The agent pitched '+other+' to fit what the customer needs':null;
+  if(!lead)return null;
+  return lead+(on?', matched on '+on:'')+(rd.why?' ('+rd.why+')':'')+' - this is fine and does not count against pitch accuracy.';
 }
 function trcQaTableHtml(r,m){
   if(!r.qa_id){
@@ -40578,8 +40655,8 @@ function trcQaTableHtml(r,m){
         mobileAsk=r.personal_mobile_requested||{};
   const join=function(parts){return parts.filter(function(x){return x;}).join(' — ');};
   const topics=[
-    /* A customer who did not want the lead's own project and was pitched another one instead is good
-       selling, not a pitch error (qa-prompt.ts LEAD DID NOT WANT ITS OWN PROJECT) - say so up front. */
+    /* A customer who asked for another project, did not want the lead's own, or was offered one that
+       fits their need is good selling, not a pitch error (qa-prompt.ts SWITCHING TO ANOTHER PROJECT) - say so up front. */
     {topic:'Pitch accuracy',status:r.pitch_status,score:pitch.score,
      why:join([trPitchRedirectNote(pitch,r),pitch.reason,Array.isArray(pitch.issues)&&pitch.issues.length?pitch.issues.join(' · '):null])},
     {topic:'Follow-up date accuracy',status:r.followup_date_status,score:fdate.score,
@@ -40595,7 +40672,7 @@ function trcQaTableHtml(r,m){
     {topic:'Remarks accuracy',status:r.remarks_status,score:rem.score,
      why:join([rem.reason,rem.actual_conversation_summary])},
     {topic:'Personal mobile number requested',status:r.personal_mobile_status,score:null,
-     why:join([mobileAsk.reason,(r.personal_mobile_number||mobileAsk.number_shared)?'Number given: '+(r.personal_mobile_number||mobileAsk.number_shared):null,
+     why:join([mobileAsk.reason,(r.personal_mobile_number||mobileAsk.number_shared)?(mobileAsk.started_by==='customer'?'Number the customer offered: ':'Number given: ')+(r.personal_mobile_number||mobileAsk.number_shared):null,
                mobileAsk.evidence?'"'+mobileAsk.evidence+'"':null])},
     {topic:'Status check',status:r.ai_assessed_status,score:sa.score,
      /* Visit-pending only excuses the CRM's In Follow Up when this lead had ALREADY qualified on an
@@ -40740,7 +40817,7 @@ function trcStatusSignalsHtml(r){
     }).join(''));
 }
 
-function trcCallHtml(r,i,total){
+function trcCallHtml(r,i,total,missedQual){
   const m=TRC_MISMATCH[String(r.mismatch_type||'')];
   const when=trcWall(r.call_start_text,true)||trcWall(r.communication_time&&String(r.communication_time).slice(0,16),true)||trcWall(trcRowDate(r))||'date not recorded';
   const langs=Array.isArray(r.languages)?r.languages.map(function(l){
@@ -40755,7 +40832,7 @@ function trcCallHtml(r,i,total){
     +trcTrTag(r)
     +(r.reused_transcription?trcTag('t-gray','fa-recycle','Transcript reused'):'')
     +(r.call_duration?trcTag('t-gray','fa-stopwatch',trFmtDur(r.call_duration)):'')
-    +(m?trcTag(m.tag,m.icon,m.short):'')
+    +(missedQual&&missedQual.length?trcMissedQualTag(missedQual):m?trcTag(m.tag,m.icon,m.short):'')
     +(trcIsRegression(r)?trcTag('t-red','fa-arrow-turn-down','Status regressed from '+(r.prev_status||'—')):'')
     +'<div class="grow"></div>'
     +trRecLink(r.recording_url,{label:'Download recording',file:trRecFile(r),
@@ -41224,8 +41301,16 @@ async function trcLeadDetail(v,leadId,targetFollowUpId,rowHint){
   /* rows is chronological, oldest first (needed so trcChrono / trail / accuracy roll-ups above stay
      correct). Display is newest first - the latest call is the one someone opens a lead to check -
      so the "N of total" badge is computed from the chronological index, not the display position. */
+  /* "Should be Qualified on <date>": on the late call itself, and on the lead's latest judged call when
+     that one now agrees as Qualified (see TRC_MISSED_QUAL). */
+  const missed=rows.filter(function(r){return r.mismatch_type==='in_followup_should_have_been_qualified';})
+    .map(function(r){return {follow_up_id:r.follow_up_id,call_date:trcRowDate(r)};}).filter(function(x){return x.call_date;});
+  const lastJudged=rows.filter(function(r){return r.ai_assessed_status;}).pop();
+  const missedOn=function(r){
+    return r===lastJudged||r.mismatch_type==='in_followup_should_have_been_qualified'?trcMissedQualFor(r,missed):null;
+  };
   const calls=rows.length
-    ? rows.slice().reverse().map(function(r,i){return trcCallHtml(r,rows.length-1-i,rows.length);}).join('')
+    ? rows.slice().reverse().map(function(r,i){return trcCallHtml(r,rows.length-1-i,rows.length,missedOn(r));}).join('')
     : '<div class="card card-pad empty" style="margin-top:14px"><i class="fa-solid fa-inbox"></i>'
       +'<div>The CRM sent no follow-up history for this lead</div></div>';
   const ovHealth=trcOvHealthHtml(trcOvHealth(lead&&lead.status,rows));
