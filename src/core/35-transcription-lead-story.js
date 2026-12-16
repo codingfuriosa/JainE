@@ -52,12 +52,22 @@ function trcQaResultIcon(s){
     :/^(inaccurate|fail|mismatch)$/i.test(s)?'fa-xmark'
     :/^(partial|partially accurate)$/i.test(s)?'fa-circle-half-stroke':'fa-circle-question';
 }
+/* Why the call moved to another project (qa-prompt.ts SWITCHING TO ANOTHER PROJECT, 16 Dec 2026): the
+   customer asked for it, did not want the lead's own, or it fits what they need. None of these counts
+   against pitch accuracy. Results judged before that rule carry only customer_declined_own_project. */
 function trPitchRedirectNote(pitch,r){
   const rd=pitch&&pitch.redirect;
-  if(!rd||rd.customer_declined_own_project!==true)return null;
-  return 'Customer did not want '+(r.business_unit_name||'the lead\'s own project')
-    +(rd.project_pitched_instead?', so the agent pitched '+rd.project_pitched_instead:', so the agent pitched another project')
-    +(rd.why?' ('+rd.why+')':'')+' - this is fine and does not count against pitch accuracy.';
+  if(!rd)return null;
+  const trigger=rd.trigger||(rd.customer_declined_own_project===true?'customer_not_interested':null);
+  const own=r.business_unit_name||'the lead\'s own project', other=rd.project_pitched_instead||'another project';
+  const on=(Array.isArray(rd.matched_on)?rd.matched_on:[])
+    .filter(function(x){return /^(budget|location|possession|area|configuration)/i.test(String(x));})
+    .map(function(x){return String(x).toLowerCase();}).join(', ');
+  const lead=trigger==='customer_asked'?'Customer asked for another project or location, so the agent pitched '+other
+    :trigger==='customer_not_interested'?'Customer did not want '+own+', so the agent pitched '+other
+    :trigger==='matched_requirement'?'The agent pitched '+other+' to fit what the customer needs':null;
+  if(!lead)return null;
+  return lead+(on?', matched on '+on:'')+(rd.why?' ('+rd.why+')':'')+' - this is fine and does not count against pitch accuracy.';
 }
 function trcQaTableHtml(r,m){
   if(!r.qa_id){
@@ -71,8 +81,8 @@ function trcQaTableHtml(r,m){
         mobileAsk=r.personal_mobile_requested||{};
   const join=function(parts){return parts.filter(function(x){return x;}).join(' — ');};
   const topics=[
-    /* A customer who did not want the lead's own project and was pitched another one instead is good
-       selling, not a pitch error (qa-prompt.ts LEAD DID NOT WANT ITS OWN PROJECT) - say so up front. */
+    /* A customer who asked for another project, did not want the lead's own, or was offered one that
+       fits their need is good selling, not a pitch error (qa-prompt.ts SWITCHING TO ANOTHER PROJECT) - say so up front. */
     {topic:'Pitch accuracy',status:r.pitch_status,score:pitch.score,
      why:join([trPitchRedirectNote(pitch,r),pitch.reason,Array.isArray(pitch.issues)&&pitch.issues.length?pitch.issues.join(' · '):null])},
     {topic:'Follow-up date accuracy',status:r.followup_date_status,score:fdate.score,
@@ -88,7 +98,7 @@ function trcQaTableHtml(r,m){
     {topic:'Remarks accuracy',status:r.remarks_status,score:rem.score,
      why:join([rem.reason,rem.actual_conversation_summary])},
     {topic:'Personal mobile number requested',status:r.personal_mobile_status,score:null,
-     why:join([mobileAsk.reason,(r.personal_mobile_number||mobileAsk.number_shared)?'Number given: '+(r.personal_mobile_number||mobileAsk.number_shared):null,
+     why:join([mobileAsk.reason,(r.personal_mobile_number||mobileAsk.number_shared)?(mobileAsk.started_by==='customer'?'Number the customer offered: ':'Number given: ')+(r.personal_mobile_number||mobileAsk.number_shared):null,
                mobileAsk.evidence?'"'+mobileAsk.evidence+'"':null])},
     {topic:'Status check',status:r.ai_assessed_status,score:sa.score,
      /* Visit-pending only excuses the CRM's In Follow Up when this lead had ALREADY qualified on an
@@ -233,7 +243,7 @@ function trcStatusSignalsHtml(r){
     }).join(''));
 }
 
-function trcCallHtml(r,i,total){
+function trcCallHtml(r,i,total,missedQual){
   const m=TRC_MISMATCH[String(r.mismatch_type||'')];
   const when=trcWall(r.call_start_text,true)||trcWall(r.communication_time&&String(r.communication_time).slice(0,16),true)||trcWall(trcRowDate(r))||'date not recorded';
   const langs=Array.isArray(r.languages)?r.languages.map(function(l){
@@ -248,7 +258,7 @@ function trcCallHtml(r,i,total){
     +trcTrTag(r)
     +(r.reused_transcription?trcTag('t-gray','fa-recycle','Transcript reused'):'')
     +(r.call_duration?trcTag('t-gray','fa-stopwatch',trFmtDur(r.call_duration)):'')
-    +(m?trcTag(m.tag,m.icon,m.short):'')
+    +(missedQual&&missedQual.length?trcMissedQualTag(missedQual):m?trcTag(m.tag,m.icon,m.short):'')
     +(trcIsRegression(r)?trcTag('t-red','fa-arrow-turn-down','Status regressed from '+(r.prev_status||'—')):'')
     +'<div class="grow"></div>'
     +trRecLink(r.recording_url,{label:'Download recording',file:trRecFile(r),
@@ -717,8 +727,16 @@ async function trcLeadDetail(v,leadId,targetFollowUpId,rowHint){
   /* rows is chronological, oldest first (needed so trcChrono / trail / accuracy roll-ups above stay
      correct). Display is newest first - the latest call is the one someone opens a lead to check -
      so the "N of total" badge is computed from the chronological index, not the display position. */
+  /* "Should be Qualified on <date>": on the late call itself, and on the lead's latest judged call when
+     that one now agrees as Qualified (see TRC_MISSED_QUAL). */
+  const missed=rows.filter(function(r){return r.mismatch_type==='in_followup_should_have_been_qualified';})
+    .map(function(r){return {follow_up_id:r.follow_up_id,call_date:trcRowDate(r)};}).filter(function(x){return x.call_date;});
+  const lastJudged=rows.filter(function(r){return r.ai_assessed_status;}).pop();
+  const missedOn=function(r){
+    return r===lastJudged||r.mismatch_type==='in_followup_should_have_been_qualified'?trcMissedQualFor(r,missed):null;
+  };
   const calls=rows.length
-    ? rows.slice().reverse().map(function(r,i){return trcCallHtml(r,rows.length-1-i,rows.length);}).join('')
+    ? rows.slice().reverse().map(function(r,i){return trcCallHtml(r,rows.length-1-i,rows.length,missedOn(r));}).join('')
     : '<div class="card card-pad empty" style="margin-top:14px"><i class="fa-solid fa-inbox"></i>'
       +'<div>The CRM sent no follow-up history for this lead</div></div>';
   const ovHealth=trcOvHealthHtml(trcOvHealth(lead&&lead.status,rows));

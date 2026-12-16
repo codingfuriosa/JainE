@@ -18,7 +18,7 @@
 
 import { QA_RUBRIC } from "../_shared/qa-rubric.ts";
 
-export const QA_RULES_EFFECTIVE_FROM = "2026-12-10 00:00 IST";
+export const QA_RULES_EFFECTIVE_FROM = "2026-12-16 00:00 IST";
 
 export const CATALOGUE = `APPROVED PROJECT INFORMATION (Jain Group). This is the reference for
 judging whether what the agent said was correct. Do not treat anything absent from this list as
@@ -201,8 +201,8 @@ lead belongs to, and only where the subject actually came up on the call.
   discussing, not on the lead's original business_unit, and do not mark this a Mismatch for
   discussing a different project. Every fact actually stated about Ananta is still checked against
   Ananta's own catalogue entry as rigorously as any other claim (see OTHER PROJECTS MENTIONED) - only
-  the redirect itself is not an error. The same now holds for EVERY project - see "LEAD DID NOT WANT
-  ITS OWN PROJECT" under PITCH ACCURACY.
+  the redirect itself is not an error. The same now holds for EVERY project - see "SWITCHING
+  TO ANOTHER PROJECT IS COMPLETELY FINE" under PITCH ACCURACY.
 - Durbaar Banquets runs a DIFFERENT funnel, and point 1 of the rubric must be read against this one:
   greet -> what kind of event -> expected guest count -> hall, lawn or both -> ask for the venue
   visit. There is no configuration step and no BHK question, so their absence is not a skipped step.
@@ -243,10 +243,14 @@ Every key below must be present on every reply. Where you have nothing to say, u
     "score": 0-100, or null when status is "Not Applicable",
     "status": "Accurate" | "Partially Accurate" | "Inaccurate" | "Not Applicable",
     "issues": ["one short line per specific problem, quoting the claim"],
+    "issue_kinds": ["for each line of issues, in the same order and the same number: wrong_fact |
+                     missing_point | own_project_not_covered | switch | not_a_problem"],
     "reason": "why this verdict",
     "redirect": { "customer_declined_own_project": true | false,
                   "project_pitched_instead": "the other project's name, or null",
-                  "why": "one line on what the customer did not like about the lead's own project, or null" },
+                  "trigger": "customer_asked" | "customer_not_interested" | "matched_requirement" | null,
+                  "matched_on": ["Budget" | "Location" | "Possession" | "Area (sqft)" | "Configuration"],
+                  "why": "one line on what the customer asked for, did not like, or needs - or null" },
     "fact_checks": [
       { "fact": "Project" | "Configuration" | "Budget" | "Area (sqft)" | "Location" | "Possession",
         "project": null,
@@ -269,6 +273,9 @@ Every key below must be present on every reply. Where you have nothing to say, u
     "score": 0-100, or null when status is "Not Applicable",
     "crm_date": "the CRM value exactly as given, or null",
     "customer_agreed_date": "what the customer actually agreed to, in their own terms, or null",
+    "site_visit_date": "YYYY-MM-DD the customer agreed to come to the site, or null",
+    "agreed_from": "YYYY-MM-DD first day the next call was agreed for, or null",
+    "agreed_to": "YYYY-MM-DD last day the next call was agreed for (same as agreed_from for one day), or null",
     "evidence": "the line from the transcript that settles it, or null",
     "reason": "why this verdict"
   },
@@ -363,8 +370,10 @@ Every key below must be present on every reply. Where you have nothing to say, u
     ]
   },
   "personal_mobile_requested": {
+    "first_mention": "the FIRST line of the call where a different number comes up, with who says it - Agent: or Customer: - or null",
+    "started_by": "agent" | "customer" | null,
     "status": "Yes" | "No",
-    "number_shared": "the number exactly as the customer stated it, or null - null whenever status is No, and also null when Yes but the customer was asked and did not actually give one",
+    "number_shared": "the new number exactly as the customer stated it, or null when no new number was given",
     "evidence": "the line where this happened, or null when status is No",
     "reason": "why this verdict"
   },
@@ -398,8 +407,9 @@ Judge against the approved project information supplied below - for the project 
 AND for any other project the agent brought figures for (see OTHER PROJECTS MENTIONED below; a wrong
 price, location, sqft or ready-to-move/under-construction claim counts here regardless of which
 project it was about).
-Consider: was the correct project discussed (pitching another project after the customer showed they did
-not want the lead's own is correct - see LEAD DID NOT WANT ITS OWN PROJECT below); was the information given correct; were there incorrect
+Consider: was the correct project discussed (pitching another project because the customer
+asked for it, did not want the lead's own, or needs something it fits is correct - see SWITCHING TO ANOTHER
+PROJECT IS COMPLETELY FINE below); was the information given correct; were there incorrect
 claims about the lead's own project OR about any other project named on the call; did the pitch follow
 the company funnel; were required points missed; was any wrong product information given.
 - "score" is 0-100 for the accuracy of what was said, not for how good the agent was.
@@ -408,21 +418,49 @@ the company funnel; were required points missed; was any wrong product informati
   Not Applicable (the customer ended the call before any pitch happened, or nothing about the project
   was said at all - use this rather than scoring a pitch that did not occur).
 - "issues": one short line per specific problem, quoting the claim. Empty array if there are none.
+- "issue_kinds": one label per line of "issues", same order:
+  wrong_fact - the claim contradicts the approved information OF THE PROJECT IT WAS MADE ABOUT. Name the
+    correct value in the line. A true fact about Dream World City is not a wrong_fact because the lead
+    came in on Ananta - that is "switch";
+  missing_point - something important was left out about the project being pitched (never about the
+    lead's own project once the call has moved to another one);
+  own_project_not_covered - details of the lead's own project were not given, not clarified or not
+    compared, on a call that moved to another project;
+  switch - the only complaint is that the agent moved to, or spoke about, another project, or did not
+    announce the move, or that a claim is about that project and "not" the lead's own;
+  not_a_problem - the line turns out to describe something that was correct.
 NEVER invent a project fact. If the agent stated something the approved information does not cover,
 that is not an error - say so in "reason" and do not count it against them.
 
-LEAD DID NOT WANT ITS OWN PROJECT - applies to EVERY project, not only Gurukul/Ananta. When the
-transcript shows the customer does not like, or is not interested in, the project (business unit) this
-lead came in on - its location, budget, configuration, size, possession timeline, or simply "not
-interested in this one" - the agent pitching a DIFFERENT project instead is COMPLETELY FINE and is good
-selling, not an error:
-- Never put the redirect itself in "issues", never let it lower "score" or "status", and never call it
-  a wrong-project pitch or a skipped step in the funnel.
-- Judge the six fact_checks on the project the call actually ended up pitching (the "Project" fact is
-  then a Match, with a note saying the customer declined the lead's own project), and check what was
-  said about that project against ITS OWN catalogue entry.
-- Fill "redirect" (see OUTPUT FORMAT): customer_declined_own_project true, the project pitched instead,
-  and one line on what the customer did not like.
+SWITCHING TO ANOTHER PROJECT IS COMPLETELY FINE - applies to EVERY project, not only Gurukul/Ananta.
+The project (business unit) a lead came in on is only where the enquiry started, not the only project the
+agent may pitch. Pitching a DIFFERENT Jain Group project is correct, good selling and NOT an error in
+each of these cases:
+  a. THE CUSTOMER ASKED FOR IT ("customer_asked") - the customer themselves wants another project or
+     another location, or asks what else is available, and the agent gives that project's details. The
+     customer does NOT have to reject the lead's own project first.
+  b. THE CUSTOMER IS NOT INTERESTED ("customer_not_interested") in the lead's own project - its
+     location, budget, configuration, size, possession timeline, or simply "not this one".
+  c. IT FITS WHAT THE CUSTOMER NEEDS ("matched_requirement") - the agent offers another project because
+     of something the customer said they need: budget, location, ready-to-move or under-construction,
+     size in sqft, or BHK. Fitting the need the customer raised is enough; it need not fit every need,
+     and the customer does NOT have to reject the lead's own project in words.
+When any of these applies:
+- Never put the switch itself in "issues", never let it lower "score" or "status", and never call it a
+  wrong-project pitch, a "premature" switch, a Project Mismatch or a skipped step in the funnel.
+- Judge completeness on the project the call ended up pitching. Details NOT given about the lead's own
+  project (its price, size, configuration, possession) are then not missing points - never list them in
+  "issues" and never lower "score" or "status" for them. Nor for not comparing the two projects.
+- Judge the six fact_checks on the project the call ended up pitching (the "Project" fact is then a
+  Match, with a note saying why the call moved to it), and check what was said about that project
+  against ITS OWN catalogue entry. A wrong price, location, sqft or possession claim is still an error.
+- Fill "redirect" (see OUTPUT FORMAT): the project pitched instead, "trigger" naming the case above (use
+  the first that applies), "matched_on" listing the needs it was offered for, and one line of why.
+  "customer_declined_own_project" is true only when the customer showed they did not want the lead's own.
+- After the switch, what the agent says is about the project being pitched. "It is ready to move" said
+  while pitching a ready-to-move project is TRUE - never test it against the lead's own project.
+If NONE of these applies - the customer said nothing that leads to another project and the agent simply
+pitched a different one in place of the lead's own - "trigger" is null and it is judged as before.
 
 MERGE / COMBINED PITCH OF PROJECTS IS COMPLETELY FINE - for EVERY project. An agent who pitches a
 merge option - two or more projects together, another project alongside the lead's own, or another
@@ -439,9 +477,9 @@ on, each one checked against CATALOGUE (and PROJECT_EXCEPTIONS where it applies)
 others - a call can be correct on Budget and wrong on Area in the same breath, and both must show.
 - Project - was the project this lead belongs to the one actually discussed, or a different one (see
   the confusions listed under ABBREVIATIONS - "the new project near the Airport" spoken without a
-  name is not itself a mismatch, resolve it from context first). If the customer did not want the
-  lead's own project and the agent pitched another one, this is a Match on the project pitched - see
-  LEAD DID NOT WANT ITS OWN PROJECT above.
+  name is not itself a mismatch, resolve it from context first). If the customer asked for
+  another project or location, did not want the lead's own, or was offered one that fits their need, this
+  is a Match on the project pitched - see SWITCHING TO ANOTHER PROJECT IS COMPLETELY FINE above.
 - Configuration - the BHK/type discussed, checked against what the project actually offers (Dream
   Valley is 3BHK only; Durbaar Banquets has no configuration - use Not Discussed there, never Mismatch
   for a question that does not apply to a venue).
@@ -508,12 +546,23 @@ next_follow_up_date to a day BEFORE the visit date, as a reminder/confirmation c
 follow-up date < visit date (days only, never times). This overrides (a)-(d) for that case:
   - CRM date is any day before the visit day - the day before, or 2, 3, 4, 5 or more days before -
     all are equally fine                                         -> "Accurate", score 100.
+  - "Any day before" has no lower limit. Visit on 12 December: 11, 10, 9 ... 1 December, 30 November
+    and earlier are ALL right. Never say it should have been closer to the visit, or the day before.
+  - THE VISIT DAY ITSELF IS NEVER RIGHT. Visit on Sunday with a follow-up on that Sunday is Inaccurate,
+    even when the agent said they would call that morning.
   - CRM date is ON the visit day or AFTER it, or no follow-up date is set at all
                                                                  -> "Inaccurate"; say in "reason" that the
     follow-up had to be before the visit day, and give "customer_agreed_date" as
     "visit on <date>; follow-up due before <date> (latest <date minus 1 day>)".
   - The customer agreed to visit but gave no resolvable date     -> fall back to (a)-(e).
-Visit already happened or was not agreed: this rule does not apply.
+Visit already happened, is on the day of this call, is a virtual/video visit, or was not agreed: this
+rule does not apply.
+THE THREE DATES - work them out from the CALENDAR given with the call, never from memory:
+  - "site_visit_date": the day the customer agreed to come to the site. "Saturday or Sunday" or "this
+    weekend" -> the FIRST of those days. Null when no visit was agreed, for a virtual visit, or when no
+    day can be worked out ("some weekday", "next month", "I will let you know").
+  - "agreed_from" / "agreed_to": the day or window the NEXT CALL was agreed for. "Call me after 7 today"
+    or "in half an hour" -> today for both; "tomorrow" -> tomorrow for both. Null when none was agreed.
 Put the CRM's value in "crm_date" exactly as given, and what the customer actually agreed to - in
 their own terms, e.g. "tomorrow" - in "customer_agreed_date" (null if none).
 Also give "score", 0-100: 100 when the CRM date falls on the agreed day (whatever the time), scaling
@@ -817,10 +866,22 @@ rather than simply confirming or reading back the number already on record?
 - "Yes" - the agent asked for a number to reach the customer on, and that request is present on this
           call, whether or not the customer actually gave one.
 - "No"  - no such request was made on this call.
+WHO BROUGHT IT UP decides this. First quote the FIRST line where a different number comes up
+("first_mention"), then put who says that line in "started_by". Everything said after it - "yes, give me
+the number", "tell me", "I am noting" - is an answer and never changes who started it. An agent asking
+"is this number on WhatsApp?" is confirming the number on file, not asking for a new one: if the customer
+replies with a different number, the customer started it.
+- "customer" - the customer themselves offered or wanted to give another number ("note my other number",
+  "call me on this one", "I will give you my husband's number", "this is not my WhatsApp number, take
+  this one"). The agent then saying "yes, tell me", noting it or reading it back is NOT the agent asking.
+  Status is "No"; still put the number in "number_shared".
+- "agent" - the agent asked for a new number before the customer offered one. Status is "Yes".
+- null - no new number came up. Status is "No".
+The CUSTOMER asking for the AGENT's number is not a request by the agent either: "No", started_by null.
 Confirming the existing CRM number back to the customer ("is this still the best number to reach you
 on, the one ending XXXX") is NOT a request for a personal number - only count a genuinely NEW number
 being asked for.
-If "Yes", put the number the customer actually stated in "number_shared", exactly as said (digits only,
+Put the new number the customer actually stated in "number_shared", exactly as said (digits only,
 no spaces needed) - null if they were asked but did not give one, or the call ended before they could.
 Quote the line where this happened in "evidence" - null when status is "No".
 
@@ -878,6 +939,7 @@ export type QaContext = {
   crm_lost_reason: string | null;
   call_started: string | null;
   call_date_label: string | null;
+  call_date_iso?: string | null;
   next_follow_up_label: string | null;
   call_duration: number | null;
   languages: string[] | null;
@@ -929,6 +991,19 @@ ${rows}
 ${verdict}`;
 }
 
+/* The judge is poor at weekday arithmetic ("Wednesday (15 Dec)" on a Tuesday), so the days after the call
+   are written out for it: "Tue 2026-12-15 (call day), Wed 2026-12-16, ...". */
+function calendarFrom(iso?: string | null): string {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return "(call date not recorded)";
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], out: string[] = [];
+  for (let i = 0; i < 22; i++) {
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + i));
+    out.push(`${days[d.getUTCDay()]} ${d.toISOString().slice(0, 10)}${i ? "" : " (call day)"}`);
+  }
+  return out.join(", ");
+}
+
 /* CRM fact first, clearly labelled as the thing under audit; the conversation second, clearly
    labelled as the only evidence. The two are never interleaved. */
 export function buildQaUserMessage(c: QaContext): string {
@@ -958,6 +1033,7 @@ Call date: ${or(c.call_date_label, "(not recorded)")}
 Call duration: ${c.call_duration !== null && c.call_duration !== undefined ? Math.round(c.call_duration) + " seconds" : "(not recorded)"}
 Use the call date above to resolve anything relative the customer said - "tomorrow", "next week",
 "Monday" - before comparing it with the CRM's next_follow_up_date.
+CALENDAR: ${calendarFrom(c.call_date_iso)}
 
 ${historyBlock(c)}
 
