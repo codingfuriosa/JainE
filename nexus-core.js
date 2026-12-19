@@ -11788,8 +11788,16 @@ async function wmLiveStop(R){
    is the same work as something already there. Each is added to one pop-up on this device (the one recording - its
    person may edit the meeting) to Add as a task, Replace the one already there, or dismiss. Nothing is added
    without a click. The full transcript and suggestions after Stop are still written as before; a task added
-   from a pop-up is then "already there" for them. */
+   from a pop-up is then "already there" for them.
+   17 Dec: obstacles, opportunities and KPI figures are found too, in the same pop-up. An obstacle or opportunity goes
+   to its list - or, given to someone, becomes their task (as in the Review). A KPI fills that person's cell in the
+   meeting's KPI table (the column is made if it is not there); with no one in the meeting picked it goes to the KPI notes. */
 const WM_SPOT_EVERY=30;
+const WM_SP_K={task:['Task','tasks','fa-wand-magic-sparkles'],kpi:['KPI','KPIs','fa-chart-line'],obstacle:['Obstacle','obstacles','fa-triangle-exclamation'],opportunity:['Opportunity','opportunities','fa-lightbulb']};
+const wmSpotCols=m=>(Array.isArray(m&&m.kpi_cols)?m.kpi_cols:[]).filter(c=>String(c.name||'').trim());
+const wmSpotCol=(m,name)=>{ const n=String(name||'').trim().toLowerCase(); return n?wmSpotCols(m).find(c=>c.name.trim().toLowerCase()===n):null; };
+// What the KPI table already says for this person and measure ('' when nothing).
+function wmSpotHas(m,x){ const c=wmSpotCol(m,x.title); return c&&x.who?String(((m.kpi_vals||{})[x.who]||{})[c.id]||'').trim():''; }
 function wmSpotFeed(R,lines){
   const L=R&&R.live; if(!L) return;
   const S=L.spot||(L.spot={buf:[],ctx:[],shown:[],busy:false,t:Date.now(),fails:0});
@@ -11822,18 +11830,29 @@ async function wmSpotRun(R){
     const {data:{session}}=await sb.auth.getSession(); const t=session&&session.access_token; if(!t) throw new Error('signed out');
     const r=await fetch(SUPABASE_URL+'/functions/v1/meeting-live',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t,apikey:SUPABASE_KEY},
       body:JSON.stringify({action:'spot',id:R.id,today:wmToday(),lines,context:S.ctx.slice(-6),people,
-        existing:ex.map(e=>({id:e.key,text:e.text,label:e.label})),spotted:S.shown.slice(-40)})});
+        existing:ex.map(e=>({id:e.key,text:e.text,label:e.label})),spotted:S.shown.slice(-40),kpis:wmSpotCols(m).map(c=>c.name.trim())})});
     const o=await r.json().catch(()=>({})); if(!r.ok) throw new Error(o.error||('error '+r.status));
     if((o.failed||[]).length) console.warn('[meetings] live task spotting: no answer from '+o.failed.join(', '));
     S.ctx=S.ctx.concat(lines).slice(-12); S.fails=0;
-    (o.tasks||[]).forEach(x=>{
-      if(S.shown.some(t=>wmDupLike(t,x.title))) return;
-      S.shown.push(x.title);
-      const p=x.person?wmRecWho(x.person):null;
-      let same=null; const e=x.same?ex.find(y=>y.key===x.same):null;
-      if(e) same={what:e.what,id:e.id,text:e.text,label:e.label,why:x.why||''};
-      else { const d=wmRecDupes(m,x.title)[0]; if(d) same={what:d.what,id:d.id,text:d.text,label:d.label,why:''}; }
-      wmSpotAdd(m,{title:x.title,emails:p?[p.email]:[],said:x.person&&!p?x.person:'',due:x.due&&x.due>=wmToday()?x.due:'',quote:x.quote||'',at:x.at||'',note:x.note||'',same});
+    (o.items||(o.tasks||[]).map(x=>Object.assign({kind:'task'},x))).forEach(x=>{
+      if(!WM_SP_K[x.kind]) return;
+      const base={kind:x.kind,title:x.title,value:x.value||'',who:'',emails:[],said:'',due:'',quote:x.quote||'',at:x.at||'',note:x.note||'',same:null};
+      if(x.kind==='kpi'){
+        // said again with the same figure: nothing new. A new figure shows (and says what is there now).
+        const key='KPI '+(x.person?x.person+' - ':'')+x.title+' = '+(x.value||'?'); if(S.shown.includes(key)) return; S.shown.push(key);
+        base.who=(m.attendees||[]).includes(x.person)?x.person:''; base.said=x.person&&!base.who?x.person:'';
+        if(base.value&&wmSpotHas(m,base)===base.value) return;
+        wmSpotAdd(m,base); return;
+      }
+      const lbl=x.kind==='task'?x.title:WM_SP_K[x.kind][0]+': '+x.title;
+      if(S.shown.some(t=>/^(Obstacle|Opportunity): /.test(t)===(x.kind!=='task')&&!/^KPI /.test(t)&&wmDupLike(t.replace(/^(Obstacle|Opportunity): /,''),x.title))) return;
+      S.shown.push(lbl);
+      const p=x.person?wmRecWho(x.person):null, fits=w=>x.kind==='task'||w==='note';   // an obstacle never takes a task's place
+      const e=x.same?ex.find(y=>y.key===x.same):null;
+      if(e&&fits(e.what)) base.same={what:e.what,id:e.id,text:e.text,label:e.label,why:x.why||''};
+      else { const d=wmRecDupes(m,x.title).find(d=>fits(d.what)); if(d) base.same={what:d.what,id:d.id,text:d.text,label:d.label,why:''}; }
+      base.emails=p?[p.email]:[]; base.said=x.person&&!p?x.person:''; base.due=x.due&&x.due>=wmToday()?x.due:'';
+      wmSpotAdd(m,base);
     });
   }catch(e){ S.buf=lines.concat(S.buf).slice(-60); S.fails++; console.warn('[meetings] live task spotting:',e&&e.message||e); }
   finally{ S.busy=false; }
@@ -11845,29 +11864,46 @@ function wmSpotAdd(m,x){
   wmSpotPaint();
 }
 // what is typed in a pop-up is kept across a repaint
-function wmSpotSync(){ (WM.spots||[]).forEach(x=>{ const t=$('wmSpT'+x.id), d=$('wmSpD'+x.id); if(t) x.title=t.value; if(d) x.due=d.value; }); }
+function wmSpotSync(){ (WM.spots||[]).forEach(x=>{ const t=$('wmSpT'+x.id), d=$('wmSpD'+x.id); if(t) x.title=t.value; if(d) x.due=d.value; const w=$('wmSpW'+x.id), v=$('wmSpV'+x.id); if(w) x.who=w.value; if(v) x.value=v.value; }); }
 function wmSpotChip(x){ return x.emails.length?x.emails.map(e=>wmAvatar(wmName(e),20)).join('')+' '+esc(x.emails.map(wmFirst).join(', ')):'<i class="fa-regular fa-user"></i> '+(x.said?'Said: '+esc(x.said)+' - pick':'Assign to'); }
+const wmSpotNone=x=>x.emails.length?'':x.kind==='task'?'No one picked - it goes in as an unassigned line':'No one picked - it goes in as it is; pick someone and it becomes their task';
+// what the main button adds: an obstacle or opportunity given to someone is their task
+const wmSpotVerb=x=>'Add '+(x.kind==='task'||x.emails.length?'task':x.kind);
 function wmSpotPick(x){
   const m=wmMeeting(WM.spotMeeting), here=new Set((m&&m.attendees)||[]), pick=new Set(x.emails);
   const all=(WM.people||[]).filter(wmAssignable), inRoom=all.filter(p=>here.has(p.name)), rest=all.filter(p=>!here.has(p.name));
   const row=p=>`<label><input type="checkbox" ${pick.has(p.email)?'checked':''} onchange="wmSpotTog(${x.id},'${esc(p.email)}',this.checked)">${wmAvatar(p.name,24)} ${esc(p.name)}<span>${esc(p.dept||'')}</span></label>`;
   return `<div class="wm-pk wm-rt-pk"><input type="text" placeholder="Search people" oninput="const q=this.value.toLowerCase();this.parentNode.querySelectorAll('label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(q)?'':'none')">
     <div class="ls">${inRoom.length?`<div class="g">In this meeting</div>${inRoom.map(row).join('')}<div class="g">Everyone else</div>`:''}${rest.map(row).join('')}</div>
-    <div class="b"><span class="wm-mute">${x.emails.length?'':'No one picked - it goes in as an unassigned line'}</span><button type="button" class="wm-btn wm-sm" onclick="wmSpotWho(${x.id})">Done</button></div></div>`;
+    <div class="b"><span class="wm-mute">${wmSpotNone(x)}</span><button type="button" class="wm-btn wm-sm" onclick="wmSpotWho(${x.id})">Done</button></div></div>`;
+}
+// A KPI: whose, which measure, the figure - and what the table says now.
+function wmSpotKpi(x){
+  const m=wmMeeting(WM.spotMeeting), att=(m&&m.attendees)||[], has=wmSpotHas(m,x), busy=x.busy?'disabled':'';
+  return `<div class="wm-sp-c kpi${x.seen?'':' new'}" data-sp="${x.id}">
+    <div class="hd"><i class="fa-solid fa-chart-line"></i> KPI heard${x.at?' · '+esc(x.at):''}<button type="button" class="x" onclick="wmSpotDrop(${x.id})" title="Dismiss - nothing is added">&times;</button></div>
+    <div class="r"><input type="text" id="wmSpT${x.id}" value="${esc(x.title)}" list="wmSpCols" placeholder="Measure" title="The column in the KPI table" onchange="wmSpotSync();wmSpotPaint()"><input type="text" class="v" id="wmSpV${x.id}" value="${esc(x.value)}" placeholder="Figure" title="The figure"></div>
+    <div class="r"><select id="wmSpW${x.id}" title="Whose figure it is" onchange="wmSpotSync();wmSpotPaint()"><option value="">No one - goes to the KPI notes</option>${att.map(n=>`<option ${n===x.who?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+    ${x.said&&!x.who?`<div class="nt"><i class="fa-solid fa-circle-question"></i> Said for ${esc(x.said)}, who is not marked in this meeting</div>`:''}
+    ${x.note?`<div class="nt"><i class="fa-solid fa-circle-question"></i> ${esc(x.note)}</div>`:''}
+    ${has?`<div class="nt"><i class="fa-solid fa-clone"></i> The table has ${esc(has)} now - this replaces it</div>`:''}
+    ${x.quote?`<div class="q">“${esc(x.quote)}”</div>`:''}
+    <div class="b">${x.busy?'<i class="fa-solid fa-spinner fa-spin"></i>':`<button class="wm-btn wm-sm" onclick="wmSpotKpiGo(${x.id})" ${busy}>${has?'Replace figure':'Add KPI'}</button><button class="wm-quiet" onclick="wmSpotDrop(${x.id})">Dismiss</button>`}</div></div>`;
 }
 function wmSpotCard(x){
-  const sm=x.same, busy=x.busy?'disabled':'';
-  return `<div class="wm-sp-c${sm?' dup':''}${x.seen?'':' new'}" data-sp="${x.id}">
-    <div class="hd"><i class="fa-solid ${sm?'fa-clone':'fa-wand-magic-sparkles'}"></i> ${sm?'Task heard - looks like one already there':'Task heard'}${x.at?' · '+esc(x.at):''}<button type="button" class="x" onclick="wmSpotDrop(${x.id})" title="Dismiss - nothing is added">&times;</button></div>
+  if(x.kind==='kpi') return wmSpotKpi(x);
+  const sm=x.same, busy=x.busy?'disabled':'', K=WM_SP_K[x.kind]||WM_SP_K.task;
+  return `<div class="wm-sp-c ${x.kind}${sm?' dup':''}${x.seen?'':' new'}" data-sp="${x.id}">
+    <div class="hd"><i class="fa-solid ${sm?'fa-clone':K[2]}"></i> ${K[0]} heard${sm?' - looks like one already there':''}${x.at?' · '+esc(x.at):''}<button type="button" class="x" onclick="wmSpotDrop(${x.id})" title="Dismiss - nothing is added">&times;</button></div>
     <textarea id="wmSpT${x.id}" rows="2" placeholder="What is to be done">${esc(x.title)}</textarea>
-    <div class="r"><button type="button" class="wm-rt-who${x.emails.length?' set':''}${x.pick?' on':''}" onclick="wmSpotWho(${x.id})" title="Choose who it is given to">${wmSpotChip(x)}</button><input type="date" id="wmSpD${x.id}" value="${esc(x.due||'')}" title="Due date"></div>
+    <div class="r"><button type="button" class="wm-rt-who${x.emails.length?' set':''}${x.pick?' on':''}" onclick="wmSpotWho(${x.id})" title="Choose who it is given to">${wmSpotChip(x)}</button><input type="date" id="wmSpD${x.id}" value="${esc(x.due||'')}" title="Due date${x.kind==='task'?'':' - only when it is given to someone'}"></div>
     ${x.note?`<div class="nt"><i class="fa-solid fa-circle-question"></i> ${esc(x.note)}</div>`:''}
     ${x.pick?wmSpotPick(x):''}
     ${x.quote?`<div class="q">“${esc(x.quote)}”</div>`:''}
     ${sm?`<div class="dp"><b>Same work as</b><span class="lb">${esc(sm.label||'')}</span>${esc(sm.text)}${sm.why?`<div class="why">${esc(sm.why)}</div>`:''}</div>`:''}
     <div class="b">${x.busy?'<i class="fa-solid fa-spinner fa-spin"></i>':sm
       ?`<button class="wm-btn wm-sm" onclick="wmSpotGo(${x.id},'replace')" title="The one already there takes these words (and people, date)" ${busy}>Replace</button><button class="wm-quiet" onclick="wmSpotGo(${x.id},'add')" ${busy}>Add anyway</button><button class="wm-quiet" onclick="wmSpotDrop(${x.id})">Keep existing</button>`
-      :`<button class="wm-btn wm-sm" onclick="wmSpotGo(${x.id},'add')" ${busy}>Add task</button><button class="wm-quiet" onclick="wmSpotDrop(${x.id})">Dismiss</button>`}</div></div>`;
+      :`<button class="wm-btn wm-sm" onclick="wmSpotGo(${x.id},'add')" ${busy} data-add>${wmSpotVerb(x)}</button><button class="wm-quiet" onclick="wmSpotDrop(${x.id})">Dismiss</button>`}</div></div>`;
 }
 // 16 Dec: ONE pop-up for the whole meeting - each task heard is added at the end of its list. A repaint keeps
 // where the list was scrolled and the box being typed in; at the end of the list it follows the newest task.
@@ -11875,32 +11911,65 @@ function wmSpotPaint(){
   wmSpotSync();
   let box=$('wmSpot'); const list=WM.spots||[];
   if(!list.length){ if(box) box.remove(); return; }
-  if(!box){ box=document.createElement('div'); box.id='wmSpot'; box.setAttribute('role','region'); box.setAttribute('aria-label','Tasks heard in this meeting'); document.body.appendChild(box); }
+  if(!box){ box=document.createElement('div'); box.id='wmSpot'; box.setAttribute('role','region'); box.setAttribute('aria-label','Heard in this meeting'); document.body.appendChild(box); }
   const ol=box.querySelector('.wm-sp-l'), top=ol?ol.scrollTop:0, atEnd=ol&&ol.scrollHeight-ol.scrollTop-ol.clientHeight<40;
-  const f=document.activeElement, fid=f&&box.contains(f)?f.id:'', sel=fid&&f.tagName==='TEXTAREA'?[f.selectionStart,f.selectionEnd]:null;
+  const f=document.activeElement, fid=f&&box.contains(f)?f.id:'', sel=fid&&(f.tagName==='TEXTAREA'||f.type==='text')?[f.selectionStart,f.selectionEnd]:null;
   const fold=!!WM.spotFold, fresh=list.some(x=>!x.seen);
-  box.innerHTML=`<div class="wm-sp-hd${fresh?' new':''}"><i class="fa-solid fa-wand-magic-sparkles"></i><b aria-live="polite">${list.length} task${list.length===1?'':'s'} heard</b><button type="button" onclick="wmSpotFold()" title="${fold?'Show the tasks':'Fold it away - tasks are still collected'}" aria-expanded="${!fold}"><i class="fa-solid fa-chevron-${fold?'up':'down'}"></i></button></div>
-    ${fold?'':`<div class="wm-sp-l">${list.map(wmSpotCard).join('')}</div>`}`;
+  box.innerHTML=`<div class="wm-sp-hd${fresh?' new':''}"><i class="fa-solid fa-wand-magic-sparkles"></i><b aria-live="polite">${wmSpotCount(list)}</b><button type="button" onclick="wmSpotFold()" title="${fold?'Show the list':'Fold it away - it still collects'}" aria-expanded="${!fold}"><i class="fa-solid fa-chevron-${fold?'up':'down'}"></i></button></div>
+    ${fold?'':`<div class="wm-sp-l">${list.map(wmSpotCard).join('')}</div><datalist id="wmSpCols">${wmSpotCols(wmMeeting(WM.spotMeeting)).map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>`}`;
   list.forEach(x=>{ x.seen=true; });
   const nl=box.querySelector('.wm-sp-l'); if(nl) nl.scrollTop=atEnd&&fresh&&!fid&&!list.some(x=>x.pick)?nl.scrollHeight:top;
   const nf=fid&&$(fid); if(nf){ nf.focus({preventScroll:true}); if(sel) nf.setSelectionRange(sel[0],sel[1]); }
 }
+// "2 tasks, 1 KPI, 1 obstacle heard"
+function wmSpotCount(list){ return Object.keys(WM_SP_K).map(k=>{ const n=list.filter(x=>x.kind===k).length; return n?n+' '+(n===1?(k==='kpi'?'KPI':k):WM_SP_K[k][1]):''; }).filter(Boolean).join(', ')+' heard'; }
+window.wmSpotKpiGo=async function(id){
+  wmSpotSync();
+  const x=(WM.spots||[]).find(y=>y.id===id); let m=wmMeeting(WM.spotMeeting); if(!x||!m||x.busy) return;
+  if(!wmCanEdit(m.id)||WM.ro){ toast('Only the meeting\'s starter or an editor can add to it','err'); return; }
+  const name=String(x.title||'').replace(/\s+/g,' ').trim(), val=String(x.value||'').trim();
+  if(!name||!val){ toast(name?'Type the figure first':'Type which measure it is first','err'); return; }
+  const card=$('wmKpiCard'), typing=card&&card.contains(document.activeElement);
+  x.busy=true; wmSpotPaint();
+  try{
+    // the table as it is now: another editor may have added a column or a figure since
+    const {data,error:e0}=await sb.rpc('ops_weekly_meetings'); if(e0) throw e0;
+    const now=(data||[]).find(y=>y.id===m.id); if(!now) throw new Error('that meeting is not there any more');
+    m=wmMeeting(m.id)||m; m.kpi_cols=now.kpi_cols; m.kpi_vals=now.kpi_vals; m.has_kpi=now.has_kpi;
+    if(x.who){
+      let c=wmSpotCol(m,name);
+      if(!c){ c={id:'c'+Date.now().toString(36),name}; const cols=(m.kpi_cols||[]).concat([c]); const {error}=await sb.rpc('ops_meeting_set_kpi_cols',{p_meeting:m.id,p_cols:cols}); if(error) throw error; m.kpi_cols=cols; }
+      const {error}=await sb.rpc('ops_meeting_set_kpi_cell',{p_meeting:m.id,p_person:x.who,p_col:c.id,p_value:val}); if(error) throw error;
+      m.kpi_vals=Object.assign({},m.kpi_vals); m.kpi_vals[x.who]=Object.assign({},m.kpi_vals[x.who],{[c.id]:val});
+    } else {
+      // what is being typed in the KPI notes on this page is kept
+      const box=WM.cur===m.id?$('wmKpiTxt'):null, old=String(box?box.value:now.kpi_notes||'').replace(/\s+$/,''), v=(old?old+'\n':'')+(x.said?x.said+' - ':'')+name+': '+val;
+      clearTimeout(WM.kpiT); const {error}=await sb.rpc('ops_meeting_set_kpi',{p_meeting:m.id,p_on:true,p_notes:v}); if(error) throw error;
+      m.kpi_notes=v; m.has_kpi=true; if(box) box.value=v;
+    }
+    WM.spots=(WM.spots||[]).filter(y=>y.id!==id); wmSpotPaint();
+    toast(x.who?'Added to the KPI table for '+x.who:'Added to the KPI notes','ok');
+    if(WM.cur===m.id&&!typing){ try{ wmCounts(); wmRepaintKpi(); }catch(_e){} }
+  }catch(e){ x.busy=false; wmSpotPaint(); wmErr('Could not add that KPI',e); }
+};
 window.wmSpotFold=function(){ wmSpotSync(); WM.spotFold=!WM.spotFold; wmSpotPaint(); };
 window.wmSpotWho=function(id){ wmSpotSync(); (WM.spots||[]).forEach(x=>{ x.pick=x.id===id?!x.pick:false; }); wmSpotPaint(); const s=document.querySelector('#wmSpot .wm-pk input[type=text]'); if(s) s.focus(); };
 window.wmSpotTog=function(id,email,on){
   const x=(WM.spots||[]).find(y=>y.id===id); if(!x) return; const i=x.emails.indexOf(email);
   if(on&&i<0) x.emails.push(email); else if(!on&&i>=0) x.emails.splice(i,1);
   const b=document.querySelector(`#wmSpot [data-sp="${id}"] .wm-rt-who`); if(b){ b.innerHTML=wmSpotChip(x); b.classList.toggle('set',x.emails.length>0); }
-  const n=document.querySelector(`#wmSpot [data-sp="${id}"] .wm-pk .b .wm-mute`); if(n) n.textContent=x.emails.length?'':'No one picked - it goes in as an unassigned line';
+  const a=document.querySelector(`#wmSpot [data-sp="${id}"] [data-add]`); if(a) a.textContent=wmSpotVerb(x);
+  const n=document.querySelector(`#wmSpot [data-sp="${id}"] .wm-pk .b .wm-mute`); if(n) n.textContent=wmSpotNone(x);
 };
 window.wmSpotDrop=function(id){ wmSpotSync(); WM.spots=(WM.spots||[]).filter(x=>x.id!==id); wmSpotPaint(); };
 window.wmSpotGo=async function(id,mode){
   wmSpotSync();
   const x=(WM.spots||[]).find(y=>y.id===id), m=wmMeeting(WM.spotMeeting); if(!x||!m||x.busy) return;
-  if(!wmCanEdit(m.id)||WM.ro){ toast('Only the meeting\'s starter or an editor can add tasks to it','err'); return; }
+  if(!wmCanEdit(m.id)||WM.ro){ toast('Only the meeting\'s starter or an editor can add to it','err'); return; }
   const title=String(x.title||'').replace(/\s+/g,' ').trim(); if(!title){ toast('Type what it is first','err'); return; }
-  if(x.due&&x.due<wmToday()){ toast('Choose today or a later date for the due date','err'); return; }
-  const o={task:true,title,emails:x.emails.slice(),due:x.due||'',list:'target'};
+  const asTask=x.kind==='task'||x.emails.length>0;
+  if(asTask&&x.due&&x.due<wmToday()){ toast('Choose today or a later date for the due date','err'); return; }
+  const o=asTask?{task:true,title,emails:x.emails.slice(),due:x.due||'',list:'target'}:{sec:x.kind,title};
   x.busy=true; x.pick=false; wmSpotPaint();
   try{
     const {msg}=mode==='replace'&&x.same?await wmRecSwap(m,{what:x.same.what,id:x.same.id},o):await wmRecPut(m,o);
@@ -15034,6 +15103,8 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-sp-c .dp{margin-top:8px;background:#FFF7E6;border:1px solid #F5D9A8;border-radius:6px;padding:6px 8px;font-size:12px}.wm-sp-c .dp b{display:block;color:#B45309;margin-bottom:2px}.wm-sp-c .dp .lb{font-size:10.5px;color:#7A8095;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}.wm-sp-c .dp .why{color:#7A6A4F;font-style:italic;margin-top:2px}'
   +'.wm-sp-c .b{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}'
   +'.wm-sp-c .wm-pk{margin-top:6px}.wm-sp-c .nt{color:#B45309;font-size:12px;margin-top:6px}'
+  +'.wm-sp-c.kpi{border-left-color:#0E7490}.wm-sp-c.kpi .hd{color:#0E7490}.wm-sp-c.obstacle:not(.dup){border-left-color:#DC2626}.wm-sp-c.obstacle:not(.dup) .hd{color:#B91C1C}.wm-sp-c.opportunity:not(.dup){border-left-color:#16A34A}.wm-sp-c.opportunity:not(.dup) .hd{color:#15803D}'
+  +'.wm-sp-c .r input[type=text],.wm-sp-c .r select{flex:1;min-width:0;border:1px solid #E3E5EC;border-radius:6px;padding:6px 8px;font:inherit;background:#fff}.wm-sp-c .r input[type=text]{font-weight:600}.wm-sp-c .r input.v{flex:0 0 110px}'
   +'.wm-rl-f .r.tk{display:flex}.wm-rl-f:not(.task) #wmRlList{display:none}'
   +'.wm-rl-seg{display:inline-flex;border:1px solid #E3E5EC;border-radius:20px;padding:2px;margin-bottom:6px}'
   +'.wm-rl-seg button{border:0;background:none;font:inherit;font-size:12px;font-weight:700;color:#6B7083;padding:3px 12px;border-radius:20px;cursor:pointer}'
