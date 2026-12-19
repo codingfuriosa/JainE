@@ -1319,8 +1319,12 @@ const FEEDBACK_HUB_ADMIN='ayushruia1@gmail.com';
 /* People outside Sales / Pre Sales who rate System Feedbacks anyway (Give Feedback only - not the Systems
    side, not the QR forms).
    2026-11-03: Manash Choudhury (digitalmarketing@), TEMPORARILY, on the Administrator's word - take him
-   off again when asked. Keep this list and the one in feedback.is_system_rater() the same people. */
-const SYSTEM_FEEDBACK_EXTRA=['digitalmarketing@thejaingroup.com'];
+   off again when asked. Keep this list and the one in feedback.is_system_rater() the same people.
+   2026-12-19: the database list (feedback.is_system_rater / item_for_me) had been given Sourish Podder
+   (channelsales@), Avishek Das (sm.sales4@) and Sandip Das (marketing@) - all CP Sales / Marketing, so not "Sales"
+   to the department check below - but this list had not, so the page hid Feedback from them although the
+   database would have let them in. The page and the database now name the same four people. */
+const SYSTEM_FEEDBACK_EXTRA=['digitalmarketing@thejaingroup.com','sm.sales4@thejaingroup.com','channelsales@thejaingroup.com','marketing@thejaingroup.com'];
 // the profile's departments, else the JainE user record's (25 Nov 2026: jaingroupcaller11 has no profile row)
 function fhMyDepts(){ let d=state.profile&&state.profile.department; if(!d||(Array.isArray(d)&&!d.length)) d=state.roles&&state.roles.department; return Array.isArray(d)?d:(d?[d]:[]); }
 function fhMe(){ return String(state.email||'').trim().toLowerCase(); }
