@@ -57,44 +57,58 @@ async function gemini(mime: string, b64: string, prev: string, think: boolean) {
    existing entry. The page shows each as a pop-up to add, replace or dismiss. Nothing is saved here.
    16 Dec: Gemini AND ChatGPT each read the same lines, at the same time, and their tasks are put together: the
    same piece of work once, what only one of them heard kept. Where they heard a different person or date it is
-   left for the person to choose, with a note. When one of them fails, the other's tasks still show. */
+   left for the person to choose, with a note. When one of them fails, the other's tasks still show.
+   17 Dec: not only tasks - obstacles, opportunities and KPI figures too. Every item has a "kind"; a KPI has the
+   measure as its title, the figure as "value" and whose it is as "person". b.kpis: the meeting's KPI columns.
+   "items" is everything; "tasks" (only the tasks) is for pages opened before this. */
 const cut = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 async function spot(b: any) {
   const ln = (a: any[]) => (Array.isArray(a) ? a : []).slice(-40).map((l: any) => `[${Math.floor((Number(l?.s) || 0) / 60)}:${String(Math.floor((Number(l?.s) || 0) % 60)).padStart(2, "0")}] ${cut(l?.en || l?.text, 400)}`).join("\n");
   const lines = ln(b?.lines);
-  if (!lines) return { tasks: [] };
+  if (!lines) return { items: [], tasks: [] };
   const people = (Array.isArray(b?.people) ? b.people : []).slice(0, 400).map((p: unknown) => cut(p, 60)).filter(Boolean);
   const existing = (Array.isArray(b?.existing) ? b.existing : []).slice(0, 150).map((e: any) => `${cut(e?.id, 20)}: ${cut(e?.text, 200)}${e?.label ? " (" + cut(e.label, 60) + ")" : ""}`).join("\n");
   const spotted = (Array.isArray(b?.spotted) ? b.spotted : []).slice(-40).map((t: unknown) => "- " + cut(t, 200)).join("\n");
+  const cols = (Array.isArray(b?.kpis) ? b.kpis : []).slice(0, 40).map((c: unknown) => cut(c, 60)).filter(Boolean);
   const prompt = `You listen to an office meeting of the Jain Group, a real-estate company in Kolkata, while it happens. Today is ${cut(b?.today, 10)}.
 Below are the NEWEST lines of the live transcript (in English, with the time said), after a few lines of context.
-Find every TASK given in the NEW lines: a clear piece of work someone is asked to do, or says they will do. Not: ideas only discussed,
-questions, things already done, general talk, or what a company did. Only from the NEW lines - the context is there to understand them.
-For each task give:
-- "title": what is to be done, short plain English, starting with a verb (e.g. "Send the Tower B price list to brokers"),
-- "person": the one it is given to, written EXACTLY as one name in the staff list, or "" if no one is named or you are not sure,
-- "due": the date it is due as YYYY-MM-DD if a day or date was said (resolve "Friday", "tomorrow" from today), else "",
+Find, ONLY in the NEW lines (the context is there to understand them), every:
+- "task": a clear piece of work someone is asked to do, or says they will do. Not ideas only discussed, questions, things already done, or general talk.
+- "obstacle": a problem that is holding the team's work back now, or will (a delay, a shortage, an approval stuck, a system not working).
+- "opportunity": a real chance for the company to gain (a new lead or partner, a demand noticed, a way to sell more or save money). Not a wish or praise.
+- "kpi": a FIGURE reported for a measure of work: leads, site visits, bookings, sales, collections, calls, ads spend, followers, work completed %. Only a result or a number so far, with its number said aloud. Not a target still to be reached, a price, a flat size, a date, a time, a phone number or a number in passing.
+One line can give more than one of these (a problem and the task to fix it are two items). The same thing once only: never one thing as two kinds.
+For each give:
+- "kind": "task", "obstacle", "opportunity" or "kpi",
+- "title": short plain English. A task starts with a verb ("Send the Tower B price list to brokers"); an obstacle or opportunity says what it is; a kpi is ONLY the name of the measure, 1 to 4 words, without the number or the person ("Site visits this week")${cols.length ? " - use one of the KPI COLUMNS below, exactly as written, when it is that measure" : ""},
+- "value": for a kpi the figure as it should be written ("45", "12%", "Rs 2.4 crore"); else "",
+- "person": EXACTLY one name in the staff list, or "" if no one is named or you are not sure. For a task: the one it is given to. For a kpi: the one whose figure it is. Else "",
+- "due": for a task, the date it is due as YYYY-MM-DD if a day or date was said (resolve "Friday", "tomorrow" from today), else "",
 - "quote": the words said, from the line,
 - "at": the time of that line as written, e.g. "12:34",
-- "same": the id of ONE existing entry that is the SAME piece of work (doing one would finish the other), else "",
+- "same": the id of ONE existing entry that is the SAME thing (for a task: doing one would finish the other), else "". Never for a kpi,
 - "why": when "same" is set, a few words on why.
-Do not list a task that is already in the list of tasks shown before. When nothing new was given, return no tasks.
-STAFF: ${people.join(", ") || "(none given)"}
+Do not list anything already in the list of what was shown before (a kpi with a NEW figure is new). When there is nothing, return no items.
+${cols.length ? "KPI COLUMNS: " + cols.join(", ") + "\n" : ""}STAFF: ${people.join(", ") || "(none given)"}
 EXISTING ENTRIES IN THIS MEETING:
 ${existing || "(none)"}
-TASKS ALREADY SHOWN:
+ALREADY SHOWN:
 ${spotted || "(none)"}
 CONTEXT (said just before):
 ${ln(b?.context) || "(none)"}
 NEW LINES:
 ${lines}
-Answer only with JSON: {"tasks":[{"title":"","person":"","due":"","quote":"","at":"","same":"","why":""}]}`;
+Answer only with JSON: {"items":[{"kind":"task","title":"","value":"","person":"","due":"","quote":"","at":"","same":"","why":""}]}`;
   const ids = new Set((Array.isArray(b?.existing) ? b.existing : []).map((e: any) => String(e?.id)));
-  const shape = (o: any) => (Array.isArray(o?.tasks) ? o.tasks : []).map((t: any) => ({
-    title: cut(t?.title, 300), person: people.includes(cut(t?.person, 60)) ? cut(t?.person, 60) : "",
-    due: /^\d{4}-\d{2}-\d{2}$/.test(cut(t?.due, 10)) ? cut(t?.due, 10) : "", quote: cut(t?.quote, 300), at: cut(t?.at, 10),
-    same: ids.has(cut(t?.same, 20)) ? cut(t?.same, 20) : "", why: cut(t?.why, 200), note: "",
-  })).filter((t: any) => t.title).slice(0, 8) as Spot[];
+  const shape = (o: any) => (Array.isArray(o?.items) ? o.items : []).map((t: any) => {
+    const kind = KINDS.includes(String(t?.kind)) ? String(t.kind) : "", k = kind === "kpi", task = kind === "task";
+    return {
+      kind, title: cut(t?.title, k ? 60 : 300), value: k ? cut(t?.value, 40) : "",
+      person: (task || k) && people.includes(cut(t?.person, 60)) ? cut(t?.person, 60) : "",
+      due: task && /^\d{4}-\d{2}-\d{2}$/.test(cut(t?.due, 10)) ? cut(t?.due, 10) : "", quote: cut(t?.quote, 300), at: cut(t?.at, 10),
+      same: !k && ids.has(cut(t?.same, 20)) ? cut(t?.same, 20) : "", why: cut(t?.why, 200), note: "",
+    };
+  }).filter((t: Spot) => t.kind && t.title && (t.kind !== "kpi" || /\p{N}/u.test(t.value))).slice(0, 14) as Spot[];
   const [g, c] = await Promise.allSettled([spotGemini(prompt, 1024, 25000).then(shape), spotGpt(prompt, 25000).then(shape)]);
   const failed: string[] = [];
   for (const [who, x] of [["gemini", g], ["chatgpt", c]] as const) {
@@ -102,9 +116,11 @@ Answer only with JSON: {"tasks":[{"title":"","person":"","due":"","quote":"","at
   }
   if (g.status === "rejected" && c.status === "rejected") throw new Error(`${String(g.reason?.message || g.reason)}; ${String(c.reason?.message || c.reason)}`);
   const G = g.status === "fulfilled" ? g.value : [], C = c.status === "fulfilled" ? c.value : [];
-  return { tasks: await spotJoin(G, C), heard: { gemini: G.length, chatgpt: C.length }, failed };
+  const items = await spotJoin(G, C);
+  return { items, tasks: items.filter((t) => t.kind === "task"), heard: { gemini: G.length, chatgpt: C.length }, failed };
 }
-type Spot = { title: string; person: string; due: string; quote: string; at: string; same: string; why: string; note: string };
+const KINDS = ["task", "obstacle", "opportunity", "kpi"];
+type Spot = { kind: string; title: string; value: string; person: string; due: string; quote: string; at: string; same: string; why: string; note: string };
 
 async function spotGemini(prompt: string, think: number, ms: number): Promise<any> {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${SPOT_MODEL}:generateContent`, {
@@ -130,7 +146,7 @@ async function spotGpt(prompt: string, ms: number): Promise<any> {
   return JSON.parse(String(body?.choices?.[0]?.message?.content || "{}"));
 }
 
-// Two lists -> one. Which tasks are the same work is asked of Gemini (the two word the same task differently, and
+// Two lists -> one. Which entries are the same thing is asked of Gemini (the two word the same task differently, and
 // one line can give two tasks); when that cannot be had, tasks whose titles share most of their words are joined.
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length > 2 && !["the", "and", "for", "with", "from"].includes(w)));
 function alike(a: string, b: string) {
@@ -138,12 +154,14 @@ function alike(a: string, b: string) {
   const n = [...A].filter((w) => B.has(w)).length;
   return (n === A.size && n === B.size) || (n >= 2 && n / Math.min(A.size, B.size) >= 0.7);
 }
+// "Rs. 2,40,000" and "240000" are one figure; "2.4 crore" and "2.4" are not.
+const figure = (v: string) => v.toLowerCase().replace(/rs\.?|inr|₹|[,\s]/g, "").replace(/percent/g, "%").replace(/\.$/, "");
 async function spotJoin(G: Spot[], C: Spot[]): Promise<Spot[]> {
   if (!G.length || !C.length) return G.length ? G : C;
   const pair = new Map<number, number>();   // ChatGPT's task -> Gemini's
   try {
-    const row = (k: string, t: Spot, i: number) => `${k}${i}: ${t.title}${t.person ? " - for " + t.person : ""} (said at ${t.at || "?"}: "${t.quote}")`;
-    const o = await spotGemini(`Two assistants listened to the same few lines of a meeting and each listed the tasks given. Say which tasks of list A and list B are the SAME piece of work (doing one would finish the other), however they are worded. Two different tasks said in one line are not the same.
+    const row = (k: string, t: Spot, i: number) => `${k}${i} [${t.kind}]: ${t.title}${t.value ? " = " + t.value : ""}${t.person ? " - for " + t.person : ""} (said at ${t.at || "?"}: "${t.quote}")`;
+    const o = await spotGemini(`Two assistants listened to the same few lines of a meeting and each listed the tasks, obstacles, opportunities and KPI figures in them. Say which entries of list A and list B are the SAME thing of the same kind, however they are worded: the same piece of work, the same problem, the same chance, or the same figure of the same measure and person (even if one heard the number or the name differently). Two different things said in one line are not the same.
 LIST A:
 ${G.map((t, i) => row("a", t, i)).join("\n")}
 LIST B:
@@ -154,12 +172,12 @@ Answer only with JSON: {"same":[["a0","b0"]]} - an empty list when none are.`, 2
     for (const p of o.same) {
       const a = /^a(\d+)$/.exec(String(p?.[0])), b = /^b(\d+)$/.exec(String(p?.[1])); if (!a || !b) continue;
       const x = Number(a[1]), y = Number(b[1]);
-      if (G[x] && C[y] && !pair.has(y) && !used.has(x)) { pair.set(y, x); used.add(x); }
+      if (G[x] && C[y] && G[x].kind === C[y].kind && !pair.has(y) && !used.has(x)) { pair.set(y, x); used.add(x); }
     }
   } catch (e: any) {
     console.error(`[meeting-live] spot: joining by words: ${String(e?.message || e)}`);
     const used = new Set<number>();
-    C.forEach((t, y) => { const x = G.findIndex((g, i) => !used.has(i) && alike(g.title, t.title)); if (x >= 0) { pair.set(y, x); used.add(x); } });
+    C.forEach((t, y) => { const x = G.findIndex((g, i) => !used.has(i) && g.kind === t.kind && (g.kind !== "kpi" || g.person === t.person) && alike(g.title, t.title)); if (x >= 0) { pair.set(y, x); used.add(x); } });
   }
   const out = G.map((t) => ({ ...t }));
   C.forEach((t, y) => {
@@ -167,6 +185,7 @@ Answer only with JSON: {"same":[["a0","b0"]]} - an empty list when none are.`, 2
     const m = out[x], notes: string[] = [];
     if (m.person && t.person && m.person !== t.person) { notes.push(`Heard for ${m.person} or ${t.person} - pick who`); m.person = ""; } else m.person ||= t.person;
     if (m.due && t.due && m.due !== t.due) { notes.push(`Heard for ${m.due.split("-").reverse().join("/")} or ${t.due.split("-").reverse().join("/")} - pick the date`); m.due = ""; } else m.due ||= t.due;
+    if (m.value && t.value && figure(m.value) !== figure(t.value)) { notes.push(`Heard as ${m.value} or ${t.value} - type the right figure`); m.value = ""; }
     if (!m.same && t.same) { m.same = t.same; m.why = t.why; }
     m.quote ||= t.quote; m.at ||= t.at; m.note = notes.join(". ");
   });
