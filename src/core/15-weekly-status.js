@@ -3210,7 +3210,7 @@ window.wmEditItem=function(id){
     <label>Due date <span style="font-weight:400;color:var(--slate)">(optional)</span></label><input type="date" id="wmEdDue" value="${esc(due)}">
     ${people}
   </div>
-  <div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="wmEdGo" onclick="wmEditItemSave(${id})"><i class="fa-solid fa-check"></i> Save</button></div>`);
+  <div class="modal-foot" id="wmEdFoot"><button class="btn wm-ed-del" onclick="wmEditItemDel(${id})" title="Delete this ${it.linked?'task':'line'} for good"><i class="fa-solid fa-trash-can"></i> Delete ${it.linked?'task':'line'}</button><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="wmEdGo" onclick="wmEditItemSave(${id})"><i class="fa-solid fa-check"></i> Save</button></div>`);
   // 9 Dec: the whole task shows - a long one was cut to one short line and could not be read to edit it
   const ta=$('wmEdText'); if(ta){ ta.style.height=ta.scrollHeight+2+'px'; }
 };
@@ -3256,6 +3256,24 @@ window.wmEditItemSave=async function(id){
     try{ usageQueue('tasks.tasks.edit_task_title','update',{title:text}); }catch(_e){}
     await wmAfterWrite();
   }catch(e){ b.disabled=false; b.innerHTML='<i class="fa-solid fa-check"></i> Save'; wmErr('Could not save'+(done.length?' everything (saved: '+done.join(', ')+')':''),e); }
+};
+/* 19 Dec: Delete in the Edit box. The footer asks once more (in place - the box stays open); Yes removes the line
+   and, for a task, the Accountability task behind it with its people, comments and history (ops_item_delete). */
+window.wmEditItemDel=function(id){
+  const it=wmFind(id), f=$('wmEdFoot'); if(!it||!f||!wmItemEditable(it)) return;
+  const what=it.linked?'task':'line', st=it.st==='done'?' It is already finished - its record goes too.':'';
+  f.innerHTML=`<span class="wm-ed-ask"><i class="fa-solid fa-triangle-exclamation"></i> Delete this ${what} for good?${it.linked?' '+esc(wmNames(it))+' will no longer have it, and its comments and history go too.':''}${st} This cannot be undone.</span>
+    <button class="btn" onclick="wmEditItem(${id})">No, keep it</button><button class="btn btn-danger" id="wmEdDelGo" onclick="wmEditItemDelGo(${id})"><i class="fa-solid fa-trash-can"></i> Yes, delete</button>`;
+};
+window.wmEditItemDelGo=async function(id){
+  const it=wmFind(id), b=$('wmEdDelGo'); if(!it) return;
+  if(b){ b.disabled=true; b.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Deleting…'; }
+  try{
+    const {error}=await sb.rpc('ops_item_delete',{p_id:id}); if(error) throw error;
+    closeModal(); toast((it.linked?'Task':'Line')+' deleted','ok');
+    try{ await wmReloadNotes(); }catch(_e){}
+    await wmAfterWrite(); if($('wmOoCard')) wmRepaintOo();
+  }catch(e){ if(b){ b.disabled=false; b.innerHTML='<i class="fa-solid fa-trash-can"></i> Yes, delete'; } wmErr('Could not delete it',e); }
 };
 // An obstacle or opportunity: its wording.
 window.wmNoteEdit=function(id){
@@ -4383,6 +4401,7 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-sp-c .r .wm-rt-who{flex:1}.wm-sp-c .q{color:#5C6275;font-size:12px;margin-top:6px}'
   +'.wm-sp-c .dp{margin-top:8px;background:#FFF7E6;border:1px solid #F5D9A8;border-radius:6px;padding:6px 8px;font-size:12px}.wm-sp-c .dp b{display:block;color:#B45309;margin-bottom:2px}.wm-sp-c .dp .lb{font-size:10.5px;color:#7A8095;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}.wm-sp-c .dp .why{color:#7A6A4F;font-style:italic;margin-top:2px}'
   +'.wm-sp-c .b{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}'
+  +'#wmEdFoot{flex-wrap:wrap;align-items:center}#wmEdFoot .wm-ed-del{margin-right:auto;color:#B91C1C;border-color:#F3C4C4;background:#fff}#wmEdFoot .wm-ed-del:hover{background:#FEF2F2}#wmEdFoot .wm-ed-ask{flex:1 1 100%;color:#991B1B;font-size:13px;line-height:1.45;margin-bottom:6px}'
   +'.wm-sp-c .wm-pk{margin-top:6px}.wm-sp-c .nt{color:#B45309;font-size:12px;margin-top:6px}'
   +'.wm-sp-c.kpi{border-left-color:#0E7490}.wm-sp-c.kpi .hd{color:#0E7490}.wm-sp-c.obstacle:not(.dup){border-left-color:#DC2626}.wm-sp-c.obstacle:not(.dup) .hd{color:#B91C1C}.wm-sp-c.opportunity:not(.dup){border-left-color:#16A34A}.wm-sp-c.opportunity:not(.dup) .hd{color:#15803D}'
   +'.wm-sp-c .r input[type=text],.wm-sp-c .r select{flex:1;min-width:0;border:1px solid #E3E5EC;border-radius:6px;padding:6px 8px;font:inherit;background:#fff}.wm-sp-c .r input[type=text]{font-weight:600}.wm-sp-c .r input.v{flex:0 0 110px}'
