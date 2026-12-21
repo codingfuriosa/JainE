@@ -3347,17 +3347,19 @@ window.wmApprove=async function(id,yes){
 window.wmOpenAll=function(f){ if(WM.view!=='all'&&WM.view!=='board') WM.from=WM.view; WM.view='all'; WM.allF=f; wmRender(); window.scrollTo({top:0,behavior:'smooth'}); };
 // Tasks: every task given in a meeting, across all meetings - Pending, To approve, Overdue - by meeting or
 // by person, filtered by meeting kind and person.
+// 21 Dec: a fourth tab, Completed - every finished task, combined for each type of meeting (all its dates), newest first.
+const wmAllIs=(it,k)=>k==='pending'?wmOpen(it):k==='awaiting'?it.st==='awaiting':k==='done'?it.st==='done':wmOverdue(it);
 function wmPaintAll(){
   clearInterval(WM.timer);
   const main=$('wmMain'); if(!main) return;
-  const live=WM.items.filter(it=>!it.draft), n=k=>live.filter(it=>k==='pending'?wmOpen(it):k==='awaiting'?it.st==='awaiting':wmOverdue(it)).length;
+  const live=WM.items.filter(it=>!it.draft), n=k=>live.filter(it=>wmAllIs(it,k)).length;
   const kinds=[...new Set((WM.meetings||[]).map(m=>m.kind).filter(Boolean))];
-  const keys=[...new Set(live.filter(wmOpen).flatMap(wmWhoKeys))].sort((x,y)=>wmKeyName(x)<wmKeyName(y)?-1:1);
-  const L={pending:'Pending',awaiting:'To approve',overdue:'Overdue'};
-  const sub={pending:'Everything not finished yet, oldest first.',awaiting:'Marked done by the person - only whoever gave the task can approve it.',overdue:'Open tasks past their due date.'};
+  const keys=[...new Set(live.filter(it=>WM.allF==='done'?it.st==='done':wmOpen(it)).flatMap(wmWhoKeys))].sort((x,y)=>wmKeyName(x)<wmKeyName(y)?-1:1);
+  const L={pending:'Pending',awaiting:'To approve',overdue:'Overdue',done:'Completed'};
+  const sub={pending:'Everything not finished yet, oldest first.',awaiting:'Marked done by the person - only whoever gave the task can approve it.',overdue:'Open tasks past their due date.',done:'Finished tasks, combined for each type of meeting across all its dates - the latest finished first.'};
   main.className='mt-col';
   main.innerHTML=`<div class="mt-ph"><div><h1>Tasks</h1><p>Every task given in a meeting. Tick one to finish it; click its meeting to open it.</p></div>
-    <div class="mt-tabs" role="tablist">${['pending','awaiting','overdue'].map(k=>`<button class="mt-tab ${WM.allF===k?'on':''}" role="tab" aria-selected="${WM.allF===k}" onclick="WM.allF='${k}';wmRender()">${L[k]}<span class="mt-tn">${n(k)}</span></button>`).join('')}</div></div>
+    <div class="mt-tabs" role="tablist">${['pending','awaiting','overdue','done'].map(k=>`<button class="mt-tab ${WM.allF===k?'on':''}" role="tab" aria-selected="${WM.allF===k}" onclick="WM.allF='${k}';wmRender()">${L[k]}<span class="mt-tn">${n(k)}</span></button>`).join('')}</div></div>
     <div class="mt-card"><div class="mt-htool"><div><b>${L[WM.allF]} · ${n(WM.allF)}</b><div class="mt-sub">${sub[WM.allF]}</div></div><div class="mt-hf">
       <select onchange="WM.allG=this.value;wmPaintAllList()" aria-label="Group"><option value="meeting" ${WM.allG==='meeting'?'selected':''}>By meeting</option><option value="person" ${WM.allG==='person'?'selected':''}>By person</option></select>
       <select onchange="WM.allMtg=this.value;wmPaintAllList()" aria-label="Meeting"><option value="">All meetings</option>${kinds.map(k=>`<option ${WM.allMtg===k?'selected':''}>${esc(k)}</option>`).join('')}</select>
@@ -3367,16 +3369,17 @@ function wmPaintAll(){
 }
 function wmPaintAllList(){
   const host=$('wmAllList'); if(!host) return;
-  const list=WM.items.filter(it=>!it.draft&&(WM.allF==='pending'?wmOpen(it):WM.allF==='awaiting'?it.st==='awaiting':wmOverdue(it))&&(!WM.allMtg||it.kind===WM.allMtg)&&(!WM.allWho||wmWhoKeys(it).includes(WM.allWho)))
-    .sort((a,b)=>((b.st==='awaiting')-(a.st==='awaiting'))||(String(a.due||'9')<String(b.due||'9')?-1:1));
+  const list=WM.items.filter(it=>!it.draft&&wmAllIs(it,WM.allF)&&(!WM.allMtg||it.kind===WM.allMtg)&&(!WM.allWho||wmWhoKeys(it).includes(WM.allWho)))
+    .sort(WM.allF==='done'?(a,b)=>String(b.doneOn||b.date).localeCompare(String(a.doneOn||a.date)):(a,b)=>((b.st==='awaiting')-(a.st==='awaiting'))||(String(a.due||'9')<String(b.due||'9')?-1:1));
+  const done=WM.allF==='done', cnt=g=>done?g.length+' completed':g.length+' · '+g.filter(wmOverdue).length+' overdue';
   if(!list.length){ host.innerHTML='<div class="empty3"><div style="font-size:28px">🎉</div><div style="margin-top:6px">Nothing here for this filter.</div></div>'; return; }
   const latest=kind=>{ const s=wmSeries(kind).filter(m=>m.meeting_date<=wmToday()); return (s[0]||wmSeries(kind)[0]||{}).id; };
   if(WM.allG==='meeting'){
     host.innerHTML=[...new Set(list.map(it=>it.kind))].map(kind=>{ const g=list.filter(it=>it.kind===kind);
-      return `<div class="grp" style="cursor:pointer" onclick="wmOpenMeeting(${latest(kind)})">${esc(kind)}<small>${g.length} · ${g.filter(wmOverdue).length} overdue</small></div>${g.map(it=>wmRow(it,null,true)).join('')}`; }).join('');
+      return `<div class="grp" style="cursor:pointer" onclick="wmOpenMeeting(${latest(kind)})">${esc(kind)}<small>${cnt(g)}${done?' · '+new Set(g.map(it=>it.meeting)).size+' meeting'+(new Set(g.map(it=>it.meeting)).size===1?'':'s'):''}</small></div>${g.map(it=>wmRow(it,null,true)).join('')}`; }).join('');
   } else {
     const keys=[...new Set(list.flatMap(wmWhoKeys))].map(k=>({k,g:list.filter(it=>wmWhoKeys(it).includes(k))})).sort((x,y)=>y.g.length-x.g.length);
-    host.innerHTML=keys.map(({k,g})=>`<div class="grp">${wmAvatar(wmKeyName(k),22)} ${esc(wmKeyName(k))}<small>${esc(wmKeyDept(k))}${wmKeyDept(k)?' · ':''}${g.length} pending · ${g.filter(wmOverdue).length} overdue</small></div>${g.map(it=>wmRow(it,k,false,true)).join('')}`).join('');
+    host.innerHTML=keys.map(({k,g})=>`<div class="grp">${wmAvatar(wmKeyName(k),22)} ${esc(wmKeyName(k))}<small>${esc(wmKeyDept(k))}${wmKeyDept(k)?' · ':''}${done?g.length+' completed':g.length+' pending · '+g.filter(wmOverdue).length+' overdue'}</small></div>${g.map(it=>wmRow(it,k,false,true)).join('')}`).join('');
   }
 }
 
