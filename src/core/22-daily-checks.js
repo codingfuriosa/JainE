@@ -1153,14 +1153,15 @@ VIEWS.crm=function(v,seg){
   // 23 Nov 2026: a third tab, Performance Report - see 23c-crm-performance.js
   // limited accounts (30 Nov 2026): crm_perf = Performance Report, crm_ql = Qualified Leads; holding both shows those two tabs
   // 4 Dec 2026: Site Visit Leads (23d-crm-sitevisit.js) beside Qualified Leads; 'crm_ql' now opens both of them
-  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), lim=pOnly||qOnly;
+  // 17 Dec 2026: crm_view = Performance Report + Monthly Report to look at (view only, see crmViewOnly()); beside crm_ql the two Leads tabs too
+  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), vOnly=crmViewOnly(), lim=pOnly||qOnly||vOnly;
   const want=seg&&seg[0];
   const tabs=[];   // [route, label, icon]
   if(!lim) tabs.push(['','Daily Updates','fa-regular fa-chart-bar']);
   if(!lim||qOnly) tabs.push(['qualified','Qualified Leads','fa-solid fa-user-check'],['sitevisit','Site Visit Leads','fa-solid fa-house-flag']);
-  if(!lim||pOnly) tabs.push(['performance','Performance Report','fa-solid fa-ranking-star']);
-  // 4 Dec 2026: Monthly Report - Booked Leads by month, CRM / FarVision sub-tabs (23e-crm-monthly.js); full CRM access only
-  if(!lim) tabs.push(['monthly','Monthly Report','fa-solid fa-calendar-check']);
+  if(!lim||pOnly||vOnly) tabs.push(['performance','Performance Report','fa-solid fa-ranking-star']);
+  // 4 Dec 2026: Monthly Report - Booked Leads by month, CRM / FarVision sub-tabs (23e-crm-monthly.js); full CRM access, or crm_view
+  if(!lim||vOnly) tabs.push(['monthly','Monthly Report','fa-solid fa-calendar-check']);
   const cur=(tabs.filter(function(t){ return t[0]===(want||''); })[0]||tabs[0])[0];
   const po=tabs.length<2;   // a single tab: no tab strip
   v.innerHTML=mHead('fa-handshake','#7c3aed','CRM & Sales')

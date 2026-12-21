@@ -128,6 +128,7 @@ function expandModules(ss){
   if(ss.has('competitors_jg')) ss.add('competitors');   // Competitor Data, Jain Group tabs only (18 Nov 2026) - see cdJgOnly()
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
   if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
+  if(ss.has('crm_view')) ss.add('crm');   // CRM & Sales, Performance Report + Monthly Report, view only (17 Dec 2026) - see crmViewOnly()
   if(ss.has('ps_tat')) ss.add('postsales');   // Post Sales, Agreement TAT Report only (10 Dec 2026) - see psTatOnly()
   if(ss.has('cp_whatsapp')) ss.add('cp_monitor');   // CP Monitoring > WhatsApp Monitoring (4 Dec 2026) - alone it opens only that part, see wamOnly() in 65-wa-monitor.js
   ALWAYS_ON.forEach(function(id){ ss.add(id); });
@@ -161,6 +162,14 @@ function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state
    staff-only in the database, so a ps_tat-only account reads the report through postsales.agreement_tat_rows() instead. */
 function psTatOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('ps_tat')!==-1&&m.indexOf('postsales')===-1; }
 function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
+/* 'crm_view' (17 Dec 2026, Ayush: "give view only access to both of them for monthly report and performance report" - Shuchandra Das and
+   Tanushree Chatterjee) = CRM & Sales with its Performance Report and Monthly Report tabs, to LOOK at. On its own it opens just those two; held
+   beside 'crm_ql' as well, Qualified Leads and Site Visit Leads come with them. Someone who also holds 'crm' sees every tab.
+   View only: both reports are read from the database by any signed-in person, and the one thing a Performance Report page can write - the
+   Spent amounts - needs 'crm' or 'crm_perf' there (acc.crm_perf_spend_write), which 'crm_view' is not. So no database change was needed. */
+function crmViewOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_view')!==-1&&m.indexOf('crm')===-1; }
+/* May this person type the Performance Report's Spent amounts? The database says the same (acc.crm_perf_spend_write); this only keeps the buttons away. */
+function crmCanType(){ if(state.super) return true; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&(m.indexOf('crm')!==-1||m.indexOf('crm_perf')!==-1); }
 function cdJgOnly(){ if(state.super)return CD_ADMIN_NO_COMPETITORS; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('competitors_jg')!==-1&&m.indexOf('competitors')===-1; }
 /* 'custportal_photos' = Customer Portal Admin limited to its Photos & Videos tab. The database
    enforces the same boundary (app.is_custportal_media_editor): such an account can write the four

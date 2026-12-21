@@ -33,6 +33,7 @@ function cpRangeLabel(){ return CP.range?cpD(CP.range.from)+' – '+cpD(CP.range
 function cpAutoCh(ch){ return ch==='Facebook'||ch==='Google'; }
 async function cpLoad(){
   const wrap=$('cpWrap'); if(!wrap) return; loader(wrap);
+  if(!crmCanType()) CP.edit=false;   // view only (crm_view): no Add switch, no Add buttons, no amount boxes - and nothing remembered for next time
   const all=[]; let err=null;
   for(let f=0;;f+=1000){
     const q=await sb.schema('acc').from('crm_perf_report').select('month,bu_id,business_unit,grp,channel,sub,leads,auto_spend,ql,sv,bk,refreshed_at').order('month',{ascending:false}).range(f,f+999);
@@ -134,7 +135,7 @@ function cpBarHtml(months,projects){
   return '<div class="cp-bar"><div class="cq-tabs cp-mon">'+months.slice(0,12).map(m=>'<button type="button" class="'+(m===CP.month?'on':'')+'" onclick="cpMonth(\''+m+'\')">'+cpMonLabel(m)+'</button>').join('')
       +'<button type="button" class="'+(isRange?'on':'')+'" onclick="cpMonth(\'custom\')"><i class="fa-regular fa-calendar"></i> Custom</button></div>'
     // 25 Nov 2026 (Ayush): months and the project picker on ONE row, the months scroll sideways; the custom dates go under them
-    +'<label class="cp-sw" title="Off: no Add buttons - a clean report to show"><input type="checkbox"'+(CP.edit?' checked':'')+' onchange="cpEdit(this.checked)"><span class="tr"><span class="kn"></span></span>Add</label>'
+    +(crmCanType()?'<label class="cp-sw" title="Off: no Add buttons - a clean report to show"><input type="checkbox"'+(CP.edit?' checked':'')+' onchange="cpEdit(this.checked)"><span class="tr"><span class="kn"></span></span>Add</label>':'')
     +'<select class="sel" style="height:36px" onchange="cpBu(this.value)">'+projOpts.map(p=>'<option value="'+p[0]+'"'+(String(CP.bu)===String(p[0])?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select></div>'+(isRange?'<div class="cp-rng"><label>From <input type="date" id="cpFrom" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.from:'')+'"></label><label>To <input type="date" id="cpTo" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.to:'')+'"></label><button class="btn btn-primary" style="height:34px" onclick="cpRangeApply()">Apply</button></div>':'');
 }
 window.cpMonth=function(m){ CP.month=m; cpPaint(); };
@@ -185,6 +186,7 @@ function cpSubSpent(grp,src,sp,isRange,boxOk){
   return sp>0?cpInr(sp):CP_NA;
 }
 window.cpSpendSet=async function(el){
+  if(!crmCanType()) return;
   const key=el.getAttribute('data-k'), bu=Number(CP.bu), raw=String(el.value||'').trim();
   if(!bu||CP.month==='custom') return;
   if(raw===''){
@@ -202,6 +204,7 @@ window.cpSpendSet=async function(el){
 window.cpBu=function(b){ CP.bu=b; cpPaint(); };
 window.cpToggle=function(k){ CP.open[k]=!CP.open[k]; cpPaint(); };
 window.cpSpendAsk=function(grp,ch,sub){
+  if(!crmCanType()) return;
   const key=(grp==='digital'?'D:':'N:')+ch+(sub?':'+sub:'');
   const list=CP.projList||[];
   const bu=CP.bu!=='all'?String(CP.bu):((list[0]||[])[0]||'');
