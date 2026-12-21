@@ -1230,6 +1230,7 @@ function expandModules(ss){
   if(ss.has('competitors_jg')) ss.add('competitors');   // Competitor Data, Jain Group tabs only (18 Nov 2026) - see cdJgOnly()
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
   if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
+  if(ss.has('crm_view')) ss.add('crm');   // CRM & Sales, Performance Report + Monthly Report, view only (17 Dec 2026) - see crmViewOnly()
   if(ss.has('ps_tat')) ss.add('postsales');   // Post Sales, Agreement TAT Report only (10 Dec 2026) - see psTatOnly()
   if(ss.has('cp_whatsapp')) ss.add('cp_monitor');   // CP Monitoring > WhatsApp Monitoring (4 Dec 2026) - alone it opens only that part, see wamOnly() in 65-wa-monitor.js
   ALWAYS_ON.forEach(function(id){ ss.add(id); });
@@ -1263,6 +1264,14 @@ function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state
    staff-only in the database, so a ps_tat-only account reads the report through postsales.agreement_tat_rows() instead. */
 function psTatOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('ps_tat')!==-1&&m.indexOf('postsales')===-1; }
 function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
+/* 'crm_view' (17 Dec 2026, Ayush: "give view only access to both of them for monthly report and performance report" - Shuchandra Das and
+   Tanushree Chatterjee) = CRM & Sales with its Performance Report and Monthly Report tabs, to LOOK at. On its own it opens just those two; held
+   beside 'crm_ql' as well, Qualified Leads and Site Visit Leads come with them. Someone who also holds 'crm' sees every tab.
+   View only: both reports are read from the database by any signed-in person, and the one thing a Performance Report page can write - the
+   Spent amounts - needs 'crm' or 'crm_perf' there (acc.crm_perf_spend_write), which 'crm_view' is not. So no database change was needed. */
+function crmViewOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_view')!==-1&&m.indexOf('crm')===-1; }
+/* May this person type the Performance Report's Spent amounts? The database says the same (acc.crm_perf_spend_write); this only keeps the buttons away. */
+function crmCanType(){ if(state.super) return true; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&(m.indexOf('crm')!==-1||m.indexOf('crm_perf')!==-1); }
 function cdJgOnly(){ if(state.super)return CD_ADMIN_NO_COMPETITORS; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('competitors_jg')!==-1&&m.indexOf('competitors')===-1; }
 /* 'custportal_photos' = Customer Portal Admin limited to its Photos & Videos tab. The database
    enforces the same boundary (app.is_custportal_media_editor): such an account can write the four
@@ -10606,7 +10615,8 @@ async function secUserDetail(v,email){
               '<label class="chk-tile" title="May publish or reject construction photos and videos before customers see them (Photos &amp; Videos &gt; Review)"><input type="checkbox" class="secMod" value="custportal_photo_approver" '+(mods.includes('custportal_photo_approver')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-stamp tile-ic"></i>Customer Portal: approve photos</label>',
               '<label class="chk-tile" title="May approve like an approver, but is only told when photos have waited more than 2 days"><input type="checkbox" class="secMod" value="custportal_photo_backup" '+(mods.includes('custportal_photo_backup')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-shield tile-ic"></i>Customer Portal: backup photo approver</label>']:[])
             .concat(m.id==='crm'?['<label class="chk-tile" title="Opens CRM &amp; Sales with only the Performance Report tab, and may type its Spent amounts"><input type="checkbox" class="secMod" value="crm_perf" '+(mods.includes('crm_perf')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-chart-column tile-ic"></i>CRM &amp; Sales: Performance Report only</label>',
-              '<label class="chk-tile" title="Opens CRM &amp; Sales with only the Qualified Leads and Site Visit Leads tabs"><input type="checkbox" class="secMod" value="crm_ql" '+(mods.includes('crm_ql')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-check tile-ic"></i>CRM &amp; Sales: Qualified + Site Visit Leads only</label>']:[])
+              '<label class="chk-tile" title="Opens CRM &amp; Sales with only the Qualified Leads and Site Visit Leads tabs"><input type="checkbox" class="secMod" value="crm_ql" '+(mods.includes('crm_ql')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-user-check tile-ic"></i>CRM &amp; Sales: Qualified + Site Visit Leads only</label>',
+              '<label class="chk-tile" title="Opens CRM &amp; Sales with the Performance Report and Monthly Report, to look at only - no Spent amounts can be typed. Beside the Qualified + Site Visit Leads box, those two tabs come as well"><input type="checkbox" class="secMod" value="crm_view" '+(mods.includes('crm_view')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-eye tile-ic"></i>CRM &amp; Sales: Performance + Monthly Report, view only</label>']:[])
               .concat(m.id==='wa_templates'?['<label class="chk-tile" title="Opens WhatsApp Templates with only the Templates tab"><input type="checkbox" class="secMod" value="wa_tpl" '+(mods.includes('wa_tpl')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-brands fa-whatsapp tile-ic"></i>WhatsApp Templates: Templates tab only</label>',
               '<label class="chk-tile" title="May change the text, picture and buttons of the project templates at Meta (WhatsApp Templates &gt; Master Edit). Needs WhatsApp Templates as well"><input type="checkbox" class="secMod" value="wat_edit" '+(mods.includes('wat_edit')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-solid fa-pen-to-square tile-ic"></i>WhatsApp Templates: Master Edit</label>']:[])
             .concat(m.id==='cp_monitor'?['<label class="chk-tile" title="Opens CP Monitoring &gt; WhatsApp Monitoring. Alone, it opens only that part; with CP Monitoring as well, all three parts"><input type="checkbox" class="secMod" value="cp_whatsapp" '+(mods.includes('cp_whatsapp')?'checked':'')+' '+(u.super_admin?'disabled':'')+'><i class="fa-brands fa-whatsapp tile-ic"></i>CP Monitoring: WhatsApp Monitoring</label>']:[])
@@ -19303,14 +19313,15 @@ VIEWS.crm=function(v,seg){
   // 23 Nov 2026: a third tab, Performance Report - see 23c-crm-performance.js
   // limited accounts (30 Nov 2026): crm_perf = Performance Report, crm_ql = Qualified Leads; holding both shows those two tabs
   // 4 Dec 2026: Site Visit Leads (23d-crm-sitevisit.js) beside Qualified Leads; 'crm_ql' now opens both of them
-  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), lim=pOnly||qOnly;
+  // 17 Dec 2026: crm_view = Performance Report + Monthly Report to look at (view only, see crmViewOnly()); beside crm_ql the two Leads tabs too
+  const pOnly=crmPerfOnly(), qOnly=crmQlOnly(), vOnly=crmViewOnly(), lim=pOnly||qOnly||vOnly;
   const want=seg&&seg[0];
   const tabs=[];   // [route, label, icon]
   if(!lim) tabs.push(['','Daily Updates','fa-regular fa-chart-bar']);
   if(!lim||qOnly) tabs.push(['qualified','Qualified Leads','fa-solid fa-user-check'],['sitevisit','Site Visit Leads','fa-solid fa-house-flag']);
-  if(!lim||pOnly) tabs.push(['performance','Performance Report','fa-solid fa-ranking-star']);
-  // 4 Dec 2026: Monthly Report - Booked Leads by month, CRM / FarVision sub-tabs (23e-crm-monthly.js); full CRM access only
-  if(!lim) tabs.push(['monthly','Monthly Report','fa-solid fa-calendar-check']);
+  if(!lim||pOnly||vOnly) tabs.push(['performance','Performance Report','fa-solid fa-ranking-star']);
+  // 4 Dec 2026: Monthly Report - Booked Leads by month, CRM / FarVision sub-tabs (23e-crm-monthly.js); full CRM access, or crm_view
+  if(!lim||vOnly) tabs.push(['monthly','Monthly Report','fa-solid fa-calendar-check']);
   const cur=(tabs.filter(function(t){ return t[0]===(want||''); })[0]||tabs[0])[0];
   const po=tabs.length<2;   // a single tab: no tab strip
   v.innerHTML=mHead('fa-handshake','#7c3aed','CRM & Sales')
@@ -19482,6 +19493,7 @@ function cpRangeLabel(){ return CP.range?cpD(CP.range.from)+' – '+cpD(CP.range
 function cpAutoCh(ch){ return ch==='Facebook'||ch==='Google'; }
 async function cpLoad(){
   const wrap=$('cpWrap'); if(!wrap) return; loader(wrap);
+  if(!crmCanType()) CP.edit=false;   // view only (crm_view): no Add switch, no Add buttons, no amount boxes - and nothing remembered for next time
   const all=[]; let err=null;
   for(let f=0;;f+=1000){
     const q=await sb.schema('acc').from('crm_perf_report').select('month,bu_id,business_unit,grp,channel,sub,leads,auto_spend,ql,sv,bk,refreshed_at').order('month',{ascending:false}).range(f,f+999);
@@ -19583,7 +19595,7 @@ function cpBarHtml(months,projects){
   return '<div class="cp-bar"><div class="cq-tabs cp-mon">'+months.slice(0,12).map(m=>'<button type="button" class="'+(m===CP.month?'on':'')+'" onclick="cpMonth(\''+m+'\')">'+cpMonLabel(m)+'</button>').join('')
       +'<button type="button" class="'+(isRange?'on':'')+'" onclick="cpMonth(\'custom\')"><i class="fa-regular fa-calendar"></i> Custom</button></div>'
     // 25 Nov 2026 (Ayush): months and the project picker on ONE row, the months scroll sideways; the custom dates go under them
-    +'<label class="cp-sw" title="Off: no Add buttons - a clean report to show"><input type="checkbox"'+(CP.edit?' checked':'')+' onchange="cpEdit(this.checked)"><span class="tr"><span class="kn"></span></span>Add</label>'
+    +(crmCanType()?'<label class="cp-sw" title="Off: no Add buttons - a clean report to show"><input type="checkbox"'+(CP.edit?' checked':'')+' onchange="cpEdit(this.checked)"><span class="tr"><span class="kn"></span></span>Add</label>':'')
     +'<select class="sel" style="height:36px" onchange="cpBu(this.value)">'+projOpts.map(p=>'<option value="'+p[0]+'"'+(String(CP.bu)===String(p[0])?' selected':'')+'>'+esc(p[1])+'</option>').join('')+'</select></div>'+(isRange?'<div class="cp-rng"><label>From <input type="date" id="cpFrom" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.from:'')+'"></label><label>To <input type="date" id="cpTo" min="2026-01-01" max="'+today+'" value="'+esc(CP.range?CP.range.to:'')+'"></label><button class="btn btn-primary" style="height:34px" onclick="cpRangeApply()">Apply</button></div>':'');
 }
 window.cpMonth=function(m){ CP.month=m; cpPaint(); };
@@ -19634,6 +19646,7 @@ function cpSubSpent(grp,src,sp,isRange,boxOk){
   return sp>0?cpInr(sp):CP_NA;
 }
 window.cpSpendSet=async function(el){
+  if(!crmCanType()) return;
   const key=el.getAttribute('data-k'), bu=Number(CP.bu), raw=String(el.value||'').trim();
   if(!bu||CP.month==='custom') return;
   if(raw===''){
@@ -19651,6 +19664,7 @@ window.cpSpendSet=async function(el){
 window.cpBu=function(b){ CP.bu=b; cpPaint(); };
 window.cpToggle=function(k){ CP.open[k]=!CP.open[k]; cpPaint(); };
 window.cpSpendAsk=function(grp,ch,sub){
+  if(!crmCanType()) return;
   const key=(grp==='digital'?'D:':'N:')+ch+(sub?':'+sub:'');
   const list=CP.projList||[];
   const bu=CP.bu!=='all'?String(CP.bu):((list[0]||[])[0]||'');
