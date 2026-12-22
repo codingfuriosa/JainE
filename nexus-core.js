@@ -10823,8 +10823,10 @@ async function wmLoad(){
   // Repeating meetings: make sure this week's and next week's dates exist before reading.
   if(!WM.ro){ try{ await sb.rpc('ops_meeting_series_fill'); }catch(e){} }
   try{
-    const r=await Promise.all([sb.rpc('ops_weekly_meetings'), sb.rpc('ops_weekly_items'), sb.schema('acc').rpc('people'), sb.rpc('ops_weekly_notes')]);
+    const r=await Promise.all([sb.rpc('ops_weekly_meetings'), sb.rpc('ops_weekly_items'), sb.schema('acc').rpc('people'), sb.rpc('ops_weekly_notes'), sb.rpc('ops_work_done_list')]);
     WM.notes=(r[3]&&!r[3].error&&r[3].data)||[];
+    // Work Done tab (21 Dec): which finished tasks were moved into which meeting. Optional - the page works without it.
+    WM.wd=new Map(((r[4]&&!r[4].error&&r[4].data)||[]).map(x=>[Number(x.ptask_id),{meeting:Number(x.meeting_id),by:x.moved_by,at:x.moved_at}]));
     if(r[0].error) throw r[0].error;
     if(r[1].error) throw r[1].error;
     WM.meetings=(r[0].data||[]).slice().sort((a,b)=>a.meeting_date<b.meeting_date?1:a.meeting_date>b.meeting_date?-1:b.id-a.id);
@@ -12895,6 +12897,7 @@ function wmPaintBoard(){
     <div class="wm-wpane wm-bd-col" data-p="kpi" id="wmKpiCard"></div>
     <div class="wm-wpane" data-p="td"><div class="wm-bd-in wm-td-drafts"><div id="wmDrafts"></div></div><div class="wm-bd-col" id="wmTdCard"></div></div>
     <div class="wm-wpane wm-bd-col" data-p="oo" id="wmOoCard"></div>
+    <div class="wm-wpane wm-bd-col" data-p="wd" id="wmWdCard"></div>
   </div>`;
   if(!WM.wtab){ const s0=m.agenda?wmAgState(m):null; WM.wtab=s0&&s0.run&&!s0.done&&!s0.finished&&s0.items[s0.i]?wmTabOf(s0.items[s0.i].k):'td'; }
   wmRepaintKpi(); wmRepaintTd(); wmRepaintOo(); wmParse(); wmPaintDrafts(); wmPaintTabs(); wmPaintWTabs();
@@ -13419,15 +13422,84 @@ window.wmAgEditSave=async function(){
 function wmTabOf(k){ return k==='kpi'?'kpi':k==='oo'?'oo':'td'; }
 function wmPaintWTabs(){
   const h=$('wmWTabs'), m=wmMeeting(WM.cur); if(!h||!m) return;
-  if(!['td','kpi','oo'].includes(WM.wtab)) WM.wtab='td';
+  if(!['td','kpi','oo','wd'].includes(WM.wtab)) WM.wtab='td';
   const td=WM_TD_SECS.flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved&&!n.ptask_id).length+WM_TD_SECS.flatMap(s=>wmTdTasks(m,s)).filter(wmOpen).length, oo=['opportunity','obstacle'].flatMap(s=>wmNotesFor(m,s)).filter(n=>!n.solved).length;
   const tb=(k,ic,l,n,sh)=>`<button class="wm-wtab ${WM.wtab===k?'on':''}" role="tab" aria-selected="${WM.wtab===k}" title="${l}" onclick="wmWTab('${k}')"><i class="fa-solid ${ic}"></i><span class="lg">${l}</span><span class="sh">${sh||l}</span>${n?`<em>${n}</em>`:''}</button>`;
-  h.innerHTML=tb('td','fa-bullseye','To-dos',td)+tb('kpi','fa-chart-line','KPIs',0)+tb('oo','fa-scale-balanced','Opportunities & Obstacles',oo,'O&amp;O')+'<span class="wm-bd-stats" id="wmBdStats"></span>';
-  wmPaintBoardStats();
+  h.innerHTML=tb('td','fa-bullseye','To-dos',td)+tb('kpi','fa-chart-line','KPIs',0)+tb('oo','fa-scale-balanced','Opportunities & Obstacles',oo,'O&amp;O')+tb('wd','fa-circle-check','Work Done',wmWdMine(m).length)+'<span class="wm-bd-stats" id="wmBdStats"></span>';
+  wmPaintBoardStats(); wmRepaintWd();
   document.querySelectorAll('#wmWs .wm-wpane').forEach(p=>p.classList.toggle('on',p.dataset.p===WM.wtab));
 }
 window.wmWTab=function(k){ WM.wtab=k; wmPaintWTabs(); };
 function wmWTabFor(k){ if(!$('wmWs')) return; WM.wtab=wmTabOf(k); wmPaintWTabs(); }
+
+/* ---------- Work Done tab (21 Dec) ----------
+   A finished task - given in a meeting, marked done and approved - can be MOVED into the Work Done tab of a
+   meeting of the same type, so the team goes through what got finished. Nothing goes there by itself: the
+   person who started the meeting (or its editor) moves what should show. ops.work_done holds the moves;
+   ops_work_done_set checks the rules (finished task, same type of meeting, may change this meeting). */
+const wmWdOf=it=>WM.wd&&it.ptask!=null?WM.wd.get(Number(it.ptask)):null;
+// The tasks sitting in this meeting's Work Done tab, one line per task, the latest finished first.
+function wmWdMine(m){
+  const seen=new Set();
+  return (WM.items||[]).filter(it=>{ const w=wmWdOf(it); if(!w||w.meeting!==m.id||it.draft||seen.has(Number(it.ptask))) return false; seen.add(Number(it.ptask)); return true; })
+    .sort((a,b)=>String(b.doneOn||b.date).localeCompare(String(a.doneOn||a.date)));
+}
+// Finished tasks of this meeting's type that nobody has moved anywhere yet.
+function wmWdCandidates(m){
+  const seen=new Set();
+  return (WM.items||[]).filter(it=>{ if(!it.ptask||it.draft||it.st!=='done'||it.kind!==m.kind||wmWdOf(it)||seen.has(Number(it.ptask))) return false; seen.add(Number(it.ptask)); return true; })
+    .sort((a,b)=>String(b.doneOn||b.date).localeCompare(String(a.doneOn||a.date)));
+}
+function wmWdWho(it){ return it.mem&&it.mem.length?it.mem.map(wmFirst).join(', '):(it.owner||'No owner'); }
+function wmRepaintWd(){
+  const host=$('wmWdCard'), m=wmMeeting(WM.cur); if(!host||!m) return;
+  const can=wmCanEdit(m.id), list=wmWdMine(m), more=wmWdCandidates(m).length;
+  const rows=list.map(it=>{ const w=wmWdOf(it), done=it.doneOn?String(it.doneOn).slice(0,10):'';
+    return `<div class="wm-wd-r"><i class="fa-solid fa-circle-check wm-wd-ic"></i><div class="wm-wd-t"><b>${esc(it.t)}</b><span>${esc(wmWdWho(it))}${done?' · finished '+esc(wmFmtS(done)):''}${it.date?' · given in the '+esc(wmFmtS(it.date))+' meeting':''}${w&&w.by?' · moved by '+esc(wmFirst(w.by)):''}</span></div>${can?`<button type="button" class="wm-quiet" title="Take it out of Work Done - the task stays finished" onclick="wmWdRemove(${Number(it.ptask)})">Remove</button>`:''}</div>`; }).join('');
+  host.innerHTML=`<div class="wm-bd-in"><div class="wm-wd-h"><div><b>Work Done</b><div class="wm-wd-s">Finished work moved here to go through in this ${esc(m.kind)} meeting.</div></div>${can?`<button type="button" class="wm-btn wm-sm" onclick="wmWdOpen()"${more?'':' disabled title="No finished '+esc(m.kind)+' tasks left to move"'}><i class="fa-solid fa-plus"></i> Add finished work${more?' <small>('+more+')</small>':''}</button>`:''}</div>
+    ${rows||`<div class="wm-wd-e">Nothing moved here yet.${can?' Use <b>Add finished work</b> to move finished tasks into this tab.':''}</div>`}</div>`;
+}
+window.wmWdOpen=function(){
+  const m=wmMeeting(WM.cur); if(!m||!wmCanEdit(m.id)) return;
+  WM.wdPick=new Set(); WM.wdQ='';
+  openModal(`<div class="modal-head"><h3>Add finished work</h3><span class="x" onclick="closeModal()">&times;</span></div>
+  <div class="modal-body frm"><div class="wm-fp-help" style="margin:0 0 10px">Tick the finished ${esc(m.kind)} tasks to show in this meeting's Work Done tab. The tasks themselves stay finished.</div>
+  <input class="wm-wd-q" id="wmWdQ" autocomplete="off" placeholder="Search a task or a person" oninput="WM.wdQ=this.value;wmWdList()"><div class="wm-wd-pl" id="wmWdList"></div></div>
+  <div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="wmWdGo" onclick="wmWdMoveSel()" disabled>Move to Work Done</button></div>`);
+  wmWdList();
+};
+function wmWdList(){
+  const host=$('wmWdList'), m=wmMeeting(WM.cur); if(!host||!m) return;
+  const q=String(WM.wdQ||'').trim().toLowerCase();
+  const all=wmWdCandidates(m).filter(it=>!q||(it.t+' '+wmWdWho(it)).toLowerCase().includes(q));
+  const list=all.slice(0,150);
+  host.innerHTML=list.length?list.map(it=>{ const done=it.doneOn?String(it.doneOn).slice(0,10):'';
+    return `<label class="wm-wd-pk"><input type="checkbox" ${WM.wdPick.has(Number(it.ptask))?'checked':''} onchange="wmWdTick(${Number(it.ptask)},this.checked)"><span><b>${esc(it.t)}</b><small>${esc(wmWdWho(it))}${done?' · finished '+esc(wmFmtS(done)):''}</small></span></label>`; }).join('')+(all.length>list.length?`<div class="wm-wd-e">Showing the latest ${list.length} of ${all.length} - search to narrow it down.</div>`:'')
+    :`<div class="wm-wd-e">${q?'Nothing matches "'+esc(WM.wdQ)+'".':'No finished '+esc(m.kind)+' tasks left to move.'}</div>`;
+  wmWdGoBtn();
+}
+function wmWdGoBtn(){ const b=$('wmWdGo'); if(!b) return; const n=WM.wdPick.size; b.disabled=!n; b.textContent=n>1?'Move '+n+' to Work Done':'Move to Work Done'; }
+window.wmWdTick=function(p,on){ if(on) WM.wdPick.add(p); else WM.wdPick.delete(p); wmWdGoBtn(); };
+window.wmWdMoveSel=async function(){
+  const m=wmMeeting(WM.cur); if(!m||!WM.wdPick.size) return;
+  const ids=[...WM.wdPick], b=$('wmWdGo'); if(b) b.disabled=true;
+  let ok=0, fail=null;
+  for(const p of ids){
+    try{ const {error}=await sb.rpc('ops_work_done_set',{p_ptask:p,p_meeting:m.id,p_on:true}); if(error) throw error;
+      WM.wd.set(p,{meeting:m.id,by:state.email,at:new Date().toISOString()}); ok++; }
+    catch(e){ fail=fail||e; }
+  }
+  closeModal(); wmPaintWTabs();
+  if(ok) toast(ok+' task'+(ok===1?'':'s')+' moved to Work Done','ok');
+  if(fail) wmErr('Could not move '+(ids.length-ok)+' task'+(ids.length-ok===1?'':'s'),fail);
+};
+window.wmWdRemove=async function(p){
+  const m=wmMeeting(WM.cur); if(!m) return;
+  if(!confirm('Take this out of Work Done? The task itself stays finished.')) return;
+  try{ const {error}=await sb.rpc('ops_work_done_set',{p_ptask:p,p_meeting:m.id,p_on:false}); if(error) throw error;
+    WM.wd.delete(Number(p)); wmPaintWTabs(); toast('Taken out of Work Done','ok'); }
+  catch(e){ wmErr('Could not take it out',e); }
+};
 // The meeting's More menu: open / close; any click outside closes it.
 window.wmMoreToggle=function(e){ if(e) e.stopPropagation(); const w=$('wmMore'); if(!w) return; const p=w.querySelector('.wm-more-panel'), b=w.querySelector('button'); const open=p.style.display==='none'; p.style.display=open?'':'none'; if(b) b.setAttribute('aria-expanded',String(open)); };
 document.addEventListener('click',function(e){ const w=$('wmMore'); if(!w) return; const p=w.querySelector('.wm-more-panel'); if(p&&p.style.display!=='none'&&!e.target.closest('#wmMore')) wmMoreToggle(); });
@@ -14916,6 +14988,10 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-wtab.on:after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:#5B4BE8}'
   +'.wm-wtabs .wm-bd-stats{margin-left:auto;padding:6px 0}'
   +'.wm-wpane{display:none}.wm-wpane.on{display:block}'
+  +'.wm-wd-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0 10px}.wm-wd-h b{font-size:15px}.wm-wd-s{font-size:12.5px;color:#64748b;margin-top:2px}'
+  +'.wm-wd-r{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #eef0f6}.wm-wd-ic{color:#16a34a;font-size:15px}.wm-wd-t{flex:1;min-width:0}.wm-wd-t b{display:block;font-size:13.5px;font-weight:600;line-height:1.35}.wm-wd-t span{display:block;font-size:12px;color:#64748b;margin-top:2px}'
+  +'.wm-wd-e{padding:18px 0;font-size:13px;color:#64748b}.wm-wd-q{width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #d9dcec;border-radius:9px;font:inherit;margin-bottom:8px}'
+  +'.wm-wd-pl{max-height:50vh;overflow:auto}.wm-wd-pk{display:flex;align-items:flex-start;gap:10px;padding:9px 4px;border-top:1px solid #eef0f6;cursor:pointer}.wm-wd-pk input{margin-top:3px}.wm-wd-pk b{display:block;font-size:13px;font-weight:600;line-height:1.35}.wm-wd-pk small{display:block;font-size:12px;color:#64748b;margin-top:2px}'
   +'.wm-wtabs .wm-bd-stats{display:inline-flex;gap:6px;border:0;background:none;box-shadow:none;border-radius:0;overflow:visible;flex-wrap:wrap}.wm-wtabs .wm-bd-stats div{display:inline-flex;align-items:baseline;gap:4px;padding:2px 9px;border:0;border-radius:20px;background:#F0F1F5;text-align:left;flex:none}'
   +'.wm-wtabs .wm-bd-stats b{display:inline;font-size:12px;color:#4A4F63}.wm-wtabs .wm-bd-stats b.a{color:#C46E12}.wm-wtabs .wm-bd-stats b.r{color:#D63B41}.wm-wtabs .wm-bd-stats span{font-size:11.5px;color:#7A8095;font-weight:600}'
   +'.wm-bd-ws .wm-bd-in{padding:6px 20px 18px}'
