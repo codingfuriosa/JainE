@@ -39,6 +39,7 @@ const FQ_URL = "https://api.fasterq.in/api/integrations/calls";
 const PAGE_CAP = 500;          // their silent ceiling
 const MIN_SPLIT_MS = 30 * 60e3; // stop splitting at half an hour; below that, record it and move on
 const MIRROR_BATCH = 40;       // recordings copied per invocation - the cron comes back for the rest
+const SAVE_BATCH = 10;         // calls saved per statement - see syncDays
 const REQ_GAP_MS = 2200;       // 30/minute is the limit; ~27/minute is the pace
 
 const cors = {
@@ -219,10 +220,12 @@ async function syncDays(db: any, key: string, from: Date, to: Date) {
     const known = new Set((had || []).map((r: any) => r.call_id));
     created = ids.filter((i) => !known.has(i)).length;
 
-    // 500 at a time: a long backfill should not arrive as one enormous statement.
-    for (let i = 0; i < rows.length; i += 500) {
+    // A FEW at a time (22 Dec 2026; it was 500). A trigger on the table looks up who each number belongs to, about a
+    // quarter of a second for a known customer, and PostgREST cancels any statement at 8 seconds - so one save of
+    // 80-odd calls was cancelled whole, run after run, and nothing was stored. What is saved stays saved.
+    for (let i = 0; i < rows.length; i += SAVE_BATCH) {
       const { error } = await db.schema("postsales").from("agent_calls")
-        .upsert(rows.slice(i, i + 500), { onConflict: "call_id" });
+        .upsert(rows.slice(i, i + SAVE_BATCH), { onConflict: "call_id" });
       if (error) throw new Error(`upsert: ${error.message}`);
     }
   }
