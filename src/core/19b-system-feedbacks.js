@@ -653,11 +653,17 @@ window.sfSetView=function(v,render){
    SF_FORM = { editId, groups:[ { mod:<id>|'' , newName:<string>|null, items:[ {kind,title,desc,people} ] } ] }
    newName is null while the dropdown is shown, a string while "Add a new module" is being typed. */
 function sfBlankItem(from){ return {kind:from?from.kind:'New Feature',title:'',desc:'',people:from?from.people.slice():[fhMe()]}; }
-window.sfOpenNew=async function(item){
+/* 21 Dec: pre = {items:[{kind,title,desc,people,src}], onDone} opens the form already filled in - JainE-Meetings
+   Tasks > Completed sends finished tasks here. src (the Accountability task id) is kept in system_items.source_tasks,
+   and onDone runs instead of opening the Feedback Hub list (the form may be open on another page). */
+window.sfOpenNew=async function(item,pre){
   try{ await getPeople(); await sfLoadMods(); }catch(e){ toast('Could not load: '+(e.message||e),'err'); return; }
+  // opened from another page (JainE-Meetings): the form's look is not on the page yet. Both style sheets only touch .fh-/.sf- parts.
+  if(!document.getElementById('sfCss')){ const d=document.createElement('div'); d.innerHTML=(document.getElementById('fhCss')?'':FH_CSS)+SF_CSS; Array.from(d.children).forEach(function(n){ document.head.appendChild(n); }); }
   SF_FORM=item?{editId:item.id,groups:[{mod:item.module_id||'',newName:null,items:[{kind:item.kind,title:item.title,desc:item.description,people:(item.executed_by||[]).slice()}]}]}
+               :pre&&pre.items&&pre.items.length?{editId:null,groups:[{mod:'',newName:null,items:pre.items.map(function(x){ return {kind:x.kind||'New Feature',title:String(x.title||'').slice(0,140),desc:x.desc||'',people:(x.people||[]).slice(),src:x.src||null}; })}],onDone:pre.onDone||null}
                :{editId:null,groups:[{mod:'',newName:null,items:[sfBlankItem()]}]};
-  openModal('<div class="modal-head"><h3><i class="fa-solid fa-comment-medical"></i> '+(item?'Edit System Feedback':'New System Feedback')+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-comment-medical"></i> '+(item?'Edit System Feedback':pre&&pre.items&&pre.items.length?'Send to System Feedbacks':'New System Feedback')+'</h3><span class="x" onclick="closeModal()">&times;</span></div>'
     +'<div class="modal-body sf-form" id="sfFormBody"></div>'
     +'<div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="sfSaveBtn" onclick="sfSave()"></button></div>');
   sfFormRender();
@@ -788,10 +794,12 @@ window.sfSave=async function(){
       if(error) throw error;
       const id=SF_FORM.editId; closeModal(); toast('Saved','ok'); navTo('feedback_hub/sys/'+id); return;
     }
-    const rows=[]; SF_FORM.groups.forEach(function(g){ g.items.forEach(function(it){ rows.push({module_id:g.modId,kind:it.kind,title:it.title.trim(),description:it.desc.trim(),executed_by:it.people,created_by:fhMe()}); }); });
+    const rows=[]; SF_FORM.groups.forEach(function(g){ g.items.forEach(function(it){ const row={module_id:g.modId,kind:it.kind,title:it.title.trim(),description:it.desc.trim(),executed_by:it.people,created_by:fhMe()}; if(it.src) row.source_tasks=[it.src]; rows.push(row); }); });
     const{error}=await sb.schema('feedback').from('system_items').insert(rows);
     if(error) throw error;
+    const done=SF_FORM.onDone;
     closeModal(); toast((rows.length>1?rows.length+' System Feedbacks created':'System Feedback created')+' - Sales and Pre Sales can rate '+(rows.length>1?'them':'it')+' now','ok');
+    if(done){ SF_FORM=null; done(); return; }
     SF_VIEW='open'; sfManage();
   }catch(e){ btn.disabled=false; toast('Could not save: '+(e.message||e),'err'); }
 };

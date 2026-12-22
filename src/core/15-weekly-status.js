@@ -3420,6 +3420,31 @@ window.wmOpenAll=function(f){ if(WM.view!=='all'&&WM.view!=='board') WM.from=WM.
 // Tasks: every task given in a meeting, across all meetings - Pending, To approve, Overdue - by meeting or
 // by person, filtered by meeting kind and person.
 // 21 Dec: a fourth tab, Completed - every finished task, combined for each type of meeting (all its dates), newest first.
+/* 21 Dec: from Completed, the Systems team (who post System Feedbacks - the database allows only them) tick finished
+   tasks and send them to System Feedbacks: the New System Feedback form opens filled in - one feedback per task, its
+   name, a description to finish, Executed by = the people the task was given to - and they pick the module and New
+   Feature / Bug Fixed. A task already sent shows "In System Feedbacks" (system_items.source_tasks) and is not offered again. */
+WM.sfPick=new Set();
+const wmSfCan=()=>typeof fhIsSystems==='function'&&fhIsSystems()&&typeof sfOpenNew==='function';
+async function wmSfLoadSent(){
+  if(!wmSfCan()) return;
+  try{ const {data,error}=await sb.schema('feedback').from('system_items').select('id,source_tasks').not('source_tasks','is',null); if(error) throw error;
+    const m=new Map(); (data||[]).forEach(x=>(x.source_tasks||[]).forEach(t=>m.set(Number(t),x.id))); WM.sfSent=m; }
+  catch(e){ console.warn('[meetings] which tasks are in System Feedbacks:',e&&e.message||e); WM.sfSent=WM.sfSent||new Map(); }
+}
+function wmSfBar(){
+  const b=$('wmSfBar'); if(!b) return; const n=WM.sfPick.size;
+  b.innerHTML=`<span>${n?n+' task'+(n===1?'':'s')+' ticked':'Tick finished tasks to send them to System Feedbacks'}</span>${n?'<button type="button" class="wm-quiet" onclick="WM.sfPick.clear();wmPaintAllList()">Clear</button>':''}<button type="button" class="wm-btn wm-sm" ${n?'':'disabled'} onclick="wmSfSend()"><i class="fa-solid fa-comment-medical"></i> Send to System Feedbacks</button>`;
+}
+window.wmSfTick=function(id,on){ if(on) WM.sfPick.add(id); else WM.sfPick.delete(id); wmSfBar(); };
+window.wmSfSend=function(){
+  const its=[...WM.sfPick].map(wmFind).filter(it=>it&&it.st==='done'&&!(WM.sfSent&&WM.sfSent.has(Number(it.ptask))));
+  if(!its.length){ toast('Tick at least one finished task','err'); return; }
+  sfOpenNew(null,{items:its.map(it=>({kind:'New Feature',title:it.t,src:it.ptask?Number(it.ptask):null,
+    people:(it.mem&&it.mem.length?it.mem:[]).map(e=>String(e).toLowerCase()),
+    desc:it.t+'\n\n(From the '+it.kind+' meeting of '+wmFmtS(it.date)+(it.doneOn?', finished '+wmFmtS(String(it.doneOn).slice(0,10)):'')+'. Say what was built or fixed, and where to find it.)'})),
+    onDone:async()=>{ WM.sfPick.clear(); await wmSfLoadSent(); wmPaintAllList(); }});
+};
 const wmAllIs=(it,k)=>k==='pending'?wmOpen(it):k==='awaiting'?it.st==='awaiting':k==='done'?it.st==='done':wmOverdue(it);
 function wmPaintAll(){
   clearInterval(WM.timer);
@@ -3436,22 +3461,28 @@ function wmPaintAll(){
       <select onchange="WM.allG=this.value;wmPaintAllList()" aria-label="Group"><option value="meeting" ${WM.allG==='meeting'?'selected':''}>By meeting</option><option value="person" ${WM.allG==='person'?'selected':''}>By person</option></select>
       <select onchange="WM.allMtg=this.value;wmPaintAllList()" aria-label="Meeting"><option value="">All meetings</option>${kinds.map(k=>`<option ${WM.allMtg===k?'selected':''}>${esc(k)}</option>`).join('')}</select>
       <select onchange="WM.allWho=this.value;wmPaintAllList()" aria-label="Person"><option value="">Everyone</option>${keys.map(k=>`<option value="${esc(k)}" ${WM.allWho===k?'selected':''}>${esc(wmKeyName(k))}</option>`).join('')}</select></div></div>
-      <div class="wm-v6 mt-tasks" id="wmAllList"></div></div>`;
+      ${WM.allF==='done'&&wmSfCan()?'<div class="wm-sfbar" id="wmSfBar"></div>':''}<div class="wm-v6 mt-tasks" id="wmAllList"></div></div>`;
   wmPaintAllList();
+  if(WM.allF==='done'&&wmSfCan()) wmSfLoadSent().then(()=>{ if(WM.view==='all'&&WM.allF==='done') wmPaintAllList(); });
 }
 function wmPaintAllList(){
   const host=$('wmAllList'); if(!host) return;
   const list=WM.items.filter(it=>!it.draft&&wmAllIs(it,WM.allF)&&(!WM.allMtg||it.kind===WM.allMtg)&&(!WM.allWho||wmWhoKeys(it).includes(WM.allWho)))
     .sort(WM.allF==='done'?(a,b)=>String(b.doneOn||b.date).localeCompare(String(a.doneOn||a.date)):(a,b)=>((b.st==='awaiting')-(a.st==='awaiting'))||(String(a.due||'9')<String(b.due||'9')?-1:1));
-  const done=WM.allF==='done', cnt=g=>done?g.length+' completed':g.length+' · '+g.filter(wmOverdue).length+' overdue';
+  const done=WM.allF==='done', sf=done&&wmSfCan()&&$('wmSfBar');
+  // a Systems person: each finished task gets a tick box, or "In System Feedbacks" once it was sent
+  const row=(it,...a)=>{ const h=wmRow(it,...a); if(!sf) return h; const sent=WM.sfSent&&it.ptask&&WM.sfSent.get(Number(it.ptask));
+    return `<div class="wm-sfr">${sent?`<span class="wm-sfin" title="Already sent to System Feedbacks"><i class="fa-solid fa-comment-medical"></i> In System Feedbacks</span>`:it.ptask?`<input type="checkbox" title="Send to System Feedbacks" ${WM.sfPick.has(it.id)?'checked':''} onchange="wmSfTick(${it.id},this.checked)">`:'<span class="wm-sfx"></span>'}${h}</div>`; };
+  if(sf){ [...WM.sfPick].forEach(id=>{ if(!list.some(it=>it.id===id)) WM.sfPick.delete(id); }); wmSfBar(); }
+  const cnt=g=>done?g.length+' completed':g.length+' · '+g.filter(wmOverdue).length+' overdue';
   if(!list.length){ host.innerHTML='<div class="empty3"><div style="font-size:28px">🎉</div><div style="margin-top:6px">Nothing here for this filter.</div></div>'; return; }
   const latest=kind=>{ const s=wmSeries(kind).filter(m=>m.meeting_date<=wmToday()); return (s[0]||wmSeries(kind)[0]||{}).id; };
   if(WM.allG==='meeting'){
     host.innerHTML=[...new Set(list.map(it=>it.kind))].map(kind=>{ const g=list.filter(it=>it.kind===kind);
-      return `<div class="grp" style="cursor:pointer" onclick="wmOpenMeeting(${latest(kind)})">${esc(kind)}<small>${cnt(g)}${done?' · '+new Set(g.map(it=>it.meeting)).size+' meeting'+(new Set(g.map(it=>it.meeting)).size===1?'':'s'):''}</small></div>${g.map(it=>wmRow(it,null,true)).join('')}`; }).join('');
+      return `<div class="grp" style="cursor:pointer" onclick="wmOpenMeeting(${latest(kind)})">${esc(kind)}<small>${cnt(g)}${done?' · '+new Set(g.map(it=>it.meeting)).size+' meeting'+(new Set(g.map(it=>it.meeting)).size===1?'':'s'):''}</small></div>${g.map(it=>row(it,null,true)).join('')}`; }).join('');
   } else {
     const keys=[...new Set(list.flatMap(wmWhoKeys))].map(k=>({k,g:list.filter(it=>wmWhoKeys(it).includes(k))})).sort((x,y)=>y.g.length-x.g.length);
-    host.innerHTML=keys.map(({k,g})=>`<div class="grp">${wmAvatar(wmKeyName(k),22)} ${esc(wmKeyName(k))}<small>${esc(wmKeyDept(k))}${wmKeyDept(k)?' · ':''}${done?g.length+' completed':g.length+' pending · '+g.filter(wmOverdue).length+' overdue'}</small></div>${g.map(it=>wmRow(it,k,false,true)).join('')}`).join('');
+    host.innerHTML=keys.map(({k,g})=>`<div class="grp">${wmAvatar(wmKeyName(k),22)} ${esc(wmKeyName(k))}<small>${esc(wmKeyDept(k))}${wmKeyDept(k)?' · ':''}${done?g.length+' completed':g.length+' pending · '+g.filter(wmOverdue).length+' overdue'}</small></div>${g.map(it=>row(it,k,false,true)).join('')}`).join('');
   }
 }
 
@@ -4481,6 +4512,8 @@ const WM_CSS='<style id="wmCss">'
   +'.wm-sp-c .dp{margin-top:8px;background:#FFF7E6;border:1px solid #F5D9A8;border-radius:6px;padding:6px 8px;font-size:12px}.wm-sp-c .dp b{display:block;color:#B45309;margin-bottom:2px}.wm-sp-c .dp .lb{font-size:10.5px;color:#7A8095;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}.wm-sp-c .dp .why{color:#7A6A4F;font-style:italic;margin-top:2px}'
   +'.wm-sp-c .b{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}'
   +'#wmEdFoot{flex-wrap:wrap;align-items:center}#wmEdFoot .wm-ed-del{margin-right:auto;color:#B91C1C;border-color:#F3C4C4;background:#fff}#wmEdFoot .wm-ed-del:hover{background:#FEF2F2}#wmEdFoot .wm-ed-ask{flex:1 1 100%;color:#991B1B;font-size:13px;line-height:1.45;margin-bottom:6px}'
+  +'.wm-sfbar{display:flex;align-items:center;gap:10px;background:#F5F3FF;border:1px solid #DDD6FE;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:13px;color:#4C1D95}.wm-sfbar span{margin-right:auto}'
+  +'.wm-sfr{display:flex;align-items:center;gap:10px}.wm-sfr>.task{flex:1;min-width:0}.wm-sfr>input{width:17px;height:17px;flex:none;cursor:pointer;accent-color:#5B4BE8}.wm-sfr>.wm-sfx{width:17px;flex:none}.wm-sfin{flex:none;font-size:11px;font-weight:600;color:#5B21B6;background:#EDE9FE;border-radius:5px;padding:2px 7px;white-space:nowrap}'
   +'.wm-sp-c .wm-pk{margin-top:6px}.wm-sp-c .nt{color:#B45309;font-size:12px;margin-top:6px}'
   +'.wm-sp-c.kpi{border-left-color:#0E7490}.wm-sp-c.kpi .hd{color:#0E7490}.wm-sp-c.obstacle:not(.dup){border-left-color:#DC2626}.wm-sp-c.obstacle:not(.dup) .hd{color:#B91C1C}.wm-sp-c.opportunity:not(.dup){border-left-color:#16A34A}.wm-sp-c.opportunity:not(.dup) .hd{color:#15803D}'
   +'.wm-sp-c .r input[type=text],.wm-sp-c .r select{flex:1;min-width:0;border:1px solid #E3E5EC;border-radius:6px;padding:6px 8px;font:inherit;background:#fff}.wm-sp-c .r input[type=text]{font-weight:600}.wm-sp-c .r input.v{flex:0 0 110px}'
