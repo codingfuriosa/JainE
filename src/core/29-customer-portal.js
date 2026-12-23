@@ -85,7 +85,7 @@ VIEWS.custportal_admin=async function(v,seg){
     return;
   }
   // Customer Features is last so every older tab keeps its number - the index is the route.
-  const tabs=['Projects & Units','Customers','Farvision Import','Photos & Videos','Inspection','Documents','Amenities','Sub-meter','Support','Referrals','Maintenance','Modification Requests','Customer Features','Call Recordings'];
+  const tabs=['Projects & Units','Customers','Farvision Import','Photos & Videos','Inspection','Documents','Amenities','Sub-meter','Support','Referrals','Maintenance','Modification Requests','Customer Features','Call Recordings','Customer 360'];
   // Call Intelligence (7 Dec 2026) is for Prerna and the Administrator only; everyone else gets the strip without it.
   if(cciCanSee()) tabs.push('Call Intelligence');
   const ti=mTab(seg,tabs.length);
@@ -107,7 +107,8 @@ VIEWS.custportal_admin=async function(v,seg){
   else if(ti===10) await cpaRenderMaintenance(host,seg);
   else if(ti===11) await cpaRenderModificationRequests(host);
   else if(ti===12) await cpaRenderFeatures(host);
-  else if(ti===14&&cciCanSee()) await cciRender(host);   // 14: Call Intelligence (src/core/29c-post-sales-call-intel.js)
+  else if(ti===14) await cpaRenderComms(host);   // 14: Customer 360 (src/core/29d-post-sales-comms.js)
+  else if(ti===15&&cciCanSee()) await cciRender(host);   // 15: Call Intelligence (src/core/29c-post-sales-call-intel.js)
   else await cpaRenderCalls(host);   // 13: Post Sales call recordings (src/core/29b-post-sales-calls.js)
 };
 
