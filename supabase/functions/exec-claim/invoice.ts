@@ -48,7 +48,8 @@ export async function invoicePdf(c: InvClaim, items: InvItem[], docs: InvDoc[], 
     // 1. title
     T(pg, "INVOICE", W / 2, y - 16, { s: 17, b: true, m: true }); y -= 30;
     // 2. issuer (the executive) | invoice details
-    const issuer = [c.company || c.exec_name, ...(c.company ? [c.exec_name] : []), ...wrap(c.address, reg, 8.8, half - 20), "Phone: " + c.phone + "   Email: " + c.email, "PAN: " + c.pan];
+    // 23 Dec 2026 (Ayush): the main name is the EXECUTIVE; the CP / company name is no longer shown
+    const issuer = [c.exec_name, ...wrap(c.address, reg, 8.8, half - 20), "Phone: " + c.phone + "   Email: " + c.email, "PAN: " + c.pan];
     const hTop = Math.max(issuer.length * 12 + 28, 4 * 17 + 28);
     box(pg, M, y - hTop, IW, hTop); vl(pg, M + half, y, y - hTop);
     T(pg, "ISSUED BY", M + 10, y - 14, { s: 7.5, b: true, c: SL });
@@ -95,7 +96,7 @@ export async function invoicePdf(c: InvClaim, items: InvItem[], docs: InvDoc[], 
     T(pg, "BANK DETAILS FOR PAYMENT", M + 10, y - 14, { s: 7.5, b: true, c: SL });
     [["Account holder", c.exec_name], ["Bank & branch", c.bank_name], ["Account no.", c.account_no], ["IFSC", c.ifsc]].forEach((r, i) => {
       T(pg, r[0], M + 10, y - 31 - i * 14, { s: 8.5, c: SL }); T(pg, wrap(r[1], bold, 8.8, half - 110)[0] || "", M + 100, y - 31 - i * 14, { s: 8.8, b: true }); });
-    T(pg, "For " + (c.company || c.exec_name), M + IW - 10, y - 16, { s: 9, b: true, r: true });
+    T(pg, "For " + c.exec_name, M + IW - 10, y - 16, { s: 9, b: true, r: true });
     T(pg, "Submitted electronically through JainE", M + IW - 10, y - 58, { s: 7.5, c: SL, r: true });
     T(pg, new Date(c.submitted_at).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " IST", M + IW - 10, y - 68, { s: 7.5, c: SL, r: true });
     hl(pg, M + half + 70, M + IW - 10, y - 76); T(pg, "Authorised signatory: " + c.exec_name, M + IW - 10, y - 86, { s: 8, r: true });

@@ -188,13 +188,13 @@ function mailParts(claim: any, items: any[]) {
   const tr = (k: string, v: string, strong = false) => `<tr><td style="${td};background:#f9fafb;color:#4b5563;width:150px">${hE(k)}</td><td style="${td};color:#111827${strong ? ";font-weight:700" : ""}">${v}</td></tr>`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#111827;max-width:600px">
 <p style="margin:0 0 14px">Dear Team,</p>
-<p style="margin:0 0 14px">Please find attached the incentive invoice of <b>${hE(claim.exec_name)}</b>${claim.company ? " (" + hE(claim.company) + ")" : ""}, with the executive's PAN, Aadhaar and cancelled cheque, for your verification and processing.</p>
+<p style="margin:0 0 14px">Please find attached the incentive invoice of <b>${hE(claim.exec_name)}</b>, with the executive's PAN, Aadhaar and cancelled cheque, for your verification and processing.</p>
 <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:600px;margin:0 0 16px">
 ${items.map((x: any) => tr("Booking", hE(x.client_name) + " &middot; " + hE(x.project) + " " + hE(unit(x)))
     + tr("Claim", hE(SHORTS[x.stage] || x.stage) + " &middot; " + (x.amount != null ? hE(inr(Number(x.amount))) : "amount to be confirmed"), true)).join("")}
 ${tr("Invoice no.", hE(items.map((x: any) => x.invoice_no).join(", ")))}</table>
 <p style="margin:22px 0 0">Regards,<br><b>Avishek Das</b><br>CP Sales, The Jain Group</p></div>`;
-  const text = `Dear Team,\n\nPlease find attached the incentive invoice of ${claim.exec_name}${claim.company ? " (" + claim.company + ")" : ""}, with the executive's PAN, Aadhaar and cancelled cheque, for your verification and processing.\n\n`
+  const text = `Dear Team,\n\nPlease find attached the incentive invoice of ${claim.exec_name}, with the executive's PAN, Aadhaar and cancelled cheque, for your verification and processing.\n\n`
     + items.map((x: any) => `Booking: ${x.client_name} - ${x.project} ${unit(x)}\nClaim: ${SHORTS[x.stage] || x.stage} - ${x.amount != null ? inr(Number(x.amount)) : "amount to be confirmed"}`).join("\n")
     + `\nInvoice no.: ${items.map((x: any) => x.invoice_no).join(", ")}\n\nRegards,\nAvishek Das\nCP Sales, The Jain Group`;
   return { subject, html, text };
