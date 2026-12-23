@@ -6,6 +6,7 @@
 
 import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
 
+export const DELAY_CLAUSE = "Delay Charges: If any demand is not paid within 30 days of the date it is raised, interest at 16.65% per annum will be charged on the unpaid demand amount as delay charges, from the 31st day until the date of payment. To avoid delay charges, please clear the above dues at the earliest.";
 const head = (h: unknown) => String(h || "").replace(/\s+at\s+(ADJUSTABLE|DEPOSIT|ACTUAL)\s+at\s*/ig, " ").replace(/[_ ]+\d+\s*$/, "").replace(/\s+/g, " ").trim();
 const money = (n: unknown) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dmy = (d: unknown) => { if (!d) return ""; const p = String(d).slice(0, 10).split("-"); return p[2] + "/" + p[1] + "/" + p[0]; };
@@ -125,7 +126,10 @@ export async function letterPdf(d: any): Promise<Uint8Array> {
     let x = M; ls2.forEach((ls, i) => { pg.drawRectangle({ x, y: y - h, width: lw[i], height: h, borderColor: INK, borderWidth: .5, color: b ? GREY : undefined });
       ls.forEach((ln, jj) => { const tw = f.widthOfTextAtSize(ln, s); pg.drawText(ln, { x: i ? x + lw[i] - 4 - tw : x + 4, y: y - 4 - s - jj * (s + 2.4) + 1.5, size: s, font: f, color: INK }); }); x += lw[i]; }); y -= h; };
   lrow(lt, true); lrow(["Sub Total :-", money(d.late), "-", "-", money(d.late)], false);
-  y -= 22; txt("Please ignore this letter if the payment has already been made.", M, y - 8); y -= 24;
+  // 23 Dec 2026 (Ayush): delay-charge clause, same words as the page copy (PRM_DELAY_CLAUSE in 24c)
+  y -= 20; if (y < M + 130) { pg = doc.addPage([W, H]); y = H - M; }
+  wrap(DELAY_CLAUSE, W - 2 * M, bold, 8).forEach((l) => { txt(l, M, y - 8, { bold: true }); y -= 11; });
+  y -= 12; txt("Please ignore this letter if the payment has already been made.", M, y - 8); y -= 24;
   txt("For " + String(st.company_name || "The Jain Group"), M, y - 8, { bold: true }); y -= 40; txt("Authorised Signatory", M, y - 8, { bold: true });
   const pages = doc.getPages(); pages.forEach((p, i) => { const t = "Page " + (i + 1) + " of " + pages.length; p.drawText(t, { x: (W - reg.widthOfTextAtSize(t, 6.5)) / 2, y: 22, size: 6.5, font: reg, color: INK });
     p.drawText("This is a system generated letter. No signature required.", { x: M, y: 22, size: 6.5, font: reg, color: rgb(.4, .4, .4) }); });

@@ -330,6 +330,7 @@ window.prmUnhold=async function(ix){
 /* 23 Dec 2026: a customer with a mobile but no email can be ticked too - for WhatsApp. Email sends skip them. */
 function prmPick(r){ return r.change!=='removed'&&!r.held&&(!!r.email||!!prmPhone(r.phone)); }
 // an Indian mobile as +91XXXXXXXXXX, or '' (the server reads it the same way - wa-reminder.ts waPhone)
+const PRM_DELAY_CLAUSE="Delay Charges: If any demand is not paid within 30 days of the date it is raised, interest at 16.65% per annum will be charged on the unpaid demand amount as delay charges, from the 31st day until the date of payment. To avoid delay charges, please clear the above dues at the earliest.";
 function prmPhone(s){ const ps=String(s||'').split(/[\/,;&]| or /i); for(const p of ps){ let d=p.replace(/\D/g,'');
   if(d.length===12&&d.indexOf('91')===0) d=d.slice(2); else if(d.length===11&&d[0]==='0') d=d.slice(1); else if(d.length===13&&d.indexOf('091')===0) d=d.slice(3);
   if(/^[6-9]\d{9}$/.test(d)) return '+91'+d; } return ''; }
@@ -679,7 +680,10 @@ async function prmLetterPdf(d){
     let x=M; lines.forEach((ls,i)=>{ pg.drawRectangle({x:x,y:y-h,width:lw[i],height:h,borderColor:INK,borderWidth:.5,color:b?GREY:undefined});
       ls.forEach((ln,j)=>{ const tw=f.widthOfTextAtSize(ln,s); pg.drawText(ln,{x:i?x+lw[i]-4-tw:x+4,y:y-4-s-j*(s+2.4)+1.5,size:s,font:f,color:INK}); }); x+=lw[i]; }); y-=h; };
   lrow(lt,true); lrow(['Sub Total :-',prmMoney(d.late),'-','-',prmMoney(d.late)]);
-  y-=22; txt('Please ignore this letter if the payment has already been made.',M,y-8); y-=24;
+  // 23 Dec 2026 (Ayush): delay-charge clause - 16.65% a year on a demand unpaid 30 days after it is raised (as in the Interest and Aging Report)
+  y-=20; if(y<M+130){ pg=doc.addPage([W,H]); y=H-M; }
+  wrap(PRM_DELAY_CLAUSE,W-2*M,bold,8).forEach(l=>{ txt(l,M,y-8,{bold:true}); y-=11; });
+  y-=12; txt('Please ignore this letter if the payment has already been made.',M,y-8); y-=24;
   txt('For '+String(st.company_name||'The Jain Group'),M,y-8,{bold:true}); y-=40; txt('Authorised Signatory',M,y-8,{bold:true});
   const pages=doc.getPages(); pages.forEach((p,i)=>{ const t='Page '+(i+1)+' of '+pages.length; p.drawText(t,{x:(W-reg.widthOfTextAtSize(t,6.5))/2,y:22,size:6.5,font:reg,color:INK});
     const s='This is a system generated letter. No signature required.'; p.drawText(s,{x:M,y:22,size:6.5,font:reg,color:L.rgb(.4,.4,.4)}); });
