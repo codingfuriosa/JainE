@@ -3285,6 +3285,8 @@ function repSave(blob, name){
 const cellText=(c,r)=>{const v=r[c.k];if(c.text) return c.text(r);if(c.t==='d') return dmy(v);if(c.t==='pct') return v==null?'':num(v).toFixed(1)+'%';if(c.t==='inr'||c.t==='n') return (v==null||v==='')?'':(RP.theme==='mis'&&!num(v)?'—':indN(v,c.t==='n'&&num(v)%1!==0));return v==null?'':String(v);};
 
 window.psrpExcel=async function(btn){
+  // the Interest and Aging Report has its own Excel layout, the same one Finance downloads (70-interest-aging.js)
+  if(/\/reports\/interest\b/.test(location.hash)&&typeof iaExcel==='function') return iaExcel(btn);
   if(!RP.rows) return;
   const restore=btn?btn.innerHTML:''; if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Excel';}
   try{

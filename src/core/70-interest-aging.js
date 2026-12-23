@@ -158,21 +158,25 @@ window.iaBucketOf=iaBucket;
    Filters sit in one grid: all in one row on a normal screen, one under the other on a narrow one (Ayush, 23 Dec:
    "either one in a row and stacked or all dropdowns in one row"). Sort: Net Outstanding (highest first, as before) or
    Interest greatest to lowest / lowest to greatest. */
-const IA_SORT_OPTS=[['','Net Outstanding (highest first)'],['int_desc','Interest: Greatest to Lowest'],['int_asc','Interest: Lowest to Greatest']];
-const IAV={f:{proj:'',int:'',age:'',sort:'',q:''},redraw:null};
+const IA_SORT_OPTS=[['','Net Outstanding'],['int_desc','Interest: Greatest to Lowest'],['int_asc','Interest: Lowest to Greatest']];
+/* Held back (23 Dec 2026, Ayush: "filter out people who are held back and then either put them or exclude them"): the same people
+   Outstanding Reminders counts as Held back - put on hold there (postsales.reminder_holds, with its reason) or with no email. */
+const IA_HELD_OPTS=[['','Show them'],['out','Leave them out'],['only','Only held back']];
+const IAV={f:{proj:'',int:'',age:'',held:'',sort:'',q:''},redraw:null};
 function iaInr(n){ const v=Math.round(Number(n)||0); return v<0?'−'+custInr(-v):custInr(v); }
 function iaDmy(s){ s=String(s||'').slice(0,10); const m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?m[3]+'-'+m[2]+'-'+m[1]:s; }
 function iaProjName(p){ return String(p||'').replace(/\(.*?\)/g,'').replace(/\s+/g,' ').trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()); }
 function iaCss(){
   if(document.getElementById('iaViewCss')) return;
   const st=document.createElement('style'); st.id='iaViewCss'; st.textContent=
-    '.ia-fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.9fr) minmax(0,1.2fr);gap:10px;align-items:end;width:100%}'
+    '.ia-fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.3fr) minmax(0,1.8fr) minmax(0,1.2fr);gap:10px;align-items:end;width:100%}'
     +'.ia-fgrid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}'
     +'.ia-fgrid label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;color:var(--slate);text-transform:uppercase;letter-spacing:.3px;min-width:0}'
     +'.ia-fgrid select,.ia-fgrid input{height:38px;width:100%;min-width:0;max-width:none;border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:13.5px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink);background:var(--bg-card,#fff)}'
     +'@media (max-width:900px){.ia-fgrid,.ia-fgrid.c3{grid-template-columns:minmax(0,1fr)}}'
     +'.ia-fbar{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg-card,#fff);margin-bottom:14px}'
     +'.ia-tbl td,.ia-tbl th{white-space:nowrap}.ia-tbl th{font-size:12px}.ia-tbl .ia-nm{white-space:normal;min-width:190px}.ia-zero{color:#cbd5e1}'
+    +'.ia-held{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:11px;font-weight:600}'
     +'.ia-tbl td.n,.ia-tbl th.n{text-align:right}.ia-hint{font-size:12.5px;color:var(--slate);line-height:1.5}';
   document.head.appendChild(st);
 }
@@ -184,7 +188,11 @@ async function iaReportView(host,opts){
   host.innerHTML='<div class="empty" style="padding:30px"><i class="fa-solid fa-spinner fa-spin"></i><div>Working out every demand…</div></div>';
   let D;
   try{ D=await iaLoad(); }catch(e){ if(stale()) return; host.innerHTML='<div class="empty"><div>Could not read the Farvision data: '+esc(e.message||String(e))+'</div></div>'; return; }
+  // who is held back - read fresh each time the report opens, so a hold put on in Reminders shows straight away
+  let holds={};
+  try{ const {data:hl}=await sb.schema('postsales').from('reminder_holds').select('booking_no,reason'); (hl||[]).forEach(h=>{ holds[h.booking_no]=h.reason||'On hold'; }); }catch(e){}
   if(stale()) return;
+  D.rows.forEach(r=>{ r.held=holds[r.booking_no]?'On hold: '+holds[r.booking_no]:(!String(r.email||'').trim()?'No email':''); });
   const all=D.rows, f=IAV.f, money=v=>Number(v)?iaInr(v):'<span class="ia-zero">—</span>';
   const projects=[...new Set(all.map(r=>r.project))].sort();
   const lb=(t,inner)=>'<label>'+t+inner+'</label>';
@@ -192,29 +200,33 @@ async function iaReportView(host,opts){
       +lb('Project','<select onchange="iaViewSet(\'proj\',this.value)"><option value="">All projects</option>'+projects.map(p=>'<option value="'+esc(p)+'"'+(p===f.proj?' selected':'')+'>'+esc(iaProjName(p))+'</option>').join('')+'</select>')
       +lb('Interest',iaSelect('iaInt',IA_INT_OPTS,f.int,"iaViewSet('int',this.value)"))
       +lb('Age',iaSelect('iaAge',IA_AGE_OPTS,f.age,"iaViewSet('age',this.value)"))
+      +lb('Held back',iaSelect('iaHeld',IA_HELD_OPTS,f.held,"iaViewSet('held',this.value)"))
       +lb('Sort',iaSelect('iaSort',IA_SORT_OPTS,f.sort,"iaViewSet('sort',this.value)"))
       +lb('Search','<input id="iaQ" value="'+esc(f.q)+'" placeholder="Customer Id, name, mobile, email or flat" oninput="iaViewSet(\'q\',this.value)">')
     +'</div></div><div id="iaBody"></div>';
   const ageCols=IA_BUCKETS.map(b=>({h:b.h+(b.lo<61?' days':''),k:b.k,t:'inr',sum:1}));
-  const cols=[{h:'Customer Id',k:'booking_no'},{h:'Customer Name',k:'name'},{h:'Contact Id',k:'mobile'},{h:'Email',k:'email'},{h:'Flat',k:'flat'},{h:'Project',k:'projectL'},
+  const cols=[{h:'Customer Id',k:'booking_no'},{h:'Customer Name',k:'name'},{h:'Contact Id',k:'mobile'},{h:'Email',k:'email'},{h:'Flat',k:'flat'},{h:'Project',k:'projectL'},{h:'Held back',k:'held'},
     {h:'Net Outstanding',k:'net',t:'inr',sum:1},{h:'Interest',k:'interest',t:'inr',sum:1}].concat(ageCols);
   IAV.redraw=function(){
     const body=document.getElementById('iaBody'); if(!body||stale()) return;
     const q=(f.q||'').toLowerCase();
-    const rows=all.filter(r=>(!f.proj||r.project===f.proj)&&iaIntOk(r,f.int)&&iaAgeOk(r,f.age)
+    const rows=all.filter(r=>(!f.proj||r.project===f.proj)&&iaIntOk(r,f.int)&&iaAgeOk(r,f.age)&&(!f.held||(f.held==='only'?!!r.held:!r.held))
       &&(!q||[r.booking_no,r.name,r.mobile,r.email,r.flat].join(' ').toLowerCase().includes(q)))
       .sort(f.sort==='int_desc'?(a,b)=>b.interest-a.interest||b.net-a.net:f.sort==='int_asc'?(a,b)=>a.interest-b.interest||b.net-a.net:(a,b)=>b.net-a.net);
     const T=k=>rows.reduce((s,r)=>s+(Number(r[k])||0),0);
     const title='Interest and Aging Report', sub=(f.proj?iaProjName(f.proj):'All projects')+' · as on '+iaDmy(D.today)+' · interest 16.65% a year after 30 days';
     const xrows=rows.map(r=>({...r,projectL:iaProjName(r.project)}));
-    if(opts.onRows) opts.onRows(title,sub,cols,xrows); else IAV.export={title,sub,cols,rows:xrows};
+    const fdesc=[f.proj?'Project: '+iaProjName(f.proj):'',f.int?(IA_INT_OPTS.find(o=>o[0]===f.int)||[])[1]:'',f.age?(IA_AGE_OPTS.find(o=>o[0]===f.age)||[])[1]:'',
+      f.held?'Held back: '+(IA_HELD_OPTS.find(o=>o[0]===f.held)||[])[1]:'',f.q?'Search: "'+f.q+'"':'','Sorted by '+(IA_SORT_OPTS.find(o=>o[0]===(f.sort||''))||[])[1]].filter(Boolean).join(' · ');
+    IAV.export={title,sub,fdesc,today:D.today,file_date:D.file_date,rows:xrows};
+    if(opts.onRows) opts.onRows(title,sub,cols,xrows);
     const W=6+IA_BUCKETS.length;
-    const tr=rows.map(r=>'<tr><td>'+esc(r.booking_no)+'</td><td class="ia-nm"><b>'+esc(r.name)+'</b><div class="ia-hint">'+esc(r.flat)+(f.proj?'':' · '+esc(iaProjName(r.project)))+'</div></td>'
+    const tr=rows.map(r=>'<tr><td>'+esc(r.booking_no)+'</td><td class="ia-nm"><b>'+esc(r.name)+'</b><div class="ia-hint">'+esc(r.flat)+(f.proj?'':' · '+esc(iaProjName(r.project)))+'</div>'+(r.held?'<span class="ia-held" title="Held back in Outstanding Reminders">'+esc(r.held)+'</span>':'')+'</td>'
         +'<td>'+esc(r.mobile||'')+'</td><td>'+esc(r.email||'')+'</td>'
         +'<td class="n"><b>'+iaInr(r.net)+'</b></td><td class="n">'+(r.interest?iaInr(r.interest):'₹0')+'</td>'
         +IA_BUCKETS.map(b=>'<td class="n">'+money(r[b.k])+'</td>').join('')+'</tr>').join('');
     const over60=rows.reduce((s,r)=>s+(Number(r.b4)||0)+(Number(r.b5)||0)+(Number(r.b6)||0),0);
-    body.innerHTML=(opts.onRows?'':'<div style="display:flex;justify-content:flex-end;margin:-4px 0 10px"><button class="btn" onclick="iaExcel()"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i> Excel</button></div>')
+    body.innerHTML=(opts.onRows?'':'<div style="display:flex;justify-content:flex-end;margin:-4px 0 10px"><button class="btn" onclick="iaExcel(this)"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i> Excel</button></div>')
       +'<div class="ia-hint" style="margin-bottom:10px"><i class="fa-solid fa-file-excel" style="color:#16a34a"></i> From Farvision\'s Customer Outstanding Summary imported '+(D.file_date?iaDmy(D.file_date):'—')+', with its Invoice and Receipt Registers. Active customers with a Net Outstanding above zero.</div>'
       +mKpis([['Customers',String(rows.length),'with dues'],['Net Outstanding',iaInr(T('net')),''],['Interest',iaInr(T('interest')),'built up to '+iaDmy(D.today)],['Over 60 days',iaInr(over60),'demands older than 2 months',over60?'#b91c1c':undefined]])
       +'<div class="card" style="padding:0;margin-top:14px"><div style="overflow-x:auto"><table class="tbl ia-tbl"><thead><tr><th>Customer Id</th><th>Customer Name</th><th>Contact Id</th><th>Email</th><th class="n">Net Outstanding</th><th class="n">Interest</th>'
@@ -227,12 +239,74 @@ async function iaReportView(host,opts){
   IAV.redraw();
 }
 window.iaReportView=iaReportView;
-// Excel for the Finance page (Post Sales uses its own Excel / PDF buttons through onRows)
-window.iaExcel=async function(){
-  const x=IAV.export; if(!x) return;
-  const XL=await loadXLSX(); if(!XL){ toast('Could not load the Excel writer','err'); return; }
-  const aoa=[[x.title],[x.sub],[],x.cols.map(c=>c.h)].concat(x.rows.map(r=>x.cols.map(c=>c.t==='inr'?Math.round((Number(r[c.k])||0)*100)/100:(r[c.k]==null?'':String(r[c.k])))));
-  aoa.push(x.cols.map((c,i)=>i===0?'Total ('+x.rows.length+')':c.sum?Math.round(x.rows.reduce((s,r)=>s+(Number(r[c.k])||0),0)*100)/100:''));
-  const ws=XL.utils.aoa_to_sheet(aoa), wb=XL.utils.book_new(); XL.utils.book_append_sheet(wb,ws,'Interest and Aging');
-  XL.writeFile(wb,'Interest and Aging Report - '+iaDmy(iaToday())+'.xlsx');
+/* THE EXCEL (23 Dec 2026, Ayush: "the excel is not properly formatted"). One layout for both pages - Post Sales' Excel button
+   comes here too: title, what it covers and which filters were on; the header in navy with "Age of unpaid demands" over the seven
+   age columns; fixed widths; rupees in Indian grouping (12,34,567), age cells left empty when nothing is due; header and the first
+   three columns frozen; a filter on every column; a bold total row (SUM formulas); landscape, fit to page width. */
+const IA_XL_INR='[>=10000000]"₹"##\\,##\\,##\\,##0;[>=100000]"₹"##\\,##\\,##0;"₹"#,##0';
+window.iaExcel=async function(btn){
+  const x=IAV.export; if(!x){ toast('Open the report first','err'); return; }
+  const restore=btn?btn.innerHTML:''; if(btn){ btn.disabled=true; btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Excel'; }
+  try{
+    if(!(await usbLoadXlsx())) throw new Error('Excel could not be loaded - please try again');
+    const NAVY='FF1E3A8A', LINE={style:'thin',color:{argb:'FFD4D4D8'}};
+    const C=[
+      {h:'Sl No.',w:7,v:(r,i)=>i+1,al:'center'},
+      {h:'Customer Id',w:25,v:r=>r.booking_no},
+      {h:'Customer Name',w:30,v:r=>r.name,wrap:1},
+      {h:'Flat',w:20,v:r=>r.flat,wrap:1},
+      {h:'Project',w:18,v:r=>r.projectL,wrap:1},
+      {h:'Contact Id',w:17,v:r=>r.mobile||''},
+      {h:'Email',w:32,v:r=>r.email||'',wrap:1},
+      {h:'Held back',w:22,v:r=>r.held||'',wrap:1,red:1},
+      {h:'Net Outstanding',w:17,v:r=>Math.round(r.net),money:1,bold:1},
+      {h:'Interest',w:15,v:r=>Math.round(r.interest),money:1}
+    ].concat(IA_BUCKETS.map(b=>({h:b.lo<61?b.h+' days':b.h+'\n('+b.lo+(b.hi===Infinity?'+':' - '+b.hi)+' days)',w:15,k:b.k,v:r=>Math.round(r[b.k]||0)||null,money:1,age:1})));
+    const n=C.length, firstAge=C.findIndex(c=>c.age)+1;
+    const wb=new ExcelJS.Workbook(); wb.creator='JAIN-E'; wb.created=new Date();
+    const ws=wb.addWorksheet('Interest and Aging',{views:[{state:'frozen',xSplit:3,ySplit:6}]});
+    C.forEach((c,i)=>{ ws.getColumn(i+1).width=c.w; });
+    const band=(row,text,font,h)=>{ ws.mergeCells(row,1,row,n); const cl=ws.getCell(row,1); cl.value=text; cl.font=font; cl.alignment={vertical:'middle',horizontal:'left'}; if(h) ws.getRow(row).height=h; };
+    band(1,'Interest and Aging Report',{size:15,bold:true,color:{argb:NAVY}},24);
+    band(2,x.sub,{size:10.5,color:{argb:'FF475569'}},16);
+    band(3,'Filters: '+(x.fdesc||'none'),{size:10,italic:true,color:{argb:'FF475569'}},16);
+    band(4,'From Farvision\'s Customer Outstanding Summary imported '+(x.file_date?iaDmy(x.file_date):'-')+' · made on '+iaDmy(iaToday())+' · JAIN-E',{size:9,color:{argb:'FF94A3B8'}},14);
+    // row 5: a heading over the age columns
+    ws.mergeCells(5,firstAge,5,n);
+    const g=ws.getCell(5,firstAge); g.value='Age of unpaid demands (days since the demand date)';
+    g.font={bold:true,size:10,color:{argb:'FFFFFFFF'}}; g.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF3B5BDB'}}; g.alignment={horizontal:'center',vertical:'middle'};
+    ws.getRow(5).height=18;
+    const head=ws.getRow(6); head.values=C.map(c=>c.h); head.height=36;
+    head.eachCell(cl=>{ cl.font={bold:true,size:10,color:{argb:'FFFFFFFF'}}; cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:NAVY}};
+      cl.alignment={horizontal:'center',vertical:'middle',wrapText:true}; cl.border={top:LINE,left:LINE,bottom:LINE,right:LINE}; });
+    x.rows.forEach((r,ri)=>{
+      const row=ws.addRow(C.map(c=>{ const v=c.v(r,ri); return v===undefined?'':v; }));
+      row.eachCell({includeEmpty:true},(cl,ci)=>{ const c=C[ci-1];
+        cl.border={top:LINE,left:LINE,bottom:LINE,right:LINE};
+        cl.font={size:10,bold:!!c.bold,color:c.red&&cl.value?{argb:'FFB91C1C'}:undefined};
+        if(ri%2===1) cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF5F7FF'}};
+        if(c.money){ cl.numFmt=IA_XL_INR; cl.alignment={horizontal:'right',vertical:'top'}; }
+        else cl.alignment={horizontal:c.al||'left',vertical:'top',wrapText:!!c.wrap};
+      });
+    });
+    const first=7, last=6+x.rows.length;
+    if(x.rows.length){
+      const tot=ws.addRow(C.map((c,i)=>{ if(i===0) return 'Total ('+x.rows.length+' customer'+(x.rows.length===1?'':'s')+')'; if(!c.money) return null;
+        const L=ws.getColumn(i+1).letter; return {formula:'SUM('+L+first+':'+L+last+')',result:Math.round(x.rows.reduce((s,r)=>s+(Number(c.k?r[c.k]:(c.h==='Interest'?r.interest:r.net))||0),0))}; }));
+      ws.mergeCells(tot.number,1,tot.number,firstAge-3);
+      tot.height=20;
+      tot.eachCell({includeEmpty:true},(cl,ci)=>{ const c=C[ci-1]; cl.font={bold:true,size:10.5}; cl.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE0E7FF'}};
+        cl.border={top:{style:'medium',color:{argb:NAVY}},left:LINE,bottom:{style:'medium',color:{argb:NAVY}},right:LINE};
+        if(c&&c.money){ cl.numFmt=IA_XL_INR; cl.alignment={horizontal:'right',vertical:'middle'}; } else cl.alignment={vertical:'middle'}; });
+      ws.autoFilter={from:{row:6,column:1},to:{row:last,column:n}};
+    }
+    ws.pageSetup={orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:0.3,right:0.3,top:0.5,bottom:0.5,header:0.2,footer:0.3},printTitlesRow:'5:6'};
+    ws.headerFooter={oddFooter:'&L&8JAIN-E · Interest and Aging Report&R&8Page &P of &N'};
+    const buf=await wb.xlsx.writeBuffer();
+    const url=URL.createObjectURL(new Blob([buf],{type:'application/octet-stream'})), a=document.createElement('a');
+    a.href=url; a.download='Interest and Aging Report - '+iaDmy(iaToday())+'.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>{ try{ URL.revokeObjectURL(url); }catch(e){} },4000);
+    toast('Excel downloaded - '+x.rows.length+' customers','ok');
+  }catch(e){ toast('Could not make the Excel: '+((e&&e.message)||e),'err'); }
+  finally{ if(btn){ btn.disabled=false; btn.innerHTML=restore; } }
 };
