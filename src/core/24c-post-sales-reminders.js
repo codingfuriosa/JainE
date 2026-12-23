@@ -186,9 +186,10 @@ PRM.log={rows:null,period:'all',src:'',type:'real',ch:'',q:''};
 async function prmLogCount(){
   const d=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10)+'T00:00:00+05:30';
   // the card: every reminder ever sent (21 Nov 2026 - it showed only today's, so it looked empty on a day nothing went), today's below
-  const [t,a]=await Promise.all([sb.schema('postsales').from('reminder_send_log').select('id',{count:'exact',head:true}).eq('test',false).eq('ok',true).gte('sent_at',d),
-    sb.schema('postsales').from('reminder_send_log').select('id',{count:'exact',head:true}).eq('test',false).eq('ok',true)]);
-  PRM.logToday=t.count||0; PRM.logAll=a.count||0;
+  // 23 Dec 2026: counts reminders (email + WhatsApp of one Send = 1), not log rows
+  const all=[]; for(let f=0;;f+=1000){ const {data}=await sb.schema('postsales').from('reminder_send_log').select('booking_no,recipient_email,recipient_phone,sent_by,test,source,channel,ok,status,sent_at').eq('test',false).eq('ok',true).order('sent_at',{ascending:false}).range(f,f+999);
+    all.push.apply(all,data||[]); if(!data||data.length<1000) break; }
+  const gs=prmLogGroup(all); PRM.logToday=gs.filter(g=>g.sent_at>=d||new Date(g.sent_at)>=new Date(d)).length; PRM.logAll=gs.length;
   const v=document.querySelector('.prm-stat[data-v=log] .v'), sm=document.querySelector('.prm-stat[data-v=log] .s');
   if(v) v.textContent=prmInr(PRM.logAll); if(sm) sm.textContent=PRM.logToday+' sent today';
 }
@@ -217,6 +218,21 @@ function prmLogAmt(r){ if(r.amount!=null) return Number(r.amount); const m=Strin
   // sends from before the log kept the amount (20 Nov 2026): the booking's Net Outstanding, which is what the email gave
   const x=!r.test&&r.ok&&PRM.rows.find(y=>y.booking_no===r.booking_no); return x?Number(x.net_outstanding):null; }
 function prmLogSrc(r){ return r.source||(/^Farvision/.test(r.sent_by||'')?'Farvision':'JAIN-E'); }
+/* 23 Dec 2026 (Ayush): "Remove the Failed Ones keep the correct ones ... Email and Whatsapp One Log and even if one of
+   them is sent 1 Log". One row per reminder: the email and the WhatsApp of one Send (same booking, same sender, within
+   15 minutes) are one row; failed / not-on-WhatsApp parts are left out, and a reminder where nothing went is not shown.
+   Queued WhatsApp stays (handed to the bot, its report still to come). The rows themselves stay in the database. */
+function prmLogOkPart(r){ return r.ok||r.status==='queued'; }
+function prmLogGroup(rows){
+  const out=[], open={};
+  rows.filter(prmLogOkPart).slice().sort((a,b)=>String(b.sent_at).localeCompare(String(a.sent_at))).forEach(function(r){
+    const k=[r.booking_no||r.recipient_email||r.recipient_phone,r.sent_by||'',r.test?1:0,prmLogSrc(r)].join('|'), g=open[k], t=new Date(r.sent_at).getTime();
+    if(g&&!g.parts.some(p=>(p.channel||'email')===(r.channel||'email'))&&Math.abs(g.t-t)<=15*60e3){ g.parts.push(r); return; }
+    const n={t:t,parts:[r]}; open[k]=n; out.push(n); });
+  out.forEach(g=>{ g.parts.sort((a,b)=>((a.channel||'email')==='email'?0:1)-((b.channel||'email')==='email'?0:1)); g.r=g.parts[0];
+    g.sent=g.parts.some(p=>p.ok); g.queued=!g.sent; g.sent_at=g.parts.reduce((m,p)=>p.sent_at<m?p.sent_at:m,g.parts[0].sent_at); });
+  return out;
+}
 window.prmLogDraw=function(){
   const host=$('prmLog'); if(!host||!PRM.log.rows) return;
   const L=PRM.log, q=L.q.trim().toLowerCase();
@@ -226,10 +242,10 @@ window.prmLogDraw=function(){
     if(since&&r.sent_at<since) return false;
     if(L.type==='real'&&r.test) return false; if(L.type==='test'&&!r.test) return false;
     if(L.src&&prmLogSrc(r)!==L.src) return false;
-    if(L.ch&&(r.channel||'email')!==L.ch) return false;
     if(q&&[r.customer_name,r.booking_no,r.recipient_email,r.recipient_phone,r.unit,r.project,r.sent_by].join(' ').toLowerCase().indexOf(q)===-1) return false;
     return true; });
-  const sent=rows.filter(r=>r.ok), queued=rows.filter(r=>!r.ok&&r.status==='queued'), failed=rows.filter(r=>!r.ok&&r.status!=='queued'), amt=sent.reduce((a,r)=>a+(prmLogAmt(r)||0),0);
+  const groups=prmLogGroup(rows).filter(g=>!L.ch||g.parts.some(p=>(p.channel||'email')===L.ch));
+  const sent=groups.filter(g=>g.sent), queued=groups.filter(g=>g.queued), amt=sent.reduce((a,g)=>a+(prmLogAmt(g.r)||0),0);
   const chip=(k,v,l)=>'<button class="prm-chip'+(L[k]===v?' on':'')+'" onclick="PRM.log.'+k+'=\''+v+'\';prmLogDraw()">'+l+'</button>';
   const dt=s=>{ const d=new Date(s); return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',timeZone:'Asia/Kolkata'})+' '+d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'}); };
   const proj=r=>r.project||(PRM.rows.find(x=>x.booking_no===r.booking_no)||{}).project||'';
@@ -242,19 +258,19 @@ window.prmLogDraw=function(){
       +'<span style="width:1px;height:22px;background:var(--line);margin:0 4px"></span>'
       +chip('ch','','Email + WhatsApp')+chip('ch','email','Email')+chip('ch','whatsapp','WhatsApp')
       +'<div class="prm-q"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search name, flat, email…" value="'+esc(L.q)+'" oninput="PRM.log.q=this.value;prmLogDraw()"></div></div>'
-    +'<div class="prm-selbar"><span><b>'+sent.length+'</b> sent'+(queued.length?' &middot; <b style="color:#b45309">'+queued.length+'</b> queued':'')+(failed.length?' &middot; <b style="color:#b91c1c">'+failed.length+'</b> failed':'')+(L.type==='real'?' &middot; ₹'+prmInr(amt)+' reminded':'')+'</span>'
+    +'<div class="prm-selbar"><span><b>'+sent.length+'</b> sent'+(queued.length?' &middot; <b style="color:#b45309">'+queued.length+'</b> queued':'')+(L.type==='real'?' &middot; ₹'+prmInr(amt)+' reminded':'')+'</span>'
       +'<button class="btn btn-sm" style="margin-left:auto" id="prmLogSyncBtn" title="Reads customercare2 and customercare1 Sent folders for reminders Farvision sent (last 8 days) and adds new ones here. Also runs by itself every Monday 7 AM." onclick="prmLogSync()"><i class="fa-solid fa-envelope-circle-check"></i> Check mailboxes now</button>'
       +'<button class="btn btn-sm" onclick="PRM.log.rows=null;prmLogLoad();prmLogCount()"><i class="fa-solid fa-rotate"></i> Refresh</button></div>'
     +'<div style="overflow:auto;max-height:calc(100vh - 400px)"><table id="prmTbl"><thead><tr><th>Sent</th><th>Customer</th><th>Sent to</th><th style="text-align:right">Amount</th><th>From / by</th><th>Letter</th><th>Status</th></tr></thead><tbody>'
-    +(rows.length?rows.map(function(r){ const a=prmLogAmt(r), src=prmLogSrc(r);
-        return '<tr class="row"><td style="white-space:nowrap">'+esc(dt(r.sent_at))+'</td>'
+    +(groups.length?groups.map(function(g){ const r=g.r, a=prmLogAmt(r), src=prmLogSrc(r), em=g.parts.find(p=>(p.channel||'email')==='email'), wa=g.parts.find(p=>p.channel==='whatsapp');
+        return '<tr class="row"><td style="white-space:nowrap">'+esc(dt(g.sent_at))+'</td>'
           +'<td><div class="prm-nm">'+esc(String(r.customer_name||'').trim()||'—')+'</div><div class="prm-sub">'+esc([prmProj(proj(r)),r.unit].filter(Boolean).join(' · '))+(r.booking_no?' &middot; '+esc(r.booking_no):'')+'</div></td>'
-          +'<td class="prm-email">'+(r.channel==='whatsapp'?'<i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> '+esc(r.recipient_phone||'')+(r.wa_profile?'<div class="prm-sub">'+esc(r.wa_profile)+'</div>':''):esc(r.recipient_email||''))+'</td>'
+          +'<td class="prm-email">'+(em?'<div><i class="fa-regular fa-envelope" style="color:#5b21b6"></i> '+esc(em.recipient_email||'')+'</div>':'')+(wa?'<div><i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> '+esc(wa.recipient_phone||'')+(wa.wa_profile?' <span class="prm-sub" style="display:inline">· '+esc(wa.wa_profile)+'</span>':'')+'</div>':'')+'</td>'
           +'<td class="prm-amt">'+(a!=null?'₹'+prmInr(a):'<span style="color:var(--slate);font-weight:500">—</span>')+'</td>'
-          +'<td><div style="font-size:12.5px">'+esc(r.from_email||'')+'</div><div class="prm-sub"><span class="prm-badge" style="margin:0;background:'+(src==='Farvision'?'#fef3c7;color:#92400e':'#ede9fe;color:#5b21b6')+'">'+src+'</span> '+(src==='JAIN-E'?esc(r.sent_by||''):'')+(r.test?' <span class="prm-badge" style="background:#e0f2fe;color:#075985">Test</span>':'')+'</div></td>'
+          +'<td><div style="font-size:12.5px">'+(em?esc(em.from_email||''):esc(r.from_email||''))+'</div><div class="prm-sub"><span class="prm-badge" style="margin:0;background:'+(src==='Farvision'?'#fef3c7;color:#92400e':'#ede9fe;color:#5b21b6')+'">'+src+'</span> '+(src==='JAIN-E'?esc(r.sent_by||''):'')+(r.test?' <span class="prm-badge" style="background:#e0f2fe;color:#075985">Test</span>':'')+'</div></td>'
           +'<td class="prm-sub" style="max-width:220px">'+esc(r.attachment||(/attachment (.+)$/.exec(r.error||'')||[])[1]||'')+'</td>'
-          +'<td>'+(r.ok?'<span class="prm-badge removed" style="margin:0">Sent</span>':r.status==='queued'?'<span class="prm-badge" style="margin:0;background:#fef3c7;color:#92400e" title="Handed to the WhatsApp bot - waiting for its report">Queued</span>'
-            :r.status==='not_on_whatsapp'?'<span class="prm-badge held" style="margin:0">Not on WhatsApp</span>':'<span class="prm-badge held" style="margin:0" title="'+esc(r.error||'')+'">Failed</span><div class="prm-sub" style="color:#b91c1c;white-space:normal;max-width:220px">'+esc(r.error||'')+'</div>')+'</td></tr>'; }).join('')
+          +'<td style="white-space:nowrap">'+g.parts.map(p=>{ const w=p.channel==='whatsapp', lab=w?'WhatsApp':'Email';
+              return p.ok?'<span class="prm-badge removed" style="margin:0 4px 0 0">'+lab+' sent</span>':'<span class="prm-badge" style="margin:0 4px 0 0;background:#fef3c7;color:#92400e" title="Handed to the WhatsApp bot - waiting for its report">'+lab+' queued</span>'; }).join('')+'</td></tr>'; }).join('')
       :'<tr><td colspan="7"><div class="empty" style="padding:26px">Nothing sent in this period</div></td></tr>')
     +'</tbody></table></div>';
 };
