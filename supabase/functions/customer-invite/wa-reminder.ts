@@ -217,8 +217,15 @@ export async function waReminderSend(req: Request, body: any, db: any, j: J, SB:
 // { action: "wa_reminder_result", batch_id, results } - the bot only (X-Webhook-Secret).
 export async function waReminderResult(req: Request, body: any, db: any, j: J): Promise<Response> {
   const SECRET = Deno.env.get("GROK_WEBHOOK_SECRET") || "";
-  const got = req.headers.get("x-webhook-secret") || "";
-  if (!SECRET || !got || !sameText(got, SECRET)) return j({ error: "unauthorized" }, 401);
+  // 23 Dec 2026: the bot sent its reports with Authorization: Bearer (as its own webhook expects) and was refused - so the
+  // secret is taken from X-Webhook-Secret, Authorization: Bearer, or a "secret" field in the body, whichever comes
+  const cands = [req.headers.get("x-webhook-secret"), (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""), body?.secret]
+    .map((x) => String(x ?? "").trim()).filter(Boolean);
+  if (!SECRET || !cands.some((g) => sameText(g, SECRET))) {
+    const xs = String(req.headers.get("x-webhook-secret") || "");
+    console.log("wa_reminder_result refused - x-webhook-secret length", xs.length, "starts", JSON.stringify(xs.slice(0, 6)), "| expected length", SECRET.length, "starts", JSON.stringify(SECRET.slice(0, 6)), "| headers:", [...req.headers.keys()].join(","));
+    return j({ error: "unauthorized - send the shared secret as Authorization: Bearer <secret> or X-Webhook-Secret" }, 401);
+  }
   const batch = String(body?.batch_id || "");
   if (!/^[0-9a-f-]{36}$/i.test(batch)) return j({ error: "batch_id is missing" }, 400);
   const n = await applyResults(db.schema("postsales"), batch, body?.results);

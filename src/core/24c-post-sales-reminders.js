@@ -284,7 +284,7 @@ window.prmList=function(){
           +'<div class="prm-sub">Flat '+esc(prmFlat(r))+' &middot; '+esc(r.booking_no||'')+'</div>'
           +(r.held?'<div class="prm-sub" style="color:#b91c1c"><i class="fa-solid fa-hand"></i> '+esc(r.hold_reason||'')+'</div>':'')+'</div></div></td>'
           +'<td class="prm-email">'+(r.email?esc(r.email):'<span style="color:#b91c1c">No email on record</span>')
-            +'<div class="prm-sub prm-ph">'+(prmPhone(r.phone)?'<i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> '+esc(prmPhone(r.phone)):(r.phone?'<span style="color:#b45309" title="Not a usable mobile number">'+esc(r.phone)+'</span>':'<span style="color:#b91c1c">No mobile on record</span>'))+'</div></td>'
+            +'<div class="prm-sub prm-ph">'+(prmPhone(r.phone)?'<i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> '+esc(prmPhone(r.phone)):(r.phone?'<span style="color:#b91c1c" title="An Indian mobile has 10 digits starting with 6, 7, 8 or 9. Correct it in Farvision; until then this customer gets email only.">Wrong mobile in Farvision ('+esc(r.phone)+') · email only</span>':'<span style="color:#b91c1c">No mobile in Farvision · email only</span>'))+'</div></td>'
           +'<td class="prm-amt">₹'+prmInr(r.net_outstanding)+(r.change==='changed'||r.change==='removed'?'<span class="prm-old">₹'+prmInr(r.prev_net)+'</span>':'')+'</td>'
           +'<td class="prm-act">'+(r.change!=='removed'
             ?'<button class="prm-ibtn" title="See the email this customer would get" onclick="prmPreview('+ix+')"><i class="fa-solid fa-eye"></i></button>'
