@@ -59,6 +59,16 @@ const TRC_TR_META = {
    the real backlog.
    A Sales call transcribed BEFORE the queue existed, or riding along on a qualifying lead, keeps its
    own real status - those are left exactly as they are, transcript, QA and all. */
+/* An AI agent (the customer's phone assistant) answered, so nobody was judged on the call. Either the
+   pipeline said so, or the caller's own remark does. Keep in step with AI_AGENT_REMARK in
+   supabase/functions/crm-snapshot-qa/index.ts. */
+const TRC_AI_AGENT_REMARK=/^\W*(?:(?:always|some)\s+)?(?:(?:ai|a\.i\.?)\s*(?:voice\w*|call|ivr|forward\w*|msg|message|record\w*|assistant|agent|bot)|voice\s+ai)\b/i;
+function trcIsAiAgentCall(r){
+  if(!r||r.transcription_status==='completed')return false;
+  if(/^AI agent/i.test(String(r.non_transcribable_reason||'')))return true;
+  const t=String(r.crm_remarks||'').trim();
+  return t.length<=40&&TRC_AI_AGENT_REMARK.test(t);
+}
 function trcTrStatus(r){
   if(!r)return '';
   const st=String(r.transcription_status||'');
@@ -130,6 +140,7 @@ function trcTag(cls, icon, label, title){
     +(icon?'<i class="fa-solid '+icon+'"></i> ':'')+esc(label)+'</span>';
 }
 function trcTrTag(r){
+  if(trcIsAiAgentCall(r))return trcTag('t-gray','fa-robot','AI agent answered');
   const m = TRC_TR_META[trcTrStatus(r)];
   return m ? trcTag(m.tag,m.icon,m.label) : trcTag('t-gray','','—');
 }

@@ -31,11 +31,12 @@ If the call contains ONLY one or more of the following:
 - IVR recording
 - Automated system message
 - Silence
+- An AI agent answering for the customer (see below)
 - No meaningful human conversation between an Agent and Customer
 STOP IMMEDIATELY and return ONLY this JSON:
 {
   "status": "Non-Transcribable",
-  "reason": "[Specific reason such as Caller Tune, Busy, Switch Off, IVR, Silence, or No Conversation]",
+  "reason": "[Specific reason such as Caller Tune, Busy, Switch Off, IVR, AI agent answered, Silence, or No Conversation]",
   "transcript": [],
   "customer_name": "",
   "languages": []
@@ -45,12 +46,22 @@ IMPORTANT: ringing, a caller tune or the recorded IVR greeting AT THE START is n
 its own a reason to stop - skip past it and check whether people speak after it. Only call the
 recording non-transcribable if there is no human conversation ANYWHERE in it.
 
+AI AGENTS ARE NOT CUSTOMERS. Many phones now answer with an AI assistant or call-screening voice: "I am
+an AI assistant recording this call", "record your name and reason for calling and I'll see if this
+person is available", "main unki assistant hoon, unhe bata dungi". It can hold a whole conversation.
+- If ONLY such a voice answers and the customer never comes on the line, return the Non-Transcribable
+  JSON above with "reason": "AI agent answered, not the customer".
+- If the customer comes on afterwards, transcribe the call, and give every line the assistant spoke the
+  speaker "AI Assistant" - never "Customer" and never "Agent".
+- Use this only for a voice that is clearly automated. When in doubt it is a person: "Customer".
+
 ### THE TRANSCRIPTION
 Only if a real human conversation exists:
 Transcribe the COMPLETE audio from beginning to end.
 - Preserve the ORIGINAL spoken language. Do not translate.
 - Support Hindi, English, Bengali, and code-switching between them.
-- Maintain strict speaker diarization. Identify speakers as "Agent" and "Customer" wherever possible.
+- Maintain strict speaker diarization. Identify speakers as "Agent" and "Customer" wherever possible
+  ("AI Assistant" only for an AI agent's own lines, as above).
 - Include a timestamp in MM:SS format for every speaker turn.
 - WRITE DOWN EVERY WORD SPOKEN. Keep every "hello", "haan", "achha", "ji", every repetition and false
   start. Do not tidy, merge or shorten. Eight minutes of audio means dozens of turns.

@@ -246,6 +246,22 @@ function parseModelJson(raw: string): any | null {
   if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch { /* give up */ } }
   return null;
 }
+/* CALLS ANSWERED BY AN AI AGENT ARE LEFT OUT (23 Dec 2026). The customer's phone assistant picks up and
+   talks like a person ("main unki assistant hoon"), so the call used to be judged as if the customer had
+   spoken. Such a call is now "no conversation": not transcribed when the caller's own remark already says
+   so, never judged, in no count. A call the assistant screened and then PUT THROUGH to the customer is a
+   real conversation and is still judged.
+   Keep AI_AGENT_REMARK in step with TRC_AI_AGENT_REMARK in src/core/34-crm-snapshot-qa.js. */
+const AI_AGENT_REMARK = /^\W*(?:(?:always|some)\s+)?(?:(?:ai|a\.i\.?)\s*(?:voice\w*|call|ivr|forward\w*|msg|message|record\w*|assistant|agent|bot)|voice\s+ai)\b/i;
+const isAiAgentRemark = (remarks: unknown) => {
+  const t = String(remarks ?? "").trim();
+  return t.length <= 40 && AI_AGENT_REMARK.test(t);
+};
+const AI_AGENT_SPOKEN = /assistant|\bA\.?I\b|call screening|record your name|এআই|অ্যাসিস্ট্যান্ট|एआई|असिस्टेंट/i;
+/* Only the assistant and our agent spoke: the transcriber labels the assistant's lines "AI Assistant". */
+const onlyAiAnswered = (turns: Turn[]) =>
+  turns.some((t) => /^ai assistant$/i.test(t.speaker)) && !turns.some((t) => t.speaker === "Customer");
+
 function normaliseTurns(v: unknown): Turn[] {
   if (!Array.isArray(v)) return [];
   const out: Turn[] = [];
@@ -419,6 +435,21 @@ async function transcribePhase(db: DB, item: any, geminiKey: string, geminiModel
              reused: true, reason: existing.non_transcribable_reason };
   }
 
+  // ---- 1b. the caller's own remark says an AI agent answered: nothing to transcribe or judge.
+  const { data: fuRemark } = await db.schema("acc").from("crm_followups")
+    .select("remarks").eq("follow_up_id", item.follow_up_id).maybeSingle();
+  if (isAiAgentRemark(fuRemark?.remarks)) {
+    const why = `AI agent answered, not the customer (caller's remark: "${String(fuRemark!.remarks).trim()}")`;
+    checks.push({ check: "human_conversation", status: "fail", detail: why + "." });
+    const tid = await saveTranscript({ status: "non_transcribable", non_transcribable_reason: why,
+      verification: checks, completed_at: nowIso() });
+    await db.schema("acc").from("transcription_queue").update({
+      status: "completed", transcript_id: tid, attempt_count: attempt,
+      fail_phase: null, last_error: null, finished_at: nowIso(), updated_at: nowIso(),
+    }).eq("id", item.id);
+    return { follow_up_id: item.follow_up_id, phase: "transcribe", status: "non_transcribable", reason: why };
+  }
+
   // ---- 2. the CRM's own duration, checked before a single byte of audio is fetched.
   const crmDur = item.fu_duration === null || item.fu_duration === undefined ? null : Number(item.fu_duration);
   if (MIN_DURATION_SECONDS > 0 && crmDur !== null && crmDur < MIN_DURATION_SECONDS) {
@@ -541,6 +572,22 @@ async function transcribePhase(db: DB, item: any, geminiKey: string, geminiModel
     await saveTranscript({ status: "failed", last_error: "status was Completed but the transcript was empty",
       raw_reply: rawText.slice(0, 20000), model: geminiModel, verification: checks });
     return failQueue('invalid reply: status was "Completed" but the transcript was empty');
+  }
+
+  if (onlyAiAnswered(turns)) {
+    const why = "AI agent answered, not the customer";
+    checks.push({ check: "human_conversation", status: "fail", detail: why + "." });
+    const tid = await saveTranscript({
+      status: "non_transcribable", non_transcribable_reason: why, model: geminiModel,
+      transcript: turns as any, transcript_text: flattenTurns(turns), turn_count: turns.length,
+      duration_seconds: headerSeconds, crm_duration: crmDur, verification: checks,
+      raw_reply: null, completed_at: nowIso(),
+    });
+    await db.schema("acc").from("transcription_queue").update({
+      status: "completed", transcript_id: tid, attempt_count: attempt,
+      fail_phase: null, last_error: null, finished_at: nowIso(), updated_at: nowIso(),
+    }).eq("id", item.id);
+    return { follow_up_id: item.follow_up_id, phase: "transcribe", status: "non_transcribable", reason: why };
   }
 
   /* THE CONTENT GUARDS. Shape validation is necessary and not sufficient. Do not remove these. */
@@ -1277,13 +1324,15 @@ async function qualPitchCheck(db: DB, followUpId: number, openaiKey: string, qaM
      - Site visit agreed for a later day: any follow-up day before it is Accurate, however early; the visit
        day itself, any later day, or no follow-up at all is Inaccurate. A visit on the day of the call has
        no day before it to call on, so this rule leaves it alone.
+     - LEVEL 2 callers only (23 Dec 2026): when the visit is the day after the call, a follow-up on the
+       visit day itself is Accurate too. Level 1 calls keep the rule above.
      - No visit: an "Inaccurate" whose CRM day is inside the agreed day or window becomes Accurate.
    Times are never looked at. The judge's own answer is kept in model_*. */
 const isoDay = (v: unknown): string | null => {
   const m = String(v ?? "").match(/^\d{4}-\d{2}-\d{2}/);
   return m ? m[0] : null;
 };
-function settleFollowupDate(fdate: any, crmNext: unknown, callDate: unknown) {
+function settleFollowupDate(fdate: any, crmNext: unknown, callDate: unknown, level: number) {
   const crm = isoDay(crmNext), call = isoDay(callDate), visit = isoDay(fdate?.site_visit_date);
   const set = (status: string, score: number, reason: string) =>
     ({ ...fdate, status, score, reason, model_status: fdate.status ?? null, model_score: fdate.score ?? null,
@@ -1293,6 +1342,10 @@ function settleFollowupDate(fdate: any, crmNext: unknown, callDate: unknown) {
     if (!crm) return set("Inaccurate", 0, `Site visit agreed for ${v}, but no follow-up date was set before it.`);
     const c = fmtWallDate(crm + "T00:00") ?? crm;
     if (crm < visit) return set("Accurate", 100, `Site visit agreed for ${v}; the follow-up on ${c} is before the visit day.`);
+    const nextDay = new Date(Date.parse(call + "T00:00:00Z") + 864e5).toISOString().slice(0, 10);
+    if (level === 2 && crm === visit && visit === nextDay) {
+      return set("Accurate", 100, `Site visit agreed for ${v}, the day after this call; for a Level 2 caller a follow-up on the visit day is right.`);
+    }
     return set("Inaccurate", 0, crm === visit
       ? `Site visit agreed for ${v}, and the follow-up is on the visit day itself - it must be on a day before the visit.`
       : `Site visit agreed for ${v}, but the follow-up is on ${c}, after the visit - it must be on a day before the visit.`);
@@ -1402,6 +1455,21 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, pr
              transcription_status: tr?.status || "missing" };
   }
 
+  /* An AI agent answered: the transcript is kept, the call becomes "no conversation" and is not judged. */
+  const leaveOutAiAgent = async (why: string) => {
+    if (preview) return { follow_up_id: item.follow_up_id, status: "preview", ai_agent_call: true, reason: why };
+    const { error } = await db.schema("acc").from("call_transcripts").update({
+      status: "non_transcribable", non_transcribable_reason: why, updated_at: nowIso(),
+    }).eq("id", tr.id);
+    if (error) return failQueue("could not mark the call as answered by an AI agent: " + error.message);
+    await finish();
+    return { follow_up_id: item.follow_up_id, phase: "qa", status: "no_conversation", reason: why };
+  };
+  if (isAiAgentRemark(fu.remarks)) {
+    return leaveOutAiAgent(`AI agent answered, not the customer (caller's remark: "${String(fu.remarks).trim()}")`);
+  }
+  const level = await callerLevel(db, fu.personnel_email);
+
   /* THE HISTORY, READ BEFORE THE JUDGE IS CALLED. It goes into the prompt as CRM FACT so the model
      can honour the ratchet in its own reasoning, and the same computed value is applied
      deterministically to whatever comes back - see deriveStatusMatch. */
@@ -1434,6 +1502,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, pr
     call_date_label: fmtWallDate(fu.call_start_text) ?? (fu.call_date ? fmtWallDate(fu.call_date + "T00:00") : null),
     call_date_iso: isoDay(fu.call_date) ?? isoDay(fu.call_start_text),
     next_follow_up_label: fmtWallClock(fu.next_follow_up_text, true),
+    caller_level: level,
     call_duration: fu.call_duration === null || fu.call_duration === undefined ? null : Number(fu.call_duration),
     languages: Array.isArray(tr.languages) ? tr.languages.map((l: string) => LANG_LABEL[l] || l) : null,
     transcript: String(tr.transcript_text),
@@ -1465,9 +1534,16 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, pr
     return failQueue("the QA reply was not valid JSON");
   }
 
+  /* The judge says only an AI agent was on the customer's side. Believed only when the transcript itself
+     has an assistant's words in it, so a real customer is never dropped on the judge's word alone. */
+  if (String(p.ai_agent_call?.status || "").trim() === "Yes" && AI_AGENT_SPOKEN.test(String(tr.transcript_text))) {
+    const said = String(p.ai_agent_call?.evidence || "").trim().slice(0, 160);
+    return leaveOutAiAgent("AI agent answered, not the customer" + (said ? ` ("${said}")` : ""));
+  }
+
   const pitch = p.pitch_accuracy && typeof p.pitch_accuracy === "object" ? excuseProjectSwitch(p.pitch_accuracy) : null;
   const fdate = p.followup_date_accuracy && typeof p.followup_date_accuracy === "object"
-    ? settleFollowupDate(p.followup_date_accuracy, fu.next_follow_up_text, fu.call_date ?? fu.call_start_text) : null;
+    ? settleFollowupDate(p.followup_date_accuracy, fu.next_follow_up_text, fu.call_date ?? fu.call_start_text, level) : null;
   const lreason = p.lost_reason_accuracy && typeof p.lost_reason_accuracy === "object" ? p.lost_reason_accuracy : null;
   const retention = p.retention_effort && typeof p.retention_effort === "object" ? p.retention_effort : null;
   const rem = p.remarks_accuracy && typeof p.remarks_accuracy === "object" ? p.remarks_accuracy : null;
@@ -1496,7 +1572,7 @@ async function qaPhase(db: DB, item: any, openaiKey: string, qaModel: string, pr
   /* "In Follow Up that should have been Qualified" is a Level 1 check only (16 Dec 2026): qualifying a lead
      is the Level 1 caller's job. On anyone else's call it is neither a match nor a mismatch. */
   if (derived.mismatch_type === "in_followup_should_have_been_qualified"
-      && (await callerLevel(db, fu.personnel_email)) !== 1) {
+      && level !== 1) {
     derived = { ...derived, status_match: null, mismatch_type: null,
       note: "The call reads as Qualified while the CRM has it In Follow Up, but this is only checked on Level 1 calls - not counted as a mismatch." };
   }

@@ -74,6 +74,8 @@ function trcQaTableHtml(r,m){
     return '<div style="margin-top:12px;font-size:13px;color:var(--slate)">'
       +esc(r.transcription_status==='completed'
             ? 'Transcribed, but the QA assessment has not run yet.'
+            : trcIsAiAgentCall(r)
+            ? 'Not checked - an AI agent answered this call, not the customer.'
             : 'No QA assessment - this call has no usable transcript to judge against.')+'</div>';
   }
   const pitch=r.pitch_accuracy||{}, fdate=r.followup_date_accuracy||{}, lreason=r.lost_reason_accuracy||{},
@@ -294,7 +296,7 @@ function trcCallHtml(r,i,total,missedQual){
 
   const proc='<div class="card card-pad" style="margin:0">'
     +'<div style="font-size:12.5px;font-weight:700;margin-bottom:6px"><i class="fa-solid fa-gears" style="color:#0d9488"></i> How it was processed</div>'
-    +trcKV('Transcription',(TRC_TR_META[trcTrStatus(r)]||{}).label||r.transcription_status)
+    +trcKV('Transcription',trcIsAiAgentCall(r)?'AI agent answered':(TRC_TR_META[trcTrStatus(r)]||{}).label||r.transcription_status)
     +trcKV('Queue state',r.queue_status)
     +trcKV('Transcription model',r.transcription_model)
     +trcKV('QA model',r.qa_model)

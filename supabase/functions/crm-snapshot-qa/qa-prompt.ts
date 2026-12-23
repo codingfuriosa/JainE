@@ -369,6 +369,10 @@ Every key below must be present on every reply. Where you have nothing to say, u
         to establish anything.
     ]
   },
+  "ai_agent_call": {
+    "status": "Yes | No - Yes ONLY when the whole customer side of this call is an AI agent (a phone's AI assistant or call-screening voice) and the customer never spoke. No when a person spoke at any point, including after the assistant put the call through, and whenever you are not sure",
+    "evidence": "the exact words that show it is an AI agent, or null"
+  },
   "personal_mobile_requested": {
     "first_mention": "the FIRST line of the call where a different number comes up, with who says it - Agent: or Customer: - or null",
     "started_by": "agent" | "customer" | null,
@@ -548,9 +552,11 @@ follow-up date < visit date (days only, never times). This overrides (a)-(d) for
     all are equally fine                                         -> "Accurate", score 100.
   - "Any day before" has no lower limit. Visit on 12 December: 11, 10, 9 ... 1 December, 30 November
     and earlier are ALL right. Never say it should have been closer to the visit, or the day before.
-  - THE VISIT DAY ITSELF IS NEVER RIGHT. Visit on Sunday with a follow-up on that Sunday is Inaccurate,
-    even when the agent said they would call that morning.
-  - CRM date is ON the visit day or AFTER it, or no follow-up date is set at all
+  - LEVEL 2 CALLER, VISIT THE VERY NEXT DAY: when "Caller level" is Level 2 and the visit is the day after
+    this call, a CRM date ON the visit day is also right      -> "Accurate", score 100.
+  - IN EVERY OTHER CASE THE VISIT DAY ITSELF IS NEVER RIGHT. Visit on Sunday with a follow-up on that
+    Sunday is Inaccurate, even when the agent said they would call that morning.
+  - CRM date is ON the visit day (but for the Level 2 case above) or AFTER it, or no follow-up date is set at all
                                                                  -> "Inaccurate"; say in "reason" that the
     follow-up had to be before the visit day, and give "customer_agreed_date" as
     "visit on <date>; follow-up due before <date> (latest <date minus 1 day>)".
@@ -941,6 +947,7 @@ export type QaContext = {
   call_date_label: string | null;
   call_date_iso?: string | null;
   next_follow_up_label: string | null;
+  caller_level: number;
   call_duration: number | null;
   languages: string[] | null;
   transcript: string;
@@ -1030,6 +1037,7 @@ this prompt.
 WHEN THE CALL HAPPENED (all times are Indian Standard Time)
 Call started: ${or(c.call_started, "(not recorded)")}
 Call date: ${or(c.call_date_label, "(not recorded)")}
+Caller level: ${c.caller_level === 1 ? "Level 1" : c.caller_level === 2 ? "Level 2" : "neither Level 1 nor Level 2"}
 Call duration: ${c.call_duration !== null && c.call_duration !== undefined ? Math.round(c.call_duration) + " seconds" : "(not recorded)"}
 Use the call date above to resolve anything relative the customer said - "tomorrow", "next week",
 "Monday" - before comparing it with the CRM's next_follow_up_date.
@@ -1041,6 +1049,10 @@ ${historyBlock(c)}
 Languages detected: ${c.languages && c.languages.length ? c.languages.join(", ") : "(not detected)"}
 
 ${c.transcript}
+
+Lines spoken by "AI Assistant" or "IVR", and any call-screening line ("record your name and reason for
+calling", "please stay on the line"), are a machine, even if labelled Customer or Agent. Ignore them in
+every assessment: the customer did not say them and the agent is not judged on them.
 
 ## YOUR TASK
 Work through the assessments in the order your instructions give them - the six-point agent audit
