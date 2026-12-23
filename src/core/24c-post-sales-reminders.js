@@ -6,7 +6,7 @@
    file before. The email itself is fixed (postsales.reminder_settings) - its wording is changed on
    request, not on this page; here it can only be seen, filled in for any one customer.
    Nothing on this page emails anybody: sending to customers is not switched on. Route: postsales/reminders. */
-const PRM={rows:[],settings:null,f:{proj:'',view:'remind',q:''},sel:new Set()};
+const PRM={rows:[],settings:null,f:{proj:'',view:'remind',q:'',int:'',age:''},sel:new Set(),ia:null};
 const PRM_MIN=5000;   // Rs - smallest Net Outstanding that gets a reminder
 function prmProj(p){
   return String(p||'').replace(/\(.*?\)/g,'').replace(/\s+/g,' ').trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
@@ -83,6 +83,23 @@ window.prmRender=async function(host){
   await prmSchedRead();
   prmDraw(host);
 };
+// Interest / Age filters: the customer's demand-wise figures (iaLoad), read the first time either is used.
+function prmIaOk(r){
+  if(!PRM.f.int&&!PRM.f.age) return true;
+  if(!PRM.ia) return false;
+  const x=PRM.ia[r.booking_no];
+  return iaIntOk(x,PRM.f.int)&&iaAgeOk(x,PRM.f.age);
+}
+window.prmIaPick=async function(k,v){
+  PRM.f[k]=v;
+  if(v&&!PRM.ia){
+    PRM.iaBusy=true; prmDraw();
+    try{ const D=await iaLoad(); const m={}; D.rows.forEach(x=>m[x.booking_no]=x); PRM.ia=m; }
+    catch(e){ toast('Could not work out interest and age: '+(e.message||e),'err'); PRM.f[k]=''; }
+    PRM.iaBusy=false;
+  }
+  prmDraw();
+};
 // Who belongs in each view.
 function prmIn(r,view){
   if(view==='removed') return r.change==='removed';
@@ -93,6 +110,7 @@ function prmIn(r,view){
   return true;
 }
 function prmDraw(host){
+  if(typeof iaCss==="function") iaCss();   // the shared filter grid (70-interest-aging.js)
   host=host||$('prmBody'); if(!host) return;
   const any=PRM.rows[0]||{};
   const remind=PRM.rows.filter(r=>prmIn(r,'remind')), changes=PRM.rows.filter(r=>prmIn(r,'changes')),
@@ -114,8 +132,16 @@ function prmDraw(host){
     +'</div>'
     +(PRM.f.view==='sched'?'<div class="card" style="padding:0;overflow:hidden" id="prmSched"></div>':PRM.f.view==='log'?'<div class="card" style="padding:0;overflow:hidden" id="prmLog"></div>':'<div class="card" style="padding:0;overflow:hidden">'
       +'<div class="prm-tools">'
-        +'<button class="prm-chip'+(!PRM.f.proj?' on':'')+'" onclick="PRM.f.proj=\'\';prmDraw()">All projects<span class="n">'+pc('')+'</span></button>'
-        +projects.map(p=>'<button class="prm-chip'+(PRM.f.proj===p?' on':'')+'" onclick="PRM.f.proj=\''+esc(p).replace(/'/g,"\\'")+'\';prmDraw()">'+esc(prmProj(p))+'<span class="n">'+pc(p)+'</span></button>').join('')
+        /* 23 Dec 2026, Ayush: the project pills became a dropdown, with two more beside it - Interest and Age, worked out
+           demand by demand (70-interest-aging.js, the same figures as Reports > Interest and Aging Report). */
+        /* One grid (23 Dec, Ayush: "all dropdowns in one row" or stacked): three equal columns, one under the other on a narrow screen. */
+        +'<div class="ia-fgrid c3">'
+        +'<label>Project<select onchange="PRM.f.proj=this.value;prmDraw()"><option value="">All projects ('+pc('')+')</option>'
+          +projects.map(p=>'<option value="'+esc(p)+'"'+(PRM.f.proj===p?' selected':'')+'>'+esc(prmProj(p))+' ('+pc(p)+')</option>').join('')+'</select></label>'
+        +'<label>Interest'+iaSelect('prmInt',IA_INT_OPTS,PRM.f.int,"prmIaPick('int',this.value)")+'</label>'
+        +'<label>Age'+iaSelect('prmAge',IA_AGE_OPTS,PRM.f.age,"prmIaPick('age',this.value)")+'</label>'
+        +'</div>'
+        +(PRM.iaBusy?'<span class="prm-sub"><i class="fa-solid fa-spinner fa-spin"></i> Working out interest and age…</span>':'')
       +'</div>'
       +'<div class="prm-selbar" id="prmSelBar"></div>'
       +'<div style="overflow:auto;max-height:calc(100vh - 400px)" id="prmList"></div>'
@@ -205,6 +231,7 @@ window.prmList=function(){
   const rows=PRM.rows.filter(function(r){
     if(!prmIn(r,f.view)) return false;
     if(f.proj&&r.project!==f.proj) return false;
+    if(!prmIaOk(r)) return false;
     if(q&&[r.customer_name,r.unit_code,r.tower,r.email,r.booking_no].join(' ').toLowerCase().indexOf(q)===-1) return false;
     return true;
   });
@@ -269,7 +296,7 @@ window.prmUnhold=async function(ix){
 function prmPick(r){ return r.change!=='removed'&&!!r.email&&!r.held; }
 function prmShown(){
   const f=PRM.f, q=f.q.trim().toLowerCase();
-  return PRM.rows.filter(r=>prmIn(r,f.view)&&(!f.proj||r.project===f.proj)&&prmPick(r)
+  return PRM.rows.filter(r=>prmIn(r,f.view)&&(!f.proj||r.project===f.proj)&&prmPick(r)&&prmIaOk(r)
     &&(!q||[r.customer_name,r.unit_code,r.tower,r.email,r.booking_no].join(' ').toLowerCase().indexOf(q)!==-1));
 }
 function prmSelBar(){

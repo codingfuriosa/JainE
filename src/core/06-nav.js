@@ -37,7 +37,7 @@ const NAV=[
     {id:'hr_new',label:'Human Resources',icon:'fa-users'},
   ]},
   {group:'Governance',items:[
-    {id:'finance',label:'Finance Vault',icon:'fa-indian-rupee-sign'},
+    {id:'finance',label:'Finance',icon:'fa-indian-rupee-sign'},   // was Finance Vault (renamed 23 Dec 2026)
     {id:'accounts',label:'Accounts',icon:'fa-calculator'},
     {id:'legal2',label:'Legal',icon:'fa-scale-balanced'},
     {id:'compliance',label:'Renewals & Compliance',icon:'fa-calendar-check'},
@@ -129,6 +129,7 @@ function expandModules(ss){
   if(ss.has('crm_perf')) ss.add('crm');   // CRM & Sales, Performance Report tab only (25 Nov 2026) - see crmPerfOnly()
   if(ss.has('crm_ql')) ss.add('crm');   // CRM & Sales, Qualified Leads tab only (30 Nov 2026) - see crmQlOnly()
   if(ss.has('crm_view')) ss.add('crm');   // CRM & Sales, Performance Report + Monthly Report, view only (17 Dec 2026) - see crmViewOnly()
+  if(ss.has('fin_ia')) ss.add('finance');   // Finance > Interest and Aging Report (23 Dec 2026) - see finIa()
   if(ss.has('ps_tat')) ss.add('postsales');   // Post Sales, Agreement TAT Report only (10 Dec 2026) - see psTatOnly()
   if(ss.has('cp_whatsapp')) ss.add('cp_monitor');   // CP Monitoring > WhatsApp Monitoring (4 Dec 2026) - alone it opens only that part, see wamOnly() in 65-wa-monitor.js
   ALWAYS_ON.forEach(function(id){ ss.add(id); });
@@ -160,6 +161,11 @@ function crmPerfOnly(){ if(state.super) return false; const m=state.roles&&state
 /* 'ps_tat' = Post Sales limited to Reports > Agreement TAT Report (10 Dec 2026, Ayush: give auditcaller2 "Post Sales but only
    Agreement TAT will be visible"). Someone who also holds 'postsales' sees everything. The Farvision tables behind the report are
    staff-only in the database, so a ps_tat-only account reads the report through postsales.agreement_tat_rows() instead. */
+/* 'fin_ia' = Finance > Interest and Aging Report (23 Dec 2026, Ayush: "give the same report in Finance ... access to me and
+   Sridip Chattopadhyay"). The Farvision tables are Post Sales staff only, so a fin_ia account that is not staff reads the
+   report through cust.ia_report_data() - see iaLoad() in 70-interest-aging.js. */
+function finIa(){ if(state.super) return true; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('fin_ia')!==-1; }
+window.finIa=finIa;
 function psTatOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('ps_tat')!==-1&&m.indexOf('postsales')===-1; }
 function crmQlOnly(){ if(state.super) return false; const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.indexOf('crm_ql')!==-1&&m.indexOf('crm')===-1; }
 /* 'crm_view' (17 Dec 2026, Ayush: "give view only access to both of them for monthly report and performance report" - Shuchandra Das and

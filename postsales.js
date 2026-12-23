@@ -3100,6 +3100,7 @@ const REPORTS=[
   ['demand','Demand vs Collection','fa-scale-balanced','Per milestone: invoiced, collected, balance and % collected.'],
   ['cancellation','Cancellation / Refund Register','fa-ban','Cancelled and transferred bookings with charge, waivers, refund paid and pending, and recoverable shortfall.'],
   ['register','Sales / Booking Register','fa-file-signature','Bookings for a period with flat, applicants, rate, discount, consideration, plan, sales person and source.'],
+  ['interest','Interest and Aging Report','fa-percent','Every customer with dues, from Farvision: Net Outstanding split demand by demand, how old each demand is (0 - 15 days to more than a year) and the interest built up on it - 16.65% a year after the first 30 days.'],
   ['agreement','Agreement TAT Report','fa-stopwatch','Days from booking to agreement, from Farvision: every booking of the last 3 months - still pending ones count up day by day until the Agreement Date is put.']
 ];
 const fyStart=()=>{const d=new Date(today());const y=d.getMonth()>=3?d.getFullYear():d.getFullYear()-1;return y+'-04-01';};
@@ -3419,6 +3420,7 @@ window.psrpRender=async function(host,seg){
   const asOf=fl('As on','<input type="date" value="'+esc(RP.asOf)+'" onchange="RP_set(\'asOf\',this.value)">');
   const range=fl('From','<input type="date" value="'+esc(RP.from)+'" onchange="RP_set(\'from\',this.value)">')+fl('To','<input type="date" value="'+esc(RP.to)+'" onchange="RP_set(\'to\',this.value)">');
   const filters=key==='mis'?asOf
+    :key==='interest'?''
     :key==='agreement'?fl('Search','<span class="mu-sw"><i class="fa-solid fa-magnifying-glass"></i><input id="psrpQ" value="'+esc(RP.q)+'" placeholder="Booking, flat or customer" oninput="RP_q(this.value)"></span>')
     :fl('Project',projSelect('psrpP',RP.pid,'RP_set(\'pid\',this.value?Number(this.value):null)',''))
      +fl('Tower','<select onchange="RP_set(\'tower\',this.value)"><option value="">All towers</option>'+S.towers.map(t=>'<option value="'+t.id+'"'+(String(t.id)===String(RP.tower)?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select>')
@@ -3428,12 +3430,12 @@ window.psrpRender=async function(host,seg){
   // action, so it is the same control.
   const tatOnly=typeof psTatOnly==='function'&&psTatOnly();   // 'ps_tat': only this one report, so no way back to the list
   host.innerHTML=(tatOnly?'':'<div class="toolbar" style="margin-bottom:12px"><button class="btn btn-sm" onclick="navTo(\'postsales/reports\')"><i class="fa-solid fa-arrow-left"></i> All reports</button></div>')
-    +'<div class="ps-head"><div class="t"><div class="sec-title"><i class="fa-solid '+R_[2]+'" style="color:var(--ps-brand,#1e40af)"></i> '+esc(R_[1])+'</div><div class="pss-hint" style="margin:2px 0 0">'+esc(R_[3])+'</div></div>'
+    +'<div class="ps-head"><div class="t"><div class="sec-title"><i class="fa-solid '+R_[2]+'" style="color:var(--ps-brand,#1e40af)"></i> '+esc(R_[1])+'</div>'+(key==='interest'?'':'<div class="pss-hint" style="margin:2px 0 0">'+esc(R_[3])+'</div>')+'</div>'
     +'<div class="acts"><button class="btn" onclick="psrpExcel(this)"><i class="fa-solid fa-file-excel" style="color:#15803d"></i> Excel</button><button class="btn" onclick="psrpPdf(this)"><i class="fa-solid fa-file-pdf" style="color:#dc2626"></i> PDF</button></div></div>'
-    +'<div class="ps-filters">'+filters+'</div>'
+    +(key==='interest'?'':'<div class="ps-filters">'+filters+'</div>')   // the Interest and Aging Report has its own filter grid
     +'<div id="psrpBody"><div class="loader"><div class="spin"></div></div></div>';
   const body=$('psrpBody');
-  const fn={ledger:repLedger,availability:repAvailability,outstanding:repOutstanding,collection:repCollection,demand:repDemand,cancellation:repCancellation,register:repRegister,mis:repMis,agreement:repAgreementTat}[key];
+  const fn={ledger:repLedger,availability:repAvailability,outstanding:repOutstanding,collection:repCollection,demand:repDemand,cancellation:repCancellation,register:repRegister,mis:repMis,agreement:repAgreementTat,interest:repInterestAging}[key];
   await fn(body,stale);
 };
 window.RP_set=function(k,v){ RP[k]=v; if(k==='pid'){ RP.tower=''; RP.booking=null; } const key=location.hash.split('/')[2]; navTo('postsales/reports/'+key); };
@@ -3701,6 +3703,14 @@ async function repAgreementTat(host,stale){
       +'<div class="pss-hint" style="margin-top:10px">Days = Agreement Date minus Booking Date. A pending booking counts up every day until its Agreement Date is entered in Farvision; then the days stop. Amber = over 30 days pending, red = over 60. New bookings and Agreement Dates come in with each Farvision import. Only bookings from '+dmy(agrFrom())+' (the last 3 months) are listed. Cancelled bookings are left out.</div>';
   };
   RP._redraw();
+}
+
+/* 10. INTEREST AND AGING REPORT (23 Dec 2026, Ayush). Drawn by iaReportView() in 70-interest-aging.js - the same screen
+   Finance > Interest and Aging Report shows - with its own filter grid (Project, Interest, Age, Sort, Search). Post Sales
+   only hands the shown rows to its Excel / PDF buttons. */
+async function repInterestAging(host,stale){
+  if(stale()) return;
+  await iaReportView(host,{onRows:(t,sub,cols,rows)=>repSet(t,sub,cols,rows)});
 }
 
 async function repMis(host,stale){
