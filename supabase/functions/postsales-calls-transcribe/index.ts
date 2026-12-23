@@ -24,7 +24,11 @@
 // past all sense, is recorded as a failure and retried - never saved as a confident transcript of
 // a call nobody listened to. Do not remove them.
 //
-// Actions: work (default: transcribe a few, then work out who was on the line for a few) | identify | status.
+// TWO VENDORS. Gemini listens (transcription, and the ticket drafts). OpenAI works out WHO WAS ON THE
+// LINE, from the written transcript only - no audio is sent to it.
+//
+// Actions: work (default: transcribe a few, then work out who was on the line for a few, then - only while
+// the switch in Call Intelligence is on - draft a few tickets) | identify | tickets | status.
 // Auth: the `postsales_calls` token in acc.job_secrets, or a user who passes can_see_calls().
 // Deployed with --no-verify-jwt; both paths are checked below.
 
@@ -36,7 +40,11 @@ import type { Match } from "./identify.ts";
 import { buildTicketPrompt, parseAssessment, ticketDescription, istWhen } from "./assess.ts";
 
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
-const BATCH = 3;                   // per invocation; the cron comes back every minute
+// who was on the line - same key and default model as the meeting functions
+const OKEY = Deno.env.get("CHATGPT_API_KEY") || Deno.env.get("OPENAI_API_KEY") || "";
+const OURL = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
+const IDENTIFY_MODEL = Deno.env.get("CALL_IDENTIFY_MODEL") || "gpt-4.1";
+const BATCH = 3;                  // per invocation; the cron comes back every minute
 const MIN_SECONDS = 15;            // sir's rule: answered calls over ~15 seconds
 const MAX_TRIES = 3;
 const MIN_CHARS = 40;              // a 15-second exchange still clears this
@@ -250,7 +258,37 @@ async function transcribeOne(db: any, row: any, geminiKey: string) {
    after the transcription pass, a few calls at a time, on transcribed calls that are not internal and that
    nobody - the phone, the AI or a person - has settled yet. The thinking is in identify.ts. */
 const IDENTIFY_BATCH = 4;
-const IDENTIFY_IN_WORK = false;   // the every-minute pass runs the identity step only when this is true
+const IDENTIFY_IN_WORK = true;    // the every-minute pass runs the identity step only when this is true
+
+// The service being down, out of credit or refusing the key says nothing about the CALL, so it must not use
+// up one of the call's three tries - otherwise one bad afternoon leaves calls unidentified for good.
+class ServiceDown extends Error {}
+
+async function openaiText(prompt: string): Promise<string> {
+  const reasoning = /^(o\d|gpt-5)/i.test(IDENTIFY_MODEL);
+  let res: Response;
+  try {
+    res = await fetch(`${OURL}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${OKEY}` },
+      body: JSON.stringify({
+        model: IDENTIFY_MODEL,
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        ...(reasoning ? { max_completion_tokens: 8192 } : { temperature: 0, max_tokens: 2000 }),
+      }),
+    });
+  } catch (e) { throw new ServiceDown(`OpenAI unreachable: ${String((e as any)?.message || e)}`); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const why = `OpenAI ${res.status}: ${JSON.stringify(out).slice(0, 250)}`;
+    if ([401, 403, 404, 429].includes(res.status) || res.status >= 500) throw new ServiceDown(why);
+    throw new Error(why);
+  }
+  const raw = String(out?.choices?.[0]?.message?.content || "").trim();
+  if (!raw) throw new Error("OpenAI returned nothing");
+  return raw;
+}
 
 async function geminiText(prompt: string, geminiKey: string): Promise<string> {
   const gr = await fetch(
@@ -274,7 +312,7 @@ function savedPersonName(s: string): string {
   return /[A-Za-z]{3}/.test(t) && !/^[0-9+ ]+$/.test(t) ? t : "";
 }
 
-async function identifyOne(db: any, row: any, geminiKey: string, dry: boolean) {
+async function identifyOne(db: any, row: any, dry: boolean) {
   const fail = async (why: string) => {
     if (!dry) await db.schema("postsales").from("agent_calls").update({
       identity_error: why.slice(0, 400), identity_tries: (row.identity_tries || 0) + 1, updated_at: new Date().toISOString(),
@@ -285,14 +323,17 @@ async function identifyOne(db: any, row: any, geminiKey: string, dry: boolean) {
   const text = String(row.transcript || "") + "\n" + String(row.transcript_summary || "");
   let parsed;
   try {
-    const raw = await geminiText(buildIdentityPrompt({
+    const raw = await openaiText(buildIdentityPrompt({
       direction: row.inbound ? "Incoming" : "Outgoing", agent: row.agent_name || "", seconds: row.duration_sec || 0,
       savedName: String(row.phonebook_name || "").trim(), summary: String(row.transcript_summary || ""),
       transcript: String(row.transcript || ""),
       candidates: cands.map((c: any) => ({ name: c.name, project: c.project, tower: c.tower, unit: c.unit })),
-    }), geminiKey);
+    }));
     parsed = parseIdentity(raw, cands.length);
-  } catch (e) { return await fail(String((e as any)?.message || e)); }
+  } catch (e) {
+    const why = String((e as any)?.message || e);
+    return e instanceof ServiceDown ? { call_id: row.call_id, ok: false, why } : await fail(why);
+  }
   if (!parsed.ok) return await fail(parsed.why);
   const id = parsed.v;
 
@@ -359,7 +400,8 @@ async function identifyOne(db: any, row: any, geminiKey: string, dry: boolean) {
   return out;
 }
 
-async function identifyPending(db: any, geminiKey: string, opts: { limit: number; dry?: boolean; callId?: string }) {
+async function identifyPending(db: any, opts: { limit: number; dry?: boolean; callId?: string }) {
+  if (!OKEY) return { ok: false, error: "CHATGPT_API_KEY is not configured in Secrets" };
   let q = db.schema("postsales").from("agent_calls")
     .select("call_id,inbound,duration_sec,agent_name,phonebook_name,transcript,transcript_summary,identity_candidates,identity_tries");
   if (opts.callId) q = q.eq("call_id", opts.callId);
@@ -368,7 +410,7 @@ async function identifyPending(db: any, geminiKey: string, opts: { limit: number
   const { data: todo, error } = await q;
   if (error) return { ok: false, error: `identify queue: ${error.message}` };
   const results = [];
-  for (const row of todo || []) results.push(await identifyOne(db, row, geminiKey, !!opts.dry));
+  for (const row of todo || []) results.push(await identifyOne(db, row, !!opts.dry));
   return { ok: true, identified: results.filter((r: any) => r.ok).length, failed: results.filter((r: any) => !r.ok).length, results };
 }
 
@@ -496,7 +538,7 @@ Deno.serve(async (req: Request) => {
         .eq("party", "customer").eq("is_internal", false).not("customer_id", "is", null).not("transcript", "is", null)
         .is("ticket_assessed_at", null).lt("ticket_tries", MAX_TRIES)
         .gte("start_time", new Date(Date.now() - TICKET_WINDOW_DAYS * 864e5).toISOString());
-      return j({ ok: true, model: GEMINI_MODEL, transcribed: done ?? 0, waiting: waiting ?? 0, given_up: givenUp ?? 0,
+      return j({ ok: true, model: GEMINI_MODEL, identify_model: IDENTIFY_MODEL, openai_key: !!OKEY, transcribed: done ?? 0, waiting: waiting ?? 0, given_up: givenUp ?? 0,
         to_identify: toIdentify ?? 0, tickets_auto: await ticketsAutoOn(db), tickets_to_assess: toAssess ?? 0 });
     }
 
@@ -506,7 +548,7 @@ Deno.serve(async (req: Request) => {
     // identify: work out who was on the line (see identifyPending). {dry:true, call_id:"..."} tries one
     // call and saves nothing - how the prompt is tuned against real calls.
     if (action === "identify") {
-      return j(await identifyPending(db, geminiKey, {
+      return j(await identifyPending(db, {
         limit: Math.min(Number(body.limit) || IDENTIFY_BATCH, 20), dry: body.dry === true,
         callId: body.call_id ? String(body.call_id) : undefined }));
     }
@@ -529,7 +571,7 @@ Deno.serve(async (req: Request) => {
     const results = [];
     for (const row of todo || []) results.push(await transcribeOne(db, row, geminiKey));
     // then, with whatever time is left, a few calls' worth of "who was on the line"
-    const identified = IDENTIFY_IN_WORK ? await identifyPending(db, geminiKey, { limit: IDENTIFY_BATCH }) : undefined;
+    const identified = IDENTIFY_IN_WORK ? await identifyPending(db, { limit: IDENTIFY_BATCH }) : undefined;
     // and, only while the switch in Call Intelligence is on, a few DRAFT tickets
     const drafted = (await ticketsAutoOn(db)) ? await assessPending(db, geminiKey, { limit: TICKET_BATCH }) : undefined;
     return j({ ok: true, done: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length,
