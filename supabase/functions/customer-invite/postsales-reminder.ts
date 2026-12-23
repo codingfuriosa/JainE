@@ -217,7 +217,7 @@ export async function reminderSendCustomers(req: Request, body: any, db: any, j:
   ((ob?.raw_rows) || []).forEach((x: any) => { if (x?.bookingNo) status[x.bookingNo] = String(x.status || ""); });
 
   const dayStart = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+05:30";   // today, IST
-  const { data: done } = await PS.from("reminder_send_log").select("booking_no").eq("test", false).eq("ok", true).gte("sent_at", dayStart).in("booking_no", want);
+  const { data: done } = await PS.from("reminder_send_log").select("booking_no").eq("test", false).eq("ok", true).neq("channel", "whatsapp").gte("sent_at", dayStart).in("booking_no", want);
   const sentToday = new Set((done || []).map((x: any) => x.booking_no));
 
   const letters = (body?.letters && typeof body.letters === "object") ? body.letters : {};

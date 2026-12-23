@@ -15,6 +15,7 @@
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { mailBody } from "./booking-mail.ts";
 import { letterData, letterPdf, b64 } from "./reminder-letter.ts";
+import { waDispatch } from "./wa-reminder.ts";
 type J = (o: unknown, status?: number) => Response;
 const MIN_AMOUNT = 5000, PER_CALL = 12;
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -51,6 +52,14 @@ export async function reminderScheduleRun(req: Request, db: any, j: J): Promise<
     db.schema("cust").from("import_batches").select("id,raw_rows").eq("import_type", "outstanding").eq("status", "completed").order("imported_at", { ascending: false }).limit(1).maybeSingle(),
     PS.from("reminder_holds").select("booking_no")]);
   const file: Record<string, any> = {}; ((ob?.raw_rows) || []).forEach((x: any) => { if (x?.bookingNo) file[x.bookingNo] = x; });
+  /* CHANNEL (23 Dec 2026): each schedule says email, whatsapp or both. WhatsApp ones are gathered and handed to the Grok bot
+     in one go after the emails (./wa-reminder.ts), only while acc.job_secrets wa_reminder_mode = live. */
+  const chOf: Record<number, string> = {};
+  { const { data: chs } = await PS.from("reminder_schedules").select("id,channel").in("id", claimed.map((q: any) => q.schedule_id));
+    (chs || []).forEach((c: any) => { chOf[c.id] = c.channel || "email"; }); }
+  const { data: wam } = await acc.from("job_secrets").select("value").eq("name", "wa_reminder_mode").maybeSingle();
+  const waLive = String(wam?.value || "off") === "live";
+  const waRows: any[] = [], waQueue: Record<string, any> = {};
   const held = new Set((holds || []).map((h: any) => h.booking_no));
   const dayStart = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+05:30";
   const done = async (id: number, status: string, error: string | null, extra: any = {}) =>
@@ -102,8 +111,25 @@ export async function reminderScheduleRun(req: Request, db: any, j: J): Promise<
       const { data: em } = await db.schema("cust").from("farvision_contacts").select("contact_email").eq("booking_no", bno).is("deleted_at", null)
         .not("contact_email", "is", null).order("is_current", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
       const email = String(em?.contact_email || "").trim().toLowerCase();
-      const { count: already } = await PS.from("reminder_send_log").select("id", { count: "exact", head: true }).eq("booking_no", bno).eq("ok", true).eq("test", false).gte("sent_at", dayStart);
+      const ch = chOf[q.schedule_id] || "email", wantEmail = ch !== "whatsapp", wantWa = ch !== "email";
+      const { count: already } = await PS.from("reminder_send_log").select("id", { count: "exact", head: true }).eq("booking_no", bno).eq("ok", true).eq("test", false).neq("channel", "whatsapp").gte("sent_at", dayStart);
       const net = Number(x?.netOutstanding || 0);
+      // WhatsApp: its own checks happen in waDispatch; here only the ones the file decides
+      if (wantWa && x && x.status === "Active" && !held.has(bno) && net >= MIN_AMOUNT) {
+        if (!waLive) await PS.from("reminder_schedules").update({ last_note: "WhatsApp is not switched on yet" }).eq("id", q.schedule_id);
+        else {
+          const { data: ph } = await db.schema("cust").from("farvision_contacts").select("contact_phone").eq("booking_no", bno).is("deleted_at", null)
+            .not("contact_phone", "is", null).order("is_current", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
+          waRows.push({ booking_no: bno, customer_name: x.customerName, project: x.businessUnit, tower: x.tower, unit_code: x.unitCode, net_outstanding: net,
+            phone: x.mobile || ph?.contact_phone || "", held: false, change: "same" });
+          waQueue[bno] = q;
+        }
+      }
+      if (!wantEmail) {
+        if (!waQueue[bno]) { const w = !x ? "not in today's Outstanding file" : x.status !== "Active" ? "booking not active in Farvision" : held.has(bno) ? "held back" : net < MIN_AMOUNT ? "under Rs 5,000" : "WhatsApp is not switched on yet";
+          await done(q.id, "skipped", w); out.push({ booking_no: bno, skipped: w }); }
+        continue;
+      }
       const why = !x ? "not in today's Outstanding file" : x.status !== "Active" ? "booking not active in Farvision" : held.has(bno) ? "held back"
         : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "no email on record" : net < MIN_AMOUNT ? "under Rs 5,000" : (already || 0) > 0 ? "already reminded today" : null;
       if (why) { await done(q.id, "skipped", why); out.push({ booking_no: bno, skipped: why }); continue; }
@@ -132,7 +158,22 @@ export async function reminderScheduleRun(req: Request, db: any, j: J): Promise<
       out.push({ booking_no: bno, ok, error: err });
     }
   } finally { try { await client.close(); } catch { /* ignore */ } }
-  return j({ ok: true, processed: out.length, sent: out.filter((o) => o.ok).length, results: out });
+  if (waRows.length) {
+    const status: Record<string, string> = {}; Object.keys(file).forEach((k) => { status[k] = String(file[k].status || ""); });
+    let wr: any;
+    try { wr = await waDispatch(db, waRows, { trigger: "scheduled", by: "Schedule", status }); } catch (e) { wr = { error: String((e as Error)?.message || e).slice(0, 300) }; }
+    const day = dayStart.slice(0, 10);
+    for (const bno of Object.keys(waQueue)) {
+      const q = waQueue[bno], rr = (wr?.results || []).filter((x: any) => x.booking_no === bno);
+      const okWa = rr.some((x: any) => x.queued), err = wr?.error || (rr.find((x: any) => x.error) || {}).error || null;
+      if ((chOf[q.schedule_id] || "email") === "whatsapp") {
+        await done(q.id, okWa ? "sent" : (rr.some((x: any) => x.skipped) ? "skipped" : "failed"), okWa ? null : err, okWa ? { sent_at: new Date().toISOString() } : {});
+        await PS.from("reminder_schedules").update(okWa ? { last_sent_on: day, last_note: "sent" } : { last_note: "WhatsApp: " + (err || "not sent") }).eq("id", q.schedule_id);
+      } else await PS.from("reminder_schedules").update(okWa ? { last_sent_on: day } : { last_note: "WhatsApp: " + (err || "not sent") }).eq("id", q.schedule_id);
+      out.push({ booking_no: bno, whatsapp: okWa, error: okWa ? null : err });
+    }
+  }
+  return j({ ok: true, processed: out.length, sent: out.filter((o) => o.ok).length, whatsapp: out.filter((o) => o.whatsapp).length, results: out });
 }
 
 // { action: "reminder_letter_check", booking_nos: [...] } - the job secret only: builds each letter on the server and

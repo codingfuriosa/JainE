@@ -351,8 +351,37 @@ async function renderOverview(){
       return '<div class="pss-card" onclick="pssPickProject('+p.id+')"><h4>'+esc(p.name)+'</h4>'
         +'<div class="m">'+(codeBy[p.id]?'<span class="pss-code">'+esc(codeBy[p.id])+'</span> ':'<span class="tag t-amber">Not set up</span> ')
         +(tCount[p.id]||0)+' tower'+(tCount[p.id]===1?'':'s')+(st?' · '+st.n+' flats · '+st.a+' available':'')+'</div></div>';
-    }).join('')+'</div>';
+    }).join('')+'</div><div id="pssWa"></div>';
+  renderWaProfiles();
 }
+
+/* ---------------- WhatsApp accounts (23 Dec 2026) ----------------
+   Which WhatsApp account (Post Sales 1-4) sends the outstanding reminders of each project, by Farvision's project
+   name as the Outstanding file has it (the reminder projects in postsales.reminder_settings). postsales.wa_profiles. */
+const WA_PROFILES=['Post Sales 1','Post Sales 2','Post Sales 3','Post Sales 4'];
+async function renderWaProfiles(){
+  const host=$('pssWa'); if(!host) return;
+  const [st,mp]=await Promise.all([PS().from('reminder_settings').select('projects').eq('id',1).maybeSingle(), PS().from('wa_profiles').select('project,profile')]);
+  if(mp.error){ host.innerHTML=''; return; }   // the table arrives at 8 PM on 23 Dec
+  const by={}; (mp.data||[]).forEach(m=>by[m.project]=m.profile);
+  const projs=((st.data&&st.data.projects)||[]).slice().sort();
+  const nice=p=>String(p||'').replace(/\(.*?\)/g,'').replace(/\s+/g,' ').trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+  host.innerHTML='<div class="sec-title" style="margin:22px 0 4px"><i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> WhatsApp accounts for reminders</div>'
+    +'<div class="pss-hint">Which WhatsApp account sends each project’s outstanding reminders. A project not set here goes from Post Sales 3.</div>'
+    +'<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;max-width:620px">'
+    +projs.map((p,i)=>'<div style="display:flex;align-items:center;gap:10px;padding:8px 12px'+(i?';border-top:1px solid var(--line)':'')+'"><span style="flex:1;font-size:13.5px">'+esc(nice(p))+'</span>'
+      +'<select data-p="'+esc(p)+'" onchange="pssWaSet(this)" style="height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;min-width:150px">'
+      +'<option value="">Post Sales 3 (default)</option>'+WA_PROFILES.map(w=>'<option'+(by[p]===w?' selected':'')+'>'+w+'</option>').join('')+'</select></div>').join('')
+    +'</div>';
+}
+window.pssWaSet=async function(el){
+  const p=el.dataset.p, v=el.value; el.disabled=true;
+  const {error}=v?await PS().from('wa_profiles').upsert({project:p,profile:v,updated_by:state.email,updated_at:new Date().toISOString()},{onConflict:'project'})
+    :await PS().from('wa_profiles').delete().eq('project',p);
+  el.disabled=false;
+  if(error){ toast(error.message,'err'); renderWaProfiles(); return; }
+  toast(v?'Saved - '+v:'Removed','ok');
+};
 
 /* ---------------- Project & GST ---------------- */
 function renderProjectSec(host){

@@ -35,6 +35,7 @@ import { reminderSentCheck } from "./reminder-check.ts";
 import { reminderLogSync, reminderLogRefill } from "./reminder-log-sync.ts";
 import { reminderScheduleRun, reminderLetterCheck } from "./reminder-schedule.ts";
 import { legalHearingOverdue } from "./legal-overdue.ts";
+import { waReminderSend, waReminderResult } from "./wa-reminder.ts";
 
 // 13 Nov 2026: denomailer 1.6.0 packs html/text as quoted-printable itself and gets it wrong (lower-case =3d, broken wrapping), so some mail apps show raw code.
 // Hand it base64 parts instead; every mail app reads them.
@@ -253,6 +254,15 @@ Deno.serve(async (req: Request) => {
   if (action === "reminder_sent_check") {
     try { return await reminderSentCheck(req, body, j, SB, createClient); }
     catch (e) { return j({ error: "Check failed: " + String((e as Error).message || e).slice(0, 300) }, 500); }
+  }
+  // WhatsApp reminders through the Grok bot (23 Dec 2026): Post Sales people send / test; the bot reports back
+  if (action === "wa_reminder_send") {
+    try { return await waReminderSend(req, body, db, j, SB, createClient); }
+    catch (e) { return j({ error: "WhatsApp sending failed: " + String((e as Error).message || e).slice(0, 300) }, 500); }
+  }
+  if (action === "wa_reminder_result") {
+    try { return await waReminderResult(req, body, db, j); }
+    catch (e) { return j({ error: String((e as Error).message || e).slice(0, 300) }, 500); }
   }
   if (action === "reminder_send_customers") {
     try { return await reminderSendCustomers(req, body, db, j, SB, createClient); }

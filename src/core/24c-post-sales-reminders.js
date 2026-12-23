@@ -24,6 +24,35 @@ function prmStyles(){
   if($('prmStyles')) return;
   const s=document.createElement('style'); s.id='prmStyles';
   s.textContent=`
+  .prs{font-size:13.5px;line-height:1.55;width:min(92vw,560px);max-width:100%;box-sizing:border-box;overflow-x:hidden}
+  .prs-sum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:16px}
+  .prs-sum>div{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg-soft,#f8fafc)}
+  .prs-k{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--slate)}
+  .prs-v{font-size:20px;font-weight:800;color:var(--ink);margin-top:2px}
+  .prs-lbl{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--slate);margin-bottom:6px}
+  .prs-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--bg-soft,#f8fafc);margin-bottom:12px}
+  .prs-seg button{border:0;background:transparent;border-radius:9px;padding:8px 6px;font:inherit;font-size:12.5px;font-weight:600;color:var(--slate);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .prs-seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+  .prs-seg .fa-whatsapp{color:#16a34a}
+  .prs-chs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
+  .prs-ch{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;transition:opacity .15s}
+  .prs-ch.off{opacity:.45;background:var(--bg-soft,#f8fafc)}
+  .prs-ic{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none;font-size:16px}
+  .prs-ch.em .prs-ic{background:#ede9fe;color:#5b21b6}
+  .prs-ch.wa .prs-ic{background:#dcfce7;color:#15803d}
+  .prs-tx{min-width:0}
+  .prs-n{font-size:18px;font-weight:800;color:var(--ink);line-height:1.2}
+  .prs-n span{font-size:12.5px;font-weight:600;color:var(--slate)}
+  .prs-from{font-size:12px;color:var(--slate);margin-top:2px}
+  .prs-miss{font-size:12px;color:#b45309;margin-top:4px}
+  .prs-note{font-size:12.5px;color:var(--slate);background:var(--bg-soft,#f8fafc);border-radius:10px;padding:9px 12px}
+  .prs-note i{margin-right:4px}
+  .prs-msg{margin-top:10px}
+  .prs-msg summary{cursor:pointer;font-size:12.5px;font-weight:600;color:#15803d}
+  .prs-bubble{margin-top:8px;padding:12px 14px;background:#dcf8c6;border-radius:4px 14px 14px 14px;white-space:pre-wrap;font-size:13px;line-height:1.55;max-height:230px;overflow:auto;color:#111b21}
+  .prs-for{font-size:11.5px;color:var(--slate);margin-top:4px}
+  .prs-tests label{border-bottom:1px solid var(--line)}
+  @media(max-width:560px){.prs-chs,.prs-sum{grid-template-columns:1fr}.prs-seg{grid-template-columns:1fr}}
   .prm-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
   .prm-src{font-size:12.5px;color:var(--slate)}
   .prm-src b{color:var(--ink)}
@@ -153,7 +182,7 @@ function prmDraw(host){
    when, for how much, which flat, from which mailbox, who sent it, with what letter, sent or failed - from
    postsales.reminder_send_log. Two sources: JAIN-E (this page) and Farvision (reminders Farvision sends through the
    same customercare2 mailbox, read back from its Sent folder). Tests are kept apart. Nothing here sends anything. */
-PRM.log={rows:null,period:'all',src:'',type:'real',q:''};
+PRM.log={rows:null,period:'all',src:'',type:'real',ch:'',q:''};
 async function prmLogCount(){
   const d=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10)+'T00:00:00+05:30';
   // the card: every reminder ever sent (21 Nov 2026 - it showed only today's, so it looked empty on a day nothing went), today's below
@@ -197,9 +226,10 @@ window.prmLogDraw=function(){
     if(since&&r.sent_at<since) return false;
     if(L.type==='real'&&r.test) return false; if(L.type==='test'&&!r.test) return false;
     if(L.src&&prmLogSrc(r)!==L.src) return false;
-    if(q&&[r.customer_name,r.booking_no,r.recipient_email,r.unit,r.project,r.sent_by].join(' ').toLowerCase().indexOf(q)===-1) return false;
+    if(L.ch&&(r.channel||'email')!==L.ch) return false;
+    if(q&&[r.customer_name,r.booking_no,r.recipient_email,r.recipient_phone,r.unit,r.project,r.sent_by].join(' ').toLowerCase().indexOf(q)===-1) return false;
     return true; });
-  const sent=rows.filter(r=>r.ok), failed=rows.filter(r=>!r.ok), amt=sent.reduce((a,r)=>a+(prmLogAmt(r)||0),0);
+  const sent=rows.filter(r=>r.ok), queued=rows.filter(r=>!r.ok&&r.status==='queued'), failed=rows.filter(r=>!r.ok&&r.status!=='queued'), amt=sent.reduce((a,r)=>a+(prmLogAmt(r)||0),0);
   const chip=(k,v,l)=>'<button class="prm-chip'+(L[k]===v?' on':'')+'" onclick="PRM.log.'+k+'=\''+v+'\';prmLogDraw()">'+l+'</button>';
   const dt=s=>{ const d=new Date(s); return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',timeZone:'Asia/Kolkata'})+' '+d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'}); };
   const proj=r=>r.project||(PRM.rows.find(x=>x.booking_no===r.booking_no)||{}).project||'';
@@ -209,19 +239,22 @@ window.prmLogDraw=function(){
       +chip('src','','All sources')+chip('src','JAIN-E','JAIN-E')+chip('src','Farvision','Farvision')
       +'<span style="width:1px;height:22px;background:var(--line);margin:0 4px"></span>'
       +chip('type','real','Customers')+chip('type','test','Tests')
+      +'<span style="width:1px;height:22px;background:var(--line);margin:0 4px"></span>'
+      +chip('ch','','Email + WhatsApp')+chip('ch','email','Email')+chip('ch','whatsapp','WhatsApp')
       +'<div class="prm-q"><i class="fa-solid fa-magnifying-glass"></i><input placeholder="Search name, flat, email…" value="'+esc(L.q)+'" oninput="PRM.log.q=this.value;prmLogDraw()"></div></div>'
-    +'<div class="prm-selbar"><span><b>'+sent.length+'</b> sent'+(failed.length?' &middot; <b style="color:#b91c1c">'+failed.length+'</b> failed':'')+(L.type==='real'?' &middot; ₹'+prmInr(amt)+' reminded':'')+'</span>'
+    +'<div class="prm-selbar"><span><b>'+sent.length+'</b> sent'+(queued.length?' &middot; <b style="color:#b45309">'+queued.length+'</b> queued':'')+(failed.length?' &middot; <b style="color:#b91c1c">'+failed.length+'</b> failed':'')+(L.type==='real'?' &middot; ₹'+prmInr(amt)+' reminded':'')+'</span>'
       +'<button class="btn btn-sm" style="margin-left:auto" id="prmLogSyncBtn" title="Reads customercare2 and customercare1 Sent folders for reminders Farvision sent (last 8 days) and adds new ones here. Also runs by itself every Monday 7 AM." onclick="prmLogSync()"><i class="fa-solid fa-envelope-circle-check"></i> Check mailboxes now</button>'
       +'<button class="btn btn-sm" onclick="PRM.log.rows=null;prmLogLoad();prmLogCount()"><i class="fa-solid fa-rotate"></i> Refresh</button></div>'
     +'<div style="overflow:auto;max-height:calc(100vh - 400px)"><table id="prmTbl"><thead><tr><th>Sent</th><th>Customer</th><th>Sent to</th><th style="text-align:right">Amount</th><th>From / by</th><th>Letter</th><th>Status</th></tr></thead><tbody>'
     +(rows.length?rows.map(function(r){ const a=prmLogAmt(r), src=prmLogSrc(r);
         return '<tr class="row"><td style="white-space:nowrap">'+esc(dt(r.sent_at))+'</td>'
           +'<td><div class="prm-nm">'+esc(String(r.customer_name||'').trim()||'—')+'</div><div class="prm-sub">'+esc([prmProj(proj(r)),r.unit].filter(Boolean).join(' · '))+(r.booking_no?' &middot; '+esc(r.booking_no):'')+'</div></td>'
-          +'<td class="prm-email">'+esc(r.recipient_email||'')+'</td>'
+          +'<td class="prm-email">'+(r.channel==='whatsapp'?'<i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> '+esc(r.recipient_phone||'')+(r.wa_profile?'<div class="prm-sub">'+esc(r.wa_profile)+'</div>':''):esc(r.recipient_email||''))+'</td>'
           +'<td class="prm-amt">'+(a!=null?'₹'+prmInr(a):'<span style="color:var(--slate);font-weight:500">—</span>')+'</td>'
           +'<td><div style="font-size:12.5px">'+esc(r.from_email||'')+'</div><div class="prm-sub"><span class="prm-badge" style="margin:0;background:'+(src==='Farvision'?'#fef3c7;color:#92400e':'#ede9fe;color:#5b21b6')+'">'+src+'</span> '+(src==='JAIN-E'?esc(r.sent_by||''):'')+(r.test?' <span class="prm-badge" style="background:#e0f2fe;color:#075985">Test</span>':'')+'</div></td>'
           +'<td class="prm-sub" style="max-width:220px">'+esc(r.attachment||(/attachment (.+)$/.exec(r.error||'')||[])[1]||'')+'</td>'
-          +'<td>'+(r.ok?'<span class="prm-badge removed" style="margin:0">Sent</span>':'<span class="prm-badge held" style="margin:0" title="'+esc(r.error||'')+'">Failed</span><div class="prm-sub" style="color:#b91c1c;white-space:normal;max-width:220px">'+esc(r.error||'')+'</div>')+'</td></tr>'; }).join('')
+          +'<td>'+(r.ok?'<span class="prm-badge removed" style="margin:0">Sent</span>':r.status==='queued'?'<span class="prm-badge" style="margin:0;background:#fef3c7;color:#92400e" title="Handed to the WhatsApp bot - waiting for its report">Queued</span>'
+            :r.status==='not_on_whatsapp'?'<span class="prm-badge held" style="margin:0">Not on WhatsApp</span>':'<span class="prm-badge held" style="margin:0" title="'+esc(r.error||'')+'">Failed</span><div class="prm-sub" style="color:#b91c1c;white-space:normal;max-width:220px">'+esc(r.error||'')+'</div>')+'</td></tr>'; }).join('')
       :'<tr><td colspan="7"><div class="empty" style="padding:26px">Nothing sent in this period</div></td></tr>')
     +'</tbody></table></div>';
 };
@@ -232,7 +265,7 @@ window.prmList=function(){
     if(!prmIn(r,f.view)) return false;
     if(f.proj&&r.project!==f.proj) return false;
     if(!prmIaOk(r)) return false;
-    if(q&&[r.customer_name,r.unit_code,r.tower,r.email,r.booking_no].join(' ').toLowerCase().indexOf(q)===-1) return false;
+    if(q&&[r.customer_name,r.unit_code,r.tower,r.email,r.phone,r.booking_no].join(' ').toLowerCase().indexOf(q)===-1) return false;
     return true;
   });
   const badge=r=>(r.change==='new'?'<span class="prm-badge new">New</span>':'')+(r.change==='changed'?'<span class="prm-badge changed">Changed</span>':'')
@@ -241,16 +274,17 @@ window.prmList=function(){
   const groups={}; rows.forEach(r=>{ (groups[r.project]=groups[r.project]||[]).push(r); });
   const body=Object.keys(groups).sort().map(function(p){
     const g=groups[p], t=g.reduce((a,r)=>a+Number(r.net_outstanding||0),0);
-    const can=g.filter(r=>r.change!=='removed'&&r.email&&!r.held), allOn=can.length&&can.every(r=>PRM.sel.has(r.booking_no));
+    const can=g.filter(prmPick), allOn=can.length&&can.every(r=>PRM.sel.has(r.booking_no));
     PRM._grp=PRM._grp||[]; const gi=PRM._grp.indexOf(p)>=0?PRM._grp.indexOf(p):(PRM._grp.push(p)-1);
     return '<tr class="grp"><td style="width:38px">'+(can.length?'<input type="checkbox" class="prm-cb"'+(allOn?' checked':'')+' title="Select this whole group" onchange="prmSelGroup('+gi+',this.checked)">':'')+'</td><td colspan="4">'+esc(prmProj(p))+' &middot; '+g.length+' customer'+(g.length===1?'':'s')
       +'<span class="t">₹'+prmInr(t)+'</span></td></tr>'
       +g.map(function(r){ const ix=PRM.rows.indexOf(r);
-        const selectable=r.change!=='removed'&&r.email&&!r.held;
+        const selectable=prmPick(r);
         return '<tr class="row'+(PRM.sel.has(r.booking_no)?' sel':'')+'"><td style="width:38px">'+(selectable?'<input type="checkbox" class="prm-cb"'+(PRM.sel.has(r.booking_no)?' checked':'')+' onchange="prmSel('+ix+',this.checked)">':'')+'</td><td><div class="prm-who">'+avatar(prmName(r)||'?')+'<div style="min-width:0"><div class="prm-nm">'+esc(String(r.customer_name||'').trim())+badge(r)+'</div>'
           +'<div class="prm-sub">Flat '+esc(prmFlat(r))+' &middot; '+esc(r.booking_no||'')+'</div>'
           +(r.held?'<div class="prm-sub" style="color:#b91c1c"><i class="fa-solid fa-hand"></i> '+esc(r.hold_reason||'')+'</div>':'')+'</div></div></td>'
-          +'<td class="prm-email">'+(r.email?esc(r.email):'<span style="color:#b91c1c">No email on record</span>')+'</td>'
+          +'<td class="prm-email">'+(r.email?esc(r.email):'<span style="color:#b91c1c">No email on record</span>')
+            +'<div class="prm-sub prm-ph">'+(prmPhone(r.phone)?'<i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> '+esc(prmPhone(r.phone)):(r.phone?'<span style="color:#b45309" title="Not a usable mobile number">'+esc(r.phone)+'</span>':'<span style="color:#b91c1c">No mobile on record</span>'))+'</div></td>'
           +'<td class="prm-amt">₹'+prmInr(r.net_outstanding)+(r.change==='changed'||r.change==='removed'?'<span class="prm-old">₹'+prmInr(r.prev_net)+'</span>':'')+'</td>'
           +'<td class="prm-act">'+(r.change!=='removed'
             ?'<button class="prm-ibtn" title="See the email this customer would get" onclick="prmPreview('+ix+')"><i class="fa-solid fa-eye"></i></button>'
@@ -258,7 +292,7 @@ window.prmList=function(){
               +(r.held?'<button class="prm-ibtn" title="Release - remind again" onclick="prmUnhold('+ix+')"><i class="fa-solid fa-rotate-left"></i></button>'
                 :'<button class="prm-ibtn" title="Hold - do not remind" onclick="prmHold('+ix+')"><i class="fa-solid fa-hand"></i></button>'):'')+'</td></tr>'; }).join('');
   }).join('');
-  host.innerHTML='<table id="prmTbl"><thead><tr><th></th><th>Customer</th><th>Email</th><th style="text-align:right">Net Outstanding</th><th></th></tr></thead><tbody>'
+  host.innerHTML='<table id="prmTbl"><thead><tr><th></th><th>Customer</th><th>Email / WhatsApp</th><th style="text-align:right">Net Outstanding</th><th></th></tr></thead><tbody>'
     +(body||'<tr><td colspan="5"><div class="empty" style="padding:26px">Nobody here</div></td></tr>')+'</tbody></table>';
   prmSelBar();
 };
@@ -293,11 +327,16 @@ window.prmUnhold=async function(ix){
 
 /* WHO GETS IT: a tick per customer, a tick per project group, and select-all / unselect-all for
    whatever is on screen - so it can be everyone but a few, or only a few. Remembered while the page is open. */
-function prmPick(r){ return r.change!=='removed'&&!!r.email&&!r.held; }
+/* 23 Dec 2026: a customer with a mobile but no email can be ticked too - for WhatsApp. Email sends skip them. */
+function prmPick(r){ return r.change!=='removed'&&!r.held&&(!!r.email||!!prmPhone(r.phone)); }
+// an Indian mobile as +91XXXXXXXXXX, or '' (the server reads it the same way - wa-reminder.ts waPhone)
+function prmPhone(s){ const ps=String(s||'').split(/[\/,;&]| or /i); for(const p of ps){ let d=p.replace(/\D/g,'');
+  if(d.length===12&&d.indexOf('91')===0) d=d.slice(2); else if(d.length===11&&d[0]==='0') d=d.slice(1); else if(d.length===13&&d.indexOf('091')===0) d=d.slice(3);
+  if(/^[6-9]\d{9}$/.test(d)) return '+91'+d; } return ''; }
 function prmShown(){
   const f=PRM.f, q=f.q.trim().toLowerCase();
   return PRM.rows.filter(r=>prmIn(r,f.view)&&(!f.proj||r.project===f.proj)&&prmPick(r)&&prmIaOk(r)
-    &&(!q||[r.customer_name,r.unit_code,r.tower,r.email,r.booking_no].join(' ').toLowerCase().indexOf(q)!==-1));
+    &&(!q||[r.customer_name,r.unit_code,r.tower,r.email,r.phone,r.booking_no].join(' ').toLowerCase().indexOf(q)!==-1));
 }
 function prmSelBar(){
   const b=$('prmSelBar'); if(!b) return;
@@ -316,17 +355,6 @@ function prmSelBar(){
    actually gets one (on the list, Rs 5,000 or more, email on record, not held, not reminded today). A letter
    whose total is not the customer's Net Outstanding is not sent. Ten customers to a call. */
 function prmB64(bytes){ let s=''; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000)); return btoa(s); }
-window.prmSendAsk=function(){
-  const sel=PRM.rows.filter(r=>PRM.sel.has(r.booking_no)&&prmPick(r)); if(!sel.length) return;
-  const total=sel.reduce((a,r)=>a+Number(r.net_outstanding||0),0);
-  openModal('<div class="modal-head"><h3><i class="fa-solid fa-paper-plane"></i> Send outstanding reminders</h3><span class="x" onclick="closeModal()">&times;</span></div>'
-    +'<div class="modal-body" style="width:min(94vw,520px)"><div id="prmSendBody" style="font-size:13.5px;line-height:1.7">'
-      +'<b>'+sel.length+'</b> customer'+(sel.length===1?'':'s')+' &middot; ₹'+prmInr(total)+' outstanding<br>'
-      +'From <b>Riya Roy - The Jain Group</b> &lt;customercare2@thejaingroup.com&gt;<br>'
-      +'Each gets the reminder email with their own <b>Reminder Letter</b> (PDF) attached.'
-      +'<div style="font-size:12px;color:var(--slate);margin-top:8px">Customers already reminded today are skipped.</div></div></div>'
-    +'<div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="prmGo" onclick="prmSendGo()"><i class="fa-solid fa-paper-plane"></i> Send '+sel.length+'</button></div>','md');
-};
 /* 20 Nov 2026 (Ayush: "if so many emails are sent they should go one by one, if time is taken that's fine"):
    ONE customer per call, one after the other. Each letter is built, checked (its total = the customer's Net
    Outstanding) and sent on its own, and the server checks it again (whole PDF, total, every {field} filled)
@@ -347,8 +375,8 @@ async function prmSendOne(r,session,testTo){
     }catch(e){ if(tryNo>=2) return {failed:e.message}; await new Promise(z=>setTimeout(z,3000)); }
   }
 }
-window.prmSendGo=async function(testTo){
-  const sel=PRM.rows.filter(r=>PRM.sel.has(r.booking_no)&&prmPick(r));
+window.prmSendGo=async function(testTo,rows){
+  const sel=rows||PRM.rows.filter(r=>PRM.sel.has(r.booking_no)&&prmPick(r)&&r.email);
   const go=$('prmGo'), box=$('prmSendBody'); if(go){ go.disabled=false; go.innerHTML='<i class="fa-solid fa-stop"></i> Stop'; go.onclick=function(){ PRM.stop=true; go.disabled=true; go.textContent='Stopping…'; }; }
   PRM.stop=false;
   const say=t=>{ if(box) box.innerHTML=t; };
@@ -373,30 +401,82 @@ window.prmSendGo=async function(testTo){
     +(res.skipped.length?'<div style="margin-top:8px;color:var(--slate)"><b>Skipped ('+res.skipped.length+')</b><br>'+res.skipped.map(esc).join('<br>')+'</div>':''));
   if(go){ go.disabled=false; go.innerHTML='Close'; go.onclick=closeModal; }
   PRM.log.rows=null; PRM.logToday=null; prmLogCount();
-  if(res.sent&&!testTo){ PRM.sel.clear(); prmList(); }
+  if(res.sent&&!testTo&&!PRM._combo){ PRM.sel.clear(); prmList(); }
 };
-/* SEND TEST (20 Nov 2026, "Bring Tests again") - the ticked customers' real emails and Reminder Letters, sent
-   from the same mailbox to test addresses only (postsales.reminder_test_recipients, editable here). */
+/* ONE SET OF BUTTONS FOR EMAIL AND WHATSAPP (23 Dec 2026, Ayush: "There won't be separate buttons for Whatsapp").
+   Send reminder and Send test each ask "Send by": Email + WhatsApp (default), Email only or WhatsApp only. Email goes as
+   it always has (customercare2, one at a time); WhatsApp goes to the Grok bot (customer-invite wa_reminder_send): the
+   server checks each customer, builds the Reminder Letter, keeps it in S3 with a 2-hour link and hands the message to
+   the bot, one request per WhatsApp account (Post Sales > Setup > WhatsApp accounts). The Sent log shows both. */
+const PRM_SENDBY={both:'Email + WhatsApp',email:'Email only',whatsapp:'WhatsApp only'};
+function prmSendBySel(){ const cur=PRM.sendBy||'both';
+  return '<div class="prs-seg" role="tablist">'+Object.keys(PRM_SENDBY).map(k=>'<button type="button" class="'+(cur===k?'on':'')+'" onclick="prmSendByPick(\''+k+'\')">'
+    +(k==='email'?'<i class="fa-solid fa-envelope"></i>':k==='whatsapp'?'<i class="fa-brands fa-whatsapp"></i>':'<i class="fa-solid fa-envelope"></i><i class="fa-brands fa-whatsapp"></i>')
+    +' '+PRM_SENDBY[k]+'</button>').join('')+'</div>'; }
+window.prmSendByPick=function(k){ PRM.sendBy=k; document.querySelectorAll('.prs-seg button').forEach((b,i)=>b.classList.toggle('on',Object.keys(PRM_SENDBY)[i]===k)); prmSendCounts(); };
+function prmSendRows(){ const all=PRM.rows.filter(r=>PRM.sel.has(r.booking_no)&&prmPick(r)); return {all:all,em:all.filter(r=>r.email),wa:all.filter(r=>prmPhone(r.phone))}; }
+window.prmSendCounts=function(){
+  const el=$('prmCounts'); if(!el) return; const s=prmSendRows(), ch=PRM.sendBy||'both', test=!!el.dataset.test;
+  const card=(on,cls,icon,n,word,from,miss)=>'<div class="prs-ch '+cls+(on?'':' off')+'"><div class="prs-ic">'+icon+'</div><div class="prs-tx">'
+    +'<div class="prs-n">'+(on?n:'—')+' <span>'+word+'</span></div><div class="prs-from">'+(on?from:'Not sending this way')+'</div>'
+    +(on&&miss?'<div class="prs-miss"><i class="fa-solid fa-circle-exclamation"></i> '+miss+'</div>':'')+'</div></div>';
+  const mE=s.all.length-s.em.length, mW=s.all.length-s.wa.length;
+  el.innerHTML=card(ch!=='whatsapp','em','<i class="fa-solid fa-envelope"></i>',s.em.length,'email'+(s.em.length===1?'':'s'),test?'From your Gmail, marked [TEST]':'From the customercare2 mailbox',mE?mE+' ha'+(mE===1?'s':'ve')+' no email':'')
+    +card(ch!=='email','wa','<i class="fa-brands fa-whatsapp"></i>',s.wa.length,'WhatsApp'+(s.wa.length===1?'':'s'),test?'To the test numbers ticked below':'From the project’s WhatsApp account',mW?mW+' ha'+(mW===1?'s':'ve')+' no usable mobile':'');
+};
+window.prmSendAsk=function(){
+  const s=prmSendRows(); if(!s.all.length) return;
+  const total=s.all.reduce((a,r)=>a+Number(r.net_outstanding||0),0), first=s.wa[0]||s.all[0];
+  openModal('<div class="modal-head"><h3><i class="fa-solid fa-paper-plane"></i> Send outstanding reminders</h3><span class="x" onclick="closeModal()">&times;</span></div>'
+    +'<div class="modal-body prs"><div id="prmSendBody">'
+      +'<div class="prs-sum"><div><div class="prs-k">Customers</div><div class="prs-v">'+s.all.length+'</div></div><div><div class="prs-k">Outstanding</div><div class="prs-v">₹'+prmInr(total)+'</div></div></div>'
+      +'<div class="prs-lbl">Send by</div>'+prmSendBySel()
+      +'<div id="prmCounts" class="prs-chs"></div>'
+      +'<div class="prs-note"><i class="fa-solid fa-paperclip"></i> Each one carries the customer’s own Reminder Letter (PDF). Anyone already reminded today that way is skipped.</div>'
+      +(first&&PRM.settings&&PRM.settings.wa_body?'<details class="prs-msg"><summary>Preview the WhatsApp message</summary><div class="prs-bubble">'+esc(prmWaMsg(first))+'</div><div class="prs-for">Shown for '+esc(prmName(first))+'</div></details>':'')
+    +'</div></div>'
+    +'<div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="prmGo" onclick="prmSendBoth()"><i class="fa-solid fa-paper-plane"></i> Send reminders</button></div>','md');
+  prmSendCounts();
+};
+// test: emailIds / waIds = test recipient ids; real: none
+window.prmSendBoth=async function(test){
+  const ch=PRM.sendBy||'both', s=prmSendRows();
+  const em=test?s.em.slice(0,5):s.em, wa=test?s.wa.slice(0,5):s.wa;
+  const emT=test?test.em:null, waT=test?test.wa:null;
+  const doEm=ch!=='whatsapp'&&em.length&&(!test||emT.length), doWa=ch!=='email'&&wa.length&&(!test||waT.length);
+  if(!doEm&&!doWa){ toast(test?'Tick a test address or number for the chosen way of sending':'Nobody to send to that way','err'); return; }
+  PRM._combo=true; let pre='';
+  try{
+    if(doEm){ await prmSendGo(emT||undefined,em); const b=$('prmSendBody'); pre=b?b.innerHTML:''; }
+    if(doWa) await prmWaGo(waT||undefined,wa,pre);
+  } finally { PRM._combo=false; }
+  if(!test){ PRM.sel.clear(); prmList(); }
+};
+/* SEND TEST - the ticked customers' real email / WhatsApp message and Reminder Letter, to test addresses and numbers
+   only (postsales.reminder_test_recipients: a row has an email, a mobile, or both). The customer gets nothing. */
 window.prmTestAsk=async function(){
-  const sel=PRM.rows.filter(r=>PRM.sel.has(r.booking_no)&&prmPick(r)); if(!sel.length||sel.length>5) return;
-  const {data:tt}=await sb.schema('postsales').from('reminder_test_recipients').select('id,email,customer_name').order('id');
-  PRM.tests=tt||[]; if(!PRM.testOn) PRM.testOn=new Set(PRM.tests.filter(t=>t.email===state.email).map(t=>t.id));
-  const list=()=>PRM.tests.map(t=>'<label style="display:flex;align-items:center;gap:8px;padding:5px 0"><input type="checkbox" class="prm-cb"'+(PRM.testOn.has(t.id)?' checked':'')+' onchange="prmTestPick('+t.id+',this.checked)"> '+esc(t.email)
-    +'<button class="prm-ibtn" style="margin-left:auto;width:26px;height:26px" title="Remove this test address" onclick="prmTestDel('+t.id+')"><i class="fa-solid fa-xmark"></i></button></label>').join('');
+  const s=prmSendRows(); if(!s.all.length||s.all.length>5) return;
+  const {data:tt}=await sb.schema('postsales').from('reminder_test_recipients').select('id,email,phone,customer_name').order('id');
+  PRM.tests=(tt||[]).filter(t=>t.email||prmPhone(t.phone)); if(!PRM.testOn) PRM.testOn=new Set(PRM.tests.filter(t=>t.email===state.email||prmPhone(t.phone)).map(t=>t.id));
+  const list=()=>PRM.tests.length?PRM.tests.map(t=>'<label style="display:flex;align-items:center;gap:8px;padding:5px 0"><input type="checkbox" class="prm-cb"'+(PRM.testOn.has(t.id)?' checked':'')+' onchange="prmTestPick('+t.id+',this.checked)"> '
+      +(t.email?'<i class="fa-solid fa-envelope" style="color:var(--slate)"></i> '+esc(t.email):'')+(t.email&&prmPhone(t.phone)?' &nbsp; ':'')+(prmPhone(t.phone)?'<i class="fa-brands fa-whatsapp" style="color:#16a34a"></i> '+esc(prmPhone(t.phone)):'')
+    +'<button class="prm-ibtn" style="margin-left:auto;width:26px;height:26px" title="Remove" onclick="prmTestDel('+t.id+')"><i class="fa-solid fa-xmark"></i></button></label>').join('')
+    :'<div class="prm-sub" style="padding:4px 0">No test addresses yet - add one below.</div>';
   openModal('<div class="modal-head"><h3><i class="fa-solid fa-flask"></i> Send test</h3><span class="x" onclick="closeModal()">&times;</span></div>'
-    +'<div class="modal-body" style="width:min(94vw,520px)"><div id="prmSendBody" style="font-size:13.5px;line-height:1.7">'
-      +'The real email and Reminder Letter of <b>'+sel.map(r=>esc(prmName(r))).join(', ')+'</b> - from <b>your Gmail (ayushruia1@gmail.com)</b>, subject marked [TEST] - go <b>only</b> to the test addresses ticked below. The customer gets nothing.'
-      +'<div style="margin-top:10px;font-weight:700">Test addresses</div><div id="prmTestList">'+list()+'</div>'
-      +'<div style="display:flex;gap:6px;margin-top:6px"><input id="prmTestNew" type="email" placeholder="Add a test email address" style="flex:1;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px"><button class="btn btn-sm" onclick="prmTestAdd()">Add</button></div>'
+    +'<div class="modal-body prs"><div id="prmSendBody"><div class="prs-lbl">Send by</div>'+prmSendBySel()
+      +'<div class="prs-note" style="margin:0 0 12px"><i class="fa-solid fa-flask"></i> The real reminder and Reminder Letter of <b>'+s.all.map(r=>esc(prmName(r))).join(', ')+'</b> go <b>only</b> to the test addresses and numbers ticked below - email from your Gmail (ayushruia1@gmail.com) marked [TEST], WhatsApp from the account set for their project. The customer gets nothing.</div>'
+      +'<div id="prmCounts" class="prs-chs" data-test="1"></div>'
+      +'<div class="prs-lbl" style="margin-top:14px">Test addresses and numbers</div><div id="prmTestList" class="prs-tests">'+list()+'</div>'
+      +'<div style="display:flex;gap:6px;margin-top:6px"><input id="prmTestNew" placeholder="Add a test email or mobile number" style="flex:1;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px"><button class="btn btn-sm" onclick="prmTestAdd()">Add</button></div>'
     +'</div></div>'
     +'<div class="modal-foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="prmGo" onclick="prmTestGo()"><i class="fa-solid fa-flask"></i> Send test</button></div>','md');
-  PRM._testList=list;
+  PRM._testList=list; prmSendCounts();
 };
 window.prmTestPick=function(id,on){ if(on) PRM.testOn.add(id); else PRM.testOn.delete(id); };
 window.prmTestAdd=async function(){
-  const el=$('prmTestNew'), v=String(el&&el.value||'').trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){ toast('Enter an email address','err'); return; }
-  const {data,error}=await sb.schema('postsales').from('reminder_test_recipients').insert({customer_name:'Test - '+v,email:v,project:'TEST',flat:'Test',net_outstanding:10000,added_by:state.email}).select('id,email,customer_name').single();
+  const el=$('prmTestNew'), raw=String(el&&el.value||'').trim(), mail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)?raw.toLowerCase():'', ph=mail?'':prmPhone(raw);
+  if(!mail&&!ph){ toast('Enter an email address or a 10-digit mobile number','err'); return; }
+  const {data,error}=await sb.schema('postsales').from('reminder_test_recipients').insert({customer_name:'Test - '+(mail||ph),email:mail||null,phone:ph||null,project:'TEST',flat:'Test',net_outstanding:10000,added_by:state.email}).select('id,email,phone,customer_name').single();
   if(error){ toast(error.message,'err'); return; }
   PRM.tests.push(data); PRM.testOn.add(data.id); $('prmTestList').innerHTML=PRM._testList(); el.value='';
 };
@@ -406,9 +486,41 @@ window.prmTestDel=async function(id){
   PRM.tests=PRM.tests.filter(t=>t.id!==id); PRM.testOn.delete(id); $('prmTestList').innerHTML=PRM._testList();
 };
 window.prmTestGo=function(){
-  const ids=[...PRM.testOn].filter(id=>PRM.tests.some(t=>t.id===id)).slice(0,5);
-  if(!ids.length){ toast('Tick at least one test address','err'); return; }
-  prmSendGo(ids);
+  const on=PRM.tests.filter(t=>PRM.testOn.has(t.id));
+  const em=on.filter(t=>t.email).map(t=>t.id).slice(0,5), wa=on.filter(t=>prmPhone(t.phone)).map(t=>t.id).slice(0,5);
+  if(!em.length&&!wa.length){ toast('Tick at least one test address or number','err'); return; }
+  prmSendBoth({em:em,wa:wa});
+};
+async function prmWaCall(payload){
+  const {data:{session}}=await sb.auth.getSession();
+  const rq=await fetch(SUPABASE_URL+'/functions/v1/customer-invite',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+((session&&session.access_token)||'')},body:JSON.stringify(Object.assign({action:'wa_reminder_send'},payload))});
+  const o=await rq.json().catch(()=>({}));
+  if(!rq.ok||o.error) throw new Error(o.error||('HTTP '+rq.status));
+  return o;
+}
+function prmWaMsg(r){ const t=(PRM.settings&&PRM.settings.wa_body)||''; return t.replace(/\{Amount\}|\{Net Outstanding\}/g,prmInr(r.net_outstanding)).replace(/\{Customer Name\}/g,String(r.customer_name||'').trim()).replace(/\{Project\}/g,prmProj(r.project)).replace(/\{Flat\}/g,prmFlat(r)); }
+// WhatsApp to the bot, ten customers a call. pre = what the email part already reported (shown above).
+window.prmWaGo=async function(testTo,rows,pre){
+  const sel=rows||[]; pre=pre?pre+'<hr style="border:0;border-top:1px solid var(--line);margin:10px 0">':'';
+  const go=$('prmGo'), box=$('prmSendBody'); if(go){ go.disabled=true; go.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Sending…'; go.onclick=null; }
+  const say=t=>{ if(box) box.innerHTML=pre+t; };
+  const res={queued:0,failed:[],skipped:[]};
+  for(let i=0;i<sel.length;i+=10){
+    const part=sel.slice(i,i+10);
+    say('<i class="fa-solid fa-spinner fa-spin"></i> WhatsApp '+(testTo?'test - ':'')+'building letters and handing over '+(i+1)+'-'+(i+part.length)+' of '+sel.length+'…'
+      +'<div style="font-size:12px;color:var(--slate);margin-top:6px">'+res.queued+' handed to WhatsApp &middot; '+res.skipped.length+' skipped &middot; '+res.failed.length+' not sent. Keep this window open.</div>');
+    let o; try{ o=await prmWaCall(Object.assign({booking_nos:part.map(r=>r.booking_no)},testTo?{test_to:testTo}:{})); }
+    catch(e){ res.failed.push(e.message); if(/not set up|switched on|sign in|Post Sales module/i.test(e.message)) break; continue; }
+    res.queued+=o.queued||0;
+    const nm=b=>{ const r=PRM.rows.find(x=>x.booking_no===b); return r?prmName(r):b; };
+    (o.results||[]).forEach(x=>{ if(x.skipped) res.skipped.push(nm(x.booking_no)+' - '+x.error); else if(!x.ok) res.failed.push(nm(x.booking_no)+(x.to?' ('+x.to+')':'')+' - '+x.error); });
+  }
+  say('<b style="color:'+(res.queued?'#15803d':'#b91c1c')+'"><i class="fa-brands fa-whatsapp"></i> '+res.queued+' WhatsApp '+(testTo?'test ':'')+'message'+(res.queued===1?'':'s')+' handed to the bot</b>'
+    +(res.queued?'<div style="font-size:12px;color:var(--slate);margin-top:4px">The Sent log shows each as Queued until the bot reports Sent or Not on WhatsApp.</div>':'')
+    +(res.failed.length?'<div style="margin-top:8px;color:#b91c1c"><b>Not sent ('+res.failed.length+')</b><br>'+res.failed.map(esc).join('<br>')+'</div>':'')
+    +(res.skipped.length?'<div style="margin-top:8px;color:var(--slate)"><b>Skipped ('+res.skipped.length+')</b><br>'+res.skipped.map(esc).join('<br>')+'</div>':''));
+  if(go){ go.disabled=false; go.innerHTML='Close'; go.onclick=closeModal; }
+  PRM.log.rows=null; PRM.logToday=null; prmLogCount();
 };
 /* THE REMINDER LETTER (2 Nov 2026) - Farvision's "Reminder Letter", built by JAIN-E from its own data so
    it can go with the email: the company block from Post Sales > Setup, the customer from Farvision's
@@ -598,9 +710,13 @@ async function prmSchedRead(){
   const {data,error}=await sb.schema('postsales').from('reminder_schedules').select('*');
   if(error){ PRM.sched=null; return; }   // the table arrives tonight
   PRM.sched={}; (data||[]).forEach(s=>{ PRM.sched[s.booking_no]=s; });
+  PRM.schedHasCh=data&&data.length?('channel' in data[0]):PRM.schedHasCh;
+  if(PRM.schedHasCh==null){ const t=await sb.schema('postsales').from('reminder_schedules').select('channel').limit(1); PRM.schedHasCh=!t.error; }
 }
 function prmOrd(n){ const s=n%100; return n+((s>10&&s<14)?'th':({1:'st',2:'nd',3:'rd'}[n%10]||'th')); }
-function prmSchedLabel(s){
+const PRM_CH={email:'Email',whatsapp:'WhatsApp',both:'Email + WhatsApp'};
+function prmSchedLabel(s){ const f=prmSchedFreq(s); return s.channel&&s.channel!=='email'?f+' · '+PRM_CH[s.channel]:f; }
+function prmSchedFreq(s){
   if(s.frequency==='daily') return 'Daily';
   if(s.frequency==='weekly') return 'Weekly · '+PRM_DOW[s.weekday].slice(0,3);
   if(s.frequency==='fortnightly') return 'Fortnightly · '+PRM_DOW[s.weekday].slice(0,3);
@@ -634,7 +750,12 @@ window.prmSchedAsk=async function(ev){
   if(typeof window.accDpMount!=='function'){ toast('The date picker is still loading - try again in a moment','err'); return; }
   const now=new Date(Date.now()+5.5*3600e3), dom=now.getUTCDate();
   const el=document.createElement('div'); el.id='prmDpPop'; el.style.cssText='position:fixed;z-index:100000;top:0;left:0;visibility:hidden';
-  el.innerHTML='<div id="prmDpBox"></div>'; document.body.appendChild(el);
+  // 23 Dec 2026: how it goes - Email, WhatsApp or both - above the picker (once the channel column exists)
+  PRM.schedCh=PRM.schedCh||'email';
+  el.innerHTML=(PRM.schedHasCh?'<div style="background:var(--bg-card,#fff);border:1px solid var(--line);border-radius:12px 12px 0 0;border-bottom:0;padding:10px 12px;display:flex;align-items:center;gap:8px;font-size:13px"><b>Send by</b>'
+      +'<select id="prmSchedCh" onchange="PRM.schedCh=this.value" style="flex:1;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px">'
+      +Object.keys(PRM_CH).map(k=>'<option value="'+k+'"'+(PRM.schedCh===k?' selected':'')+'>'+PRM_CH[k]+'</option>').join('')+'</select></div>':'')
+    +'<div id="prmDpBox"></div>'; document.body.appendChild(el);
   window.accDpMount($('prmDpBox'),null,{footer:true,plain:true,freqs:['daily','weekly','fortnightly','monthly'],freq:'weekly',dow:now.getUTCDay(),dom:dom,
     onDone:function(r){ if(!r){ prmDpClose(); return; } prmSchedSave(r); }});
   // under the button (above it when there is no room), kept inside the window - placed again once it has its real size
@@ -653,8 +774,12 @@ window.prmSchedSave=async function(res){
   // the first fortnightly day the picker offered (it decides which weeks count); every other schedule starts today
   const today=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10), start=f==='fortnightly'&&pk.start?pk.start:today;
   const done=document.querySelector('#prmDpPop .dp-done'); if(done){ done.disabled=true; done.textContent='Saving…'; }
-  const rows=sel.map(r=>({booking_no:r.booking_no,customer_name:String(r.customer_name||'').trim(),project:prmProj(r.project),frequency:f,
-    weekday:(f==='weekly'||f==='fortnightly')?wd:null,month_day:f==='monthly'?md:null,start_date:start,active:true,created_by:state.email,updated_at:new Date().toISOString()}));
+  const rows=sel.map(r=>Object.assign({booking_no:r.booking_no,customer_name:String(r.customer_name||'').trim(),project:prmProj(r.project),frequency:f,
+    weekday:(f==='weekly'||f==='fortnightly')?wd:null,month_day:f==='monthly'?md:null,start_date:start,active:true,created_by:state.email,updated_at:new Date().toISOString()},
+    PRM.schedHasCh?{channel:PRM.schedCh||'email'}:{}));
+  // WhatsApp needs a mobile; Email needs an email - say who will be left out
+  const ch=PRM.schedHasCh?(PRM.schedCh||'email'):'email', noWay=sel.filter(r=>(ch==='email'&&!r.email)||(ch==='whatsapp'&&!prmPhone(r.phone)));
+  if(noWay.length&&!confirm(noWay.length+' of these customers '+(ch==='email'?'have no email':'have no usable mobile')+' and will be skipped each time. Schedule anyway?')){ if(done){ done.disabled=false; done.textContent='Done'; } return; }
   const {error}=await sb.schema('postsales').from('reminder_schedules').upsert(rows,{onConflict:'booking_no'});
   if(error){ toast(error.message,'err'); if(done){ done.disabled=false; done.textContent='Done'; } return; }
   prmDpClose(); toast(sel.length+' customer'+(sel.length===1?'':'s')+' scheduled','ok'); PRM.sel.clear(); await prmSchedRead(); prmDraw();
