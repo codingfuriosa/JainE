@@ -34381,7 +34381,7 @@ window.cciTkRead = async function(callId){
      WhatsApp  postsales.wa_chat_messages  chats the Grok bot sends in (edge function grok-whatsapp-intake)
                postsales.reminder_send_log reminders JAIN-E sent through the Grok bot
                acc.wa_group_bookings       booking announcements from the WhatsApp booking group
-     Calls     postsales.agent_calls       FasterQ
+     Calls     postsales.agent_calls       FasterQ - customer calls only (no colleagues, banks, vendors or our own numbers)
      Zoho      cust.support_tickets        Zoho Desk (mirror); "Conversation" reads it live, as on the Support tab
 
    WHO A ROW BELONGS TO. Calls, tickets and chats carry customer_id. A reminder is matched by booking number. A group
@@ -34419,13 +34419,23 @@ async function c360Read(label, make){
   return { rows:out, error:null, label };
 }
 
+/* CUSTOMER CALLS ONLY. postsales.customer_calls() returns the calls confirmed as a customer's - never a colleague, a bank,
+   a vendor or a call nobody has worked out yet. Until that function exists, the calls tied to a customer on record are
+   shown: fewer, but every one of them is a customer. */
+async function c360CustomerCalls(since){
+  const r = await c360Read('Calls', ()=>sb.schema('postsales').rpc('customer_calls',{ p_since:since })
+    .order('start_time',{ascending:false}).order('call_id'));
+  if (!r.error || !(r.error.code==='PGRST202' || r.error.code==='42883')) return r;
+  return c360Read('Calls', ()=>sb.schema('postsales').from('agent_calls')
+    .select('call_id,start_time,answered,inbound,duration_sec,number,phone_e164,phonebook_name,agent_name,storage_path,customer_id,has_transcript,transcript_summary')
+    .gte('start_time', since).not('customer_id','is',null).order('start_time',{ascending:false}).order('call_id'));
+}
+
 async function c360Load(){
   const since = C360.days ? new Date(Date.now() - C360.days*86400e3).toISOString() : '2000-01-01T00:00:00Z';
   const [customers, units] = await Promise.all([cpaCustomers(true), cpaUnits(true)]);
   const [calls, tickets, reminders, group, chats] = await Promise.all([
-    c360Read('Calls', ()=>sb.schema('postsales').from('agent_calls')
-      .select('call_id,start_time,answered,inbound,duration_sec,number,phone_e164,phonebook_name,agent_name,storage_path,customer_id,has_transcript,transcript_summary')
-      .gte('start_time', since).order('start_time',{ascending:false}).order('call_id')),
+    c360CustomerCalls(since),
     c360Read('Zoho tickets', ()=>sb.schema('cust').from('support_tickets')
       .select('id,customer_id,unit_id,subject,description,status,zoho_status,zoho_ticket_id,zoho_ticket_number,zoho_channel,zoho_contact_email,zoho_created_time,created_at,source')
       .is('deleted_at',null).order('id',{ascending:false})),
@@ -34548,6 +34558,7 @@ async function cpaRenderComms(host){
     +(C360.errors.length?'<div class="card card-pad" style="color:#b91c1c;font-size:13px;margin-bottom:12px"><i class="fa-solid fa-triangle-exclamation"></i> Some data could not be read, so the figures are incomplete. '+esc(C360.errors.join(' | '))+'</div>':'')
     +(C360.chatReady && C360.items.some(i=>i.kind==='chat')?'':
        '<div class="card card-pad" style="font-size:12.5px;color:var(--slate);margin-bottom:12px"><i class="fa-brands fa-whatsapp" style="color:#15803d"></i> No WhatsApp chats from Grok in this period yet. Reminders sent on WhatsApp and booking-group messages are shown; chats appear here once Grok starts sending them.</div>')
+    +'<div style="font-size:12px;color:var(--slate);margin:0 0 8px"><i class="fa-solid fa-filter"></i> Calls shown are customer calls only. Calls with colleagues, banks, vendors and others, and calls not yet identified, are left out.</div>'
     +'<div id="c360Tiles" class="c360-tiles"></div><div id="c360Body"></div><div id="cpaCallAudio"></div>';
   c360Paint();
 }
@@ -34579,7 +34590,7 @@ window.c360Paint = function(){
   $('c360Tiles').innerHTML =
       tile(matched,'Customers','with any activity','#0f766e')
      +tile(wa.length,'WhatsApp',wa.filter(i=>i.kind==='chat').length+' chat · '+wa.filter(i=>i.kind==='reminder').length+' reminder · '+wa.filter(i=>i.kind==='booking').length+' booking','#15803d')
-     +tile(calls.length,'Calls',calls.filter(i=>i.r.answered).length+' answered · '+Math.round(calls.reduce((s,i)=>s+(i.r.duration_sec||0),0)/60)+' minutes','#1d4ed8')
+     +tile(calls.length,'Customer calls',calls.filter(i=>i.r.answered).length+' answered · '+Math.round(calls.reduce((s,i)=>s+(i.r.duration_sec||0),0)/60)+' minutes','#1d4ed8')
      +tile(tickets.length,'Zoho tickets',tickets.filter(i=>c360Open(i.r)).length+' still open','#b45309');
 
   body.innerHTML = C360.view === 'cust' ? c360ByCustomer(list) : c360BySource(list);
