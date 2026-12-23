@@ -199,6 +199,17 @@ ${tr("Invoice no.", hE(items.map((x: any) => x.invoice_no).join(", ")))}</table>
     + `\nInvoice no.: ${items.map((x: any) => x.invoice_no).join(", ")}\n\nRegards,\nAvishek Das\nCP Sales, The Jain Group`;
   return { subject, html, text };
 }
+// 23 Dec 2026 (Ayush): the invoice names the booking's Channel Partner (small, plain) - the partner on the Booking Log row, else what the executive typed
+async function cpNames(items: any[]) {
+  try {
+    const ids = [...new Set(items.map((x: any) => x.booking_id).filter(Boolean))]; if (!ids.length) return;
+    const b = await rest(`bookings?select=id,partner_id&id=in.(${ids.join(",")})`);
+    const pids = [...new Set(b.map((x: any) => x.partner_id).filter(Boolean))]; if (!pids.length) return;
+    const p = await rest(`partners?select=id,name,firm&id=in.(${pids.join(",")})`);
+    const nm = new Map(p.map((x: any) => [x.id, x.firm || x.name])), bp = new Map(b.map((x: any) => [x.id, nm.get(x.partner_id)]));
+    for (const it of items) it.cp_name = bp.get(it.booking_id) || "";
+  } catch (_) { /* the executive's own company field is the fallback */ }
+}
 // the invoice PDF again for a claim already saved (new design): same documents, same S3 key, nothing emailed
 async function rebuildInvoice(claimId: string, c: NonNullable<ReturnType<typeof awsClient>>, files: any[]) {
   const claim = (await rest(`exec_claims?select=*&id=eq.${claimId}`))[0];
@@ -207,6 +218,7 @@ async function rebuildInvoice(claimId: string, c: NonNullable<ReturnType<typeof 
   const NM: Record<string, string> = { pan: "PAN card", aadhaar: "Aadhaar card", cheque: "Cancelled cheque / passbook" };
   for (const k of DOCS) { const f = files.find((x) => x.kind === k); if (!f) continue;
     try { const r = await c.aws.fetch(s3url(c, String(f.path).replace(/^s3:/, "")), { method: "GET" }); if (r.ok) docs.push({ label: NM[k], bytes: new Uint8Array(await r.arrayBuffer()) }); } catch (_) { /* left out */ } }
+  await cpNames(items);
   const pdf = await invoicePdf(claim, items, docs, null);
   const key = `portal/exec-claims/invoices/${claim.ref}.pdf`;
   const put = await c.aws.fetch(s3url(c, key), { method: "PUT", body: pdf, headers: { "Content-Type": "application/pdf" } });
@@ -221,6 +233,7 @@ async function invoiceAndMail(claimId: string, c: NonNullable<ReturnType<typeof 
   for (const k of DOCS) { const f = files.find((x) => x.kind === k); if (!f) continue;
     try { const r = await c.aws.fetch(s3url(c, String(f.path).replace(/^s3:/, "")), { method: "GET" }); if (r.ok) docs.push({ label: NM[k], bytes: new Uint8Array(await r.arrayBuffer()) }); } catch (_) { /* left out */ } }
   let logo: Uint8Array | null = null; try { const r = await fetch(SITE + "/assets/brand/jaingroup-logo.png"); if (r.ok) logo = new Uint8Array(await r.arrayBuffer()); } catch (_) { /* no logo */ }
+  await cpNames(items);
   const pdf = await invoicePdf(claim, items, docs, logo);
   const key = `portal/exec-claims/invoices/${claim.ref}.pdf`;
   const put = await c.aws.fetch(s3url(c, key), { method: "PUT", body: pdf, headers: { "Content-Type": "application/pdf" } });

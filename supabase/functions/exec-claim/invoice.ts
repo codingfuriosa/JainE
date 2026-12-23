@@ -5,7 +5,7 @@
 // The invoice number is PROVISIONAL (the claim's EIC-... number) until Ayush confirms the format.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "https://esm.sh/pdf-lib@1.17.1";
 
-export type InvItem = { invoice_no: string; stage: string; project: string; unit_type?: string; flat: string; block?: string; booking_date: string; client_name: string; amount: number | null; amount_note?: string };
+export type InvItem = { invoice_no: string; stage: string; project: string; unit_type?: string; flat: string; block?: string; booking_date: string; client_name: string; amount: number | null; amount_note?: string; cp_name?: string };
 export type InvClaim = { ref: string; submitted_at: string; exec_name: string; company?: string; address: string; phone: string; email: string; pan: string; bank_name: string; account_no: string; ifsc: string };
 export type InvDoc = { label: string; bytes: Uint8Array };
 
@@ -61,12 +61,14 @@ export async function invoicePdf(c: InvClaim, items: InvItem[], docs: InvDoc[], 
     // 3. bill to | booking
     // 10 Dec 2026 (Ayush): the invoice is made out to DREAM GATEWAY HOTELS LIMITED (not The Jain Group); the "Kind attention: CP Sales Team" line is gone
     const billTo = ["DREAM GATEWAY HOTELS LIMITED", "44/2A, Hazra Road, Near Panditya More", "Kolkata 700 019, West Bengal"];
-    const bk: [string, string][] = [["Project", it.project], ["Unit", [it.block, it.flat].filter(Boolean).join("-") + (it.unit_type ? " (" + it.unit_type + ")" : "")], ["Client", it.client_name], ["Booking date", dmy(it.booking_date)]];
-    const hMid = 4 * 13 + 30;
+    // 23 Dec 2026 (Ayush): the CP's name stays on the executive invoice, as a plain small row in the booking box (not highlighted)
+    const bk: [string, string, boolean?][] = [["Project", it.project], ["Unit", [it.block, it.flat].filter(Boolean).join("-") + (it.unit_type ? " (" + it.unit_type + ")" : "")], ["Client", it.client_name], ["Booking date", dmy(it.booking_date)]];
+    const cpName = clean(it.cp_name || c.company || ""); if (cpName) bk.push(["Channel Partner", cpName, false]);
+    const hMid = bk.length * 13 + 30;
     box(pg, M, y - hMid, IW, hMid); vl(pg, M + half, y, y - hMid);
     T(pg, "BILL TO", M + 10, y - 14, { s: 7.5, b: true, c: SL }); T(pg, "BOOKING", M + half + 10, y - 14, { s: 7.5, b: true, c: SL });
     billTo.forEach((l, i) => T(pg, l, M + 10, y - 30 - i * 13, { s: i === 0 ? 10 : 8.8, b: i === 0 }));
-    bk.forEach((r, i) => { T(pg, r[0], M + half + 10, y - 30 - i * 13, { s: 8.5, c: SL }); const v = wrap(r[1], bold, 8.8, half - 100)[0] || ""; T(pg, v, M + half + 88, y - 30 - i * 13, { s: 8.8, b: true }); });
+    bk.forEach((r, i) => { T(pg, r[0], M + half + 10, y - 30 - i * 13, { s: 8.5, c: SL }); const v = wrap(r[1], r[2] === false ? reg : bold, r[2] === false ? 8.3 : 8.8, half - 100)[0] || ""; T(pg, v, M + half + 88, y - 30 - i * 13, r[2] === false ? { s: 8.3, c: SL } : { s: 8.8, b: true }); });
     y -= hMid + 14;
     // 4. particulars
     const cx = [M, M + 40, M + IW - 170, M + IW - 90, M + IW];
