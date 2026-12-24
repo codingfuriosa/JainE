@@ -31,6 +31,9 @@
 //      'pull'} does the same for the signed-in customer alone when they open Support (throttled).
 //      Such a ticket has customer_id but no unit_id, and source 'zoho'.
 //
+//   7. The scheduled run also brings down the conversation (the emails) of a few tickets each time - see
+//      syncConversations - so Customer 360 can show them without anybody opening the ticket (24 Dec 2026).
+//
 // Deployed with verify_jwt OFF: 'cron' has no user, and every other action checks the caller's
 // token itself (auth.getUser below) before doing anything.
 //
@@ -157,18 +160,22 @@ function stripQuotedReply(text: string): string {
 // forever. Comments are NOT re-inserted wholesale, because a portal-posted comment already has
 // posted_by_customer=true set locally the moment it was created, and a blind upsert would need to
 // know not to clobber that back to false - so those really are insert-if-missing.
+// Returns false when any part could not be read, so the scheduled import tries that ticket again.
 async function syncConversation(db: any, dc: string, accessToken: string, zohoTicketId: string, ticketId: number) {
+  let complete = true;
   const zohoHeaders = { Authorization: "Zoho-oauthtoken " + accessToken };
 
   // Zoho lists only the first 10 unless asked: up to 200 threads and 100 comments is the whole
   // conversation for any real ticket.
   const threadsRes = await fetch(`https://desk.zoho.${dc}/api/v1/tickets/${zohoTicketId}/threads?limit=200`, { headers: zohoHeaders });
+  if (!threadsRes.ok) return false;
   const threadsOut = await threadsRes.json().catch(() => ({}));
   const threads = (threadsOut?.data || []).filter((t: any) => t.visibility === "public");
   for (const t of threads) {
     // The list endpoint only gives a `summary` preview, not the real content - fetching each
     // thread's own detail (with include=plainText) is what actually lets the quote get stripped.
     const detailRes = await fetch(`https://desk.zoho.${dc}/api/v1/tickets/${zohoTicketId}/threads/${t.id}?include=plainText`, { headers: zohoHeaders });
+    if (!detailRes.ok) complete = false;
     const detail = await detailRes.json().catch(() => ({}));
     const text = stripQuotedReply(detail.plainText || t.summary || "");
     await db.schema("cust").from("support_ticket_threads").upsert({
@@ -179,6 +186,7 @@ async function syncConversation(db: any, dc: string, accessToken: string, zohoTi
   }
 
   const commentsRes = await fetch(`https://desk.zoho.${dc}/api/v1/tickets/${zohoTicketId}/comments?limit=100`, { headers: zohoHeaders });
+  if (!commentsRes.ok) return false;
   const commentsOut = await commentsRes.json().catch(() => ({}));
   const comments = (commentsOut?.data || []).filter((c: any) => c.isPublic);
   if (comments.length) {
@@ -190,6 +198,54 @@ async function syncConversation(db: any, dc: string, accessToken: string, zohoTi
     }));
     if (toInsert.length) await db.schema("cust").from("support_ticket_comments").insert(toInsert);
   }
+  return complete;
+}
+
+/* THE EMAILS INSIDE EACH TICKET (24 Dec 2026, for Customer Portal Admin > Customer 360). Until now a ticket's
+   conversation came down only when somebody opened it. The scheduled import now brings it too, a few tickets a run:
+     1. tickets the customer has written on since we last read them (this also catches a closed one they wrote on again);
+     2. open tickets changed in Zoho since we last read them (an agent's reply);
+     3. tickets never read yet, newest first.
+   cust.support_tickets.conversation_synced_at says when; before that column exists this step does nothing. */
+const CONV_PER_RUN = 10;
+async function syncConversations(db: any, dc: string, accessToken: string, headers: Record<string, string>, changed: { id: number; zoho_ticket_id: string; at: string }[]) {
+  const mirror = () => db.schema("cust").from("support_tickets").select("id,zoho_ticket_id,conversation_synced_at").is("deleted_at", null);
+  const probe = await mirror().not("zoho_ticket_id", "is", null).is("conversation_synced_at", null)
+    .order("zoho_created_time", { ascending: false, nullsFirst: false }).limit(CONV_PER_RUN);
+  if (probe.error) return { skipped: probe.error.message };
+  const queue = new Map<number, string>();
+  const newer = (at: string, than: string | null) => !than || new Date(at).getTime() > new Date(than).getTime();
+
+  const wrote = await zohoGet(`https://desk.zoho.${dc}/api/v1/tickets?sortBy=-customerResponseTime&limit=50`, headers);
+  const list = wrote.ok ? (wrote.data?.data || []).filter((t: any) => t.customerResponseTime) : [];
+  if (list.length) {
+    const { data: rows } = await mirror().in("zoho_ticket_id", list.map((t: any) => String(t.id)));
+    for (const t of list) {
+      const row = (rows || []).find((r: any) => r.zoho_ticket_id === String(t.id));
+      if (!row || !newer(t.customerResponseTime, row.conversation_synced_at) || isNotATicket(t.status)) continue;
+      queue.set(row.id, row.zoho_ticket_id);
+      if (t.status) await db.schema("cust").from("support_tickets").update({ zoho_status: t.status, status: normaliseStatus(t.status) }).eq("id", row.id);
+    }
+  }
+  if (changed.length) {
+    const { data: rows } = await mirror().in("id", changed.map((c) => c.id));
+    for (const c of changed) {
+      const row = (rows || []).find((r: any) => r.id === c.id);
+      if (row && newer(c.at, row.conversation_synced_at)) queue.set(c.id, c.zoho_ticket_id);
+    }
+  }
+  for (const r of probe.data || []) queue.set(r.id, r.zoho_ticket_id);
+
+  let synced = 0, failed = 0;
+  for (const [id, zohoId] of [...queue].slice(0, CONV_PER_RUN)) {
+    const started = new Date().toISOString();
+    let ok = false;
+    try { ok = await syncConversation(db, dc, accessToken, zohoId, id); } catch (e) { console.log("conversation", id, String((e as Error)?.message || e)); }
+    if (!ok) { failed++; continue; }
+    await db.schema("cust").from("support_tickets").update({ conversation_synced_at: started }).eq("id", id);
+    synced++;
+  }
+  return { synced, failed, waiting: Math.max(0, queue.size - CONV_PER_RUN), wrote_error: wrote.ok ? undefined : zohoErrorText(wrote.data, wrote.status) };
 }
 
 async function zohoAccessToken(dc: string, clientId: string, clientSecret: string, refreshToken: string) {
@@ -367,15 +423,20 @@ Deno.serve(async (req: Request) => {
         .not("zoho_ticket_id", "is", null).neq("status", "closed").is("deleted_at", null)
         .order("last_synced_at", { ascending: true, nullsFirst: true }).limit(25);
       let refreshed = 0;
+      const changed: { id: number; zoho_ticket_id: string; at: string }[] = [];
       for (const o of open || []) {
         const r = await zohoGet(`https://desk.zoho.${ZOHO_DC}/api/v1/tickets/${o.zoho_ticket_id}`, headers);
         if (!r.ok) continue;
         const zs = r.data.status || "Open";
         if (isNotATicket(zs) && o.source === "zoho") { await dropMirror(db, o.id); refreshed++; continue; }
+        if (r.data.modifiedTime) changed.push({ id: o.id, zoho_ticket_id: o.zoho_ticket_id, at: r.data.modifiedTime });
         await db.schema("cust").from("support_tickets").update({ zoho_status: zs, status: normaliseStatus(zs), last_synced_at: new Date().toISOString() }).eq("id", o.id);
         refreshed++;
       }
-      const result = { seen, matched, added, refreshed, firstRun, pageError: pageError || undefined };
+      let conversations: unknown;
+      try { conversations = await syncConversations(db, ZOHO_DC, accessToken, headers, changed); }
+      catch (e) { conversations = { skipped: String((e as Error)?.message || e) }; }
+      const result = { seen, matched, added, refreshed, firstRun, pageError: pageError || undefined, conversations };
       await db.schema("cust").from("zoho_sync_state").update({
         last_created_time: newest ? new Date(newest).toISOString() : state?.last_created_time || null,
         last_run_at: new Date().toISOString(), last_result: result,
