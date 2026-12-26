@@ -930,8 +930,10 @@ async function boot(){
 // wants to see the site before the accounting. CUST_TAB_ICONS stays a parallel array in the same
 // order; the render switch below and the one hardcoded navTo('customer/N') deep link (the
 // Statement tab's "View full ledger" jump) were renumbered to match.
-const CUST_TABS=['Home','Statement','Construction Progress','Ledger','Cost Sheet','Inspection Checklist','Documents','Process Videos','Support','Amenities','Sub-meter','Referrals','Maintenance','Modification Requests'];
-const CUST_TAB_ICONS=['fa-house','fa-file-invoice-dollar','fa-helmet-safety','fa-book-open','fa-calculator','fa-clipboard-check','fa-folder-open','fa-clapperboard','fa-headset','fa-water-ladder','fa-gauge','fa-gift','fa-screwdriver-wrench','fa-pen-to-square'];
+const CUST_TABS=['Home','Statement','Construction Progress','Ledger','Cost Sheet','Inspection Checklist','Documents','Process Videos','Support','Amenities','Sub-meter','Referrals','Maintenance','Modification Requests','Conversations'];
+const CUST_TAB_ICONS=['fa-house','fa-file-invoice-dollar','fa-helmet-safety','fa-book-open','fa-calculator','fa-clipboard-check','fa-folder-open','fa-clapperboard','fa-headset','fa-water-ladder','fa-gauge','fa-gift','fa-screwdriver-wrench','fa-pen-to-square','fa-comments'];
+// Conversations (26 Dec 2026) is last in the list so no other section's number moves, but is listed right after Support.
+const CUST_TAB_ORDER=CUST_TABS.map((_,i)=>i).sort((a,b)=>(a===14?8.5:a)-(b===14?8.5:b));
 /* Which sections a customer sees is decided by staff in Customer Portal Admin > Customer Features,
    per project and per block (cust.feature_access). Each section's key, in CUST_TABS order from
    index 1 - Home (index 0) is the landing page and is always shown. */
@@ -939,7 +941,7 @@ const CUST_FEATURES=[
   {key:'statement',tab:1},{key:'progress',tab:2},{key:'ledger',tab:3},{key:'cost_sheet',tab:4},
   {key:'inspection',tab:5},{key:'documents',tab:6},{key:'videos',tab:7},{key:'support',tab:8},
   {key:'amenities',tab:9},{key:'submeter',tab:10},{key:'referrals',tab:11},{key:'maintenance',tab:12},
-  {key:'modifications',tab:13}];
+  {key:'modifications',tab:13},{key:'conversations',tab:14}];
 /* Used only where no rule exists at any level - including when the rules could not be read at all.
    The money and progress sections are on; everything else stays hidden until staff turn it on, so a
    failed read never exposes an unfinished section. */
@@ -978,7 +980,8 @@ function custSidebarTabs(ti){
      ever having to be taken back. custNewReferralSave flips CUST_DATA.hasReferred straight to true on
      a successful submit, so the badge is gone on the very next sidebar rebuild - no stale cache read. */
   const showReferralBadge=CUST_DATA&&CUST_DATA.hasReferred===false;
-  CUST_TABS.forEach(function(t,i){
+  CUST_TAB_ORDER.forEach(function(i){
+    const t=CUST_TABS[i];
     if(!custTabAllowed(i,unit))return;
     const badge=(t==='Referrals'&&showReferralBadge)?' <span class="sb-badge-gold">Earn</span>':'';
     const a=el('a','sb-item'+(i===ti?' active':''),'<i class="fa-solid '+(CUST_TAB_ICONS[i]||'fa-circle')+'"></i> <span class="sb-item-label">'+t+'</span>'+badge);
@@ -29519,7 +29522,7 @@ let CPA_FEAT_PROJ='';
 // Sign-in first - with it off for a block, that block's customers cannot get in to see anything else.
 function cpaFeatureRows(){
   // Flat photos sit right under Construction Progress, the section they appear in.
-  const rows=CUST_FEATURES.map(f=>({key:f.key,label:CUST_TABS[f.tab]}));
+  const rows=CUST_FEATURES.slice().sort((a,b)=>CUST_TAB_ORDER.indexOf(a.tab)-CUST_TAB_ORDER.indexOf(b.tab)).map(f=>({key:f.key,label:CUST_TABS[f.tab]}));
   const at=rows.findIndex(r=>r.key==='progress')+1;
   rows.splice(at,0,{key:'flat_photos',label:'↳ Flat photos'});
   return [{key:'login',label:'Customer sign-in'}].concat(rows);
@@ -29530,6 +29533,7 @@ const CPA_FEATURE_NOTES={
   inspection:'Not finished - staff cannot list or delete an uploaded checklist or update.',
   documents:'Not finished - staff cannot list or delete an uploaded document.',
   videos:'Ready - but no process videos have been uploaded yet.',
+  conversations:'The customer\'s emails, WhatsApp and phone calls in one thread, with what was said in each call. Read a few customers\' threads in the preview before switching it on.',
   support:'Ready - needs the Zoho Desk connection; replies are made in Zoho Desk.',
   amenities:'Not finished - a customer can see other flats\' bookings. After possession only.',
   submeter:'Ready - payment is by UPI reference, confirmed by staff.',
@@ -34390,7 +34394,8 @@ window.cciTkRead = async function(callId){
    booking message has only names and a flat number typed by hand, so it is matched only when BOTH the name and the flat
    agree; otherwise it stays under "Not matched" rather than being put on the wrong customer.
 
-   TWO VIEWS of the same rows: by customer (one timeline) and by source (three lists). */
+   TWO VIEWS of the same rows: by customer (one timeline) and by source (three lists). The third, Queries, is
+   src/core/29e-post-sales-queries.js: one line per customer per issue, whichever way it reached us. */
 
 const C360 = { days:30, view:'cust', src:'all', srcTab:'wa', q:'', proj:'', cust:null, items:null, cmap:null,
                units:null, chatReady:true, errors:[], shown:150 };
@@ -34599,8 +34604,10 @@ window.c360More = function(){ C360.shown += 150; c360Paint(); };
 window.c360Paint = function(){
   const body = $('c360Body'); if (!body || !C360.items) return;
   const view = $('c360View');
-  if (view) view.innerHTML = [['cust','By customer'],['source','By source']]
+  if (view) view.innerHTML = [['cust','By customer'],['source','By source'],['query','Queries']]
     .map(v=>'<button class="'+(C360.view===v[0]?'on':'')+'" onclick="c360View(\''+v[0]+'\')">'+v[1]+'</button>').join('');
+
+  if (C360.view === 'query') return c3qShow();
 
   const list = c360Filtered();
   const of = s => list.filter(i=>i.src===s);
@@ -34741,6 +34748,158 @@ function c360BySource(list){
     +(rows.length ? cpaTable(cols, rows) : '<div class="card card-pad empty">Nothing matches.</div>')
     +c360MoreBtn(mine.length);
 }
+/* ---------- Customer 360 > Queries: one query, one ticket (24 Dec 2026) ----------
+   WhatsApp, calls, Zoho Desk and portal tickets sorted into one list: one line per customer per issue. OpenAI does the sorting
+   (edge function customer-queries); the rows come from postsales.query_rows(), which answers only the people who may hear the
+   recordings. Raising a ticket, joining and separating are for the two people of Call Intelligence, and the database checks that.
+   A ticket is raised by a person from here or, when that switch is on, by JAIN-E itself for a customer on record; never when the
+   query already has one. The customer's other contacts are written on the open Zoho ticket as a private note. */
+
+const C3Q = { rows:null, st:null, err:'', tab:'need', busy:false, since:null, open:{} };
+const C3Q_CH = { call:['Call','fa-solid fa-phone','#1d4ed8'], whatsapp:['WhatsApp','fa-brands fa-whatsapp','#15803d'], zoho:['Zoho Desk','fa-solid fa-ticket','#b45309'], portal:['Portal','fa-solid fa-globe','#7c3aed'] };
+/* What to do about a query - the first that applies. */
+const c3qState = r => r.open_tickets > 1 ? 'dup' : r.hidden ? 'hidden' : r.came_back && !r.open_tickets ? 'back' : r.open_tickets ? 'open' : (r.tickets||[]).length || r.settled ? 'done' : 'need';
+const C3Q_TABS = [['need','Needs a ticket'],['dup','More than one ticket'],['back','Came back after closing'],['open','Has its ticket'],['done','Settled or closed'],['hidden','No ticket needed']];
+
+async function c3qLoad(){
+  C3Q.since = C360.days ? new Date(Date.now() - C360.days*86400e3).toISOString() : '2000-01-01T00:00:00Z';
+  const [st, rows] = await Promise.all([ sb.schema('postsales').rpc('query_status'),
+    c360Read('Queries', ()=>sb.schema('postsales').rpc('query_rows',{ p_since:C3Q.since })) ]);
+  const e = st.error || rows.error;
+  C3Q.err = !e ? '' : (e.code==='PGRST202' || e.code==='42883') ? 'setup' : e.message;
+  C3Q.st = st.data || {}; C3Q.rows = rows.rows || [];
+}
+function c3qFiltered(){
+  const q = C360.q.trim().toLowerCase(), pk = c360Key(C360.proj);
+  return C3Q.rows.filter(r => (!pk || c360Key(r.flats).indexOf(pk)!==-1)
+    && (!q || [r.id, r.person_name, r.person_phone, r.person_email, r.flats, r.subject, r.summary, r.category].concat((r.tickets||[]).map(t=>t.number)).join(' ').toLowerCase().indexOf(q)!==-1));
+}
+window.c3qShow = async function(force){
+  const body = $('c360Body'); if (!body) return;
+  $('c360Tiles').innerHTML = '';
+  if (force || !C3Q.rows || C3Q.days !== C360.days){
+    if (!C3Q.rows || C3Q.days !== C360.days) body.innerHTML = '<div class="loader"><div class="spin"></div></div>';
+    C3Q.days = C360.days; await c3qLoad();
+    if (C360.view !== 'query') return;
+  }
+  c3qPaint();
+};
+function c3qPaint(){
+  const body = $('c360Body'); if (!body) return;
+  if (C3Q.err === 'setup'){ body.innerHTML = '<div class="card card-pad empty">Queries is not set up in the database yet.</div>'; return; }
+  if (C3Q.err){ body.innerHTML = '<div class="card card-pad" style="color:#b91c1c">Could not load the queries: '+esc(C3Q.err)+'</div>'; return; }
+  const st = C3Q.st, list = c3qFiltered(), by = {}; list.forEach(r => { const s = c3qState(r); (by[s] = by[s] || []).push(r); });
+  const on = st.auto === 'on', mine = by[C3Q.tab] || [], rank = { high:0, normal:1, low:2 };
+  if (C3Q.tab === 'need') mine.sort((a,b) => rank[a.urgency]-rank[b.urgency] || new Date(b.last_at)-new Date(a.last_at));
+  body.innerHTML = '<div class="card card-pad" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:12.5px">'
+      +'<div style="flex:1 1 320px"><b>One query, one ticket.</b> <span style="color:var(--slate)">The same issue raised on WhatsApp, on a call, by email or in the portal is kept as one query. The other contacts are written on the open Zoho ticket as a private note.</span></div>'
+      +'<span class="tag '+(on?'t-green':'t-gray')+'">Sorting is '+(on?'on':'off')+'</span>'
+      +(st.last_sorted?'<span style="color:var(--slate)">Last sorted '+esc(c360When(st.last_sorted))+'</span>':'')
+      +(st.failed?'<span style="color:#b91c1c">'+Number(st.failed)+' could not be read</span>':'')
+      +(on&&st.last_run&&st.last_run.ok===false?'<span style="color:#b91c1c;flex-basis:100%">The last run stopped: '+esc(st.last_run.error||'')+'. It tries again in 5 minutes.</span>':'')
+      +(st.can_act?'<button class="btn btn-sm" onclick="c3qAuto('+(!on)+')">'+(on?'Turn off':'Turn on')+'</button>':'')
+      +(on?'<div style="flex-basis:100%;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line,#e5e7eb);padding-top:10px"><span style="flex:1 1 320px"><b>New tickets:</b> '
+        +(st.tickets==='auto'?'raised by JAIN-E itself for customers on record, 30 minutes after their last message.':'raised when you press the button.')+'</span>'
+        +(st.can_act?'<button class="btn btn-sm" onclick="c3qAutoTickets('+(st.tickets!=='auto')+')">'+(st.tickets==='auto'?'Go back to asking me':'Raise them automatically')+'</button>':'')+'</div>':'')+'</div>'
+    +'<div class="c360-seg" style="flex-wrap:wrap;margin-bottom:12px">'
+      +C3Q_TABS.map(t=>'<button class="'+(C3Q.tab===t[0]?'on':'')+'" onclick="c3qTab(\''+t[0]+'\')">'+t[1]+' ('+(by[t[0]]||[]).length+')</button>').join('')+'</div>'
+    +(mine.slice(0, C360.shown).map(c3qCard).join('') || '<div class="card card-pad empty">'+(C3Q.rows.length?'Nothing here.':'Nothing has been sorted yet.')+'</div>')
+    +c360MoreBtn(mine.length);
+}
+function c3qCard(r){
+  const act = C3Q.st.can_act, state = c3qState(r), chans = [...new Set((r.links||[]).map(l=>l.channel))], n = (r.links||[]).length;
+  const like = r.maybe_same_as && C3Q.rows.find(x=>x.id===r.maybe_same_as);
+  const others = C3Q.rows.some(x => c3qSame(x, r));
+  const open = (r.tickets||[]).filter(t=>!t.closed);
+  const btn = (label, js, cls) => '<button class="btn btn-sm '+(cls||'')+'" onclick="'+js+'">'+label+'</button>';
+  return '<div class="card card-pad" style="margin-bottom:10px">'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:14.5px;overflow-wrap:anywhere">'+esc(r.subject)+'</b>'
+      +(r.urgency==='high'?'<span class="tag t-red">Urgent</span>':'')+'<span class="tag t-gray">'+esc(r.category||'Other')+'</span>'
+      +'<span style="margin-left:auto;font-size:11.5px;color:var(--slate)">Query '+Number(r.id)+' · last contact '+esc(c360When(r.last_at))+'</span></div>'
+    +'<div style="font-size:12.5px;color:var(--slate);margin-top:2px"><b>'+esc(r.person_name||r.person_phone||r.person_email||'Unknown')+'</b>'+(/^[cu]:/.test(r.person_key)?'':' <span class="tag t-amber">Not on record</span>')
+      +' '+esc([r.flats, r.person_phone, r.person_email].filter(Boolean).join(' · '))+'</div>'
+    +'<div style="font-size:13px;line-height:1.55;margin-top:6px;overflow-wrap:anywhere">'+esc(r.summary)+(r.next_step?'<div style="color:var(--slate)">Next: '+esc(r.next_step)+'</div>':'')+'</div>'
+    +(state==='dup'?'<div style="font-size:12.5px;color:#b45309;margin-top:6px"><i class="fa-solid fa-clone"></i> '+open.length+' tickets are open for this one issue. Keep #'+esc(open[0].number)+' and close the rest in Zoho Desk.</div>':'')
+    +(state==='back'?'<div style="font-size:12.5px;color:#b45309;margin-top:6px"><i class="fa-solid fa-rotate-left"></i> The customer contacted us again after the ticket was closed. Reopen it in Zoho Desk rather than raising another.</div>':'')
+    +(like?'<div style="font-size:12.5px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px 10px;margin-top:6px">This may be the same as query '+Number(like.id)+': <b>'+esc(like.subject)+'</b> '
+        +(act?btn('Same, join them','c3qJoin('+r.id+','+like.id+')')+' '+btn('Different','c3qDifferent('+r.id+')'):'')+'</div>':'')
+    +((r.tickets||[]).length?'<div style="margin-top:7px">'+r.tickets.map(t=>'<span class="tag '+(t.closed?'t-gray':'t-green')+'" style="margin:0 6px 4px 0">'+(/^https:\/\//.test(t.url||'')?'<a href="'+esc(t.url)+'" target="_blank" rel="noopener" style="color:inherit">#'+esc(t.number)+'</a>':'#'+esc(t.number))+' '+esc(t.status||'')+'</span>').join('')+'</div>':'')
+    +'<details style="margin-top:6px"'+(C3Q.open[r.id]?' open':'')+' ontoggle="C3Q.open['+Number(r.id)+']=this.open"><summary style="font-size:12px;cursor:pointer;color:var(--slate)">'
+      +n+(n===1?' contact':' contacts')+' &nbsp;'+chans.map(c=>'<i class="'+C3Q_CH[c][1]+'" style="color:'+C3Q_CH[c][2]+'" title="'+C3Q_CH[c][0]+'"></i>').join(' ')+'</summary>'
+      +(r.links||[]).map(l=>'<div style="display:flex;gap:8px;font-size:12.5px;padding:6px 0;border-top:1px solid var(--line,#e5e7eb)"><i class="'+C3Q_CH[l.channel][1]+'" style="color:'+C3Q_CH[l.channel][2]+';margin-top:3px"></i>'
+        +'<div style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(l.said||'')+'<div style="font-size:11.5px;color:var(--slate)">'+esc([C3Q_CH[l.channel][0], l.label, c360When(l.at), l.noted?'noted on the Zoho ticket':''].filter(Boolean).join(' · '))+'</div></div>'
+        +(act&&n>1?btn('Not this query','c3qSplit('+r.id+',\''+escJs(l.channel)+'\',\''+escJs(l.source_id)+'\')'):'')+'</div>').join('')+'</details>'
+    +(act?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px">'
+      +(!r.open_tickets&&!r.hidden?btn('<i class="fa-solid fa-ticket"></i> Raise ticket','c3qRaise('+r.id+')',state==='need'?'btn-primary':''):'')
+      +(others?btn('Join with another query','c3qPickJoin('+r.id+')'):'')
+      +(state==='need'?btn('No ticket needed','c3qHide('+r.id+',true)'):r.hidden?btn('Put back','c3qHide('+r.id+',false)'):'')+'</div>':'')
+  +'</div>';
+}
+/* Queries that could be the same person's: the same key, phone or email - never two different customers on record. */
+function c3qSame(x, r){
+  if (x.id === r.id || (x.customer_id && r.customer_id && x.customer_id !== r.customer_id)) return false;
+  return x.person_key === r.person_key || !!(x.person_phone && x.person_phone === r.person_phone) || !!(x.person_email && x.person_email === r.person_email);
+}
+window.c3qTab = function(t){ C3Q.tab = t; C360.shown = 150; c3qPaint(); };
+
+async function c3qRun(name, args, done){
+  if (C3Q.busy) return false; C3Q.busy = true;
+  try {
+    const { error } = await sb.schema('postsales').rpc(name, args);
+    if (error){ toast(error.message, 'err'); return false; }
+    if (done) toast(done, 'ok');
+    await c3qShow(true); return true;
+  } finally { C3Q.busy = false; }
+}
+window.c3qAuto = async function(on){
+  if (on && !await confirmDialog('Every 5 minutes, new WhatsApp messages, customer calls and tickets are read by OpenAI and sorted into queries. It starts with the last two months. Calls and WhatsApp messages on the same issue are written on the open Zoho Desk ticket as a private note, which the customer cannot see.', { title:'Turn on sorting?', okLabel:'Turn on' })) return;
+  await c3qRun('query_set_auto', { p_on:on }, on ? 'Sorting is on. The first queries appear in a few minutes.' : 'Sorting is off.');
+};
+window.c3qAutoTickets = async function(on){
+  if (on && !await confirmDialog('From now on JAIN-E raises the ticket itself, in Zoho Desk and in the customer\'s portal, when a customer on record needs something and has no ticket for it. The customer can see it. Queries already waiting stay for you.', { title:'Raise tickets automatically?', okLabel:'Raise automatically' })) return;
+  await c3qRun('query_set_tickets', { p_auto:on }, on ? 'New tickets are now raised automatically.' : 'New tickets wait for you again.');
+};
+window.c3qHide = (id, h) => c3qRun('query_hide', { p_id:id, p_hide:h }, h ? 'Moved to No ticket needed.' : 'Put back.');
+window.c3qDifferent = id => c3qRun('query_not_same', { p_id:id }, 'Kept as two queries.');
+window.c3qSplit = (id, ch, src) => c3qRun('query_split', { p_id:id, p_channel:ch, p_source_id:src }, 'That contact now has its own query.');
+window.c3qJoin = function(from, into){
+  closeModal();
+  const a = C3Q.rows.find(r=>r.id===from), b = C3Q.rows.find(r=>r.id===into);
+  return c3qRun('query_merge', { p_from:from, p_into:into, p_across: !!(a && b && a.person_key !== b.person_key) }, 'Joined into query '+into+'.');
+};
+window.c3qPickJoin = function(id){
+  const r = C3Q.rows.find(x=>x.id===id), list = C3Q.rows.filter(x=>c3qSame(x, r));
+  openModal('<div class="card-pad"><h3 style="margin:0 0 4px">Join with which query?</h3><div style="font-size:12.5px;color:var(--slate);margin-bottom:10px">'+esc(r.subject)+' will become part of the one you choose. Its contacts and tickets move with it.</div>'
+    +list.map(x=>'<button class="btn" style="display:block;width:100%;text-align:left;white-space:normal;margin-bottom:6px" onclick="c3qJoin('+id+','+Number(x.id)+')"><b>'+esc(x.subject)+'</b><br><span style="font-size:12px;color:var(--slate)">Query '+Number(x.id)+' · '+esc([(x.tickets||[]).map(t=>'#'+t.number).join(', '), c360When(x.last_at)].filter(Boolean).join(' · '))+'</span></button>').join('')
+    +'<div style="text-align:right;margin-top:8px"><button class="btn btn-sm" onclick="closeModal()">Cancel</button></div></div>');
+};
+window.c3qRaise = function(id){
+  const r = C3Q.rows.find(x=>x.id===id); if (!r) return;
+  const ways = [...new Set((r.links||[]).map(l=>C3Q_CH[l.channel][0]))].join(', ');
+  openModal('<div class="card-pad"><h3 style="margin:0 0 4px">Raise the ticket for this query</h3>'
+    +'<div style="font-size:12.5px;color:var(--slate);margin-bottom:10px">'+esc(r.person_name||r.person_phone||r.person_email||'')+(r.customer_id?' will see this ticket in their portal. It is also made in Zoho Desk.':' has no portal account, so it is made in Zoho Desk only.')+'</div>'
+    +'<div class="frm"><label>Subject</label><input id="c3qS" maxlength="250" value="'+esc(r.subject)+'"></div>'
+    +'<div class="frm" style="margin-top:8px"><label>Description</label><textarea id="c3qD" rows="7">'+esc(r.summary+(r.next_step?'\n\nNext step discussed: '+r.next_step:'')+'\n\nContacted us by: '+ways+'.')+'</textarea></div>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="c3qGo" onclick="c3qRaiseGo('+id+')">Raise ticket</button></div></div>');
+};
+window.c3qRaiseGo = async function(id){
+  const subject = $('c3qS').value.trim(), description = $('c3qD').value.trim();
+  if (!subject || !description) return toast('A ticket needs a subject and a description.', 'err');
+  if (C3Q.busy) return; C3Q.busy = true;
+  const go = $('c3qGo'); go.disabled = true; go.textContent = 'Raising…';
+  try {
+    const { data:{ session } } = await sb.auth.getSession();
+    const res = await fetch(SUPABASE_URL+'/functions/v1/customer-queries', { method:'POST',
+      headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+(session&&session.access_token), 'apikey':SUPABASE_KEY },
+      body: JSON.stringify({ action:'raise', id, subject, description }) });
+    const out = await res.json().catch(()=>({}));
+    if (!res.ok || out.error) toast(out.error || ('The server answered '+res.status), 'err');
+    else { toast('Zoho Desk ticket #'+out.number+' raised.', 'ok'); closeModal(); }
+  } catch(e){ toast('No answer. Reload before trying again: the ticket may have been made.', 'err'); }
+  C3Q.busy = false;
+  if ($('c3qGo')){ $('c3qGo').disabled = false; $('c3qGo').textContent = 'Raise ticket'; }
+  await c3qShow(true);
+};
 /* ============================ CUSTOMER-FACING PORTAL ============================ */
 let CUST_DATA=null,CUST_SELECTED_UNIT=null;
 async function custLoadData(customerId,force){
@@ -36787,7 +36946,8 @@ async function custTabVideos(){
 const CUST_TICKET_VIA={email:['Email','fa-envelope'],web:['Portal','fa-globe'],phone:['Phone','fa-phone'],chat:['Chat','fa-comments'],
   whatsapp:['WhatsApp','fa-brands fa-whatsapp'],forums:['Forum','fa-users'],facebook:['Facebook','fa-brands fa-facebook'],twitter:['X','fa-brands fa-x-twitter']};
 function custTicketVia(t){
-  if(t.source==='call') return CUST_TICKET_VIA.phone;   // a ticket customer care logged from your phone call (7 Dec 2026)
+  // a ticket customer care logged for you, from your phone call (7 Dec 2026) or your WhatsApp message (24 Dec 2026)
+  if(t.source==='call') return CUST_TICKET_VIA[String(t.zoho_channel||'').toLowerCase()]||CUST_TICKET_VIA.phone;
   if(t.source!=='zoho') return CUST_TICKET_VIA.web;
   const k=String(t.zoho_channel||'').toLowerCase();
   return CUST_TICKET_VIA[k]||[t.zoho_channel||'Zoho','fa-headset'];
@@ -37680,6 +37840,7 @@ VIEWS.customer=async function(v,seg){
   else if(ti===10)body=await custTabSubmeter(unit);
   else if(ti===11)body=await custTabReferrals(unit);
   else if(ti===12)body=await custTabMaintenance(unit);
+  else if(ti===14)body=await custTabConversations();
   else body=await custTabModificationRequests(unit);
   /* The landing page is the greeting over the project's hero photo and nothing else - no page head,
      no unit picker, no body. Every other tab keeps the normal chrome, plus a faint backdrop of the
@@ -37756,6 +37917,91 @@ VIEWS.mail=function(v,seg){
     mKpis(kpis)+'<div class="grid" style="grid-template-columns:210px 1fr;gap:16px;margin-top:16px">'+fol+list+'</div>';
 };
 
+/* ---------- Customer portal > Conversations: one thread of everything (26 Dec 2026) ----------
+   The customer's emails, portal messages, WhatsApp and phone calls with us, newest first. The rows come from
+   cust.my_conversations(), which answers a customer with their own only; the id is sent just for a staff preview.
+   Switched on per project and block in Customer Features ('conversations'); it starts off. */
+
+const CC = { cust:null, rows:[], tab:'all', more:false, open:{}, busy:false };
+const CC_CH = { email:['Email','fa-solid fa-envelope','#b45309'], whatsapp:['WhatsApp','fa-brands fa-whatsapp','#15803d'], call:['Phone call','fa-solid fa-phone','#1d4ed8'], portal:['Portal','fa-solid fa-globe','#7c3aed'] };
+
+function ccCss(){
+  if(document.getElementById('ccCss')) return;
+  const st=document.createElement('style'); st.id='ccCss';
+  st.textContent=`
+  .cc-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+  .cc-tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 13px;font:inherit;font-size:12.5px;cursor:pointer}
+  .cc-tabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .cc-day{text-align:center;font-size:11.5px;color:var(--slate);margin:16px 0 8px}
+  .cc-m{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:10px}
+  .cc-m.me{align-items:flex-end}
+  .cc-h{font-size:11.5px;color:var(--slate);margin-bottom:3px}
+  .cc-b{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;max-width:min(85%,640px);font-size:13.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+  .cc-m.me .cc-b{background:var(--brand-50)}
+  .cc-call{width:min(100%,640px);max-width:100%;white-space:normal}
+  .cc-call summary{cursor:pointer;font-size:12.5px;color:var(--brand)}
+  .cc-turn{font-size:13px;margin-top:6px}
+  .cc-turn b{font-size:11.5px;color:var(--slate)}
+  .cc-tk{font-size:11.5px;color:var(--slate);margin-top:3px}`;
+  document.head.appendChild(st);
+}
+async function ccFetch(before){
+  const id=state.impersonating&&state.customer?state.customer.id:null;
+  const {data,error}=await sb.schema('cust').rpc('my_conversations',{p_customer:id,p_before:before||null});
+  if(error) throw error;
+  return data||[];
+}
+async function custTabConversations(){
+  ccCss();
+  CC.cust=state.customer&&state.customer.id; CC.open={}; CC.tab='all';
+  try{ CC.rows=await ccFetch(); CC.more=CC.rows.length>=150; }
+  catch(e){ console.error(e); return '<div class="card card-pad empty">Your conversations could not be loaded just now. Please try again in a few minutes.</div>'; }
+  return `<div class="csup-head" style="margin-bottom:12px"><h3 style="margin:0;font-size:17px">Conversations</h3>
+    <p style="margin:4px 0 0;font-size:12.5px;color:var(--slate);max-width:64ch">Your emails, WhatsApp messages and phone calls with our customer care team, newest first. To write to us, use Support or reply to any of our emails.</p></div>
+    <div id="ccHost">${ccBody()}</div>`;
+}
+function ccBody(){
+  const n={}; CC.rows.forEach(r=>{n[r.channel]=(n[r.channel]||0)+1;});
+  const list=CC.tab==='all'?CC.rows:CC.rows.filter(r=>r.channel===CC.tab);
+  const tabs=[['all','All',CC.rows.length]].concat(Object.keys(CC_CH).filter(k=>n[k]).map(k=>[k,CC_CH[k][0],n[k]]));
+  let day='';
+  const items=list.map(r=>{
+    const d=fmtDate(r.at), head=d!==day?`<div class="cc-day">${esc(d)}</div>`:''; day=d;
+    return head+ccItem(r,CC.rows.indexOf(r));
+  }).join('');
+  return (tabs.length>2?'<div class="cc-tabs">'+tabs.map(t=>`<button type="button" class="${CC.tab===t[0]?'on':''}" onclick="ccTab('${t[0]}')">${t[1]} (${t[2]}${CC.more?'+':''})</button>`).join('')+'</div>':'')
+    +(items||'<div class="card card-pad empty">No conversations to show yet.</div>')
+    +(CC.more?'<div style="text-align:center;margin-top:14px"><button type="button" class="btn" id="ccMore" onclick="ccOlder()">Show older</button></div>':'');
+}
+function ccItem(r,i){
+  const ch=CC_CH[r.channel]||CC_CH.portal, call=r.channel==='call';
+  const time=new Date(r.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'});
+  const who=call?(r.mine?'You called us':'We called you'):r.mine?'You':((r.who?r.who+' · ':'')+'Customer care');
+  const mins=r.seconds?(r.seconds<60?r.seconds+' sec':Math.round(r.seconds/60)+' min'):'';
+  const body=call
+    ?`<div class="cc-b cc-call"><div>${esc([r.who?'With '+r.who:'',mins].filter(Boolean).join(' · ')||'Phone call')}</div>
+        <details${CC.open[i]?' open':''} ontoggle="CC.open[${i}]=this.open"><summary>What was said</summary>
+        <div class="cc-tk">Written down automatically, so some words may be wrong.</div>
+        ${(r.turns||[]).map(t=>`<div class="cc-turn"><b>${t.speaker==='Agent'?'Customer care':'You'}</b><br>${esc(t.text||'')}</div>`).join('')}</details></div>`
+    :`<div class="cc-b">${r.media?'<i class="fa-solid fa-paperclip"></i> '+esc(ccMedia(r.media)):esc(r.body||'')}</div>`;
+  return `<div class="cc-m${r.mine&&!call?' me':''}"><div class="cc-h"><i class="${ch[1]}" style="color:${ch[2]}" title="${ch[0]}"></i> ${esc(who)} · ${esc(time)}</div>${body}
+    ${r.ticket?`<div class="cc-tk">Ticket #${esc(r.ticket)} · ${esc(r.ticket_subject||'')} · ${r.ticket_open?'Open':'Closed'}</div>`:''}</div>`;
+}
+function ccMedia(m){
+  const k=String(m).split(':')[0], name=String(m).slice(k.length+1).trim();
+  return ({image:'Photo',document:'Document',voice:'Voice message',audio:'Voice message',video:'Video'}[k]||'Attachment')+(name?': '+name:'');
+}
+window.ccTab=function(t){ CC.tab=t; const h=$('ccHost'); if(h) h.innerHTML=ccBody(); };
+window.ccOlder=async function(){
+  if(CC.busy||!CC.rows.length) return; CC.busy=true;
+  const b=$('ccMore'); if(b){ b.disabled=true; b.textContent='Loading…'; }
+  const cust=CC.cust;
+  try{
+    const old=await ccFetch(CC.rows[CC.rows.length-1].at);
+    if(cust===CC.cust){ CC.rows=CC.rows.concat(old); CC.more=old.length>=150; }
+  }catch(e){ toast('Could not load older messages. Please try again.','err'); }
+  CC.busy=false; const h=$('ccHost'); if(h) h.innerHTML=ccBody();
+};
 /* ============================ TRANSCRIPTION ============================ */
 /* Upload a recording -> stored in S3 (portal/transcription/) -> transcribed
    & analysed by Gladia (Hindi / English / Bengali, code-switching aware) via
