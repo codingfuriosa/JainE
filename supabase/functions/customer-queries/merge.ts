@@ -61,7 +61,8 @@ For each issue compare it with the list above.
   now at a later step. Chasing, "any update?", sending the paper that was asked for, and a complaint about delay on that
   matter all belong to the SAME issue.
 - DIFFERENT issue: another matter, even in the same category. A missing receipt and a wrong demand are two issues. A refund
-  for flat A and a refund for flat B are two issues.
+  for flat A and a refund for flat B are two issues. If this contact and an issue above name different customers or different
+  flats (a banker, agent or relative may write for several), they are always DIFFERENT issues.
 - Do not split one matter into its details: "send the draft deed, tell me the stamp duty and give me a date" is one
   registration issue.
 - A contact that only chases without saying about what ("any update?") is about the most recent open issue if there is
@@ -128,6 +129,9 @@ export function citedTickets(text: string): string[] {
 }
 
 export const last10 = (s: unknown) => { const d = String(s ?? "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : ""; };
+
+// Mail from the company itself, not from a customer.
+export const isOurs = (email: unknown) => /@([a-z0-9-]+\.)*(the)?jain-?groupe?\.[a-z.]+$/i.test(String(email || "").trim());
 
 // One key per person, the strongest thing known about them first.
 export function personKey(p: { customer_id?: number | null; unit_id?: number | null; phone?: string; email?: string }): string | null {

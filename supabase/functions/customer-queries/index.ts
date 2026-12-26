@@ -14,7 +14,7 @@
 // verify_jwt is off: the cron sends acc.job_secrets 'postsales_calls'; staff send their own sign-in. Both are checked below.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { buildPrompt, citedTickets, type Finding, type KnownQuery, last10, parseFindings, personKey, plainText } from "./merge.ts";
+import { buildPrompt, citedTickets, type Finding, isOurs, type KnownQuery, last10, parseFindings, personKey, plainText } from "./merge.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 const OKEY = Deno.env.get("CHATGPT_API_KEY") || Deno.env.get("OPENAI_API_KEY") || "";
@@ -182,15 +182,17 @@ async function fillText(db: any, z: Zoho | null, it: Item) {
 class People {
   private cust = new Map<number, any>(); private units = new Map<number, any>(); private proj = new Map<number, string>();
   private byEmail = new Map<string, { customer_id: number | null; unit_id: number | null; name: string }[]>();
-  private phones = new Map<string, any>();
+  private phones = new Map<string, any>(); private ours = new Set<string>();
   constructor(private db: any) {}
   async load() {
-    const [c, u, p, f] = await Promise.all([
+    const [c, u, p, f, n] = await Promise.all([
       pages(() => this.db.schema("cust").from("customers").select("id,full_name,email,phone").is("deleted_at", null).order("id")),
       pages(() => this.db.schema("cust").from("units").select("id,customer_id,tower,unit_code,project_id").is("deleted_at", null).order("id")),
       pages(() => this.db.schema("cust").from("projects").select("id,name").order("id")),
       pages(() => this.db.schema("cust").from("farvision_contacts").select("unit_id,contact_name,contact_email").is("deleted_at", null).eq("is_current", true).ilike("contact_email", "%@%").order("id")),
+      pages(() => this.db.schema("postsales").from("internal_numbers").select("*")),
     ]);
+    n.forEach((x) => { const l = last10(x.last10); if (l) this.ours.add(l); });
     p.forEach((x) => this.proj.set(x.id, x.name)); c.forEach((x) => this.cust.set(x.id, x)); u.forEach((x) => this.units.set(x.id, x));
     const add = (e: string, v: any) => String(e || "").toLowerCase().split(/[\s,;/]+/).filter((x) => x.includes("@")).forEach((x) => this.byEmail.set(x, [...(this.byEmail.get(x) || []), v]));
     c.forEach((x) => add(x.email, { customer_id: x.id, unit_id: null, name: x.full_name }));
@@ -204,7 +206,11 @@ class People {
     const flats = cid ? [...this.units.values()].filter((u) => u.customer_id === cid).map((u) => this.flat(u)).slice(0, 6).join("; ") : this.flat(this.units.get(o.unit_id || 0));
     return { key, customer_id: cid, unit_id: o.unit_id || null, name: c?.full_name || o.name || "", flats, phone: o.phone || last10(c?.phone), email: o.email || c?.email || "" };
   }
+  // Our own mailboxes and numbers are nobody's: customercare3@ writes about many customers, and taking it for one person joined two
+  // customers' deeds under one query (26 Dec 2026).
+  company(it: Item) { return isOurs(it.email) || this.ours.has(it.phone); }
   async of(it: Item): Promise<Person | null> {
+    if (isOurs(it.email)) return null;
     if (it.customer_id || it.unit_id) return this.make(it);
     if (it.phone) {
       if (!this.phones.has(it.phone)) {
@@ -215,6 +221,7 @@ class People {
       const m = this.phones.get(it.phone);
       if (m.outcome === "single") return this.make({ ...it, customer_id: m.customer_id, unit_id: m.unit_id, name: m.contact_name || it.name });
     }
+    if (this.ours.has(it.phone)) return null;            // after the buyer records: a colleague can be a buyer too
     const hits = this.byEmail.get(it.email) || [];
     const custs = [...new Set(hits.map((h) => h.customer_id).filter(Boolean))], units = [...new Set(hits.map((h) => h.unit_id).filter(Boolean))];
     if (custs.length === 1) return this.make({ ...it, customer_id: custs[0], name: hits[0].name });
@@ -357,7 +364,7 @@ async function work(db: any) {
       for (const it of g.items.sort((a, b) => a.at < b.at ? -1 : 1)) {
         if (down || Date.now() - t0 > BUDGET_MS) return;
         try {
-          let r: Filed = { verdict: "none", reason: "no phone or email to tell whose it is" };
+          let r: Filed = { verdict: "none", reason: people.company(it) ? "sent from one of our own addresses or numbers" : "no phone or email to tell whose it is" };
           if (g.p) { await fillText(db, z, it); r = await fileItem(it, g.p, qs, () => --tmp); }
           const dirty = qs.filter((q) => q.dirty);
           const ids = must(await post(db).rpc("query_save", { p: { person: g.p || {}, item: { channel: it.channel, at: it.at }, intake: it.all_ids, verdict: r.verdict, reason: r.reason,
