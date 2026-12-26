@@ -2044,7 +2044,8 @@ async function custTabVideos(){
 const CUST_TICKET_VIA={email:['Email','fa-envelope'],web:['Portal','fa-globe'],phone:['Phone','fa-phone'],chat:['Chat','fa-comments'],
   whatsapp:['WhatsApp','fa-brands fa-whatsapp'],forums:['Forum','fa-users'],facebook:['Facebook','fa-brands fa-facebook'],twitter:['X','fa-brands fa-x-twitter']};
 function custTicketVia(t){
-  if(t.source==='call') return CUST_TICKET_VIA.phone;   // a ticket customer care logged from your phone call (7 Dec 2026)
+  // a ticket customer care logged for you, from your phone call (7 Dec 2026) or your WhatsApp message (24 Dec 2026)
+  if(t.source==='call') return CUST_TICKET_VIA[String(t.zoho_channel||'').toLowerCase()]||CUST_TICKET_VIA.phone;
   if(t.source!=='zoho') return CUST_TICKET_VIA.web;
   const k=String(t.zoho_channel||'').toLowerCase();
   return CUST_TICKET_VIA[k]||[t.zoho_channel||'Zoho','fa-headset'];
@@ -2937,6 +2938,7 @@ VIEWS.customer=async function(v,seg){
   else if(ti===10)body=await custTabSubmeter(unit);
   else if(ti===11)body=await custTabReferrals(unit);
   else if(ti===12)body=await custTabMaintenance(unit);
+  else if(ti===14)body=await custTabConversations();
   else body=await custTabModificationRequests(unit);
   /* The landing page is the greeting over the project's hero photo and nothing else - no page head,
      no unit picker, no body. Every other tab keeps the normal chrome, plus a faint backdrop of the

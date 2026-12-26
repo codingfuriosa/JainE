@@ -120,7 +120,7 @@ let CPA_FEAT_PROJ='';
 // Sign-in first - with it off for a block, that block's customers cannot get in to see anything else.
 function cpaFeatureRows(){
   // Flat photos sit right under Construction Progress, the section they appear in.
-  const rows=CUST_FEATURES.map(f=>({key:f.key,label:CUST_TABS[f.tab]}));
+  const rows=CUST_FEATURES.slice().sort((a,b)=>CUST_TAB_ORDER.indexOf(a.tab)-CUST_TAB_ORDER.indexOf(b.tab)).map(f=>({key:f.key,label:CUST_TABS[f.tab]}));
   const at=rows.findIndex(r=>r.key==='progress')+1;
   rows.splice(at,0,{key:'flat_photos',label:'↳ Flat photos'});
   return [{key:'login',label:'Customer sign-in'}].concat(rows);
@@ -131,6 +131,7 @@ const CPA_FEATURE_NOTES={
   inspection:'Not finished - staff cannot list or delete an uploaded checklist or update.',
   documents:'Not finished - staff cannot list or delete an uploaded document.',
   videos:'Ready - but no process videos have been uploaded yet.',
+  conversations:'The customer\'s emails, WhatsApp and phone calls in one thread, with what was said in each call. Read a few customers\' threads in the preview before switching it on.',
   support:'Ready - needs the Zoho Desk connection; replies are made in Zoho Desk.',
   amenities:'Not finished - a customer can see other flats\' bookings. After possession only.',
   submeter:'Ready - payment is by UPI reference, confirmed by staff.',

@@ -252,8 +252,10 @@ async function boot(){
 // wants to see the site before the accounting. CUST_TAB_ICONS stays a parallel array in the same
 // order; the render switch below and the one hardcoded navTo('customer/N') deep link (the
 // Statement tab's "View full ledger" jump) were renumbered to match.
-const CUST_TABS=['Home','Statement','Construction Progress','Ledger','Cost Sheet','Inspection Checklist','Documents','Process Videos','Support','Amenities','Sub-meter','Referrals','Maintenance','Modification Requests'];
-const CUST_TAB_ICONS=['fa-house','fa-file-invoice-dollar','fa-helmet-safety','fa-book-open','fa-calculator','fa-clipboard-check','fa-folder-open','fa-clapperboard','fa-headset','fa-water-ladder','fa-gauge','fa-gift','fa-screwdriver-wrench','fa-pen-to-square'];
+const CUST_TABS=['Home','Statement','Construction Progress','Ledger','Cost Sheet','Inspection Checklist','Documents','Process Videos','Support','Amenities','Sub-meter','Referrals','Maintenance','Modification Requests','Conversations'];
+const CUST_TAB_ICONS=['fa-house','fa-file-invoice-dollar','fa-helmet-safety','fa-book-open','fa-calculator','fa-clipboard-check','fa-folder-open','fa-clapperboard','fa-headset','fa-water-ladder','fa-gauge','fa-gift','fa-screwdriver-wrench','fa-pen-to-square','fa-comments'];
+// Conversations (26 Dec 2026) is last in the list so no other section's number moves, but is listed right after Support.
+const CUST_TAB_ORDER=CUST_TABS.map((_,i)=>i).sort((a,b)=>(a===14?8.5:a)-(b===14?8.5:b));
 /* Which sections a customer sees is decided by staff in Customer Portal Admin > Customer Features,
    per project and per block (cust.feature_access). Each section's key, in CUST_TABS order from
    index 1 - Home (index 0) is the landing page and is always shown. */
@@ -261,7 +263,7 @@ const CUST_FEATURES=[
   {key:'statement',tab:1},{key:'progress',tab:2},{key:'ledger',tab:3},{key:'cost_sheet',tab:4},
   {key:'inspection',tab:5},{key:'documents',tab:6},{key:'videos',tab:7},{key:'support',tab:8},
   {key:'amenities',tab:9},{key:'submeter',tab:10},{key:'referrals',tab:11},{key:'maintenance',tab:12},
-  {key:'modifications',tab:13}];
+  {key:'modifications',tab:13},{key:'conversations',tab:14}];
 /* Used only where no rule exists at any level - including when the rules could not be read at all.
    The money and progress sections are on; everything else stays hidden until staff turn it on, so a
    failed read never exposes an unfinished section. */
@@ -300,7 +302,8 @@ function custSidebarTabs(ti){
      ever having to be taken back. custNewReferralSave flips CUST_DATA.hasReferred straight to true on
      a successful submit, so the badge is gone on the very next sidebar rebuild - no stale cache read. */
   const showReferralBadge=CUST_DATA&&CUST_DATA.hasReferred===false;
-  CUST_TABS.forEach(function(t,i){
+  CUST_TAB_ORDER.forEach(function(i){
+    const t=CUST_TABS[i];
     if(!custTabAllowed(i,unit))return;
     const badge=(t==='Referrals'&&showReferralBadge)?' <span class="sb-badge-gold">Earn</span>':'';
     const a=el('a','sb-item'+(i===ti?' active':''),'<i class="fa-solid '+(CUST_TAB_ICONS[i]||'fa-circle')+'"></i> <span class="sb-item-label">'+t+'</span>'+badge);
