@@ -15,7 +15,8 @@
    booking message has only names and a flat number typed by hand, so it is matched only when BOTH the name and the flat
    agree; otherwise it stays under "Not matched" rather than being put on the wrong customer.
 
-   TWO VIEWS of the same rows: by customer (one timeline) and by source (three lists). */
+   TWO VIEWS of the same rows: by customer (one timeline) and by source (three lists). The third, Queries, is
+   src/core/29e-post-sales-queries.js: one line per customer per issue, whichever way it reached us. */
 
 const C360 = { days:30, view:'cust', src:'all', srcTab:'wa', q:'', proj:'', cust:null, items:null, cmap:null,
                units:null, chatReady:true, errors:[], shown:150 };
@@ -224,8 +225,10 @@ window.c360More = function(){ C360.shown += 150; c360Paint(); };
 window.c360Paint = function(){
   const body = $('c360Body'); if (!body || !C360.items) return;
   const view = $('c360View');
-  if (view) view.innerHTML = [['cust','By customer'],['source','By source']]
+  if (view) view.innerHTML = [['cust','By customer'],['source','By source'],['query','Queries']]
     .map(v=>'<button class="'+(C360.view===v[0]?'on':'')+'" onclick="c360View(\''+v[0]+'\')">'+v[1]+'</button>').join('');
+
+  if (C360.view === 'query') return c3qShow();
 
   const list = c360Filtered();
   const of = s => list.filter(i=>i.src===s);

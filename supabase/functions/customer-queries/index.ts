@@ -1,0 +1,487 @@
+// ONE QUERY, ONE TICKET (24 Dec 2026). Joins what a customer says on WhatsApp (Grok bot), on the phone (FasterQ, written down by
+// Gemini), in Zoho Desk and in the customer portal into one list of queries, so each issue ends up with ONE ticket.
+//
+//   work     (cron)  take the contacts not sorted yet, find whose they are, let OpenAI file each one under a query
+//   preview  (job)   the same on the last N days for a few people, SAVING NOTHING - how the rules are checked on real data
+//   raise    (staff) make the one ticket for a query: portal (portal customers) + Zoho Desk.
+//
+// After sorting, 'work' also (26 Dec 2026)
+//   - raises the ticket by itself for a customer on record, only while the switch 'queries_tickets' is 'auto' (rules: query_auto_due);
+//   - writes a PRIVATE note on the open Zoho ticket naming the customer's calls, WhatsApp and other tickets on the same issue.
+//
+// The rules and the prompt are in merge.ts; who may do what is in the database (20261224201000_customer_queries.sql).
+// It never closes or merges a ticket in Zoho Desk, and never writes anything there that the customer can see except the ticket itself.
+// verify_jwt is off: the cron sends acc.job_secrets 'postsales_calls'; staff send their own sign-in. Both are checked below.
+
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { buildPrompt, citedTickets, type Finding, type KnownQuery, last10, parseFindings, personKey, plainText } from "./merge.ts";
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+const OKEY = Deno.env.get("CHATGPT_API_KEY") || Deno.env.get("OPENAI_API_KEY") || "";
+const OURL = Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1";
+const MODEL = Deno.env.get("CUSTOMER_QUERY_MODEL") || "gpt-4.1";
+const DAY = 864e5;
+const WINDOW_DAYS = 10;        // how far back the cron looks for contacts it has not sorted
+const CLOSED_DAYS = 45;        // a query closed longer ago than this is not offered as a match
+const MAX_TRIES = 3;
+const BUDGET_MS = 100_000;     // stop taking new contacts after this, so the run always finishes and saves
+const WA_QUIET_MS = 20 * 60e3; // a WhatsApp conversation is read once it has been quiet this long
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-job-token",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const j = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const ist = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+const istDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+
+type Item = {
+  channel: "call" | "whatsapp" | "zoho" | "portal"; source_id: string; all_ids: string[]; at: string; text: string;
+  phone: string; email: string; name: string; customer_id: number | null; unit_id: number | null; label: string; cited: string[];
+  zoho?: { id: string; number: string; status: string; closed: boolean; closed_at: string | null; subject: string; created: string; url: string };
+};
+type Person = { key: string; customer_id: number | null; unit_id: number | null; name: string; flats: string; phone: string; email: string };
+type Query = KnownQuery & {
+  id: number | null; person_key: string; next_step: string; urgency: string; maybe: number | null; came_back: boolean; settled: boolean;
+  links: { channel: string; source_id: string; at: string; said: string; label: string }[];
+  tix: NonNullable<Item["zoho"]>[]; cited: string[]; dirty: boolean;
+};
+
+class ServiceDown extends Error { constructor(m: string, public status = 0) { super(m); } }   // OpenAI or Zoho being down says nothing about the contact, so it uses up no try
+
+async function openai(prompt: string): Promise<string> {
+  const reasoning = /^(o\d|gpt-5)/i.test(MODEL);
+  let res: Response;
+  try {
+    res = await fetch(`${OURL}/chat/completions`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${OKEY}` }, signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({ model: MODEL, messages: [{ role: "user", content: prompt }], response_format: { type: "json_object" },
+        ...(reasoning ? { max_completion_tokens: 8192 } : { temperature: 0, max_tokens: 3000 }) }),
+    });
+  } catch (e) { throw new ServiceDown("OpenAI unreachable: " + String((e as Error)?.message || e)); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const why = `OpenAI ${res.status}: ${JSON.stringify(out).slice(0, 250)}`;
+    if ([401, 403, 404, 429].includes(res.status) || res.status >= 500) throw new ServiceDown(why);
+    throw new Error(why);
+  }
+  return String(out?.choices?.[0]?.message?.content || "");
+}
+
+/* ------------------------------------------------------------------ Zoho Desk */
+type Zoho = { base: string; headers: Record<string, string>; dept?: string };
+async function zohoOpen(db: any): Promise<Zoho> {
+  const { data: s, error } = await db.schema("app").rpc("get_zoho_secrets");
+  if (error || !s?.ZOHO_REFRESH_TOKEN) throw new ServiceDown("Zoho Desk is not configured");
+  const dc = s.ZOHO_DC || "com";
+  const body = new URLSearchParams({ refresh_token: s.ZOHO_REFRESH_TOKEN, client_id: s.ZOHO_CLIENT_ID, client_secret: s.ZOHO_CLIENT_SECRET, grant_type: "refresh_token" });
+  const r = await fetch(`https://accounts.zoho.${dc}/oauth/v2/token`, { method: "POST", body });
+  const o = await r.json().catch(() => ({}));
+  if (!o.access_token) throw new ServiceDown("Zoho sign-in failed: " + (o.error || r.status));
+  return { base: `https://desk.zoho.${dc}/api/v1`, dept: s.ZOHO_DEPARTMENT_ID,
+    headers: { Authorization: "Zoho-oauthtoken " + o.access_token, orgId: s.ZOHO_ORG_ID, "Content-Type": "application/json" } };
+}
+async function zget(z: Zoho, path: string): Promise<any> {
+  const r = await fetch(z.base + path, { headers: z.headers, signal: AbortSignal.timeout(20_000) });
+  if (r.status === 204) return { data: [] };
+  const o = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ServiceDown(`Zoho ${r.status}: ${o?.message || ""}`, r.status);
+  return o;
+}
+const zClosed = (s: string) => /closed|resolved/i.test(s || "");
+const notTicket = (s: string) => /not\s*a\s*ticket/i.test(s || "");
+const zMeta = (t: any) => ({ id: String(t.id), number: String(t.ticketNumber || ""), status: String(t.status || "Open"), closed: zClosed(t.status), closed_at: t.closedTime || null, subject: String(t.subject || "(no subject)").slice(0, 300), created: t.createdTime, url: String(t.webUrl || "") });
+
+/* ------------------------------------------------------------------ the contacts */
+async function pages(make: () => any): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await make().range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+async function readZoho(db: any, z: Zoho, since: string): Promise<Item[]> {
+  const list: any[] = [];
+  for (let p = 0; p < 30; p++) {
+    const o = await zget(z, `/tickets?include=contacts&sortBy=-createdTime&limit=100&from=${p * 100}`);
+    const d = o.data || [];
+    list.push(...d);
+    if (d.length < 100 || d[d.length - 1].createdTime < since) break;
+  }
+  const mirror = await pages(() => db.schema("cust").from("support_tickets").select("id,zoho_ticket_id,source,customer_id,description,created_at,subject")
+    .is("deleted_at", null).gte("created_at", since).order("id"));
+  const byZoho = new Map(mirror.filter((m) => m.zoho_ticket_id).map((m) => [String(m.zoho_ticket_id), m]));
+  const seen = new Set<string>(), items: Item[] = [];
+  for (const t of list) {
+    if (!t.id || seen.has(String(t.id)) || t.isSpam || notTicket(t.status) || t.createdTime < since) continue;
+    seen.add(String(t.id));
+    const m = byZoho.get(String(t.id)), c = t.contact || {};
+    items.push({ channel: m?.source === "portal" ? "portal" : "zoho", source_id: String(t.id), all_ids: [String(t.id)], at: t.createdTime, text: "",
+      phone: last10(t.phone) || last10(c.mobile) || last10(c.phone), email: String(t.email || c.email || "").toLowerCase().trim(),
+      name: [c.firstName, c.lastName].filter(Boolean).join(" "), customer_id: m?.customer_id || null, unit_id: null,
+      label: "#" + t.ticketNumber + (t.channel ? " · " + t.channel : ""), cited: [], zoho: zMeta(t) });
+  }
+  // raised in the portal but not (yet) in Zoho Desk
+  for (const m of mirror) if (!m.zoho_ticket_id && m.source === "portal" && Date.now() - Date.parse(m.created_at) > 10 * 60e3) {
+    items.push({ channel: "portal", source_id: "p" + m.id, all_ids: ["p" + m.id], at: m.created_at, text: `Subject: ${m.subject}\n${m.description || ""}`,
+      phone: "", email: "", name: "", customer_id: m.customer_id, unit_id: null, label: "Portal, not yet in Zoho Desk", cited: [] });
+  }
+  return items;
+}
+
+async function readCalls(db: any, since: string): Promise<Item[]> {
+  const rows = await pages(() => db.schema("postsales").from("agent_calls")
+    .select("call_id,start_time,inbound,agent_name,phonebook_name,contact_name,phone_e164,number,customer_id,unit_id,duration_sec,transcript_summary")
+    .eq("party", "customer").eq("has_transcript", true).not("is_internal", "is", true).gte("start_time", since).order("start_time").order("call_id"));
+  return rows.map((c) => ({ channel: "call", source_id: c.call_id, all_ids: [c.call_id], at: c.start_time, text: "", phone: last10(c.phone_e164 || c.number), email: "",
+    name: c.contact_name || "", customer_id: c.customer_id, unit_id: c.unit_id, cited: [],
+    label: (c.inbound ? "Incoming" : "Outgoing") + (c.agent_name ? " · " + c.agent_name : "") }));
+}
+
+async function readWhatsApp(db: any, since: string, done: Set<string>): Promise<Item[]> {
+  const rows = (await pages(() => db.schema("postsales").from("wa_chat_messages")
+    .select("id,wa_profile,chat_phone,chat_name,direction,body,kind,media_name,sent_at,received_at,customer_id,unit_id").gte("received_at", since).order("sent_at").order("id")))
+    .filter((m) => !done.has("whatsapp:" + m.id));
+  const items: Item[] = [], chats = new Map<string, any[]>();
+  const base = (m: any) => ({ channel: "whatsapp" as const, phone: last10(m.chat_phone), email: "", name: String(m.chat_name || ""), customer_id: m.customer_id, unit_id: m.unit_id, label: m.wa_profile || "" });
+  for (const m of rows) {
+    // the bot's own review note about a chat is a whole contact; single messages are read together as one conversation
+    if (m.kind === "query_summary") items.push({ ...base(m), source_id: String(m.id), all_ids: [String(m.id)], at: m.sent_at, text: m.body || "", cited: citedTickets(m.body) });
+    else { const k = last10(m.chat_phone) || m.chat_name || "?"; chats.set(k, [...(chats.get(k) || []), m]); }
+  }
+  for (const ms of chats.values()) {
+    const last = ms[ms.length - 1];
+    if (Math.max(...ms.map((m) => Date.parse(m.received_at))) > Date.now() - WA_QUIET_MS) continue;
+    items.push({ ...base(ms.find((m) => m.customer_id) || last), source_id: String(last.id), all_ids: ms.map((m) => String(m.id)), at: last.sent_at, cited: [],
+      text: ms.map((m) => `[${ist(m.sent_at)}] ${m.direction === "out" ? "Company" : "Customer"}: ${m.body || "(" + (m.media_name || m.kind) + ")"}`).join("\n") });
+  }
+  return items;
+}
+
+// The words themselves, fetched only for a contact that is about to be read.
+async function fillText(db: any, z: Zoho | null, it: Item) {
+  if (it.text) return;
+  if (it.channel === "call") {
+    const { data } = await db.schema("postsales").from("agent_calls").select("transcript,transcript_summary").eq("call_id", it.source_id).maybeSingle();
+    it.text = `Summary: ${data?.transcript_summary || ""}\n\nWhat was said ("Agent" is the company):\n${data?.transcript || ""}`;
+  } else if (it.zoho && z) {
+    const t = await zget(z, "/tickets/" + it.zoho.id);
+    it.text = `Subject: ${it.zoho.subject}\nFrom: ${it.name} ${it.email}\n${plainText(t.description || "").slice(0, 8000)}`;
+    it.zoho = zMeta(t);
+  }
+}
+
+/* ------------------------------------------------------------------ whose contact it is
+   What the call / WhatsApp step already settled is kept. Otherwise the phone number, then the email, against the buyer records.
+   Nobody on record: the phone or the email itself is the person, so their own contacts still come together. */
+class People {
+  private cust = new Map<number, any>(); private units = new Map<number, any>(); private proj = new Map<number, string>();
+  private byEmail = new Map<string, { customer_id: number | null; unit_id: number | null; name: string }[]>();
+  private phones = new Map<string, any>();
+  constructor(private db: any) {}
+  async load() {
+    const [c, u, p, f] = await Promise.all([
+      pages(() => this.db.schema("cust").from("customers").select("id,full_name,email,phone").is("deleted_at", null).order("id")),
+      pages(() => this.db.schema("cust").from("units").select("id,customer_id,tower,unit_code,project_id").is("deleted_at", null).order("id")),
+      pages(() => this.db.schema("cust").from("projects").select("id,name").order("id")),
+      pages(() => this.db.schema("cust").from("farvision_contacts").select("unit_id,contact_name,contact_email").is("deleted_at", null).eq("is_current", true).ilike("contact_email", "%@%").order("id")),
+    ]);
+    p.forEach((x) => this.proj.set(x.id, x.name)); c.forEach((x) => this.cust.set(x.id, x)); u.forEach((x) => this.units.set(x.id, x));
+    const add = (e: string, v: any) => String(e || "").toLowerCase().split(/[\s,;/]+/).filter((x) => x.includes("@")).forEach((x) => this.byEmail.set(x, [...(this.byEmail.get(x) || []), v]));
+    c.forEach((x) => add(x.email, { customer_id: x.id, unit_id: null, name: x.full_name }));
+    f.forEach((x) => { if (this.units.has(x.unit_id)) add(x.contact_email, { customer_id: this.units.get(x.unit_id).customer_id, unit_id: x.unit_id, name: x.contact_name }); });
+  }
+  private flat(u: any) { return u ? [this.proj.get(u.project_id), u.tower, u.unit_code].filter(Boolean).join(" ") : ""; }
+  private make(o: { customer_id?: number | null; unit_id?: number | null; name?: string; phone: string; email: string }): Person | null {
+    const cid = o.customer_id || (o.unit_id ? this.units.get(o.unit_id)?.customer_id : null) || null;
+    const key = personKey({ ...o, customer_id: cid }); if (!key) return null;
+    const c = cid ? this.cust.get(cid) : null;
+    const flats = cid ? [...this.units.values()].filter((u) => u.customer_id === cid).map((u) => this.flat(u)).slice(0, 6).join("; ") : this.flat(this.units.get(o.unit_id || 0));
+    return { key, customer_id: cid, unit_id: o.unit_id || null, name: c?.full_name || o.name || "", flats, phone: o.phone || last10(c?.phone), email: o.email || c?.email || "" };
+  }
+  async of(it: Item): Promise<Person | null> {
+    if (it.customer_id || it.unit_id) return this.make(it);
+    if (it.phone) {
+      if (!this.phones.has(it.phone)) {
+        const { data, error } = await this.db.schema("postsales").rpc("identify_by_phone", { p_l10: it.phone });
+        if (error) throw new Error("identify_by_phone: " + error.message);
+        this.phones.set(it.phone, (data || [])[0] || {});
+      }
+      const m = this.phones.get(it.phone);
+      if (m.outcome === "single") return this.make({ ...it, customer_id: m.customer_id, unit_id: m.unit_id, name: m.contact_name || it.name });
+    }
+    const hits = this.byEmail.get(it.email) || [];
+    const custs = [...new Set(hits.map((h) => h.customer_id).filter(Boolean))], units = [...new Set(hits.map((h) => h.unit_id).filter(Boolean))];
+    if (custs.length === 1) return this.make({ ...it, customer_id: custs[0], name: hits[0].name });
+    if (!custs.length && units.length === 1) return this.make({ ...it, unit_id: units[0], name: hits[0].name });
+    return this.make(it);
+  }
+}
+
+/* ------------------------------------------------------------------ filing one contact under its query */
+const isOpen = (q: Query) => !q.closed;
+function refresh(q: Query) {
+  q.closed = q.tix.length > 0 && q.tix.every((t) => t.closed);
+  q.tickets = q.tix.map((t) => `ticket #${t.number} (${t.status})`).join(", ");
+}
+function newQuery(f: Finding, it: Item, p: Person, ref: number): Query {
+  return { id: null, ref, person_key: p.key, subject: f.subject, summary: f.summary, category: f.category, urgency: f.urgency, next_step: f.next_step,
+    first_at: it.at, last_at: it.at, tickets: "", closed: false, maybe: f.maybe, came_back: false, settled: !f.pending, links: [], tix: [], cited: it.cited, dirty: true };
+}
+// every ticket of the query was already closed when the customer contacted us again, and there is something left to do
+function cameBack(q: Query, it: Item, f: Finding) {
+  return q.closed && f.pending && !it.zoho && q.tix.every((t) => t.closed_at && Date.parse(it.at) > Date.parse(t.closed_at));
+}
+type Filed = { verdict: "query" | "none"; reason: string };
+
+async function fileItem(it: Item, p: Person, qs: Query[], ref: () => number): Promise<Filed> {
+  const offered = qs.filter((q) => isOpen(q) || Date.now() - Date.parse(q.last_at) < CLOSED_DAYS * DAY).sort((a, b) => a.last_at < b.last_at ? 1 : -1).slice(0, 15);
+  const res = parseFindings(await openai(buildPrompt({ channel: it.channel, when: ist(it.at), who: p.name, flats: p.flats, text: it.text }, offered, istDay)), offered);
+  if (!res.ok) throw new Error(res.why);
+  // our own bot wrote which ticket its note is about: that settles it, whatever the wording
+  // (the note can reach us before or after the ticket itself)
+  const cited = it.zoho ? qs.find((q) => q.cited.includes(it.zoho!.number)) : it.cited.length ? qs.find((q) => q.tix.some((t) => it.cited.includes(t.number))) : undefined;
+  let main: Query | null = null;
+  for (const [i, f] of (it.zoho ? res.issues.slice(0, 1) : res.issues).entries()) {
+    let q = i === 0 && cited ? cited : f.same_as != null ? qs.find((x) => x.ref === f.same_as) : undefined;
+    if (!q) {
+      if (!f.pending && !it.zoho) continue;                       // finished on the spot and never seen before: nothing to hold
+      q = newQuery(f, it, p, ref()); qs.push(q);
+    } else {
+      if (cameBack(q, it, f)) q.came_back = true;
+      if (it.at >= q.last_at) { q.settled = !f.pending; q.summary = f.summary; q.last_at = it.at; if (f.next_step) q.next_step = f.next_step; if (f.urgency === "high") q.urgency = "high"; }
+      if (it.at < q.first_at) q.first_at = it.at;
+      q.cited = [...new Set([...q.cited, ...it.cited])]; q.dirty = true;
+    }
+    if (!q.links.some((l) => l.channel === it.channel && l.source_id === it.source_id)) q.links.push({ channel: it.channel, source_id: it.source_id, at: it.at, said: f.said, label: it.label });
+    main ||= q;
+  }
+  // A ticket belongs to ONE query: the first issue in it.
+  if (it.zoho && main) { main.tix.push(it.zoho); refresh(main); main.dirty = true; }
+  return { verdict: main ? "query" : "none", reason: main ? "" : res.why || "nothing left to do" };
+}
+
+async function inBatches<T>(list: T[], n: number, f: (x: T) => Promise<void>) {
+  const q = list.slice(); await Promise.all(Array.from({ length: n }, async () => { for (let x = q.shift(); x !== undefined; x = q.shift()) await f(x); }));
+}
+
+/* ------------------------------------------------------------------ preview: real data, nothing saved */
+async function preview(db: any, body: any) {
+  const t0 = Date.now(), since = new Date(Date.now() - Math.min(Number(body.days) || 30, 60) * DAY).toISOString();
+  const z = await zohoOpen(db), people = new People(db);
+  const [zo, ca, wa] = await Promise.all([readZoho(db, z, since), readCalls(db, since), readWhatsApp(db, since, new Set()), people.load()]);
+  const all = [...zo, ...ca, ...wa], groups = new Map<string, { p: Person; items: Item[] }>(); let nobody = 0;
+  await inBatches(all, 8, async (it) => {
+    const p = await people.of(it); if (!p) { nobody++; return; }
+    const g = groups.get(p.key) || { p, items: [] }; g.items.push(it); groups.set(p.key, g);
+  });
+  const chan = (g: any) => new Set(g.items.map((i: Item) => i.channel)).size;
+  const list = [...groups.values()].sort((a, b) => chan(b) - chan(a) || b.items.length - a.items.length);
+  const count = { items: all.length, zoho: zo.length, portal: zo.filter((i) => i.channel === "portal").length, calls: ca.length, whatsapp: wa.length, nobody, people: list.length,
+    on_record: list.filter((g) => /^[cu]:/.test(g.p.key)).length, more_than_one_channel: list.filter((g) => chan(g) > 1).length,
+    with_two_open_tickets: list.filter((g) => g.items.filter((i) => i.zoho && !i.zoho.closed).length > 1).length, ms: 0 };
+  const pick = list.slice(Number(body.skip) || 0, (Number(body.skip) || 0) + Math.min(Number(body.people) || 0, 30)), out: any[] = [];
+  await inBatches(pick, 6, async (g) => {
+    const qs: Query[] = [], none: any[] = []; let n = 0; const errors: string[] = [];
+    for (const it of g.items.sort((a, b) => a.at < b.at ? -1 : 1).slice(-(Number(body.per) || 14))) {
+      if (Date.now() - t0 > BUDGET_MS) { errors.push("out of time"); break; }
+      try { await fillText(db, z, it); const r = await fileItem(it, g.p, qs, () => ++n); if (r.verdict === "none") none.push([it.channel, istDay(it.at), it.label, r.reason]); }
+      catch (e) { errors.push(it.channel + " " + it.label + ": " + String((e as Error).message)); }
+    }
+    out.push({ who: g.p.name, key: g.p.key[0], channels: chan(g), items: g.items.length, none, errors,
+      queries: qs.map((q) => ({ ref: q.ref, cat: q.category, urg: q.urgency, subject: q.subject, summary: q.summary, tickets: q.tickets, maybe: q.maybe, came_back: q.came_back, links: q.links.map((l) => [l.channel, istDay(l.at), l.label, l.said]) })) });
+  });
+  count.ms = Date.now() - t0;
+  return { ok: true, model: MODEL, count, out };
+}
+
+/* ------------------------------------------------------------------ the cron's run */
+const post = (db: any) => db.schema("postsales");
+const must = (r: any, what: string) => { if (r.error) throw new Error(what + ": " + r.error.message); return r.data; };
+
+// what we already hold for one person, as fileItem wants it; the id is the number OpenAI sees
+async function loadQueries(db: any, key: string): Promise<Query[]> {
+  const rows = must(await post(db).from("customer_queries").select("*, query_links(*), query_tickets(*)").eq("person_key", key).order("last_at", { ascending: false }).limit(60), "queries");
+  return (rows || []).map((r: any) => {
+    const q: Query = { id: r.id, ref: r.id, person_key: r.person_key, subject: r.subject, summary: r.summary, category: r.category || "Other", urgency: r.urgency, next_step: r.next_step || "",
+      first_at: r.first_at, last_at: r.last_at, tickets: "", closed: false, maybe: r.maybe_same_as, came_back: r.came_back, settled: r.settled, cited: r.cited || [], dirty: false,
+      links: (r.query_links || []).map((l: any) => ({ channel: l.channel, source_id: l.source_id, at: l.at, said: l.said || "", label: l.label || "" })),
+      tix: (r.query_tickets || []).map((t: any) => ({ id: t.zoho_ticket_id, number: t.number || "", status: t.status || "", closed: t.closed, closed_at: t.closed_time, subject: t.subject || "", created: t.created_time, url: t.url || "" })) };
+    refresh(q); return q;
+  });
+}
+
+// Zoho's own status of the tickets we hold: from the list just read, and a few of the rest, longest unchecked first.
+async function refreshTickets(db: any, z: Zoho, zo: Item[]) {
+  const have = await pages(() => post(db).from("query_tickets").select("zoho_ticket_id,status,closed,checked_at").order("zoho_ticket_id"));
+  const now = new Map(zo.filter((i) => i.zoho).map((i) => [i.zoho!.id, i.zoho!])); let changed = 0;
+  const save = async (id: string, status: string, closed: boolean, closed_time: string | null) => {
+    must(await post(db).from("query_tickets").update({ status, closed, closed_time, checked_at: new Date().toISOString() }).eq("zoho_ticket_id", id), "ticket status");
+  };
+  for (const t of have) { const n = now.get(t.zoho_ticket_id); if (n && n.status !== t.status) { await save(n.id, n.status, n.closed, n.closed_at); changed++; } }
+  const rest = have.filter((t) => !t.closed && !now.has(t.zoho_ticket_id)).sort((a, b) => a.checked_at < b.checked_at ? -1 : 1).slice(0, 15);
+  await inBatches(rest, 5, async (t) => {
+    try { const m = await zget(z, "/tickets/" + t.zoho_ticket_id); const n = zMeta(m); if (n.status !== t.status) changed++; await save(n.id, n.status, n.closed || notTicket(n.status), n.closed_at); }
+    catch (e) { if ((e as ServiceDown).status === 404) await save(t.zoho_ticket_id, "Removed in Zoho Desk", true, null); }
+  });
+  return changed;
+}
+
+async function work(db: any) {
+  const t0 = Date.now();
+  if (must(await post(db).rpc("query_work_claim"), "claim") !== true) return { ok: true, skipped: "another run is still going" };
+  try {
+    const { data: bf } = await post(db).from("call_intel_settings").select("value").eq("key", "queries_backfill").maybeSingle();
+    const first = bf?.value !== "done";       // the first runs reach back two months, so tickets already open are known
+    const since = new Date(t0 - (first ? 60 : WINDOW_DAYS) * DAY).toISOString();
+    const led = await pages(() => post(db).from("query_intake").select("channel,source_id,verdict,tries").gte("updated_at", since).order("channel").order("source_id"));
+    const done = new Set<string>(led.filter((l) => l.verdict || l.tries >= MAX_TRIES).map((l) => (l.channel === "portal" ? "zoho" : l.channel) + ":" + l.source_id));
+    const z = await zohoOpen(db), people = new People(db);
+    const [zo, ca, wa] = await Promise.all([readZoho(db, z, since), readCalls(db, first ? new Date(t0 - 30 * DAY).toISOString() : since), readWhatsApp(db, since, done), people.load()]);
+    const changed = await refreshTickets(db, z, zo);
+    const todo = [...zo, ...ca, ...wa].filter((i) => !done.has((i.channel === "portal" ? "zoho" : i.channel) + ":" + i.source_id)).sort((a, b) => a.at < b.at ? -1 : 1);
+    const groups = new Map<string, { p: Person | null; items: Item[] }>();
+    await inBatches(todo.slice(0, 120), 8, async (it) => {
+      const p = await people.of(it), k = p?.key || "none";
+      const g = groups.get(k) || { p, items: [] }; g.items.push(it); groups.set(k, g);
+    });
+    let filed = 0, none = 0, failed = 0, down = "", zohoLeft = todo.filter((i) => i.zoho).length;
+    await inBatches([...groups.values()], 6, async (g) => {
+      const qs = g.p ? await loadQueries(db, g.p.key) : [];
+      let tmp = 0;
+      for (const it of g.items.sort((a, b) => a.at < b.at ? -1 : 1)) {
+        if (down || Date.now() - t0 > BUDGET_MS) return;
+        try {
+          let r: Filed = { verdict: "none", reason: "no phone or email to tell whose it is" };
+          if (g.p) { await fillText(db, z, it); r = await fileItem(it, g.p, qs, () => --tmp); }
+          const dirty = qs.filter((q) => q.dirty);
+          const ids = must(await post(db).rpc("query_save", { p: { person: g.p || {}, item: { channel: it.channel, at: it.at }, intake: it.all_ids, verdict: r.verdict, reason: r.reason,
+            queries: dirty.map((q) => ({ id: q.id, ref: q.ref, maybe_id: q.maybe, subject: q.subject, summary: q.summary, next_step: q.next_step, category: q.category, urgency: q.urgency,
+              came_back: q.came_back, settled: q.settled, cited: q.cited, first_at: q.first_at, last_at: q.last_at, links: q.links, tix: q.tix })) } }), "save");
+          for (const q of dirty) { q.id = q.ref = Number(ids[String(q.ref)]); q.dirty = false; }
+          if (r.verdict === "query") filed++; else none++;
+          if (it.zoho) zohoLeft--;
+        } catch (e) {
+          const why = String((e as Error)?.message || e);
+          if (e instanceof ServiceDown) { down = why; return; }
+          failed++; await post(db).rpc("query_failed", { p_channel: it.channel, p_ids: it.all_ids, p_at: it.at, p_error: why });
+          return;     // what is in memory may be half changed: this person's later contacts wait for the next run
+        }
+      }
+    });
+    if (first && !down && !todo.length) await post(db).from("call_intel_settings").upsert({ key: "queries_backfill", value: "done", changed_at: new Date().toISOString() });
+    // A ticket the customer's own email made must be sorted first, or we could raise a second one beside it.
+    let raised = 0, noted = 0; const trouble: string[] = [];
+    try {
+      if (!down && !zohoLeft) for (const id of must(await post(db).rpc("query_auto_due"), "tickets due") || []) {
+        if (Date.now() - t0 > BUDGET_MS) break;
+        const c = must(await post(db).rpc("query_claim_auto", { p_id: id }), "ticket " + id);
+        if (!c) continue;
+        const r = await makeTicket(db, z, Number(id), c, c.subject, c.description);
+        if (r.error) trouble.push(r.error); else raised++;
+      }
+      if (!down) noted = await writeNotes(db, z, t0, trouble);
+    } catch (e) { trouble.push(String((e as Error)?.message || e)); }
+    const out = { ok: !down && !trouble.length, raised, noted, waiting: todo.length, filed, none, failed, statuses_changed: changed, first, error: down || trouble.slice(0, 3).join("; ") || undefined, ms: Date.now() - t0 };
+    console.log(JSON.stringify(out)); return out;
+  } finally { await post(db).rpc("query_work_release"); }
+}
+
+/* ------------------------------------------------------------------ the private note on the Zoho Desk ticket */
+const WAY: Record<string, string> = { call: "Phone call", whatsapp: "WhatsApp", zoho: "Zoho ticket", portal: "Portal ticket" };
+async function writeNotes(db: any, z: Zoho, t0: number, trouble: string[]) {
+  let n = 0;
+  for (const d of must(await post(db).rpc("query_notes_due"), "notes due") || []) {
+    if (Date.now() - t0 > BUDGET_MS + 15_000) break;
+    const links = d.links.slice(-15), more = d.links.length - links.length;
+    const content = ["JAIN-E: this customer has also contacted us about this same issue.", "",
+      ...links.map((l: any) => `- ${WAY[l.channel] || l.channel}, ${ist(l.at)}${l.label ? " (" + l.label + ")" : ""}: ${l.said || ""}`),
+      ...(more > 0 ? [`- and ${more} earlier`] : []), "", "Matched by phone or email, and by subject. The full conversation is in JAIN-E, Customer 360."].join("\n");
+    must(await post(db).rpc("query_noted", { p_ticket: d.zoho_ticket_id, p_links: d.links, p_ok: true }), "note");
+    let why = "";
+    try {
+      const r = await fetch(`${z.base}/tickets/${d.zoho_ticket_id}/comments`, { method: "POST", headers: z.headers, signal: AbortSignal.timeout(20_000), body: JSON.stringify({ content, contentType: "plainText", isPublic: false }) });
+      if (!r.ok) why = `Zoho ${r.status} ${JSON.stringify(await r.json().catch(() => ({}))).slice(0, 150)}`;
+    } catch (e) { why = String((e as Error)?.message || e); }
+    if (why) { await post(db).rpc("query_noted", { p_ticket: d.zoho_ticket_id, p_links: d.links, p_ok: false }); trouble.push(`Note on #${d.number}: ${why}`); if (trouble.length > 2) break; }
+    else n++;
+  }
+  return n;
+}
+
+/* ------------------------------------------------------------------ the one ticket, when a person presses the button */
+async function raise(db: any, asUser: any, body: any) {
+  const id = Number(body.id); if (!id) return j({ error: "Which query?" }, 400);
+  const st = await post(asUser).rpc("query_status");
+  if (st.error || st.data?.can_act !== true) return j({ error: "You can view this list but not raise tickets from it." }, 403);
+  const { data: q } = await post(db).from("customer_queries").select("person_key").eq("id", id).maybeSingle();
+  if (!q) return j({ error: "That query is no longer there. Reload the page." }, 404);
+  const z = await zohoOpen(db);
+  // A ticket for this customer that arrived in the last minutes and is not sorted yet may well be this very issue.
+  const people = new People(db);
+  const [fresh] = await Promise.all([readZoho(db, z, new Date(Date.now() - DAY).toISOString()), people.load()]);
+  const { data: known } = await post(db).from("query_intake").select("source_id").in("source_id", fresh.map((i) => i.source_id)).not("verdict", "is", null);
+  const seen = new Set((known || []).map((k: any) => k.source_id));
+  for (const i of fresh.filter((x) => !seen.has(x.source_id))) {
+    if ((await people.of(i))?.key === q.person_key) return j({ error: `A new Zoho Desk ticket ${i.label} for this customer has just arrived and is being sorted. Look again in 5 minutes, so there are not two tickets.` }, 409);
+  }
+  const c = await post(asUser).rpc("query_claim_raise", { p_id: id, p_subject: body.subject, p_description: body.description });
+  if (c.error) return j({ error: c.error.message }, 400);
+  const r = await makeTicket(db, z, id, c.data, body.subject, body.description);
+  return r.error ? j({ error: r.error }, 502) : j({ ok: true, ...r });
+}
+
+// The Zoho Desk half of a ticket that query_claim has already reserved.
+async function makeTicket(db: any, z: Zoho, id: number, who: any, subject: string, description: string): Promise<{ error?: string; number?: string; url?: string; portal?: boolean }> {
+  const parts = String(who.name || "Customer").trim().split(/\s+/);
+  const payload: any = { subject: String(subject).trim().slice(0, 250), description: String(description).trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>"), channel: who.channel, departmentId: z.dept,
+    contact: { firstName: parts.length > 1 ? parts.slice(0, -1).join(" ") : undefined, lastName: parts[parts.length - 1], email: who.email || undefined, phone: who.phone || undefined } };
+  const send = async () => { const r = await fetch(z.base + "/tickets", { method: "POST", headers: z.headers, body: JSON.stringify(payload) }); return { ok: r.ok, out: await r.json().catch(() => ({})) }; };
+  let res;
+  try {
+    res = await send();
+    if (!res.ok && /channel/i.test(JSON.stringify(res.out))) { payload.channel = "Web"; res = await send(); }
+  } catch { return { error: "Zoho Desk did not answer, so it is not certain whether the ticket was made. Check Zoho Desk before trying again." }; }   // stays claimed for 3 minutes
+  if (!res.ok || !res.out?.id) {
+    await post(db).rpc("query_raised", { p_id: id, p_ticket: null });
+    return { error: "Zoho Desk refused the ticket: " + [res.out?.message, ...(res.out?.errors || []).map((e: any) => e.fieldName + " " + (e.errorMessage || e.errorType))].filter(Boolean).join("; ") };
+  }
+  const t = { ...zMeta(res.out), channel: res.out.channel || payload.channel };
+  const s = await post(db).rpc("query_raised", { p_id: id, p_ticket: t });
+  if (s.error) return { error: `Zoho Desk ticket #${t.number} was made, but it could not be noted here: ${s.error.message}. Do not raise it again.` };
+  return { number: t.number, url: t.url, portal: !!who.support_ticket_id };
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return j({ error: "method not allowed" }, 405);
+  const SB = Deno.env.get("SUPABASE_URL")!, db = createClient(SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  try {
+    const body = await req.json().catch(() => ({})), action = String(body.action || "work");
+    const { data: sec } = await db.schema("acc").from("job_secrets").select("value").eq("name", "postsales_calls").maybeSingle();
+    const job = !!sec?.value && req.headers.get("x-job-token") === sec.value;
+    if (!OKEY) return j({ error: "The OpenAI key is not configured" }, 500);
+    if (action === "preview") return job ? j(await preview(db, body)) : j({ error: "unauthorized" }, 401);
+    if (action === "raise") {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token) return j({ error: "unauthorized" }, 401);
+      return await raise(db, createClient(SB, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + token } } }), body);
+    }
+    if (action === "work") {
+      if (!job) return j({ error: "unauthorized" }, 401);
+      const { data: on } = await post(db).from("call_intel_settings").select("value").eq("key", "queries_auto").maybeSingle();
+      if (on?.value !== "on") return j({ ok: true, skipped: "switched off" });
+      // Answered at once and done in the background: the database sends its web requests in batches, and a slow answer here
+      // would hold up every other job in the batch. How the run went is kept in 'queries_last' and shown on the screen.
+      const note = (r: any) => post(db).from("call_intel_settings").upsert({ key: "queries_last", value: JSON.stringify(r).slice(0, 1000), changed_at: new Date().toISOString() });
+      EdgeRuntime.waitUntil(work(db).then((r: any) => r.skipped ? null : note(r), (e) => { console.error(e); return note({ ok: false, error: String((e as Error)?.message || e) }); }));
+      return j({ ok: true, started: true }, 202);
+    }
+    return j({ error: "unknown action" }, 400);
+  } catch (e) { return j({ error: String((e as Error)?.message || e) }, 500); }
+});
