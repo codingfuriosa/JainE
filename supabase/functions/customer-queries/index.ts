@@ -14,7 +14,7 @@
 // verify_jwt is off: the cron sends acc.job_secrets 'postsales_calls'; staff send their own sign-in. Both are checked below.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { buildPrompt, citedTickets, type Finding, isOurs, type KnownQuery, last10, parseFindings, personKey, plainText } from "./merge.ts";
+import { buildPrompt, citedTickets, type Finding, isOurs, type KnownQuery, last10, parseFindings, pickCited, personKey, plainText } from "./merge.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 const OKEY = Deno.env.get("CHATGPT_API_KEY") || Deno.env.get("OPENAI_API_KEY") || "";
@@ -171,7 +171,20 @@ async function fillText(db: any, z: Zoho | null, it: Item) {
     it.text = `Summary: ${data?.transcript_summary || ""}\n\nWhat was said ("Agent" is the company):\n${data?.transcript || ""}`;
   } else if (it.zoho && z) {
     const t = await zget(z, "/tickets/" + it.zoho.id);
-    it.text = `Subject: ${it.zoho.subject}\nFrom: ${it.name} ${it.email}\n${plainText(t.description || "").slice(0, 8000)}`;
+    let words = plainText(t.description || "");
+    // Zoho Desk often answers without the text of the email. The subject alone reads as "no issue", which dropped real
+    // complaints (26 Dec 2026), so the first message itself is read instead. If that cannot be had, this fails and is tried again.
+    if (words.length < 40) {
+      const o = await zget(z, `/tickets/${it.zoho.id}/threads?limit=200`);
+      const all = (o.data || []).slice().sort((x: any, y: any) => String(x.createdTime) < String(y.createdTime) ? -1 : 1);
+      const m = all.find((x: any) => x.direction === "in") || all[0];
+      if (m) {
+        const d = await zget(z, `/tickets/${it.zoho.id}/threads/${m.id}?include=plainText`);
+        const more = plainText(d.plainText || d.content || d.summary || m.summary || "");
+        if (more.length > words.length) words = more;
+      }
+    }
+    it.text = `Subject: ${it.zoho.subject}\nFrom: ${it.name} ${it.email}\n${words.slice(0, 8000)}`;
     it.zoho = zMeta(t);
   }
 }
@@ -247,15 +260,17 @@ function cameBack(q: Query, it: Item, f: Finding) {
 type Filed = { verdict: "query" | "none"; reason: string };
 
 async function fileItem(it: Item, p: Person, qs: Query[], ref: () => number): Promise<Filed> {
-  const offered = qs.filter((q) => isOpen(q) || Date.now() - Date.parse(q.last_at) < CLOSED_DAYS * DAY).sort((a, b) => a.last_at < b.last_at ? 1 : -1).slice(0, 15);
+  const offered = qs.filter((q) => isOpen(q) || Date.parse(it.at) - Date.parse(q.last_at) < CLOSED_DAYS * DAY).sort((a, b) => a.last_at < b.last_at ? 1 : -1).slice(0, 15);
   const res = parseFindings(await openai(buildPrompt({ channel: it.channel, when: ist(it.at), who: p.name, flats: p.flats, text: it.text }, offered, istDay)), offered);
   if (!res.ok) throw new Error(res.why);
   // our own bot wrote which ticket its note is about: that settles it, whatever the wording
   // (the note can reach us before or after the ticket itself)
-  const cited = it.zoho ? qs.find((q) => q.cited.includes(it.zoho!.number)) : it.cited.length ? qs.find((q) => q.tix.some((t) => it.cited.includes(t.number))) : undefined;
+  const issues = it.zoho ? res.issues.slice(0, 1) : res.issues;
+  const cited = pickCited(issues, (it.zoho ? qs.filter((q) => q.cited.includes(it.zoho!.number)) : qs.filter((q) => q.tix.some((t) => it.cited.includes(t.number)))).map((q) => q.ref));
   let main: Query | null = null;
-  for (const [i, f] of (it.zoho ? res.issues.slice(0, 1) : res.issues).entries()) {
-    let q = i === 0 && cited ? cited : f.same_as != null ? qs.find((x) => x.ref === f.same_as) : undefined;
+  for (const [i, f] of issues.entries()) {
+    if (i === 0 && cited && !cited.sure && f.same_as == null) f.maybe = cited.ref;
+    let q = i === 0 && cited?.sure ? qs.find((x) => x.ref === cited.ref) : f.same_as != null ? qs.find((x) => x.ref === f.same_as) : undefined;
     if (!q) {
       if (!f.pending && !it.zoho) continue;                       // finished on the spot and never seen before: nothing to hold
       q = newQuery(f, it, p, ref()); qs.push(q);
@@ -288,7 +303,8 @@ async function preview(db: any, body: any) {
     const g = groups.get(p.key) || { p, items: [] }; g.items.push(it); groups.set(p.key, g);
   });
   const chan = (g: any) => new Set(g.items.map((i: Item) => i.channel)).size;
-  const list = [...groups.values()].sort((a, b) => chan(b) - chan(a) || b.items.length - a.items.length);
+  const only: string[] = Array.isArray(body.only) ? body.only.map(String) : [];      // just these people, by key
+  const list = [...groups.values()].filter((g) => !only.length || only.includes(g.p.key)).sort((a, b) => chan(b) - chan(a) || b.items.length - a.items.length);
   const count = { items: all.length, zoho: zo.length, portal: zo.filter((i) => i.channel === "portal").length, calls: ca.length, whatsapp: wa.length, nobody, people: list.length,
     on_record: list.filter((g) => /^[cu]:/.test(g.p.key)).length, more_than_one_channel: list.filter((g) => chan(g) > 1).length,
     with_two_open_tickets: list.filter((g) => g.items.filter((i) => i.zoho && !i.zoho.closed).length > 1).length, ms: 0 };
@@ -383,7 +399,7 @@ async function work(db: any) {
     });
     if (first && !down && !todo.length) await post(db).from("call_intel_settings").upsert({ key: "queries_backfill", value: "done", changed_at: new Date().toISOString() });
     // A ticket the customer's own email made must be sorted first, or we could raise a second one beside it.
-    let raised = 0, noted = 0; const trouble: string[] = [];
+    let raised = 0, noted = 0; const trouble: string[] = [], spam: string[] = [];
     try {
       if (!down && !zohoLeft) for (const id of must(await post(db).rpc("query_auto_due"), "tickets due") || []) {
         if (Date.now() - t0 > BUDGET_MS) break;
@@ -392,16 +408,16 @@ async function work(db: any) {
         const r = await makeTicket(db, z, Number(id), c, c.subject, c.description);
         if (r.error) trouble.push(r.error); else raised++;
       }
-      if (!down) noted = await writeNotes(db, z, t0, trouble);
+      if (!down) noted = await writeNotes(db, z, t0, trouble, spam);
     } catch (e) { trouble.push(String((e as Error)?.message || e)); }
-    const out = { ok: !down && !trouble.length, raised, noted, waiting: todo.length, filed, none, failed, statuses_changed: changed, first, error: down || trouble.slice(0, 3).join("; ") || undefined, ms: Date.now() - t0 };
+    const out = { ok: !down && !trouble.length, raised, noted, waiting: todo.length, filed, none, failed, statuses_changed: changed, first, in_zoho_spam: spam.length ? spam : undefined, error: down || trouble.slice(0, 3).join("; ") || undefined, ms: Date.now() - t0 };
     console.log(JSON.stringify(out)); return out;
   } finally { await post(db).rpc("query_work_release"); }
 }
 
 /* ------------------------------------------------------------------ the private note on the Zoho Desk ticket */
 const WAY: Record<string, string> = { call: "Phone call", whatsapp: "WhatsApp", zoho: "Zoho ticket", portal: "Portal ticket" };
-async function writeNotes(db: any, z: Zoho, t0: number, trouble: string[]) {
+async function writeNotes(db: any, z: Zoho, t0: number, trouble: string[], spam: string[]) {
   let n = 0;
   for (const d of must(await post(db).rpc("query_notes_due"), "notes due") || []) {
     if (Date.now() - t0 > BUDGET_MS + 15_000) break;
@@ -415,6 +431,8 @@ async function writeNotes(db: any, z: Zoho, t0: number, trouble: string[]) {
       const r = await fetch(`${z.base}/tickets/${d.zoho_ticket_id}/comments`, { method: "POST", headers: z.headers, signal: AbortSignal.timeout(20_000), body: JSON.stringify({ content, contentType: "plainText", isPublic: false }) });
       if (!r.ok) why = `Zoho ${r.status} ${JSON.stringify(await r.json().catch(() => ({}))).slice(0, 150)}`;
     } catch (e) { why = String((e as Error)?.message || e); }
+    // Zoho takes no note on a ticket it holds as spam. Not a fault of the run: tried again quietly until someone marks it "not spam".
+    if (/marked as spam/i.test(why)) { await post(db).rpc("query_noted", { p_ticket: d.zoho_ticket_id, p_links: d.links, p_ok: false }); spam.push("#" + d.number); continue; }
     if (why) { await post(db).rpc("query_noted", { p_ticket: d.zoho_ticket_id, p_links: d.links, p_ok: false }); trouble.push(`Note on #${d.number}: ${why}`); if (trouble.length > 2) break; }
     else n++;
   }

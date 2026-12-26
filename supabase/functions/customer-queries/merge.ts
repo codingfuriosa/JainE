@@ -63,6 +63,10 @@ For each issue compare it with the list above.
 - DIFFERENT issue: another matter, even in the same category. A missing receipt and a wrong demand are two issues. A refund
   for flat A and a refund for flat B are two issues. If this contact and an issue above name different customers or different
   flats (a banker, agent or relative may write for several), they are always DIFFERENT issues.
+- CLOSED above only means the ticket was closed, not that the matter is a new one. When the customer raises that same matter
+  again, says it was closed without being solved, or sends the paper asked for in it, it is the SAME issue. "October bill not
+  received" and then "October to December bill not received" are the SAME issue. A new request of the same kind (another
+  event to book, another month's receipt after the first was given) is a DIFFERENT one.
 - Do not split one matter into its details: "send the draft deed, tell me the stamp duty and give me a date" is one
   registration issue.
 - A contact that only chases without saying about what ("any update?") is about the most recent open issue if there is
@@ -118,6 +122,18 @@ export function parseFindings(raw: string, known: KnownQuery[]): { ok: true; iss
     });
   }
   return { ok: true, issues: out, why: s(p.why_none, 300) };
+}
+
+// The bot's note says which ticket it is about. That settles it when there is one issue and one query it can be. With two issues
+// in one chat both queries carry the number, so what the text says decides; if it does not, it is left as "maybe the same"
+// for a person (a security ticket was filed under a dampness complaint, 26 Dec 2026).
+export function pickCited(issues: Finding[], cited: number[]): { ref: number; sure: boolean } | null {
+  if (!issues.length || !cited.length) return null;
+  if (issues.length > 1) return issues.some((f) => f.same_as != null && cited.includes(f.same_as)) ? null : { ref: cited[0], sure: false };
+  const f = issues[0];
+  if (cited.length === 1) return { ref: cited[0], sure: true };
+  if (f.same_as != null && cited.includes(f.same_as)) return { ref: f.same_as, sure: true };
+  return { ref: f.maybe != null && cited.includes(f.maybe) ? f.maybe : cited[0], sure: false };
 }
 
 // Ticket numbers our own WhatsApp bot writes in its review notes: "Ticket: Zoho Desk #96942", "Ticket: existing 96665 and 96004".
