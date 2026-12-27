@@ -37015,7 +37015,7 @@ function custBuildBubbles(t,threads,comments){
     .concat((threads||[]).map(m=>({time:m.zoho_created_time||m.created_at,mine:m.direction!=='out',author:m.direction==='out'?((m.author_name?String(m.author_name).split(' ')[0]+' · ':'')+'Customer care'):'You',content:m.content})))
     .concat((comments||[]).map(m=>({time:m.zoho_commented_time||m.created_at,mine:m.posted_by_customer,author:m.posted_by_customer?'You':'Support team',content:m.content})));
   msgs.sort((a,b)=>new Date(a.time||0)-new Date(b.time||0));
-  return msgs.map(m=>`<div style="margin-bottom:10px;display:flex;flex-direction:column;align-items:${m.mine?'flex-end':'flex-start'}"><div style="font-size:11.5px;color:var(--slate);margin-bottom:2px">${esc(m.author)} · ${fmtDate(m.time)}</div><div class="card card-pad" style="white-space:pre-wrap;font-size:13.5px;max-width:85%;background:${m.mine?'var(--brand-50)':'#fff'}">${esc(m.content||'')}</div></div>`).join('')||'<div class="card card-pad empty">No messages yet.</div>';
+  return msgs.map(m=>`<div style="margin-bottom:10px;display:flex;flex-direction:column;align-items:${m.mine?'flex-end':'flex-start'}"><div style="font-size:11.5px;color:var(--slate);margin-bottom:2px">${esc(m.author)} · ${fmtDate(m.time)}</div><div class="card card-pad" style="white-space:pre-wrap;font-size:13.5px;max-width:85%;background:${m.mine?'var(--brand-50)':'#fff'}">${esc(m.content||'')}</div></div>`).join('')||'<div class="card card-pad empty">'+(t.source==='zoho'||t.source==='call'?'Our customer care team opened this ticket for you. Replies will show here.':'No messages yet.')+'</div>';
 }
 // While this modal is open, silently re-syncs from Zoho every 20s so a customer sees a new agent
 // reply without needing to click Refresh - the customer typed their own reply into cust.support_
@@ -37980,9 +37980,9 @@ function ccItem(r,i){
   const mins=r.seconds?(r.seconds<60?r.seconds+' sec':Math.round(r.seconds/60)+' min'):'';
   const body=call
     ?`<div class="cc-b cc-call"><div>${esc([r.who?'With '+r.who:'',mins].filter(Boolean).join(' · ')||'Phone call')}</div>
-        <details${CC.open[i]?' open':''} ontoggle="CC.open[${i}]=this.open"><summary>What was said</summary>
+        ${(r.turns||[]).length?`<details${CC.open[i]?' open':''} ontoggle="CC.open[${i}]=this.open"><summary>What was said</summary>
         <div class="cc-tk">Written down automatically, so some words may be wrong.</div>
-        ${(r.turns||[]).map(t=>`<div class="cc-turn"><b>${t.speaker==='Agent'?'Customer care':'You'}</b><br>${esc(t.text||'')}</div>`).join('')}</details></div>`
+        ${r.turns.map(t=>`<div class="cc-turn"><b>${t.speaker==='Agent'?'Customer care':'You'}</b><br>${esc(t.text||'')}</div>`).join('')}</details>`:''}</div>`
     :`<div class="cc-b">${r.media?'<i class="fa-solid fa-paperclip"></i> '+esc(ccMedia(r.media)):esc(r.body||'')}</div>`;
   return `<div class="cc-m${r.mine&&!call?' me':''}"><div class="cc-h"><i class="${ch[1]}" style="color:${ch[2]}" title="${ch[0]}"></i> ${esc(who)} · ${esc(time)}</div>${body}
     ${r.ticket?`<div class="cc-tk">Ticket #${esc(r.ticket)} · ${esc(r.ticket_subject||'')} · ${r.ticket_open?'Open':'Closed'}</div>`:''}</div>`;
