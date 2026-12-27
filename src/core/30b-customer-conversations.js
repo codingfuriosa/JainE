@@ -61,9 +61,9 @@ function ccItem(r,i){
   const mins=r.seconds?(r.seconds<60?r.seconds+' sec':Math.round(r.seconds/60)+' min'):'';
   const body=call
     ?`<div class="cc-b cc-call"><div>${esc([r.who?'With '+r.who:'',mins].filter(Boolean).join(' · ')||'Phone call')}</div>
-        <details${CC.open[i]?' open':''} ontoggle="CC.open[${i}]=this.open"><summary>What was said</summary>
+        ${(r.turns||[]).length?`<details${CC.open[i]?' open':''} ontoggle="CC.open[${i}]=this.open"><summary>What was said</summary>
         <div class="cc-tk">Written down automatically, so some words may be wrong.</div>
-        ${(r.turns||[]).map(t=>`<div class="cc-turn"><b>${t.speaker==='Agent'?'Customer care':'You'}</b><br>${esc(t.text||'')}</div>`).join('')}</details></div>`
+        ${r.turns.map(t=>`<div class="cc-turn"><b>${t.speaker==='Agent'?'Customer care':'You'}</b><br>${esc(t.text||'')}</div>`).join('')}</details>`:''}</div>`
     :`<div class="cc-b">${r.media?'<i class="fa-solid fa-paperclip"></i> '+esc(ccMedia(r.media)):esc(r.body||'')}</div>`;
   return `<div class="cc-m${r.mine&&!call?' me':''}"><div class="cc-h"><i class="${ch[1]}" style="color:${ch[2]}" title="${ch[0]}"></i> ${esc(who)} · ${esc(time)}</div>${body}
     ${r.ticket?`<div class="cc-tk">Ticket #${esc(r.ticket)} · ${esc(r.ticket_subject||'')} · ${r.ticket_open?'Open':'Closed'}</div>`:''}</div>`;
