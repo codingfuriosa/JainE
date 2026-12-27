@@ -467,7 +467,7 @@ async function zset(z: Zoho, id: string, what: Record<string, string>): Promise<
 // Zoho takes it for a reply: a ticket already Resolved is then REOPENED and the customer is told so (seen on 27 Dec 2026). For the
 // same reason an owner is never set on a ticket that is already closed.
 const OWNER_REST_MS = 8 * 60e3;
-async function checkResolved(db: any, z: Zoho, t0: number, trouble: string[], o: { apply: boolean; only?: string[]; seen?: any[]; closed?: boolean }): Promise<{ resolved: string[]; assigned: string[] }> {
+async function checkResolved(db: any, z: Zoho, t0: number, trouble: string[], o: { apply: boolean; only?: string[]; seen?: any[]; closed?: boolean; all?: boolean }): Promise<{ resolved: string[]; assigned: string[] }> {
   const cfg = must(await post(db).from("call_intel_settings").select("key,value").in("key", ["queries_resolve", "queries_resolve_seen"]), "settings") || [];
   const val = (k: string) => cfg.find((c: any) => c.key === k)?.value;
   if (o.apply && val("queries_resolve") !== "on") return { resolved: [], assigned: [] };
@@ -480,7 +480,7 @@ async function checkResolved(db: any, z: Zoho, t0: number, trouble: string[], o:
   const due = open.map((t) => {
     const q = t.customer_queries, mine = intake.filter((i) => i.person_key === q.person_key && Date.parse(i.at) >= Date.parse(q.first_at));
     return { t, q, mine, upto: mine.reduce((m, i) => i.updated_at > m ? i.updated_at : m, "") };
-  }).filter((d) => d.mine.some((i) => Date.parse(i.at) > Date.parse(d.q.first_at)) && (!o.apply || again(looked[d.t.zoho_ticket_id], d.upto)))
+  }).filter((d) => (o.all && d.mine.length || d.mine.some((i) => Date.parse(i.at) > Date.parse(d.q.first_at))) && (!o.apply || again(looked[d.t.zoho_ticket_id], d.upto)))
     .sort((a, b) => a.upto < b.upto ? -1 : 1).slice(0, o.apply ? CHECKS_A_RUN : 25);
   const done: string[] = [], assigned: string[] = []; let agents: Promise<Agent[]> | null = null;
   await inBatches(due, 4, async ({ t, q, mine, upto }) => {
@@ -626,10 +626,26 @@ Deno.serve(async (req: Request) => {
     const job = !!sec?.value && req.headers.get("x-job-token") === sec.value;
     if (!OKEY) return j({ error: "The OpenAI key is not configured" }, 500);
     if (action === "preview") return job ? j(await preview(db, body)) : j({ error: "unauthorized" }, 401);
+    if (action === "assign_owners") {                             // open tickets raised from JAIN-E that nobody owns yet; without 'apply' it only lists them
+      if (!job) return j({ error: "unauthorized" }, 401);
+      const z = await zohoOpen(db), agents = await zohoAgents(z), out: any[] = [];
+      const list = must(await post(db).from("query_tickets").select("zoho_ticket_id,number,query_id,customer_queries!inner(raised_at)").eq("closed", false).not("customer_queries.raised_at", "is", null).order("number").limit(40), "tickets") || [];
+      await inBatches(list, 3, async (t: any) => {
+        try {
+          const now = await zget(z, "/tickets/" + t.zoho_ticket_id), has = agents.find((a) => a.id === String(now.assigneeId));
+          // never on a closed ticket: that would reopen it (see OWNER_REST_MS)
+          if (now.assigneeId || zClosed(now.status) || notTicket(now.status)) { out.push({ number: t.number, status: now.status, owner: has?.name || now.assigneeId || "", already: true }); return; }
+          const a = await ownerFor(db, z, t.query_id);
+          if (a && body.apply === true) await zset(z, t.zoho_ticket_id, { assigneeId: a.id });
+          out.push({ number: t.number, status: now.status, owner: a?.name || "", set: !!a && body.apply === true });
+        } catch (e) { out.push({ number: t.number, error: String((e as Error)?.message || e) }); }
+      });
+      return j({ ok: true, owners: out.sort((a, b) => a.number < b.number ? -1 : 1) });
+    }
     if (action === "resolve_trial") {                             // says what it would do, changes nothing
       if (!job) return j({ error: "unauthorized" }, 401);
       const seen: any[] = [], trouble: string[] = [];
-      await checkResolved(db, await zohoOpen(db), Date.now(), trouble, { apply: false, only: Array.isArray(body.only) ? body.only.map(String) : [], seen, closed: body.closed === true });
+      await checkResolved(db, await zohoOpen(db), Date.now(), trouble, { apply: false, only: Array.isArray(body.only) ? body.only.map(String) : [], seen, closed: body.closed === true, all: body.all === true });
       return j({ ok: !trouble.length, model: MODEL, trouble, seen });
     }
     if (action === "raise") {
