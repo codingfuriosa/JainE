@@ -1,10 +1,12 @@
 /* ---------- Customer portal > Conversations: one thread of everything (26 Dec 2026) ----------
    The customer's emails, portal messages, WhatsApp and phone calls with us, newest first. The rows come from
    cust.my_conversations(), which answers a customer with their own only; the id is sent just for a staff preview.
-   Switched on per project and block in Customer Features ('conversations'); it starts off. */
+   Switched on per project and block in Customer Features ('conversations'); it starts off.
+   Four tabs (27 Dec 2026): everything, WhatsApp, Phone, Email. Portal messages are few and written like mail, so they are in Email. */
 
 const CC = { cust:null, rows:[], tab:'all', more:false, open:{}, busy:false };
 const CC_CH = { email:['Email','fa-solid fa-envelope','#b45309'], whatsapp:['WhatsApp','fa-brands fa-whatsapp','#15803d'], call:['Phone call','fa-solid fa-phone','#1d4ed8'], portal:['Portal','fa-solid fa-globe','#7c3aed'] };
+const CC_TABS = [['all','All',null,'conversations'],['whatsapp','WhatsApp',['whatsapp'],'WhatsApp messages'],['call','Phone',['call'],'phone calls'],['email','Email',['email','portal'],'emails']];
 
 function ccCss(){
   if(document.getElementById('ccCss')) return;
@@ -13,7 +15,6 @@ function ccCss(){
   .cc-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
   .cc-tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 13px;font:inherit;font-size:12.5px;cursor:pointer}
   .cc-tabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}
-  .cc-day{text-align:center;font-size:11.5px;color:var(--slate);margin:16px 0 8px}
   .cc-m{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:10px}
   .cc-m.me{align-items:flex-end}
   .cc-h{font-size:11.5px;color:var(--slate);margin-bottom:3px}
@@ -21,7 +22,7 @@ function ccCss(){
   .cc-m.me .cc-b{background:var(--brand-50)}
   .cc-call{width:min(100%,640px);max-width:100%;white-space:normal}
   .cc-call summary{cursor:pointer;font-size:12.5px;color:var(--brand)}
-  .cc-turn{font-size:13px;margin-top:6px}
+  .cc-turn{font-size:13px;margin-top:8px}
   .cc-turn b{font-size:11.5px;color:var(--slate)}
   .cc-tk{font-size:11.5px;color:var(--slate);margin-top:3px}`;
   document.head.appendChild(st);
@@ -42,30 +43,30 @@ async function custTabConversations(){
     <div id="ccHost">${ccBody()}</div>`;
 }
 function ccBody(){
-  const n={}; CC.rows.forEach(r=>{n[r.channel]=(n[r.channel]||0)+1;});
-  const list=CC.tab==='all'?CC.rows:CC.rows.filter(r=>r.channel===CC.tab);
-  const tabs=[['all','All',CC.rows.length]].concat(Object.keys(CC_CH).filter(k=>n[k]).map(k=>[k,CC_CH[k][0],n[k]]));
-  let day='';
-  const items=list.map(r=>{
-    const d=fmtDate(r.at), head=d!==day?`<div class="cc-day">${esc(d)}</div>`:''; day=d;
-    return head+ccItem(r,CC.rows.indexOf(r));
-  }).join('');
-  return (tabs.length>2?'<div class="cc-tabs">'+tabs.map(t=>`<button type="button" class="${CC.tab===t[0]?'on':''}" onclick="ccTab('${t[0]}')">${t[1]} (${t[2]}${CC.more?'+':''})</button>`).join('')+'</div>':'')
-    +(items||'<div class="card card-pad empty">No conversations to show yet.</div>')
+  const has=(tab,r)=>!tab[2]||tab[2].includes(r.channel), cur=CC_TABS.find(x=>x[0]===CC.tab)||CC_TABS[0];
+  const items=CC.rows.map((r,i)=>has(cur,r)?ccItem(r,i):'').join('');
+  return '<div class="cc-tabs">'+CC_TABS.map(x=>`<button type="button" class="${cur===x?'on':''}" aria-pressed="${cur===x}" onclick="ccTab('${x[0]}')">${x[2]?`<i class="${CC_CH[x[0]][1]}"></i> `:''}${x[1]} (${CC.rows.filter(r=>has(x,r)).length}${CC.more?'+':''})</button>`).join('')+'</div>'
+    +(items||`<div class="card card-pad empty">No ${cur[3]} to show yet.</div>`)
     +(CC.more?'<div style="text-align:center;margin-top:14px"><button type="button" class="btn" id="ccMore" onclick="ccOlder()">Show older</button></div>':'');
 }
+// The exact moment, India time. WhatsApp often reaches us with the minute only: no seconds are shown then.
+function ccWhen(r){
+  const d=new Date(r.at), sec=r.channel!=='whatsapp'||d.getUTCSeconds()!==0;
+  return d.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',...(sec?{second:'2-digit'}:{}),hour12:true,timeZone:'Asia/Kolkata'});
+}
 function ccItem(r,i){
-  const ch=CC_CH[r.channel]||CC_CH.portal, call=r.channel==='call';
-  const time=new Date(r.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'});
+  const ch=CC_CH[r.channel]||CC_CH.portal, call=r.channel==='call', s=r.seconds||0;
   const who=call?(r.mine?'You called us':'We called you'):r.mine?'You':((r.who?r.who+' · ':'')+'Customer care');
-  const mins=r.seconds?(r.seconds<60?r.seconds+' sec':Math.round(r.seconds/60)+' min'):'';
+  const len=s?[s>=60?Math.floor(s/60)+' min':'',s%60?s%60+' sec':''].filter(Boolean).join(' '):'';
+  // in the Phone tab the words are open from the start, in All they are one tap away
+  const k=CC.tab+i, open=CC.open[k]===undefined?CC.tab==='call':CC.open[k];
   const body=call
-    ?`<div class="cc-b cc-call"><div>${esc([r.who?'With '+r.who:'',mins].filter(Boolean).join(' · ')||'Phone call')}</div>
-        ${(r.turns||[]).length?`<details${CC.open[i]?' open':''} ontoggle="CC.open[${i}]=this.open"><summary>What was said</summary>
+    ?`<div class="cc-b cc-call"><div>${esc([r.who?'With '+r.who:'',len].filter(Boolean).join(' · ')||'Phone call')}</div>
+        ${(r.turns||[]).length?`<details${open?' open':''} ontoggle="CC.open['${k}']=this.open"><summary>What was said</summary>
         <div class="cc-tk">Written down automatically, so some words may be wrong.</div>
-        ${r.turns.map(t=>`<div class="cc-turn"><b>${t.speaker==='Agent'?'Customer care':'You'}</b><br>${esc(t.text||'')}</div>`).join('')}</details>`:''}</div>`
+        ${r.turns.map(t=>`<div class="cc-turn"><b>${t.speaker==='Agent'?esc(r.who||'Customer care'):'You'}</b><br>${esc(t.text||'')}</div>`).join('')}</details>`:''}</div>`
     :`<div class="cc-b">${r.media?'<i class="fa-solid fa-paperclip"></i> '+esc(ccMedia(r.media)):esc(r.body||'')}</div>`;
-  return `<div class="cc-m${r.mine&&!call?' me':''}"><div class="cc-h"><i class="${ch[1]}" style="color:${ch[2]}" title="${ch[0]}"></i> ${esc(who)} · ${esc(time)}</div>${body}
+  return `<div class="cc-m${r.mine&&!call?' me':''}"><div class="cc-h"><i class="${ch[1]}" style="color:${ch[2]}" title="${ch[0]}"></i> ${esc(who)} · ${esc(ccWhen(r))}</div>${body}
     ${r.ticket?`<div class="cc-tk">Ticket #${esc(r.ticket)} · ${esc(r.ticket_subject||'')} · ${r.ticket_open?'Open':'Closed'}</div>`:''}</div>`;
 }
 function ccMedia(m){
