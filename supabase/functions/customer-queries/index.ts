@@ -9,6 +9,8 @@
 //   - raises the ticket by itself, also for somebody not on record (Zoho Desk only), only while the switch 'queries_tickets' is 'auto' (rules: query_auto_due);
 //   - writes a PRIVATE note on the open Zoho ticket naming the customer's calls, WhatsApp and other tickets on the same issue.
 //
+//   - keeps ONE private note on each open Zoho ticket with the customer's whole history, oldest first (27 Dec 2026), while the switch
+//     'queries_history' is 'on'. See history.ts.
 //   - marks an open Zoho ticket Resolved when the customer's calls or WhatsApp show the matter is finished (27 Dec 2026), only while
 //     the switch 'queries_resolve' is 'on'. A ticket nobody owns is first assigned to the agent who spoke to the customer, and marked Resolved in a later run. The rules are in resolve.ts. A ticket that is not clearly finished is left as it is.
 //
@@ -19,6 +21,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { buildPrompt, citedTickets, type Finding, isOurs, type KnownQuery, last10, parseFindings, pickCited, personKey, plainText } from "./merge.ts";
 import { type Agent, doubtPrompt, parseDoubt, parseVerdict, pickAgent, resolvePrompt, type Talk, type TicketFacts } from "./resolve.ts";
+import { type Entry, HISTORY_START, historyText, mark } from "./history.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 const OKEY = Deno.env.get("CHATGPT_API_KEY") || Deno.env.get("OPENAI_API_KEY") || "";
@@ -407,7 +410,7 @@ async function work(db: any) {
     });
     if (first && !down && !todo.length) await post(db).from("call_intel_settings").upsert({ key: "queries_backfill", value: "done", changed_at: new Date().toISOString() });
     // A ticket the customer's own email made must be sorted first, or we could raise a second one beside it.
-    let raised = 0, noted = 0, fin = { resolved: [] as string[], assigned: [] as string[] }; const trouble: string[] = [], spam: string[] = [];
+    let raised = 0, noted = 0, history = 0, fin = { resolved: [] as string[], assigned: [] as string[] }; const trouble: string[] = [], spam: string[] = [];
     try {
       if (!down && !zohoLeft) for (const id of must(await post(db).rpc("query_auto_due"), "tickets due") || []) {
         if (Date.now() - t0 > BUDGET_MS) break;
@@ -419,8 +422,9 @@ async function work(db: any) {
       if (!down) noted = await writeNotes(db, z, t0, trouble, spam);
       // only when every contact is sorted, so a complaint that has just come in is not missed
       if (!down && !failed && filed + none >= todo.length) fin = await checkResolved(db, z, t0, trouble, { apply: true });
+      if (!down) history = await writeHistory(db, z, t0, trouble, { apply: true });
     } catch (e) { trouble.push(String((e as Error)?.message || e)); }
-    const out = { ok: !down && !trouble.length, raised, noted, resolved: fin.resolved.length ? fin.resolved : undefined, assigned: fin.assigned.length ? fin.assigned : undefined, waiting: todo.length, filed, none, failed, statuses_changed: changed, first, in_zoho_spam: spam.length ? spam : undefined, error: down || trouble.slice(0, 3).join("; ") || undefined, ms: Date.now() - t0 };
+    const out = { ok: !down && !trouble.length, raised, noted, history, resolved: fin.resolved.length ? fin.resolved : undefined, assigned: fin.assigned.length ? fin.assigned : undefined, waiting: todo.length, filed, none, failed, statuses_changed: changed, first, in_zoho_spam: spam.length ? spam : undefined, error: down || trouble.slice(0, 3).join("; ") || undefined, ms: Date.now() - t0 };
     console.log(JSON.stringify(out)); return out;
   } finally { await post(db).rpc("query_work_release"); }
 }
@@ -445,6 +449,79 @@ async function writeNotes(db: any, z: Zoho, t0: number, trouble: string[], spam:
     if (/marked as spam/i.test(why)) { await post(db).rpc("query_noted", { p_ticket: d.zoho_ticket_id, p_links: d.links, p_ok: false }); spam.push("#" + d.number); continue; }
     if (why) { await post(db).rpc("query_noted", { p_ticket: d.zoho_ticket_id, p_links: d.links, p_ok: false }); trouble.push(`Note on #${d.number}: ${why}`); if (trouble.length > 2) break; }
     else n++;
+  }
+  return n;
+}
+
+/* ------------------------------------------------------------------ the customer's whole history on the ticket
+   'queries_history_notes' keeps, for each ticket, the id of its note and a fingerprint of the words, so an unchanged history costs no call. */
+const NOTES_A_RUN = 25;
+async function writeHistory(db: any, z: Zoho, t0: number, trouble: string[], o: { apply: boolean; only?: string[]; seen?: any[] }): Promise<number> {
+  const cfg = must(await post(db).from("call_intel_settings").select("key,value").in("key", ["queries_history", "queries_history_notes"]), "settings") || [];
+  const val = (k: string) => cfg.find((c: any) => c.key === k)?.value;
+  if (!o.only?.length && o.apply && val("queries_history") !== "on") return 0;
+  let kept: Record<string, string> = {}; try { kept = JSON.parse(val("queries_history_notes") || "{}"); } catch { /* the notes are found again in Zoho */ }
+  const tickets = await pages(() => post(db).from("query_tickets").select("zoho_ticket_id,number,subject,status,closed,created_time,customer_queries(person_key,hidden)").order("zoho_ticket_id"));
+  const open = tickets.filter((t) => !t.closed && t.customer_queries && !t.customer_queries.hidden && (!o.only?.length || o.only.includes(t.number)));
+  const keys = [...new Set(open.map((t) => t.customer_queries.person_key))], intake: any[] = [];
+  for (let i = 0; i < keys.length; i += 50) intake.push(...await pages(() => post(db).from("query_intake").select("channel,source_id,person_key")
+    .in("person_key", keys.slice(i, i + 50)).in("channel", ["call", "whatsapp"]).not("verdict", "is", null).order("channel").order("source_id")));
+  const read = async (channel: string, table: string, cols: string, id: string) => {
+    const ids = intake.filter((i) => i.channel === channel).map((i) => i.source_id), out = new Map<string, any>();
+    for (let i = 0; i < ids.length; i += 100) for (const r of must(await post(db).from(table).select(cols).in(id, ids.slice(i, i + 100)), table) || []) out.set(String(r[id]), r);
+    return out;
+  };
+  const [calls, chats] = await Promise.all([read("call", "agent_calls", "call_id,start_time,inbound,agent_name,duration_sec,transcript_summary", "call_id"),
+    read("whatsapp", "wa_chat_messages", "id,direction,body,kind,media_name,sent_at,wa_profile", "id")]);
+  const words = new Map<string, string>();
+  for (const k of keys) {
+    const es: Entry[] = [], days = new Map<string, any[]>();
+    for (const i of intake.filter((x) => x.person_key === k)) {
+      if (i.channel === "call") {
+        const c = calls.get(i.source_id); if (!c) continue;
+        const s = Number(c.duration_sec) || 0;
+        es.push({ at: c.start_time, kind: "call", text: c.transcript_summary || "(no summary)",
+          head: [c.inbound ? "customer called" : "we called", c.agent_name, s ? (s < 60 ? s + " sec" : Math.round(s / 60) + " min") : ""].filter(Boolean).join(" | ") });
+      } else {
+        const m = chats.get(i.source_id); if (!m) continue;
+        if (m.kind === "query_summary") es.push({ at: m.sent_at, kind: "whatsapp", head: "note by the WhatsApp bot", text: m.body || "" });
+        else { const d = istDay(m.sent_at) + m.sent_at.slice(0, 4); days.set(d, [...(days.get(d) || []), m]); }
+      }
+    }
+    if (!es.length && !days.size) continue;       // only e-mails: they are in Zoho Desk already
+    for (const ms of days.values()) {
+      ms.sort((a, b) => a.sent_at < b.sent_at ? -1 : 1);
+      es.push({ at: ms[0].sent_at, kind: "whatsapp", head: ms[0].wa_profile || "", text: ms.map((m) => `${m.direction === "out" ? "We" : "Customer"}: ${String(m.body || "(" + (m.media_name || m.kind) + ")").slice(0, 500)}`).join("\n") });
+    }
+    for (const t of tickets) if (t.customer_queries?.person_key === k) es.push({ at: t.created_time, kind: "ticket", head: `#${t.number} | ${t.closed ? "closed" : "open"}`, text: t.subject || "" });
+    words.set(k, historyText(es, ist));
+  }
+  const due = open.map((t) => ({ t, text: words.get(t.customer_queries.person_key) || "" })).filter((d) => d.text && (kept[d.t.zoho_ticket_id] || "").split("|")[1] !== mark(d.text));
+  if (o.seen) o.seen.push(...due.map((d) => ({ number: d.t.number, length: d.text.length, text: o.only?.length ? d.text : undefined })));
+  if (!o.apply || !due.length) return 0;
+  let n = 0, bad = 0;
+  try {
+    await inBatches(due.slice(0, NOTES_A_RUN), 2, async ({ t, text }) => {
+      if (Date.now() - t0 > BUDGET_MS + 15_000 || bad > 2) return;
+      const id = t.zoho_ticket_id, url = `${z.base}/tickets/${id}/comments`, body = JSON.stringify({ content: text, contentType: "plainText", isPublic: false });
+      try {
+        // not known here (new, or the list was lost): it may still be on the ticket, and there must never be two
+        let note = (kept[id] || "").split("|")[0] || String(((await zget(z, `/tickets/${id}/comments?limit=50`)).data || []).find((c: any) => plainText(c.content || "").startsWith(HISTORY_START))?.id || "");
+        const send = (u: string, method: string) => fetch(u, { method, headers: z.headers, signal: AbortSignal.timeout(20_000), body });
+        let r = await send(note ? url + "/" + note : url, note ? "PATCH" : "POST");
+        if (note && r.status === 404) { await r.body?.cancel(); note = ""; r = await send(url, "POST"); }       // somebody deleted it
+        const out = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(`Zoho ${r.status} ${JSON.stringify(out).slice(0, 150)}`);
+        kept[id] = (note || String(out.id || "")) + "|" + mark(text); n++;
+      } catch (e) {
+        const why = String((e as Error)?.message || e);
+        if (!/marked as spam/i.test(why)) { bad++; trouble.push(`History on #${t.number}: ${why}`); }
+      }
+    });
+  } finally {
+    const here = new Set(tickets.map((t) => t.zoho_ticket_id));
+    kept = Object.fromEntries(Object.entries(kept).filter(([id]) => here.has(id)));
+    must(await post(db).from("call_intel_settings").upsert({ key: "queries_history_notes", value: JSON.stringify(kept), changed_at: new Date().toISOString() }), "history notes");
   }
   return n;
 }
@@ -676,6 +753,13 @@ Deno.serve(async (req: Request) => {
         } catch (e) { out.push({ id: q.id, error: String((e as Error)?.message || e) }); }
       });
       return j({ ok: true, older: out });
+    }
+    if (action === "history") {                                   // the history notes; without 'apply' it only shows them. 'only' = ticket numbers
+      if (!job) return j({ error: "unauthorized" }, 401);
+      const only = (Array.isArray(body.only) ? body.only : []).map(String), seen: any[] = [], trouble: string[] = [];
+      if (body.apply === true && !only.length) return j({ error: "name the tickets" }, 400);
+      const written = await writeHistory(db, await zohoOpen(db), Date.now(), trouble, { apply: body.apply === true, only, seen });
+      return j({ written, trouble, due: seen.length, seen });
     }
     if (action === "resolve_trial") {                             // says what it would do, changes nothing
       if (!job) return j({ error: "unauthorized" }, 401);
