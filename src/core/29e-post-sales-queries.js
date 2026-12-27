@@ -2,7 +2,7 @@
    WhatsApp, calls, Zoho Desk and portal tickets sorted into one list: one line per customer per issue. OpenAI does the sorting
    (edge function customer-queries); the rows come from postsales.query_rows(), which answers only the people who may hear the
    recordings. Raising a ticket, joining and separating are for the two people of Call Intelligence, and the database checks that.
-   A ticket is raised by a person from here or, when that switch is on, by JAIN-E itself for a customer on record; never when the
+   A ticket is raised by a person from here or, when that switch is on, by JAIN-E itself; never when the
    query already has one. The customer's other contacts are written on the open Zoho ticket as a private note. */
 
 const C3Q = { rows:null, st:null, err:'', tab:'need', busy:false, since:null, open:{} };
@@ -49,7 +49,7 @@ function c3qPaint(){
       +(on&&st.last_run&&st.last_run.ok===false?'<span style="color:#b91c1c;flex-basis:100%">The last run stopped: '+esc(st.last_run.error||'')+'. It tries again in 5 minutes.</span>':'')
       +(st.can_act?'<button class="btn btn-sm" onclick="c3qAuto('+(!on)+')">'+(on?'Turn off':'Turn on')+'</button>':'')
       +(on?'<div style="flex-basis:100%;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line,#e5e7eb);padding-top:10px"><span style="flex:1 1 320px"><b>New tickets:</b> '
-        +(st.tickets==='auto'?'raised by JAIN-E itself for customers on record, 30 minutes after their last message.':'raised when you press the button.')+'</span>'
+        +(st.tickets==='auto'?'raised by JAIN-E itself, 30 minutes after the last message. Somebody not on record gets it in Zoho Desk only.':'raised when you press the button.')+'</span>'
         +(st.can_act?'<button class="btn btn-sm" onclick="c3qAutoTickets('+(st.tickets!=='auto')+')">'+(st.tickets==='auto'?'Go back to asking me':'Raise them automatically')+'</button>':'')+'</div>':'')+'</div>'
     +'<div class="c360-seg" style="flex-wrap:wrap;margin-bottom:12px">'
       +C3Q_TABS.map(t=>'<button class="'+(C3Q.tab===t[0]?'on':'')+'" onclick="c3qTab(\''+t[0]+'\')">'+t[1]+' ('+(by[t[0]]||[]).length+')</button>').join('')+'</div>'
@@ -106,7 +106,7 @@ window.c3qAuto = async function(on){
   await c3qRun('query_set_auto', { p_on:on }, on ? 'Sorting is on. The first queries appear in a few minutes.' : 'Sorting is off.');
 };
 window.c3qAutoTickets = async function(on){
-  if (on && !await confirmDialog('From now on JAIN-E raises the ticket itself, in Zoho Desk and in the customer\'s portal, when a customer on record needs something and has no ticket for it. The customer can see it. Queries already waiting stay for you.', { title:'Raise tickets automatically?', okLabel:'Raise automatically' })) return;
+  if (on && !await confirmDialog('From now on JAIN-E raises the ticket itself when somebody needs something and has no ticket for it: in Zoho Desk and in the portal for a customer on record, who can see it, and in Zoho Desk only for anybody else. Queries already waiting stay for you.', { title:'Raise tickets automatically?', okLabel:'Raise automatically' })) return;
   await c3qRun('query_set_tickets', { p_auto:on }, on ? 'New tickets are now raised automatically.' : 'New tickets wait for you again.');
 };
 window.c3qHide = (id, h) => c3qRun('query_hide', { p_id:id, p_hide:h }, h ? 'Moved to No ticket needed.' : 'Put back.');

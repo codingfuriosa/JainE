@@ -6,7 +6,7 @@
 //   raise    (staff) make the one ticket for a query: portal (portal customers) + Zoho Desk.
 //
 // After sorting, 'work' also (26 Dec 2026)
-//   - raises the ticket by itself for a customer on record, only while the switch 'queries_tickets' is 'auto' (rules: query_auto_due);
+//   - raises the ticket by itself, also for somebody not on record (Zoho Desk only), only while the switch 'queries_tickets' is 'auto' (rules: query_auto_due);
 //   - writes a PRIVATE note on the open Zoho ticket naming the customer's calls, WhatsApp and other tickets on the same issue.
 //
 //   - marks an open Zoho ticket Resolved when the customer's calls or WhatsApp show the matter is finished (27 Dec 2026), only while
@@ -507,7 +507,8 @@ async function checkResolved(db: any, z: Zoho, t0: number, trouble: string[], o:
       if (v.resolved && mail.some((m) => m.who === "Customer" && Date.parse(m.at) > Date.parse(src!.at))) { v.resolved = false; why = "the customer e-mailed again afterwards"; }
       let until = "";
       if (v.resolved && v.wait && Date.now() - Date.parse(src!.at) < WAIT_MS) { v.resolved = false; until = new Date(Date.parse(src!.at) + WAIT_MS).toISOString(); why = "document sent; looked at again after two days"; }
-      const spoke = v.resolved && !now.assigneeId ? pickAgent(src!.by, await (agents ||= zohoAgents(z))) : null;
+      const team = v.resolved && !now.assigneeId ? await (agents ||= zohoAgents(z)) : [];
+      const spoke = team.length ? await ownerFor(db, z, t.query_id, team) || pickAgent(src!.by, team) : null;
       if (v.resolved && !now.assigneeId && !spoke) throw new Error("it is finished, but it has no owner and it is not clear who to assign it to. Assign it in Zoho Desk");
       if (o.seen) o.seen.push({ owner: now.assigneeId ? "has one" : spoke?.name || "", number: t.number, status: now.status, subject: q.subject, contacts: talks.length, resolved: v.resolved, why, reason: v.reason, quote: v.quote, from: src ? `${src.kind} ${src.when}` : "" });
       if (!o.apply) return;
@@ -577,18 +578,22 @@ async function raise(db: any, asUser: any, body: any) {
   return r.error ? j({ error: r.error }, 502) : j({ ok: true, ...r });
 }
 
-// Who a new ticket belongs to: the agent of the newest call or chat about it. Not knowing never stops the ticket, it is then made without an owner.
-async function ownerFor(db: any, z: Zoho, id: number): Promise<Agent | null> {
+// Who a ticket belongs to: the agent who dealt with the matter most often, in calls and chats; on a tie, the one of the newest contact.
+// Not knowing never stops a ticket, it is then made without an owner.
+async function ownerFor(db: any, z: Zoho, id: number, known?: Agent[]): Promise<Agent | null> {
   try {
-    const links = must(await post(db).from("query_links").select("channel,source_id,at").eq("query_id", id).in("channel", ["call", "whatsapp"]).order("at", { ascending: false }).limit(6), "contacts") || [];
+    const links = must(await post(db).from("query_links").select("channel,source_id,at").eq("query_id", id).in("channel", ["call", "whatsapp"]).order("at", { ascending: false }).limit(60), "contacts") || [];
     if (!links.length) return null;
-    const agents = await zohoAgents(z);
-    for (const l of links) {
-      const c = l.channel === "call"
-        ? must(await post(db).from("agent_calls").select("agent_name,agent_email").eq("call_id", l.source_id).maybeSingle(), "call")
-        : must(await post(db).from("wa_chat_messages").select("agent_name:wa_profile").eq("id", l.source_id).maybeSingle(), "chat");
-      const a = c && pickAgent({ name: c.agent_name || "", email: c.agent_email || "" }, agents); if (a) return a;
+    const ids = (c: string) => links.filter((l: any) => l.channel === c).map((l: any) => l.source_id), calls = ids("call"), chats = ids("whatsapp");
+    const who = new Map<string, { name: string; email: string }>();
+    if (calls.length) for (const c of must(await post(db).from("agent_calls").select("call_id,agent_name,agent_email").in("call_id", calls), "calls") || []) who.set("call:" + c.call_id, { name: c.agent_name || "", email: c.agent_email || "" });
+    if (chats.length) for (const m of must(await post(db).from("wa_chat_messages").select("id,wa_profile").in("id", chats), "chats") || []) who.set("whatsapp:" + m.id, { name: m.wa_profile || "", email: "" });
+    const agents = known || await zohoAgents(z), tally = new Map<string, { a: Agent; n: number }>();
+    for (const l of links) {                                       // newest first, and the sort keeps that order on a tie
+      const w = who.get(l.channel + ":" + l.source_id), a = w && pickAgent(w, agents); if (!a) continue;
+      const t = tally.get(a.id) || { a, n: 0 }; t.n++; tally.set(a.id, t);
     }
+    return [...tally.values()].sort((x, y) => y.n - x.n)[0]?.a || null;
   } catch (e) { console.error("owner of query " + id + ": " + String((e as Error)?.message || e)); }
   return null;
 }
@@ -626,21 +631,51 @@ Deno.serve(async (req: Request) => {
     const job = !!sec?.value && req.headers.get("x-job-token") === sec.value;
     if (!OKEY) return j({ error: "The OpenAI key is not configured" }, 500);
     if (action === "preview") return job ? j(await preview(db, body)) : j({ error: "unauthorized" }, 401);
-    if (action === "assign_owners") {                             // open tickets raised from JAIN-E that nobody owns yet; without 'apply' it only lists them
+    if (action === "assign_owners") {                             // open tickets raised from JAIN-E that nobody owns yet; without 'apply' it only lists them; 'only' + 'change' also moves tickets that have another owner
       if (!job) return j({ error: "unauthorized" }, 401);
       const z = await zohoOpen(db), agents = await zohoAgents(z), out: any[] = [];
-      const list = must(await post(db).from("query_tickets").select("zoho_ticket_id,number,query_id,customer_queries!inner(raised_at)").eq("closed", false).not("customer_queries.raised_at", "is", null).order("number").limit(40), "tickets") || [];
-      await inBatches(list, 3, async (t: any) => {
+      const list = must(await post(db).from("query_tickets").select("zoho_ticket_id,number,query_id,customer_queries!inner(raised_at)").eq("closed", false).not("customer_queries.raised_at", "is", null).order("number").limit(300), "tickets") || [];
+      const only: string[] = Array.isArray(body.only) ? body.only.map(String) : [], change = only.length > 0 && body.change === true;
+      await inBatches(list.filter((t: any) => !only.length || only.includes(t.number)), 3, async (t: any) => {
         try {
           const now = await zget(z, "/tickets/" + t.zoho_ticket_id), has = agents.find((a) => a.id === String(now.assigneeId));
           // never on a closed ticket: that would reopen it (see OWNER_REST_MS)
-          if (now.assigneeId || zClosed(now.status) || notTicket(now.status)) { out.push({ number: t.number, status: now.status, owner: has?.name || now.assigneeId || "", already: true }); return; }
-          const a = await ownerFor(db, z, t.query_id);
+          if (now.assigneeId && !change || zClosed(now.status) || notTicket(now.status)) { out.push({ number: t.number, status: now.status, owner: has?.name || now.assigneeId || "", already: true }); return; }
+          const a = await ownerFor(db, z, t.query_id, agents);
+          if (a && a.id === String(now.assigneeId)) { out.push({ number: t.number, status: now.status, owner: a.name, already: true }); return; }
           if (a && body.apply === true) await zset(z, t.zoho_ticket_id, { assigneeId: a.id });
-          out.push({ number: t.number, status: now.status, owner: a?.name || "", set: !!a && body.apply === true });
+          out.push({ number: t.number, status: now.status, was: has?.name || "", owner: a?.name || "", set: !!a && body.apply === true });
         } catch (e) { out.push({ number: t.number, error: String((e as Error)?.message || e) }); }
       });
       return j({ ok: true, owners: out.sort((a, b) => a.number < b.number ? -1 : 1) });
+    }
+    if (action === "raise_claimed") {                             // Zoho half for queries already reserved by query_claim in the database
+      if (!job) return j({ error: "unauthorized" }, 401);
+      const z = await zohoOpen(db), out: any[] = [], items = (Array.isArray(body.items) ? body.items : []).filter((c: any) => Number(c?.id) && c.subject && c.description).slice(0, 30);
+      const has = must(await post(db).from("query_tickets").select("query_id").in("query_id", items.map((c: any) => Number(c.id))), "tickets") || [];
+      await inBatches(items.filter((c: any) => !has.some((t: any) => Number(t.query_id) === Number(c.id))), 2, async (c: any) => {
+        try { const r = await makeTicket(db, z, Number(c.id), c, c.subject, c.description); out.push({ id: c.id, number: r.number, error: r.error }); }
+        catch (e) { out.push({ id: c.id, error: String((e as Error)?.message || e) }); }
+      });
+      return j({ ok: true, raised: out, had_ticket: has.map((t: any) => t.query_id) });
+    }
+    if (action === "older_check") {                               // queries without a ticket: finished or not? Says so, changes nothing
+      if (!job) return j({ error: "unauthorized" }, 401);
+      const z = await zohoOpen(db), agents = await zohoAgents(z), out: any[] = [], t0 = Date.now();
+      const qs = must(await post(db).from("customer_queries").select("id,person_key,subject,summary,first_at,last_at").in("id", (body.only || []).map(Number).slice(0, 30)), "queries") || [];
+      await inBatches(qs, 5, async (q: any) => {
+        if (Date.now() - t0 > BUDGET_MS) { out.push({ id: q.id, error: "no time left" }); return; }
+        try {
+          const mine = await pages(() => post(db).from("query_intake").select("channel,source_id,at,person_key").eq("person_key", q.person_key).in("channel", ["call", "whatsapp"]).not("verdict", "is", null).gte("at", q.first_at).order("at").order("source_id"));
+          const talks = await readTalks(db, mine), others = must(await post(db).from("customer_queries").select("id,subject").eq("person_key", q.person_key).neq("id", q.id).eq("hidden", false), "others") || [];
+          const f: TicketFacts = { number: "(none yet)", subject: q.subject, status: "Open", made: ist(q.first_at), summary: `${q.subject}. ${q.summary}`, mail: "", others: others.map((x: any) => x.subject) };
+          const v = parseVerdict(await openai(resolvePrompt(f, talks)), talks); if (!v) throw new Error("the reply was not the JSON asked for");
+          let why = v.left || v.reason;
+          if (v.resolved) { const d = parseDoubt(await openai(doubtPrompt(f, talks, v))); if (d.keep) { v.resolved = false; why = "second reading: " + d.why; } }
+          out.push({ id: q.id, finished: v.resolved, why, reason: v.reason, quote: v.quote, contacts: talks.length, owner: (await ownerFor(db, z, q.id, agents))?.name || "" });
+        } catch (e) { out.push({ id: q.id, error: String((e as Error)?.message || e) }); }
+      });
+      return j({ ok: true, older: out });
     }
     if (action === "resolve_trial") {                             // says what it would do, changes nothing
       if (!job) return j({ error: "unauthorized" }, 401);
