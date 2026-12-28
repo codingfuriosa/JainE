@@ -82,7 +82,7 @@ const NAV=[
     {id:'network',label:'Internet Speed',icon:'fa-wifi'},
   ]},
 ];
-const LABELS={};const ICONS={};NAV.forEach(g=>g.items.forEach(i=>{LABELS[i.id]=i.label;ICONS[i.id]=i.icon;}));LABELS.security='Control Panel';ICONS.security='fa-sliders';LABELS.daily_checks='Daily Checks';ICONS.daily_checks='fa-list-check';LABELS.usability='Usability';ICONS.usability='fa-chart-simple';LABELS.monitoring='Monitoring';ICONS.monitoring='fa-wave-square';LABELS.desk='Desk';ICONS.desk='fa-gauge-high';
+const LABELS={};const ICONS={};NAV.forEach(g=>g.items.forEach(i=>{LABELS[i.id]=i.label;ICONS[i.id]=i.icon;}));LABELS.security='Control Panel';ICONS.security='fa-sliders';LABELS.daily_checks='Daily Checks';ICONS.daily_checks='fa-list-check';LABELS.usability='Usability';ICONS.usability='fa-chart-simple';LABELS.number_health='Number Health';ICONS.number_health='fa-phone-volume';LABELS.monitoring='Monitoring';ICONS.monitoring='fa-wave-square';LABELS.desk='Desk';ICONS.desk='fa-gauge-high';
 const MODLIST=[];NAV.forEach(g=>g.items.forEach(i=>MODLIST.push([i.id,i.label])));
 const MODSET=new Set(MODLIST.map(m=>m[0]));
 const LEVELS=['Manager','Employee','New','Intern'];
@@ -378,6 +378,9 @@ function canLegal2(){
   // or granted "Legal 2" in Control Panel (the module list there now shows Legal 2 only)
   const m=state.roles&&state.roles.modules; return Array.isArray(m)&&m.length>0&&expandModules(new Set(m)).has('legal2');
 }
+// Number Health (23 Dec 2026): super admins, plus the people named here. To add someone, add an address here and in acc.number_health_people.
+const NUMBER_HEALTH_PEOPLE=['system6thejaingroup@gmail.com'];
+function canNumberHealth(){ return !state.isCustomer&&!state.impersonating&&(!!state.super||NUMBER_HEALTH_PEOPLE.indexOf(String(state.email||'').trim().toLowerCase())!==-1); }
 function effectiveNav(){const allow=allowedSet();let groups=NAV.map(g=>({group:g.group,items:g.items.filter(it=>(it.id==='legal2')?canLegal2():(it.id==='feedback_hub')?canFeedbackHub():(it.id==='inventory')?canInventory():(it.id==='accounts')?canAccounts():(it.id==='weekly_status')?canWeeklyStatus():(!allow||allow.has(it.id)))})).filter(g=>g.items.length);
   const admItems=[];
   if(state.super) admItems.push({id:'security',label:'Control Panel',icon:'fa-sliders'});
@@ -385,10 +388,11 @@ function effectiveNav(){const allow=allowedSet();let groups=NAV.map(g=>({group:g
   if(hasUsability()||wfHealthOnly()) admItems.push({id:'daily_checks',label:'Daily Checks',icon:'fa-list-check'});
   // Build Trap (26 Nov 2026): the Administrator only - not other super admins (see 64-build-trap.js)
   // Monitoring (30 Nov 2026) replaced Build Trap - the Administrator (Ayush) only, not the other super admins
+  if(canNumberHealth()) admItems.push({id:'number_health',label:'Number Health',icon:'fa-phone-volume'});   // 23 Dec 2026 - 69-number-health.js
   if(typeof canMonitor==='function'&&canMonitor()) admItems.push({id:'monitoring',label:'Monitoring',icon:'fa-wave-square'});
   if(admItems.length) groups=[{group:'Administration',items:admItems}].concat(groups);
   return groups;}
-function pageAllowed(id){if(state.isCustomer||state.impersonating)return id==='customer';if(id==='legal2')return canLegal2();if(id==='feedback_hub')return canFeedbackHub();if(id==='inventory')return canInventory();if(id==='accounts')return canAccounts();if(id==='weekly_status')return canWeeklyStatus();if(id==='monitoring')return typeof canMonitor==='function'&&canMonitor();if(id==='desk')return typeof canDesk==='function'&&canDesk();if(state.super)return true;if(id==='security')return false;if(id==='usability')return hasUsability();if(id==='daily_checks')return hasUsability()||wfHealthOnly();if(id==='placeholder'||ALWAYS_ON.includes(id))return true;const m=state.roles&&state.roles.modules;if(m===null||m===undefined)return DEFAULT_MODULES.includes(id);if(Array.isArray(m)&&m.length)return expandModules(new Set(m)).has(id);return false;}
+function pageAllowed(id){if(state.isCustomer||state.impersonating)return id==='customer';if(id==='legal2')return canLegal2();if(id==='feedback_hub')return canFeedbackHub();if(id==='inventory')return canInventory();if(id==='accounts')return canAccounts();if(id==='weekly_status')return canWeeklyStatus();if(id==='monitoring')return typeof canMonitor==='function'&&canMonitor();if(id==='desk')return typeof canDesk==='function'&&canDesk();if(id==='number_health')return canNumberHealth();if(state.super)return true;if(id==='security')return false;if(id==='usability')return hasUsability();if(id==='daily_checks')return hasUsability()||wfHealthOnly();if(id==='placeholder'||ALWAYS_ON.includes(id))return true;const m=state.roles&&state.roles.modules;if(m===null||m===undefined)return DEFAULT_MODULES.includes(id);if(Array.isArray(m)&&m.length)return expandModules(new Set(m)).has(id);return false;}
 
 function buildSidebarNav(){
   const nav=$('sbNav');nav.innerHTML='';
@@ -670,6 +674,8 @@ function notifGeneralMeta(n){
   if(n.kind==='media_update_due')return {icon:'fa-camera',cls:'t-amber',text:'Progress photos due for an update',taskId:null,go:"notifOpenMedia('upload')"};
   // 28 Nov 2026: a rater's later comment on a System Feedback, to the people who executed it (feedback.sf_comment_notify; project_id = item id)
   if(n.kind==='sf_comment')return {icon:'fa-comment-dots',cls:'t-blue',text:'Comment on a System Feedback',taskId:null,go:"$('notifDd').classList.remove('show');navTo('feedback_hub/sys/"+(Number(n.project_id)||0)+"')"};
+  // Number Health (24 Dec 2026): the morning list, and numbers marked spam. Only people with the page are taken to it.
+  if(n.kind==='number_check'||n.kind==='number_spam')return {icon:'fa-phone-volume',cls:n.kind==='number_spam'?'t-red':'t-blue',text:esc(n.body||''),taskId:null,go:canNumberHealth()?"$('notifDd').classList.remove('show');navTo('number_health')":null};
   return {icon:'fa-bell',cls:'t-gray',text:n.body||'Notification',taskId:n.task_id||null};
 }
 // Opens Customer Portal Admin > Photos & Videos: Review for an approver's "to approve", the upload
