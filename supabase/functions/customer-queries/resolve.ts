@@ -87,6 +87,43 @@ about another matter or another flat? Judge by how things stand at the end:
 Return JSON and nothing else: {"keep_open": true or false, "why": "one plain English sentence"}`;
 }
 
+// HAS THE WORK STARTED? (29 Dec 2026) An Open or Allocated ticket becomes Under Process when a call or chat shows somebody on our side has
+// begun on it. The words quoted must really be there; a promise to look into it is not a start. Nothing is closed, so one reading is enough.
+export type Started = { started: boolean; reason: string; quote: string; source: number | null };
+export function startedPrompt(t: TicketFacts, talks: Talk[]): string {
+  return `You check support tickets for the customer care team of an Indian real estate developer, The Jain Group (Kolkata).
+Decide whether the company has actually STARTED WORK on THIS ticket's matter, from what was said on the phone and on WhatsApp.
+
+${facts(t, talks)}
+
+STARTED only if a call or chat shows that something has already been done on this very matter by the company, for example:
+ - it has been given to, or discussed with, the team, bank, lawyer or contractor who does it;
+ - somebody has visited, inspected or begun the repair; a date for the visit, the work or the registration has been fixed with the customer;
+ - the document asked for is being prepared, or a part of what was asked has been given;
+ - the customer's papers or payment for it have been received and are being processed.
+The customer saying that such work has begun ("the plumber came yesterday but it still leaks") counts as well.
+NOT STARTED if any of these is true:
+ - the customer only asks, reminds or complains; the company only notes it, says sorry, asks for details, or says it WILL check, ask, send or call back;
+ - it is about another matter or another flat;
+ - you are not sure.
+
+Return JSON and nothing else:
+{"started": true or false,
+ "source": the CONTACT number that shows it, or null,
+ "quote": "the exact words from that contact that show it, copied letter for letter in the original language, 4 to 40 words, or empty",
+ "reason": "one plain English sentence on what has been done so far, or why it has not started, with no names"}`;
+}
+export function parseStarted(raw: string, talks: Talk[]): Started | null {
+  const p = parseLoose(raw); if (!p || typeof p.started === "undefined") return null;
+  const s = (x: unknown, n: number) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().slice(0, n);
+  const v: Started = { started: p.started === true, reason: s(p.reason, 500), quote: s(p.quote, 400), source: contactNo(p.source) };
+  if (!v.started) return v;
+  const from = talks.find((t) => t.n === v.source);
+  if (!from || from.kind === "note") return { ...v, started: false, reason: "the proof is not from a call or a chat" };
+  if (flat(v.quote).length < 8 || !flat(from.text).includes(flat(v.quote))) return { ...v, started: false, reason: "the words given as proof are not in that call or chat" };
+  return v;
+}
+
 // The Zoho agent who spoke to the customer: by e-mail, else by first name when exactly one active agent has it. Never a guess.
 export type Agent = { id: string; name: string; email: string; active: boolean };
 export function pickAgent(who: { name: string; email: string }, agents: Agent[]): Agent | null {
@@ -97,12 +134,14 @@ export function pickAgent(who: { name: string; email: string }, agents: Agent[])
   return byName.length === 1 ? byName[0] : null;
 }
 
+// 2, "2" or "CONTACT 2"
+const contactNo = (x: unknown) => Number(/^\s*(?:contact\s*)?#?(\d+)\s*$/i.exec(String(x ?? ""))?.[1]) || null;
 const flat = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 export function parseVerdict(raw: string, talks: Talk[]): Verdict | null {
   const p = parseLoose(raw); if (!p || typeof p.resolved === "undefined") return null;
   const s = (x: unknown, n: number) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().slice(0, n);
-  const v: Verdict = { resolved: p.resolved === true, reason: s(p.reason, 500), quote: s(p.quote, 400), source: Number(p.source) || null, left: s(p.left, 300), wait: p.confirmed_by === "document_sent" };
+  const v: Verdict = { resolved: p.resolved === true, reason: s(p.reason, 500), quote: s(p.quote, 400), source: contactNo(p.source), left: s(p.left, 300), wait: p.confirmed_by === "document_sent" };
   if (!v.resolved) return v;
   const no = (why: string): Verdict => ({ ...v, resolved: false, left: v.left || why });
   if (v.left) return no(v.left);

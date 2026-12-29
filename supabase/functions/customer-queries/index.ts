@@ -13,6 +13,8 @@
 //     'queries_history' is 'on'. See history.ts.
 //   - marks an open Zoho ticket Resolved when the customer's calls or WhatsApp show the matter is finished (27 Dec 2026), only while
 //     the switch 'queries_resolve' is 'on'. A ticket nobody owns is first assigned to the agent who spoke to the customer, and marked Resolved in a later run. The rules are in resolve.ts. A ticket that is not clearly finished is left as it is.
+//   - marks an Open or Allocated ticket Under Process when a call or WhatsApp chat shows our team has begun on it (29 Dec 2026), only
+//     while the switch 'queries_started' is 'on'. A new ticket made with an owner starts as Allocated.
 //
 // The rules and the prompt are in merge.ts; who may do what is in the database (20261224201000_customer_queries.sql).
 // It never merges or reopens a ticket in Zoho Desk, and never writes anything there that the customer can see except the ticket itself.
@@ -20,7 +22,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { buildPrompt, citedTickets, type Finding, isOurs, type KnownQuery, last10, parseFindings, pickCited, personKey, plainText } from "./merge.ts";
-import { type Agent, doubtPrompt, parseDoubt, parseVerdict, pickAgent, resolvePrompt, type Talk, type TicketFacts } from "./resolve.ts";
+import { type Agent, doubtPrompt, parseDoubt, parseStarted, parseVerdict, pickAgent, resolvePrompt, startedPrompt, type Talk, type TicketFacts } from "./resolve.ts";
 import { type Entry, HISTORY_START, historyText, mark } from "./history.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -410,7 +412,7 @@ async function work(db: any) {
     });
     if (first && !down && !todo.length) await post(db).from("call_intel_settings").upsert({ key: "queries_backfill", value: "done", changed_at: new Date().toISOString() });
     // A ticket the customer's own email made must be sorted first, or we could raise a second one beside it.
-    let raised = 0, noted = 0, history = 0, fin = { resolved: [] as string[], assigned: [] as string[] }; const trouble: string[] = [], spam: string[] = [];
+    let raised = 0, noted = 0, history = 0, fin = { resolved: [] as string[], assigned: [] as string[] }, begun = { started: [] as string[], assigned: [] as string[] }; const trouble: string[] = [], spam: string[] = [];
     try {
       if (!down && !zohoLeft) for (const id of must(await post(db).rpc("query_auto_due"), "tickets due") || []) {
         if (Date.now() - t0 > BUDGET_MS) break;
@@ -421,10 +423,10 @@ async function work(db: any) {
       }
       if (!down) noted = await writeNotes(db, z, t0, trouble, spam);
       // only when every contact is sorted, so a complaint that has just come in is not missed
-      if (!down && !failed && filed + none >= todo.length) fin = await checkResolved(db, z, t0, trouble, { apply: true });
+      if (!down && !failed && filed + none >= todo.length) { fin = await checkResolved(db, z, t0, trouble, { apply: true }); begun = await checkStarted(db, z, t0, trouble, { apply: true }); }
       if (!down) history = await writeHistory(db, z, t0, trouble, { apply: true });
     } catch (e) { trouble.push(String((e as Error)?.message || e)); }
-    const out = { ok: !down && !trouble.length, raised, noted, history, resolved: fin.resolved.length ? fin.resolved : undefined, assigned: fin.assigned.length ? fin.assigned : undefined, waiting: todo.length, filed, none, failed, statuses_changed: changed, first, in_zoho_spam: spam.length ? spam : undefined, error: down || trouble.slice(0, 3).join("; ") || undefined, ms: Date.now() - t0 };
+    const out = { ok: !down && !trouble.length, raised, noted, history, resolved: fin.resolved.length ? fin.resolved : undefined, under_process: begun.started.length ? begun.started : undefined, assigned: fin.assigned.length + begun.assigned.length ? [...fin.assigned, ...begun.assigned] : undefined, waiting: todo.length, filed, none, failed, statuses_changed: changed, first, in_zoho_spam: spam.length ? spam : undefined, error: down || trouble.slice(0, 3).join("; ") || undefined, ms: Date.now() - t0 };
     console.log(JSON.stringify(out)); return out;
   } finally { await post(db).rpc("query_work_release"); }
 }
@@ -544,6 +546,23 @@ async function zset(z: Zoho, id: string, what: Record<string, string>): Promise<
 // Zoho takes it for a reply: a ticket already Resolved is then REOPENED and the customer is told so (seen on 27 Dec 2026). For the
 // same reason an owner is never set on a ticket that is already closed.
 const OWNER_REST_MS = 8 * 60e3;
+// one ticket as it stands in Zoho Desk now, with its e-mails and staff notes
+async function readTicket(z: Zoho, t: any, open: any[]) {
+  const q = t.customer_queries;
+  // one after the other: Zoho Desk allows only a few requests at the same moment
+  const now = await zget(z, "/tickets/" + t.zoho_ticket_id), th = await zget(z, `/tickets/${t.zoho_ticket_id}/threads?limit=100`), co = await zget(z, `/tickets/${t.zoho_ticket_id}/comments?limit=50`);
+  // "in" is not always the customer: Zoho's own mails to staff come in too, and so does the text of a ticket JAIN-E raised
+  const who = (m: any) => m.direction === "out" ? "Company" : isOurs(mailOf(m)) || /@([a-z0-9-]+\.)*zohodesk\.[a-z.]+$/i.test(mailOf(m)) ? "Office mail"
+    : q.raised_at && Math.abs(Date.parse(m.createdTime) - Date.parse(t.created_time)) < 10 * 60e3 ? "Ticket text" : "Customer";
+  const mail = [...(th.data || []).map((m: any) => ({ at: m.createdTime, who: who(m), text: plainText(m.summary || "") })),
+    ...(co.data || []).map((m: any) => ({ at: m.commentedTime, who: "Staff note", text: plainText(m.content || "") })).filter((m: any) => !/^JAIN-E:/.test(m.text))]
+    .sort((a, b) => a.at < b.at ? -1 : 1);
+  const f: TicketFacts = { number: t.number, subject: t.subject, status: now.status, made: ist(t.created_time), summary: `${q.subject}. ${q.summary}`,
+    mail: mail.slice(-12).map((m) => `[${ist(m.at)}] ${m.who}: ${m.text.slice(0, 700)}`).join("\n"),
+    others: open.filter((x) => x.customer_queries.person_key === q.person_key && x.query_id !== t.query_id).map((x) => x.customer_queries.subject) };
+  const told = (co.data || []).filter((m: any) => plainText(m.content || "").startsWith(STARTED_NOTE)).map((m: any) => Date.parse(m.commentedTime)).sort((a: number, b: number) => b - a)[0] || 0;
+  return { now, mail, f, told };
+}
 async function checkResolved(db: any, z: Zoho, t0: number, trouble: string[], o: { apply: boolean; only?: string[]; seen?: any[]; closed?: boolean; all?: boolean }): Promise<{ resolved: string[]; assigned: string[] }> {
   const cfg = must(await post(db).from("call_intel_settings").select("key,value").in("key", ["queries_resolve", "queries_resolve_seen"]), "settings") || [];
   const val = (k: string) => cfg.find((c: any) => c.key === k)?.value;
@@ -564,17 +583,7 @@ async function checkResolved(db: any, z: Zoho, t0: number, trouble: string[], o:
     if (Date.now() - t0 > BUDGET_MS) return;
     try {
       const talks = await readTalks(db, mine);
-      // one after the other: Zoho Desk allows only a few requests at the same moment
-      const now = await zget(z, "/tickets/" + t.zoho_ticket_id), th = await zget(z, `/tickets/${t.zoho_ticket_id}/threads?limit=100`), co = await zget(z, `/tickets/${t.zoho_ticket_id}/comments?limit=50`);
-      // "in" is not always the customer: Zoho's own mails to staff come in too, and so does the text of a ticket JAIN-E raised
-      const who = (m: any) => m.direction === "out" ? "Company" : isOurs(mailOf(m)) || /@([a-z0-9-]+\.)*zohodesk\.[a-z.]+$/i.test(mailOf(m)) ? "Office mail"
-        : q.raised_at && Math.abs(Date.parse(m.createdTime) - Date.parse(t.created_time)) < 10 * 60e3 ? "Ticket text" : "Customer";
-      const mail = [...(th.data || []).map((m: any) => ({ at: m.createdTime, who: who(m), text: plainText(m.summary || "") })),
-        ...(co.data || []).map((m: any) => ({ at: m.commentedTime, who: "Staff note", text: plainText(m.content || "") })).filter((m: any) => !/^JAIN-E:/.test(m.text))]
-        .sort((a, b) => a.at < b.at ? -1 : 1);
-      const f: TicketFacts = { number: t.number, subject: t.subject, status: now.status, made: ist(t.created_time), summary: `${q.subject}. ${q.summary}`,
-        mail: mail.slice(-12).map((m) => `[${ist(m.at)}] ${m.who}: ${m.text.slice(0, 700)}`).join("\n"),
-        others: open.filter((x) => x.customer_queries.person_key === q.person_key && x.query_id !== t.query_id).map((x) => x.customer_queries.subject) };
+      const { now, mail, f } = await readTicket(z, t, open);
       const v = parseVerdict(await openai(resolvePrompt(f, talks)), talks);
       if (!v) throw new Error("the reply was not the JSON asked for");
       let why = v.left || v.reason;
@@ -613,6 +622,73 @@ async function checkResolved(db: any, z: Zoho, t0: number, trouble: string[], o:
     must(await post(db).from("call_intel_settings").upsert({ key: "queries_resolve_seen", value: JSON.stringify(keep), changed_at: new Date().toISOString() }), "looked at");
   }
   return { resolved: done, assigned };
+}
+
+/* ------------------------------------------------------------------ marking a ticket Under Process
+   Only from Open or Allocated, and only on words in a call or chat (resolve.ts). Never backwards, and never twice on the same proof: when
+   staff set it back, something newer than our note has to be said. A ticket nobody owns gets its owner first, because Zoho Desk itself turns
+   a ticket to Allocated a moment after an owner is set and would undo a status set together with it. */
+const STARTED_NOTE = "JAIN-E: marked Under Process automatically.";
+const notStarted = (s: string) => /^(open|allocated)$/i.test(String(s || "").trim());
+async function checkStarted(db: any, z: Zoho, t0: number, trouble: string[], o: { apply: boolean; only?: string[]; seen?: any[] }): Promise<{ started: string[]; assigned: string[] }> {
+  const cfg = must(await post(db).from("call_intel_settings").select("key,value").in("key", ["queries_started", "queries_started_seen", "queries_resolve_seen"]), "settings") || [];
+  const val = (k: string) => cfg.find((c: any) => c.key === k)?.value, list = (k: string): Record<string, string> => { try { return JSON.parse(val(k) || "{}"); } catch { return {}; } };
+  if (o.apply && val("queries_started") !== "on") return { started: [], assigned: [] };
+  const looked = list("queries_started_seen"), closing = list("queries_resolve_seen");
+  // given an owner a moment ago because it is finished: the next run marks it Resolved
+  const soon = (id: string) => { const until = Date.parse((closing[id] || "").split("|")[1] || ""); return until > Date.now() - OWNER_REST_MS && until < Date.now() + OWNER_REST_MS; };
+  const open = (await pages(() => post(db).from("query_tickets").select("zoho_ticket_id,number,subject,status,created_time,query_id,customer_queries(person_key,subject,summary,first_at,hidden,raised_at)").eq("closed", false).order("zoho_ticket_id")))
+    .filter((t) => t.customer_queries && !t.customer_queries.hidden);
+  const mayBe = open.filter((t) => notStarted(t.status) && (!o.only?.length || o.only.includes(t.number)) && !(o.apply && soon(t.zoho_ticket_id)));
+  const keys = [...new Set(mayBe.map((t) => t.customer_queries.person_key))], intake: any[] = [];
+  for (let i = 0; i < keys.length; i += 50) intake.push(...await pages(() => post(db).from("query_intake").select("channel,source_id,at,person_key,updated_at")
+    .in("person_key", keys.slice(i, i + 50)).in("channel", ["call", "whatsapp"]).not("verdict", "is", null).order("at").order("source_id")));
+  const due = mayBe.map((t) => {
+    const q = t.customer_queries, mine = intake.filter((i) => i.person_key === q.person_key && Date.parse(i.at) >= Date.parse(q.first_at));
+    return { t, mine, upto: mine.reduce((m, i) => i.updated_at > m ? i.updated_at : m, "") };
+  }).filter((d) => d.mine.length && (!o.apply || again(looked[d.t.zoho_ticket_id], d.upto))).sort((a, b) => a.upto < b.upto ? -1 : 1).slice(0, o.apply ? CHECKS_A_RUN : 25);
+  const done: string[] = [], assigned: string[] = []; let agents: Promise<Agent[]> | null = null;
+  await inBatches(due, 4, async ({ t, mine, upto }) => {
+    if (Date.now() - t0 > BUDGET_MS) return;
+    const id = t.zoho_ticket_id;
+    try {
+      const talks = await readTalks(db, mine), { now, f, told } = await readTicket(z, t, open);
+      if (o.apply && now.isSpam) { looked[id] = upto + "|" + new Date(Date.now() + 36e5).toISOString(); return; }     // Zoho Desk refuses any change to it
+      const v = parseStarted(await openai(startedPrompt(f, talks)), talks);
+      if (!v) throw new Error("the reply was not the JSON asked for");
+      const src = talks.find((x) => x.n === v.source);
+      if (v.started && Date.parse(src!.at) <= told) { v.started = false; v.reason = "already marked once on this proof, and set back by staff"; }
+      const owner = v.started && !now.assigneeId ? await ownerFor(db, z, t.query_id, await (agents ||= zohoAgents(z))) : null;
+      if (v.started && !now.assigneeId && !owner) { v.started = false; v.reason = "work has started, but it has no owner and it is not clear who to assign it to"; }
+      if (o.seen) o.seen.push({ number: t.number, status: now.status, subject: t.customer_queries.subject, contacts: talks.length, started: v.started, reason: v.reason, quote: v.quote, from: src ? `${src.kind} ${src.when}` : "", owner: now.assigneeId ? "has one" : owner?.name || "" });
+      if (!o.apply) return;
+      let until = "";
+      // asked again just before writing: staff may have changed it while OpenAI was reading
+      if (v.started && notStarted((await zget(z, "/tickets/" + id)).status)) {
+        if (owner) {
+          await zset(z, id, { assigneeId: owner.id });
+          assigned.push(`#${t.number} to ${owner.name}`); until = new Date(Date.now() + OWNER_REST_MS).toISOString();
+        } else {
+          await zset(z, id, { status: "Under Process" });
+          done.push("#" + t.number);
+          must(await post(db).from("query_tickets").update({ status: "Under Process", checked_at: new Date().toISOString() }).eq("zoho_ticket_id", id), "ticket status");
+          const content = `${STARTED_NOTE}\n\nWhy: ${v.reason}\nFrom the ${src!.kind === "call" ? "phone call" : "WhatsApp chat"} of ${src!.when}: "${v.quote}"\n\nIf this is wrong, please set the status back. JAIN-E will not change it again unless something new is said.`;
+          const c = await fetch(`${z.base}/tickets/${id}/comments`, { method: "POST", headers: z.headers, signal: AbortSignal.timeout(20_000), body: JSON.stringify({ content, contentType: "plainText", isPublic: false }) });
+          if (!c.ok) trouble.push(`#${t.number} was marked Under Process but the note was refused: Zoho ${c.status}`);
+        }
+      }
+      looked[id] = until ? upto + "|" + until : upto;
+    } catch (e) {
+      const why = String((e as Error)?.message || e);
+      looked[id] = upto + "|" + new Date(Date.now() + 36e5).toISOString();     // again in an hour, not in every run
+      if (!/marked as spam/i.test(why)) trouble.push(`Under Process check on #${t.number}: ${why}`);
+    }
+  });
+  if (o.apply && due.length) {
+    const keep = Object.fromEntries(Object.entries(looked).sort((a, b) => a[1] < b[1] ? 1 : -1).slice(0, 2000));
+    must(await post(db).from("call_intel_settings").upsert({ key: "queries_started_seen", value: JSON.stringify(keep), changed_at: new Date().toISOString() }), "looked at");
+  }
+  return { started: done, assigned };
 }
 
 // the calls and chats themselves, oldest first; the chat of one day is one contact
@@ -680,13 +756,15 @@ async function makeTicket(db: any, z: Zoho, id: number, who: any, subject: strin
   const parts = String(who.name || "Customer").trim().split(/\s+/);
   const payload: any = { subject: String(subject).trim().slice(0, 250), description: String(description).trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>"), channel: who.channel, departmentId: z.dept,
     contact: { firstName: parts.length > 1 ? parts.slice(0, -1).join(" ") : undefined, lastName: parts[parts.length - 1], email: who.email || undefined, phone: who.phone || undefined } };
-  const owner = await ownerFor(db, z, id); if (owner) payload.assigneeId = owner.id;
+  // Zoho Desk turns a ticket to Allocated when an owner is set later, but not when it is made with one
+  const owner = await ownerFor(db, z, id); if (owner) { payload.assigneeId = owner.id; payload.status = "Allocated"; }
   const send = async () => { const r = await fetch(z.base + "/tickets", { method: "POST", headers: z.headers, body: JSON.stringify(payload) }); return { ok: r.ok, out: await r.json().catch(() => ({})) }; };
   let res;
   try {
     res = await send();
     if (!res.ok && /channel/i.test(JSON.stringify(res.out))) { payload.channel = "Web"; res = await send(); }
-    if (!res.ok && payload.assigneeId && /assignee/i.test(JSON.stringify(res.out))) { delete payload.assigneeId; res = await send(); }
+    if (!res.ok && payload.status && /status/i.test(JSON.stringify(res.out))) { delete payload.status; res = await send(); }
+    if (!res.ok && payload.assigneeId && /assignee/i.test(JSON.stringify(res.out))) { delete payload.assigneeId; delete payload.status; res = await send(); }
   } catch { return { error: "Zoho Desk did not answer, so it is not certain whether the ticket was made. Check Zoho Desk before trying again." }; }   // stays claimed for 3 minutes
   if (!res.ok || !res.out?.id) {
     await post(db).rpc("query_raised", { p_id: id, p_ticket: null });
@@ -760,6 +838,12 @@ Deno.serve(async (req: Request) => {
       if (body.apply === true && !only.length) return j({ error: "name the tickets" }, 400);
       const written = await writeHistory(db, await zohoOpen(db), Date.now(), trouble, { apply: body.apply === true, only, seen });
       return j({ written, trouble, due: seen.length, seen });
+    }
+    if (action === "started_trial") {                             // says which tickets it would mark Under Process, changes nothing
+      if (!job) return j({ error: "unauthorized" }, 401);
+      const seen: any[] = [], trouble: string[] = [];
+      await checkStarted(db, await zohoOpen(db), Date.now(), trouble, { apply: false, only: Array.isArray(body.only) ? body.only.map(String) : [], seen });
+      return j({ ok: !trouble.length, model: MODEL, trouble, seen });
     }
     if (action === "resolve_trial") {                             // says what it would do, changes nothing
       if (!job) return j({ error: "unauthorized" }, 401);
