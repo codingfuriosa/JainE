@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<title>Connect Grok · JAIN-E · Jain Group</title>
+<!-- The "Allow Grok to read JAIN-E" page (31 Dec 2026). Grok sends the user here to say yes. Opened without a request from Grok it shows
+     who is connected, what was asked, and the switch-off button. Super admins only; the database checks that, not this page. -->
+<link href="vendor/inter/inter.css?v=20261300" rel="stylesheet">
+<link rel="stylesheet" href="vendor/font-awesome/css/all.min.css?v=20261300">
+<script src="vendor/supabase-js-2.117.3.min.js?v=20261300"></script>
+<style>
+:root{--ink:#0b1220;--slate:#5b6b80;--line:#e5e9f0;--bg:#f4f6fb;--brand:#d0212a;--brand-700:#a91820}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.55;padding:36px 16px}
+main{max-width:660px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px;margin-bottom:16px}
+h1{font-size:21px;font-weight:700;letter-spacing:-.3px;margin-bottom:6px}
+h2{font-size:15px;font-weight:700;margin-bottom:10px}
+p.sub,.muted{color:var(--slate)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:20px 0}
+.cols li{list-style:none;padding:4px 0 4px 24px;position:relative}
+.cols li i{position:absolute;left:0;top:8px;font-size:13px}
+.yes i{color:#15803d}.no i{color:#b91c1c}
+.note{background:#fff8eb;border:1px solid #f6dfae;border-radius:10px;padding:11px 14px;margin-bottom:20px}
+.err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:10px;padding:11px 14px;margin-bottom:16px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.btn{height:44px;padding:0 20px;border-radius:10px;border:1px solid var(--line);background:#fff;font:600 14px 'Inter',sans-serif;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn:hover{background:#f8fafc}.btn.main{background:var(--brand);border-color:var(--brand);color:#fff}.btn.main:hover{background:var(--brand-700)}
+.btn.small{white-space:nowrap;flex-shrink:0;height:34px;padding:0 13px;font-size:13px}.btn:disabled{opacity:.6;cursor:default}
+.btn:focus-visible{outline:3px solid rgba(208,33,42,.3);outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.tag{font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:#eef2f7;color:#475569;margin-left:6px}.tag.on{background:#e7f7ed;color:#15803d}
+.log{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:top}th{color:var(--slate);font-weight:600;border-top:0}
+code{background:#f1f5f9;border-radius:6px;padding:3px 8px;font-size:13px;word-break:break-all}
+@media(max-width:560px){.cols{grid-template-columns:1fr;gap:6px}}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"><div class="card muted">Loading…</div></main>
+<script>
+const SUPABASE_URL='https://rkxsgtauigjrpcjkmccu.supabase.co', SUPABASE_KEY='sb_publishable_16E3r7KtxA7RMVdtm08gkA_DSEAo94n';
+const FN=SUPABASE_URL+'/functions/v1/jaine-connector', LINK='https://jaingroupe.netlify.app/grok-mcp';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY), app=document.getElementById('app'), Q=new URLSearchParams(location.search);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const when=t=>t?new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'never';
+const CAN=['Projects, units and bookings','Payments and dues','Tickets, calls and WhatsApp','Tasks and workflows','Purchase','Site work','Ads reports'];
+const CANNOT=['Passwords and API keys','Aadhaar, PAN and KYC papers','Bank account numbers','HR and salaries','Legal cases','Files and call recordings'];
+const list=(a,c,i)=>'<ul class="'+c+'">'+a.map(x=>'<li><i class="fa-solid '+i+'"></i>'+esc(x)+'</li>').join('')+'</ul>';
+const card=h=>{app.innerHTML='<div class="card">'+h+'</div>';};
+
+async function signedIn(){ const {data}=await sb.auth.getSession(); return data&&data.session; }
+function signIn(){
+  card('<h1>Sign in to JAIN-E first</h1><p class="sub" style="margin-bottom:18px">Sign in with a super admin account. Then come back to this tab: it continues by itself.</p><div class="acts"><a class="btn main" href="login.html" target="_blank" rel="noopener">Open sign in</a></div>');
+  const t=setInterval(async()=>{ if(await signedIn()){ clearInterval(t); start(); } },2000);
+}
+
+async function askAllow(session){
+  const r=await fetch(FN+'/client?client_id='+encodeURIComponent(Q.get('client_id'))+'&redirect_uri='+encodeURIComponent(Q.get('redirect_uri')||''));
+  if(!r.ok||Q.get('response_type')!=='code'){ card('<h1>This link is not valid</h1><p class="sub">Start again from Grok: open its connectors page and connect JAIN-E.</p>'); return; }
+  const c=await r.json();
+  card('<h1>Allow '+esc(c.name)+' to read JAIN-E?</h1><p class="sub">Signed in as '+esc(session.user.email)+'. After you allow, you go back to <b>'+esc(c.host)+'</b>.</p>'
+    +'<div class="cols"><div><h2>It can read</h2>'+list(CAN,'yes','fa-check')+'</div><div><h2>Not shared</h2>'+list(CANNOT,'no','fa-xmark')+'</div></div>'
+    +'<div class="note">It cannot change anything in JAIN-E. What it reads, including customer names, phone numbers and chats, goes to xAI, the company that runs Grok. Everyone who can use this connection in Grok can ask about this data.</div>'
+    +'<div id="e"></div><div class="acts"><button class="btn main" id="yes">Allow reading</button><button class="btn" id="no">Do not allow</button></div>');
+  document.getElementById('no').onclick=()=>card('<h1>Not allowed</h1><p class="sub">Nothing was shared. You can close this tab.</p>');
+  document.getElementById('yes').onclick=async e=>{
+    const b=e.target; b.disabled=true; b.textContent='Allowing…';
+    try{
+      const s=await signedIn(); const o={}; ['client_id','redirect_uri','state','code_challenge','code_challenge_method','resource'].forEach(k=>o[k]=Q.get(k)||'');
+      const x=await fetch(FN+'/approve',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(s?s.access_token:'')},body:JSON.stringify(o)}), d=await x.json();
+      if(!x.ok) throw new Error(d.error); location.replace(d.go);
+    }catch(err){ document.getElementById('e').innerHTML='<div class="err">'+esc(err.message||'It did not work. Try again.')+'</div>'; b.disabled=false; b.textContent='Allow reading'; }
+  };
+}
+
+function said(l){ const a=l.args||{}; if(l.action==='list') return 'Looked at what is available'; if(l.action==='describe') return 'Columns of '+(a.data||'').replace(/_/g,' ');
+  const f=(a.filters||[]).map(x=>x.column+' '+x.op+' '+(Array.isArray(x.value)?x.value.join(', '):(x.value==null?'':x.value))).join('; '); return (a.data||'?').replace(/_/g,' ')+(f?' · '+f:''); }
+async function manage(){
+  const {data:d,error}=await sb.schema('acc').rpc('connector_status');
+  if(error){ card('<h1>Only for super admins</h1><p class="sub">This page shows which AI apps can read JAIN-E. Ask a super admin to open it.</p>'); return; }
+  app.innerHTML='<div class="card"><h1>Grok connection</h1><p class="sub">Grok can read JAIN-E but cannot change anything. To connect, open Grok &gt; Connectors &gt; New Connector &gt; Custom and paste this link:</p><p style="margin-top:12px"><code>'+LINK+'</code> <button class="btn small" id="copy">Copy</button></p></div>'
+    +'<div class="card"><h2>Who is connected</h2>'+(d.connections.length?d.connections.map(g=>'<div class="row"><div><b>'+esc(g.name)+'</b><span class="tag'+(g.on?' on">On':'">Off')+'</span><div class="muted">Allowed by '+esc(g.approved_by)+' on '+when(g.created_at)+'. '+g.questions+' question'+(g.questions===1?'':'s')+(g.last_used_at?', last '+when(g.last_used_at):'')+'.</div></div>'+(g.on?'<button class="btn small" data-off="'+g.id+'">Switch off</button>':'')+'</div>').join(''):'<p class="muted">Nobody is connected yet.</p>')+'</div>'
+    +'<div class="card"><h2>Last questions</h2>'+(d.log.length?'<div class="log"><table><tr><th>When</th><th>What was read</th><th>Rows</th></tr>'+d.log.map(l=>'<tr><td style="white-space:nowrap">'+when(l.at)+'</td><td>'+esc(said(l))+'</td><td>'+(l.error?'Failed':(l.row_count==null?'':l.row_count))+'</td></tr>').join('')+'</table></div>':'<p class="muted">No questions yet.</p>')+'</div>';
+  document.getElementById('copy').onclick=async e=>{ await navigator.clipboard.writeText(LINK); e.target.textContent='Copied'; };
+  app.querySelectorAll('[data-off]').forEach(b=>b.onclick=async()=>{
+    if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Press again to switch off'; return; }
+    b.disabled=true; const r=await sb.schema('acc').rpc('connector_stop',{p_id:Number(b.dataset.off)}); if(r.error){ b.disabled=false; b.textContent='Did not work. Try again'; return; } manage(); });
+}
+async function start(){ const s=await signedIn(); if(!s) return signIn(); return Q.get('client_id')?askAllow(s):manage(); }
+start().catch(()=>card('<h1>JAIN-E could not be reached</h1><p class="sub">Check the internet and reload this page.</p>'));
+</script>
+</body>
+</html>

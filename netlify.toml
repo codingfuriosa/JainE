@@ -154,3 +154,41 @@
   to = "/legal2.html"
   status = 301
   force = true
+
+# GROK READ-ONLY CONNECTOR (31 Dec 2026): these addresses are answered by the edge function jaine-connector. The page where a super
+# admin says yes, and switches it off, is grok-connect.html.
+[[redirects]]
+  from = "/grok-mcp"
+  to = "https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/jaine-connector/mcp"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/grok-oauth/token"
+  to = "https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/jaine-connector/token"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/grok-oauth/register"
+  to = "https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/jaine-connector/register"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/.well-known/oauth-protected-resource"
+  to = "https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/jaine-connector/resource"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/.well-known/oauth-protected-resource/grok-mcp"
+  to = "https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/jaine-connector/resource"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/.well-known/oauth-authorization-server"
+  to = "https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/jaine-connector/server"
+  status = 200
+  force = true
