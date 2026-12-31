@@ -42,6 +42,8 @@ if(typeof USAGE_MAP!=='undefined'){
       meta:function(v){ return {period:monCaPeriod(v)}; }},
     caSt:{key:function(v){ try{ if(v===CA_ST) return null; }catch(e){} return monCaKey('filter_by_status_active_inactive_both'); },
       meta:function(v){ return v?{status:String(v)}:null; }},
+    caTypeSet:{key:function(){ return monCaKey('filter_by_campaign_type'); },
+      meta:function(k,on){ try{ const t=CA_TYPES.filter(function(x){ return x[0]===k; })[0]; return {type:t?t[1]:String(k), shown:on?'yes':'no'}; }catch(e){ return null; } }},
     caCmpToggle:{key:function(){ return monCaKey('toggle_compare_with_another_period'); },
       meta:function(on){ return {compare:on?'on':'off'}; }},
     caCmpPick:{key:function(){ return monCaKey('select_compare_period'); },

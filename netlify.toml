@@ -192,3 +192,11 @@
   to = "https://rkxsgtauigjrpcjkmccu.supabase.co/functions/v1/jaine-connector/server"
   status = 200
   force = true
+
+# Facebook ad pictures for people whose ad blocker stops facebook.com/ads/image (31 Dec 2026): the ad pages ask here only after the
+# direct address has failed (src/core/42-campaign-analytics.js). It passes on to this one Facebook address and nothing else.
+[[redirects]]
+  from = "/creative-pic"
+  to = "https://www.facebook.com/ads/image/"
+  status = 200
+  force = true

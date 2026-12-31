@@ -33,6 +33,13 @@ async function keysForPages() {
   try { const t = await g('me/accounts?fields=id,access_token&limit=100', PAGES); for (const p of t.data || []) if (p.access_token) pageKeys[p.id] = p.access_token; } catch (_) { /* a page key, not a user key */ }
   return pageKeys;
 }
+async function previewOf(id: string): Promise<string | null> {
+  try {
+    const p = await g(`${id}/previews?ad_format=MOBILE_FEED_STANDARD`, ADS);
+    const m = String(((p.data || [])[0] || {}).body || '').match(/src="([^"]+)"/);
+    return m ? m[1].replace(/&amp;/g, '&') : null;
+  } catch (_) { return null; }
+}
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (!(await allowed(req))) return j({ error: 'not allowed' }, 401);
@@ -45,19 +52,20 @@ Deno.serve(async (req) => {
       const a = await g(`${id}?fields=creative{video_id,actor_id,object_story_spec{page_id,video_data{video_id}},asset_feed_spec{videos{video_id}}}`, ADS);
       const cr = a.creative || {}, os = cr.object_story_spec || {}, af = cr.asset_feed_spec || {};
       const vid = cr.video_id || (os.video_data && os.video_data.video_id) || (Array.isArray(af.videos) && af.videos[0] && af.videos[0].video_id);
-      if (!vid) { out[id] = { video: false }; return; }
+      if (!vid) {
+        // a picture ad (31 Dec 2026): Meta's preview of it, only when asked (body.preview) - under its own name, so the page never takes it for a video
+        out[id] = { video: false };
+        if (body.preview === true) { const u = await previewOf(id); if (u) out[id].preview = u; }
+        return;
+      }
       const page = String(os.page_id || cr.actor_id || '');
       const keys = [ADS, PAGES, (await keysForPages())[page]].filter(Boolean) as string[];
       for (const k of keys) {
         try { const v = await g(`${vid}?fields=source,picture,length`, k); if (v.source) { out[id] = { video: true, src: v.source, poster: v.picture || null }; return; } } catch (_) { /* next key */ }
       }
       // the ad as Meta previews it - a frame that plays the video
-      try {
-        const p = await g(`${id}/previews?ad_format=MOBILE_FEED_STANDARD`, ADS);
-        const html = String(((p.data || [])[0] || {}).body || '');
-        const m = html.match(/src="([^"]+)"/);
-        if (m) { out[id] = { video: true, iframe: m[1].replace(/&amp;/g, '&') }; return; }
-      } catch (_) { /* nothing more to try */ }
+      const u = await previewOf(id);
+      if (u) { out[id] = { video: true, iframe: u }; return; }
       out[id] = { video: true, error: 'Meta would not give this video' };
     } catch (e) { out[id] = { error: String((e as Error).message || e).slice(0, 200) }; }
   }));

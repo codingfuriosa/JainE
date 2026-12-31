@@ -124,16 +124,39 @@ function watBtnList(s){ const b=watButtons(s); if(!b) return []; return b.replac
    browser got a broken link and showed nothing. Now each link is its own address: the newest (last) first, the others as
    fall-backs (<source> for videos, onerror for pictures). */
 function watLinks(v){ return String(v||'').split(/\s+/).filter(function(x){ return /^https?:\/\//i.test(x); }); }
-function watMedia(s){
+/* THE PICTURE FROM META (31 Dec 2026: "many template images do not load"). Ananta's and Exotica's rows have no link in the sheet's
+   Attachments column, the Meta-only projects (Dream Valley, Eco City, One, Diamond) never had theirs read, and a link in the sheet can
+   be dead. Meta keeps each approved template's own picture / video / PDF (camp.wa_templates, refreshed by the sync). It is used
+   where the sheet gives none, and as the last fall-back where the sheet's link fails. WAT_MM: template name -> [{acc,fmt,url}]. */
+let WAT_MM=null, WAT_MM_P=null;
+function watHead(c){ const u=c&&c.type==='HEADER'&&c.example&&c.example.header_handle&&c.example.header_handle[0];
+  return u&&/^https:\/\//i.test(u)?{fmt:String(c.format||'').toUpperCase(),url:u}:null; }
+function watMMLoad(){ if(WAT_MM) return Promise.resolve();
+  if(!WAT_MM_P) WAT_MM_P=(async function(){ const C=sb.schema('camp');
+    const got=await Promise.all([C.from('wa_accounts').select('id,name'),C.from('wa_templates').select('waba_id,name,status,components').eq('status','APPROVED').order('id').range(0,999)]);
+    if(got[0].error||got[1].error) return;   // no access or a failed read: the page stays as the sheet has it, asked again next time
+    const acc={}, m={}; (got[0].data||[]).forEach(function(a){ acc[a.id]=a.name; });
+    (got[1].data||[]).forEach(function(t){ const h=(t.components||[]).map(watHead).filter(Boolean)[0]; if(h) (m[t.name]=m[t.name]||[]).push({acc:acc[t.waba_id]||'',fmt:h.fmt,url:h.url}); });
+    WAT_MM=m; })().catch(function(){}).finally(function(){ WAT_MM_P=null; });
+  return WAT_MM_P; }
+function watMM(s,label){ if(s.mm) return s.mm; const L=(WAT_MM&&s.name&&Object.prototype.hasOwnProperty.call(WAT_MM,s.name)&&WAT_MM[s.name])||[];
+  const pn=function(x){ return String(x||'').toLowerCase().replace(/dream|by jain group/g,'').replace(/[^a-z0-9]/g,''); };
+  return L.filter(function(x){ return pn(x.acc)===pn(label); })[0]||null; }   // the project's own number only: another project's copy may carry another picture
+function watMedia(s,label){
+  const mm=watMM(s,label);
   let L=watLinks(s.attach).reverse();
   if(!L.length) L=(s.preview||[]).filter(function(x){ return x&&!/^assets\//.test(x); }).flatMap(watLinks);
-  const u=L[0]; if(!u) return '';
-  if(/\.(mp4|mov|webm)(\?|$)/i.test(u)) return '<div class="mm"><video controls preload="metadata" playsinline>'+L.filter(function(x){ return /\.(mp4|mov|webm)(\?|$)/i.test(x); }).map(function(x){ return '<source src="'+esc(x)+'#t=0.5">'; }).join('')+'</video></div>';
+  const u=L[0];
+  if(!u){ if(!mm) return '';
+    if(mm.fmt==='VIDEO') return '<div class="mm"><video controls preload="metadata" playsinline src="'+esc(mm.url)+'#t=0.5"></video></div>';
+    if(mm.fmt==='DOCUMENT') return '<a class="wat-pdf" href="'+esc(mm.url)+'" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i>Open the PDF</a>';
+    return mm.fmt==='IMAGE'?'<div class="mm"><img src="'+esc(mm.url)+'" alt="" loading="lazy"></div>':''; }
+  if(/\.(mp4|mov|webm)(\?|$)/i.test(u)) return '<div class="mm"><video controls preload="metadata" playsinline>'+L.filter(function(x){ return /\.(mp4|mov|webm)(\?|$)/i.test(x); }).map(function(x){ return '<source src="'+esc(x)+'#t=0.5">'; }).join('')+(mm&&mm.fmt==='VIDEO'?'<source src="'+esc(mm.url)+'#t=0.5">':'')+'</video></div>';
   if(/\.pdf(\?|$)/i.test(u)) return '<a class="wat-pdf" href="'+esc(u)+'" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i>'+esc(decodeURIComponent(u.split('/').pop().replace(/\+/g,' ')))+'</a>';
-  const rest=L.slice(1).filter(function(x){ return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(x); });
+  const rest=L.slice(1).filter(function(x){ return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(x); }).concat(mm&&mm.fmt==='IMAGE'?[mm.url]:[]);
   return '<div class="mm"><img src="'+esc(u)+'" alt="" loading="lazy"'+(rest.length?' data-alt="'+esc(rest.join(' '))+'" onerror="var a=(this.dataset.alt||\'\').split(\' \').filter(Boolean);if(a.length){this.dataset.alt=a.slice(1).join(\' \');this.src=a[0];}"':'')+'></div>'; }
-function watLook(s){
-  return '<div class="wat-look"><div class="wat-bub">'+watMedia(s)
+function watLook(s,label){
+  return '<div class="wat-look"><div class="wat-bub">'+watMedia(s,label)
     +'<div class="wat-txt">'+(watBody(s)?esc(watBody(s)):'<i style="color:#8696a0">No message written yet</i>')+'</div><div class="wat-tm">10:30</div>'
     +watBtnList(s).map(function(b){ return '<div class="wat-btn"><i class="fa-solid fa-reply"></i>'+esc(b)+'</div>'; }).join('')+'</div></div>'; }
 function watDetail(st,s){
@@ -163,7 +186,7 @@ function watMetaStep(t){
   const C=t.components||[], g=function(k){ return C.filter(function(x){ return x.type===k; })[0]||null; };
   const body=(g('BODY')||{}).text||'', head=g('HEADER'), btns=((g('BUTTONS')||{}).buttons||[]).map(function(b){ return b.text; });
   const fmt=head?String(head.format||'').toLowerCase():'text';
-  return {text:body+(btns.length?'\nCTA - '+btns.join(' & '):''), name:t.name, day:null, status:'', type:fmt==='document'?'pdf':fmt, attach:''};
+  return {text:body+(btns.length?'\nCTA - '+btns.join(' & '):''), name:t.name, day:null, status:'', type:fmt==='document'?'pdf':fmt, attach:'', mm:watHead(head)};
 }
 function watMetaView(label,P){
   const sw=watProjSwitch(P,label);
@@ -296,12 +319,15 @@ window.watPop=function(i){
     +'<div class="wpph"><div class="av"><i class="fa-brands fa-whatsapp"></i></div>'
     +'<div style="min-width:0"><div class="nm">'+esc(p.label)+'</div><div class="su">'+esc([status,nums.join(', ')].filter(Boolean).join(' · ')||'Template')+'</div></div>'
     +'<div class="lv"><b>'+esc(st.name)+(s.day!=null?' · Day '+s.day:'')+'</b></div><span class="x" onclick="closeModal()" title="Close">&times;</span></div>'
-    +'<div class="wppc">'+watLook(s)
+    +'<div class="wppc">'+watLook(s,p.label)
     +'<div class="wppid">'+(s.name?'<code>'+esc(s.name)+'</code><button title="Copy the template ID" onclick="watCopy(\''+esc(s.name)+'\')"><i class="fa-regular fa-copy"></i></button>':'<span class="no">No template ID in the sheet</span>')+'</div></div>'
     +stats,'wpp-m');
-  watFit();
-  const med=document.querySelectorAll('.modal.wpp-m .wat-bub img,.modal.wpp-m .wat-bub video');
-  med.forEach(function(x){ x.addEventListener(x.tagName==='IMG'?'load':'loadedmetadata',watFit); });
+  const fit=function(){ watFit();
+    document.querySelectorAll('.modal.wpp-m .wat-bub img,.modal.wpp-m .wat-bub video').forEach(function(x){ x.addEventListener(x.tagName==='IMG'?'load':'loadedmetadata',watFit); }); };
+  fit();
+  // Meta's pictures not read yet: read them now, and put this one in once they are here
+  if(s.name&&!s.mm&&!WAT_MM){ const host=document.querySelector('.modal.wpp-m .wat-look');
+    watMMLoad().then(function(){ if(host&&document.body.contains(host)&&watMM(s,p.label)){ host.outerHTML=watLook(s,p.label); fit(); } }); }
 };
 /* NO SCROLL, AS BIG AS IT FITS (17 Nov 2026, Ayush: "the WhatsApp popup should not have scroll at all - the biggest it can get,
    not so big it becomes scrollable"). The popup is drawn at its full size (up to 720 px wide); if it is taller than the
@@ -569,7 +595,7 @@ function watDeliveries(){
   shown.forEach(function(st){
     if(WAD_STAGE===-1) rows+='<div class="wad-row h" style="display:block;background:#fff;color:#0f172a;font-size:12px;border-top:1px solid var(--line)">'+esc(st.name)+'</div>';
     st.steps.forEach(function(s){ const t=byName[s.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0,clicked:0,replied:0,btn:{}}, btns=t?knButtons(t):[], nd1=Math.max(0,m.sent-m.delivered);
-      const pic=watLinks(s.attach).reverse().concat(s.preview||[]).filter(function(u){ return u&&/\.(jpe?g|png|webp|gif)(\?|$)/i.test(u); })[0], k=watKind(s.type);
+      const pic=watLinks(s.attach).reverse().concat(s.preview||[]).filter(function(u){ return u&&/\.(jpe?g|png|webp|gif)(\?|$)/i.test(u); })[0]||(function(){ const x=((t&&t.components)||[]).map(watHead).filter(Boolean)[0]; return x&&x.fmt==='IMAGE'?x.url:''; })(), k=watKind(s.type);
       const pi=window._watRows.push({p:p,st:st,s:s,m:{sent:m.sent,delivered:m.delivered,read:m.read,clicked:m.clicked,replied:m.replied,failed:nd1,reasons:{}},meta:t?[t]:[],tracksFail:true,failLabel:'Not delivered',range:r,btns:btns,btnCount:m.btn})-1;
       rows+='<div class="wad-row" onclick="watPop('+pi+')"><div class="d" style="font-size:12px;color:var(--slate);font-weight:600">'+(s.day==null?'':'Day <b style="color:#0f172a;font-size:15px">'+s.day+'</b>')+'</div>'
         +'<div class="th">'+(pic?'<img src="'+esc(pic)+'" alt="" loading="lazy">':'<i class="'+k[0]+'"></i>')+'</div>'

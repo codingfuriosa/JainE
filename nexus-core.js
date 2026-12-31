@@ -47260,10 +47260,49 @@ function caLive(s){ s=String(s||''); return s==='ACTIVE'||s==='ENABLED'; }
    to one campaign are left out of Active / Inactive (a WhatsApp line goes with its project's WhatsApp campaigns). */
 let CA_ST='both';
 function caStOk(live){ return CA_ST==='both'||(CA_ST==='active')===!!live; }
+/* CAMPAIGN TYPE (30 Dec 2026): on the Ads tab a "Campaign type" button with five ticks, all on by default. Taking a tick off
+   leaves that kind of campaign out of every figure on the tab - spend, leads, budgets, the ad list and the CRM's figures.
+     Leadgen         Facebook lead forms; a Google campaign only when it uses Google's own lead form (see caGoogleForm)
+     Web conversion  the website's form: every other Google Search / Demand Gen / Display campaign (their leads reach the CRM
+                     from the website with utm_campaign), Facebook website conversions, Facebook traffic sent to a website
+     WhatsApp        Facebook campaigns whose ad sets go for conversations, and the CRM's own "WhatsApp" lines
+     Awareness       YouTube, Facebook awareness / engagement / boosted posts, traffic to a profile
+     Not known       CRM leads without one of our campaigns on them (calls, "Others", blank, odd ids) - never left out silently */
+const CA_TYPES=[['lead','Leadgen'],['web','Web conversion'],['wa','WhatsApp'],['aware','Awareness'],['unk','Campaign not known']];
+const CA_TY={lead:true,web:true,wa:true,aware:true,unk:true};
+function caTyOn(){ return CA_TAB==='ads'&&CA_TYPES.some(function(t){ return !CA_TY[t[0]]; }); }
+function caTyKey(){ return caTyOn()?CA_TYPES.filter(function(t){ return CA_TY[t[0]]; }).map(function(t){ return t[0]; }).join('+'):''; }
+// Google's own lead form is not read by ads-daily-sync, so such a campaign is known by "lead form" in its name, or its id here
+const CA_GOOGLE_FORM_IDS=[];
+function caGoogleForm(id,name){ return CA_GOOGLE_FORM_IDS.indexOf(String(id))>=0||/lead\s*-?\s*form/i.test(name); }
+function caType(id){
+  id=String(id==null?'':id).trim(); if(/^whatsapp/i.test(id)) return 'wa';
+  const E=CA_D.ent, e=E['campaign:'+id]; if(!e) return 'unk';
+  const o=String(e.objective||''), name=String(e.name||'');
+  if(CA_D.acc['google:'+e.account_id]||/^(SEARCH|DISPLAY|DEMAND_GEN|DISCOVERY|VIDEO|PERFORMANCE_MAX)$/.test(o)) return o==='VIDEO'?'aware':caGoogleForm(id,name)?'lead':'web';
+  // what the campaign's ad sets are set to get (an ad set's goal is kept in its objective column)
+  if(!CA_D.goals){ const g={}; Object.keys(E).forEach(function(k){ const x=E[k]; if(k.indexOf('adset:')===0&&x) g[x.campaign_id]=(g[x.campaign_id]||'')+' '+String(x.objective||''); }); CA_D.goals=g; }
+  const g=CA_D.goals[id]||'';
+  if(/CONVERSATIONS|MESSAGING/.test(g)||/whats\s*app/i.test(name)) return 'wa';
+  if(o==='OUTCOME_TRAFFIC'||o==='LINK_CLICKS') return /LANDING_PAGE_VIEWS|LINK_CLICKS/.test(g)?'web':'aware';
+  if(/OFFSITE_CONVERSIONS/.test(g)||/web\s*conver/i.test(name)||o==='OUTCOME_SALES'||o==='CONVERSIONS') return 'web';
+  return o==='OUTCOME_LEADS'||o==='LEAD_GENERATION'||/LEAD/.test(g)?'lead':'aware';
+}
+function caTyOk(id){ return !caTyOn()||!!CA_TY[caType(id)]; }
+function caTypePicker(){
+  if(CA_TAB!=='ads') return '';
+  const on=CA_TYPES.filter(function(t){ return CA_TY[t[0]]; }), all=on.length===CA_TYPES.length, open=window._caXcOpen==='type';
+  return '<span onclick="event.stopPropagation()" style="position:relative;display:inline-block"><button type="button" id="caTypeBtn" onclick="caXcOpen(\'type\')" title="'+esc(all?'Every campaign type':on.map(function(t){ return t[1]; }).join(', '))+'" style="height:36px;padding:0 11px;border:1px solid '+(all?'var(--line)':'#2563eb')+';border-radius:9px;font:inherit;font-size:13px;font-weight:600;background:'+(all?'var(--bg-card)':'#eef4ff')+';color:'+(all?'var(--ink)':'#1d4ed8')+';cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap">Campaign type'+(all?'':' · '+on.length+' of '+CA_TYPES.length)+' <i class="fa-solid fa-chevron-'+(open?'up':'down')+'" style="font-size:10px"></i></button>'
+    +(open?'<div style="position:absolute;left:0;top:calc(100% + 4px);z-index:40;background:var(--bg-card,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.14);padding:6px;min-width:210px;text-align:left">'
+      +CA_TYPES.map(function(t){ const u=t[0]==='unk'; return '<label'+(u?' title="CRM leads with no campaign of ours on them: calls, Others, blank"':'')+' style="display:flex;gap:9px;align-items:center;height:32px;padding:0 10px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;margin:0'+(u?';border-top:1px solid var(--line);margin-top:4px;padding-top:4px':'')+'"><input type="checkbox" style="height:auto;width:auto;padding:0;margin:0;border:0;flex:none"'+(CA_TY[t[0]]?' checked':'')+' onchange="caTypeSet(\''+t[0]+'\',this.checked)"><span>'+t[1]+'</span></label>'; }).join('')+'</div>':'')+'</span>';
+}
+window.caTypeSet=function(k,on){ if(!CA_D) return;
+  if(!on&&CA_TYPES.filter(function(t){ return CA_TY[t[0]]; }).length===1){ toast('Keep at least one campaign type ticked','err'); caPaint(); return; }
+  CA_TY[k]=!!on; CA.camp=null; CA.adset=null; CA.ax=null; CA.adShow=50; caStatusApply(); caPaint(); };
 function caStatusApply(){
   const R=CA_D.raw, E=CA_D.ent;
   const okC=function(cid){ const e=E['campaign:'+cid]; return caStOk(!!e&&caLive(e.status)); };
-  const f=function(rows){ return (rows||[]).filter(function(c){ return okC(c.campaign_id); }); };
+  const f=function(rows){ return (rows||[]).filter(function(c){ return okC(c.campaign_id)&&caTyOk(c.campaign_id); }); };
   CA_D.cur=f(R.cur); CA_D.prev=f(R.prev); CA_D.ads=f(R.ads); if(CA_D.cmp) CA_D.cmp.ads=f(R.cmpAds);
   /* BUDGETS (16 Nov 2026, Ayush: "for paused ones BUDGET is still there"). Every listed campaign shows the daily budget set
      on it, paused ones too. A totals row adds up the budgets of the campaigns listed under the choice, except a switched-on
@@ -47273,7 +47312,7 @@ function caStatusApply(){
   CA_D.bud=bud;
   const waLive={}; Object.keys(E).forEach(function(k){ const x=E[k]; if(k.indexOf('adset:')!==0||!x||!/CONVERSATIONS|MESSAGING/.test(String(x.objective||''))) return;
     const c=E['campaign:'+x.campaign_id]; const a=c&&CA_D.acc['meta:'+c.account_id]; if(a&&caLive(c.status)) waLive[a.project]=1; });
-  const okR=function(x){ if(CA_ST==='both') return true; if(x.untied) return false; if(x.wa) return caStOk(!!waLive[x.project]); return !!E['campaign:'+x.campaign_id]&&okC(x.campaign_id); };
+  const okR=function(x){ if(caTyOn()&&!CA_TY[x.untied?'unk':x.wa?'wa':caType(x.campaign_id)]) return false; if(CA_ST==='both') return true; if(x.untied) return false; if(x.wa) return caStOk(!!waLive[x.project]); return !!E['campaign:'+x.campaign_id]&&okC(x.campaign_id); };
   CA_D.crm=R.crm?{cur:R.crm.cur.filter(okR),prev:R.crm.prev.filter(okR)}:null;
   CA_D.crmSet=R.crmSet?{cur:R.crmSet.cur.filter(okR),prev:R.crmSet.prev.filter(okR)}:null;
 }
@@ -47337,7 +47376,7 @@ function caTabsPaint(){ const t=$('caTabs'); if(!t) return;
   t.innerHTML=[['overview','Campaigns'],['ads','Ads'],['audience','Audience'],['checklist','Checklist'],['analytics','Analytics'],['sources','Sources']].map(function(x){ return '<button class="ca-tab'+(CA_TAB===x[0]?' on':'')+'" onclick="caTab(\''+x[0]+'\')">'+x[1]+'</button>'; }).join(''); }
 window.caTab=function(t){ if(t===CA_TAB) return;
   // Campaigns <-> Ads share the loaded data: only the table is drawn again
-  if(t!=='analytics'&&CA_TAB!=='analytics'&&t!=='sources'&&CA_TAB!=='sources'&&CA_D&&$('caBody')){ CA_TAB=t; caTabsPaint(); caPaint(); return; }
+  if(t!=='analytics'&&CA_TAB!=='analytics'&&t!=='sources'&&CA_TAB!=='sources'&&CA_D&&$('caBody')){ CA_TAB=t; caStatusApply(); caTabsPaint(); caPaint(); return; }   // applied again: Campaign type counts on the Ads tab only
   CA_TAB=t; caKeepWhere(); caTabsPaint(); caShowTab(); };
 async function caShowTab(){
   const m=$('caMain'); if(!m) return;
@@ -47510,6 +47549,7 @@ function caPaint(){
     const dis=off&&off!=='custom'&&o[0]===off; return '<option value="'+o[0]+'"'+(String(cur)===String(o[0])?' selected':'')+(dis?' disabled':'')+'>'+esc(o[1])+(dis?' (chosen on the other side)':'')+'</option>'; }).join('')+'</select>'; };
   $('caHead').innerHTML='<div class="ob-bar">'
     +caPerPicker(C.on?C.period:null)
+    +caTypePicker()
     +(OB_P.period==='custom'?'<input type="date" value="'+esc(r.s)+'" onchange="OB_P.from=this.value;caLoad()"><span style="color:var(--slate)">–</span><input type="date" value="'+esc(r.e)+'" onchange="OB_P.to=this.value;caLoad()">':'')
     +'<span class="ca-stg">'+[['active','Active'],['inactive','Inactive'],['both','Both']].map(function(o){ return '<label class="ca-st'+(CA_ST===o[0]?' on':'')+'"><input type="radio" name="caSt"'+(CA_ST===o[0]?' checked':'')+' onchange="caSt(\''+o[0]+'\')">'+o[1]+'</label>'; }).join('')+'</span>'
     // 17 Nov 2026 (Ayush): the projects dropdown and the dates line under the bar removed to save space - the dates show on
@@ -47748,8 +47788,9 @@ function caPaint(){
        so it is asked from Meta for exactly these dates (edge function ad-reach) - it cannot be added up from days.
        18 Nov 2026 (Ayush): Started and Last Run removed. */
     window._caReach=window._caReach||{};
-    const RK=FB?[r.s,r.e,p,CA_ST,ashow].join('|'):'', RCH=FB?window._caReach[RK]:null;
+    const RK=FB?[r.s,r.e,p,CA_ST,ashow,caTyKey()].join('|'):'', RCH=FB?window._caReach[RK]:null;
     const reachOf=function(level,id){ if(!FB) return null; const b=window._caReach[RK]; if(!b||b.st==='load') return {st:'load'}; if(b.st==='err') return {st:'err',why:b.why};
+      if(level==='total'&&caTyOn()) return {st:'err',why:'it gives one reach for the whole account, not for the campaign types ticked'};
       const v=level==='total'?id.reduce(function(t,a){ return b.d.account[a]==null?t:(t==null?0:t)+(+b.d.account[a]); },null):(b.d[level]||{})[id];
       return {st:'ok',v:v==null?null:+v}; };
     const dash0=function(why,cls){ return '<td'+(cls?' class="'+cls+'"':'')+(why?' title="'+esc(why)+'"':'')+'><span style="color:#94a3b8">—</span></td>'; };
@@ -47854,7 +47895,7 @@ function caPaint(){
       if(d.leads||d.ql||d.sv||d.bk||d.lost){ const dash='<span style="color:#94a3b8">—</span>';
         untiedAd='<tr class="ca-l0" title="Leads the CRM has for '+esc(p)+' from '+W.name+' without an ad tied to them - counted in the Total and the projects table"><td class="ca-nm"><span class="ca-nmx" style="font-style:italic"><i class="fa-solid fa-link-slash" style="color:#94a3b8;margin-right:6px"></i>Not tied to an ad</span></td>'+(FB?'':money(null))
           +(FB?fbCols({spend:null,ln:null,pl:pl,lead:dash,cpl:null,clicks:null,ctr:null},{},{t:crmT(d,0)},{imp:null}):cols({spend:null,ln:null,pl:pl,lead:dash,cpl:null,clicks:null,ctr:null},{},{t:crmT(d,0)}))+'</tr>'; } }
-    if(rows) rows+=untiedAd;
+    if(rows||caTyOn()) rows+=untiedAd;
     // Facebook: ask Meta once for the reach of everything listed (ads, copies together, ad sets, campaigns, each account), then draw again
     if(FB&&(!RCH||RCH.at<Date.now()-600000)&&ads.length){
       const req={from:r.s,to:r.e,accounts:{},groups:{}};
@@ -48238,6 +48279,27 @@ function caFbMedia(v,frame){
   if(v&&v.iframe) return '<div style="'+frame.replace('height:360px','height:560px')+';background:#fff"><iframe src="'+esc(v.iframe)+'" style="width:100%;height:100%;border:0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen scrolling="yes"></iframe></div>';
   return null;
 }
+/* PICTURE ADS AS FACEBOOK SHOWS THEM (31 Dec 2026): a picture ad opened with its picture alone - no words, and nothing at all where
+   an ad blocker stops facebook.com/ads/image. The popup now asks ad-video for Meta's own preview of any Facebook ad (page name,
+   words, picture, button), as it already did for videos. Asked when the ad is opened, kept for the visit. */
+window._caPrev=window._caPrev||{};
+/* AD PICTURES AN AD BLOCKER STOPS (31 Dec 2026): Facebook keeps ad pictures at facebook.com/ads/image/?d=..., an address ad blockers
+   refuse, so the ad lists and cards stayed blank. When one fails, it is asked for once more through JainE's own address
+   (/creative-pic, passed on to that one Facebook address in netlify.toml). Listens for the whole page, so every tab with ad pictures
+   is covered; only after a second failure does the picture's own onerror run. */
+if(!window._fbPicWired){ window._fbPicWired=true; document.addEventListener('error',function(ev){ const el=ev.target;
+  if(!el||el.tagName!=='IMG'||el.dataset.viaJaine) return;
+  const m=String(el.getAttribute('src')||'').match(/^https:\/\/www\.facebook\.com\/ads\/image\/?(\?.+)$/); if(!m) return;
+  ev.stopImmediatePropagation(); el.dataset.viaJaine='1'; el.src='/creative-pic'+m[1]; },true); }
+async function caPrevLoad(id){
+  if(window._caPrev[id]) return window._caPrev[id];
+  try{ const {data:{session}}=await sb.auth.getSession();
+    const r=await fetch(SUPABASE_URL+'/functions/v1/ad-video',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY,'Authorization':'Bearer '+((session&&session.access_token)||'')},body:JSON.stringify({ads:[id],preview:true})});
+    const t=await r.json().catch(function(){ return {}; }), v=t&&t.ads&&t.ads[id];
+    if(v&&(v.src||v.iframe||v.preview)) return (window._caPrev[id]={src:v.src,poster:v.poster,iframe:v.iframe||v.preview});
+  }catch(e){}
+  return null;
+}
 function caAdShow(a){
   const pl=a.platform, W=CA_PLAT[pl], E=CA_D.ent, e=E['ad:'+a.ad_id]||{};
   const camp=(E['campaign:'+a.campaign_id]||{}).name||a.campaign_id, set=a.adset_id?((E['adset:'+a.adset_id]||{}).name||a.adset_id):null;
@@ -48245,11 +48307,11 @@ function caAdShow(a){
   const s=+a.spend||0, rr=a.results==null?null:+a.results, im=+a.impressions||0, cl=+a.clicks||0;
   const on=caLive(e.status), yt=pl==='google'?caYtId(e.thumbnail):null, r=obRange();
   const frame='height:360px;background:var(--bg,#f1f5f9);border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--slate)';
-  const fbv=pl==='meta'?caFbMedia(window._caVid[String(a.ad_id)],frame):null;
+  const fbv=pl==='meta'?caFbMedia(window._caVid[String(a.ad_id)],frame)||caFbMedia(window._caPrev[String(a.ad_id)],frame):null;
   const media=fbv?fbv:yt
     ?'<div style="'+frame+';background:#000"><iframe src="'+oaYtSrc(yt,true)+'" referrerpolicy="strict-origin-when-cross-origin" style="width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>'
     :e.thumbnail
-      ?'<div style="'+frame+'"><img src="'+esc(e.thumbnail)+'" referrerpolicy="no-referrer" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block"></div>'
+      ?'<div style="'+frame+'"><img src="'+esc(e.thumbnail)+'" referrerpolicy="no-referrer" alt="" onerror="this.outerHTML=\'<span style=&quot;font-size:12.5px;padding:0 20px;text-align:center&quot;>The picture could not be loaded</span>\'" style="max-width:100%;max-height:100%;object-fit:contain;display:block"></div>'
       :'<div style="'+frame+';align-items:flex-start;justify-content:flex-start;background:#fff;padding:18px 20px;overflow:auto"><div>'+(pl==='google'?'<div style="font-size:11px;font-weight:700;color:#202124;margin-bottom:4px">Sponsored</div>':'')
         +'<div style="font-size:18px;color:#1a0dab;line-height:1.35;margin-bottom:6px">'+esc(words[0]||e.name||('Ad '+a.ad_id))+'</div>'
         +(words.length>1?'<div style="font-size:13px;color:#4d5156;line-height:1.5">'+esc(words.slice(1).join(' '))+'</div>':'')+'</div></div>';
@@ -48276,9 +48338,9 @@ function caAdShow(a){
         +'</div>'
       +'</div>'
     +'</div>','lg');
-  // a Facebook ad not asked about yet: ask now, and play its video in the frame once Meta answers
-  if(pl==='meta'&&!fbv&&!(String(a.ad_id) in window._caVid)) caVidLoad([String(a.ad_id)]).then(function(){
-    const m=caFbMedia(window._caVid[String(a.ad_id)],frame), host=$('caAdMedia'); if(m&&host) host.innerHTML=m; });
+  // a Facebook ad not asked about yet: ask now, and show Meta's preview (or play its video) in the frame once Meta answers
+  if(pl==='meta'&&!fbv){ const host=$('caAdMedia'); if(host) caPrevLoad(String(a.ad_id)).then(function(v){
+    const m=caFbMedia(v,frame); if(m&&document.body.contains(host)) host.innerHTML=m; }); }
 }
 function caReset(){ CA.open=CA.proj==='all'?null:CA.proj; CA.plat=null; CA.camp=null; CA.adset=null; CA.showAds=12; }
 window.caPickProject=function(v){ CA.proj=v; CA.open=v==='all'?null:v; CA.plat=null; CA.camp=null; CA.adset=null; CA.showAds=12; caPaint(); };
@@ -50422,16 +50484,39 @@ function watBtnList(s){ const b=watButtons(s); if(!b) return []; return b.replac
    browser got a broken link and showed nothing. Now each link is its own address: the newest (last) first, the others as
    fall-backs (<source> for videos, onerror for pictures). */
 function watLinks(v){ return String(v||'').split(/\s+/).filter(function(x){ return /^https?:\/\//i.test(x); }); }
-function watMedia(s){
+/* THE PICTURE FROM META (31 Dec 2026: "many template images do not load"). Ananta's and Exotica's rows have no link in the sheet's
+   Attachments column, the Meta-only projects (Dream Valley, Eco City, One, Diamond) never had theirs read, and a link in the sheet can
+   be dead. Meta keeps each approved template's own picture / video / PDF (camp.wa_templates, refreshed by the sync). It is used
+   where the sheet gives none, and as the last fall-back where the sheet's link fails. WAT_MM: template name -> [{acc,fmt,url}]. */
+let WAT_MM=null, WAT_MM_P=null;
+function watHead(c){ const u=c&&c.type==='HEADER'&&c.example&&c.example.header_handle&&c.example.header_handle[0];
+  return u&&/^https:\/\//i.test(u)?{fmt:String(c.format||'').toUpperCase(),url:u}:null; }
+function watMMLoad(){ if(WAT_MM) return Promise.resolve();
+  if(!WAT_MM_P) WAT_MM_P=(async function(){ const C=sb.schema('camp');
+    const got=await Promise.all([C.from('wa_accounts').select('id,name'),C.from('wa_templates').select('waba_id,name,status,components').eq('status','APPROVED').order('id').range(0,999)]);
+    if(got[0].error||got[1].error) return;   // no access or a failed read: the page stays as the sheet has it, asked again next time
+    const acc={}, m={}; (got[0].data||[]).forEach(function(a){ acc[a.id]=a.name; });
+    (got[1].data||[]).forEach(function(t){ const h=(t.components||[]).map(watHead).filter(Boolean)[0]; if(h) (m[t.name]=m[t.name]||[]).push({acc:acc[t.waba_id]||'',fmt:h.fmt,url:h.url}); });
+    WAT_MM=m; })().catch(function(){}).finally(function(){ WAT_MM_P=null; });
+  return WAT_MM_P; }
+function watMM(s,label){ if(s.mm) return s.mm; const L=(WAT_MM&&s.name&&Object.prototype.hasOwnProperty.call(WAT_MM,s.name)&&WAT_MM[s.name])||[];
+  const pn=function(x){ return String(x||'').toLowerCase().replace(/dream|by jain group/g,'').replace(/[^a-z0-9]/g,''); };
+  return L.filter(function(x){ return pn(x.acc)===pn(label); })[0]||null; }   // the project's own number only: another project's copy may carry another picture
+function watMedia(s,label){
+  const mm=watMM(s,label);
   let L=watLinks(s.attach).reverse();
   if(!L.length) L=(s.preview||[]).filter(function(x){ return x&&!/^assets\//.test(x); }).flatMap(watLinks);
-  const u=L[0]; if(!u) return '';
-  if(/\.(mp4|mov|webm)(\?|$)/i.test(u)) return '<div class="mm"><video controls preload="metadata" playsinline>'+L.filter(function(x){ return /\.(mp4|mov|webm)(\?|$)/i.test(x); }).map(function(x){ return '<source src="'+esc(x)+'#t=0.5">'; }).join('')+'</video></div>';
+  const u=L[0];
+  if(!u){ if(!mm) return '';
+    if(mm.fmt==='VIDEO') return '<div class="mm"><video controls preload="metadata" playsinline src="'+esc(mm.url)+'#t=0.5"></video></div>';
+    if(mm.fmt==='DOCUMENT') return '<a class="wat-pdf" href="'+esc(mm.url)+'" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i>Open the PDF</a>';
+    return mm.fmt==='IMAGE'?'<div class="mm"><img src="'+esc(mm.url)+'" alt="" loading="lazy"></div>':''; }
+  if(/\.(mp4|mov|webm)(\?|$)/i.test(u)) return '<div class="mm"><video controls preload="metadata" playsinline>'+L.filter(function(x){ return /\.(mp4|mov|webm)(\?|$)/i.test(x); }).map(function(x){ return '<source src="'+esc(x)+'#t=0.5">'; }).join('')+(mm&&mm.fmt==='VIDEO'?'<source src="'+esc(mm.url)+'#t=0.5">':'')+'</video></div>';
   if(/\.pdf(\?|$)/i.test(u)) return '<a class="wat-pdf" href="'+esc(u)+'" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i>'+esc(decodeURIComponent(u.split('/').pop().replace(/\+/g,' ')))+'</a>';
-  const rest=L.slice(1).filter(function(x){ return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(x); });
+  const rest=L.slice(1).filter(function(x){ return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(x); }).concat(mm&&mm.fmt==='IMAGE'?[mm.url]:[]);
   return '<div class="mm"><img src="'+esc(u)+'" alt="" loading="lazy"'+(rest.length?' data-alt="'+esc(rest.join(' '))+'" onerror="var a=(this.dataset.alt||\'\').split(\' \').filter(Boolean);if(a.length){this.dataset.alt=a.slice(1).join(\' \');this.src=a[0];}"':'')+'></div>'; }
-function watLook(s){
-  return '<div class="wat-look"><div class="wat-bub">'+watMedia(s)
+function watLook(s,label){
+  return '<div class="wat-look"><div class="wat-bub">'+watMedia(s,label)
     +'<div class="wat-txt">'+(watBody(s)?esc(watBody(s)):'<i style="color:#8696a0">No message written yet</i>')+'</div><div class="wat-tm">10:30</div>'
     +watBtnList(s).map(function(b){ return '<div class="wat-btn"><i class="fa-solid fa-reply"></i>'+esc(b)+'</div>'; }).join('')+'</div></div>'; }
 function watDetail(st,s){
@@ -50461,7 +50546,7 @@ function watMetaStep(t){
   const C=t.components||[], g=function(k){ return C.filter(function(x){ return x.type===k; })[0]||null; };
   const body=(g('BODY')||{}).text||'', head=g('HEADER'), btns=((g('BUTTONS')||{}).buttons||[]).map(function(b){ return b.text; });
   const fmt=head?String(head.format||'').toLowerCase():'text';
-  return {text:body+(btns.length?'\nCTA - '+btns.join(' & '):''), name:t.name, day:null, status:'', type:fmt==='document'?'pdf':fmt, attach:''};
+  return {text:body+(btns.length?'\nCTA - '+btns.join(' & '):''), name:t.name, day:null, status:'', type:fmt==='document'?'pdf':fmt, attach:'', mm:watHead(head)};
 }
 function watMetaView(label,P){
   const sw=watProjSwitch(P,label);
@@ -50594,12 +50679,15 @@ window.watPop=function(i){
     +'<div class="wpph"><div class="av"><i class="fa-brands fa-whatsapp"></i></div>'
     +'<div style="min-width:0"><div class="nm">'+esc(p.label)+'</div><div class="su">'+esc([status,nums.join(', ')].filter(Boolean).join(' · ')||'Template')+'</div></div>'
     +'<div class="lv"><b>'+esc(st.name)+(s.day!=null?' · Day '+s.day:'')+'</b></div><span class="x" onclick="closeModal()" title="Close">&times;</span></div>'
-    +'<div class="wppc">'+watLook(s)
+    +'<div class="wppc">'+watLook(s,p.label)
     +'<div class="wppid">'+(s.name?'<code>'+esc(s.name)+'</code><button title="Copy the template ID" onclick="watCopy(\''+esc(s.name)+'\')"><i class="fa-regular fa-copy"></i></button>':'<span class="no">No template ID in the sheet</span>')+'</div></div>'
     +stats,'wpp-m');
-  watFit();
-  const med=document.querySelectorAll('.modal.wpp-m .wat-bub img,.modal.wpp-m .wat-bub video');
-  med.forEach(function(x){ x.addEventListener(x.tagName==='IMG'?'load':'loadedmetadata',watFit); });
+  const fit=function(){ watFit();
+    document.querySelectorAll('.modal.wpp-m .wat-bub img,.modal.wpp-m .wat-bub video').forEach(function(x){ x.addEventListener(x.tagName==='IMG'?'load':'loadedmetadata',watFit); }); };
+  fit();
+  // Meta's pictures not read yet: read them now, and put this one in once they are here
+  if(s.name&&!s.mm&&!WAT_MM){ const host=document.querySelector('.modal.wpp-m .wat-look');
+    watMMLoad().then(function(){ if(host&&document.body.contains(host)&&watMM(s,p.label)){ host.outerHTML=watLook(s,p.label); fit(); } }); }
 };
 /* NO SCROLL, AS BIG AS IT FITS (17 Nov 2026, Ayush: "the WhatsApp popup should not have scroll at all - the biggest it can get,
    not so big it becomes scrollable"). The popup is drawn at its full size (up to 720 px wide); if it is taller than the
@@ -50867,7 +50955,7 @@ function watDeliveries(){
   shown.forEach(function(st){
     if(WAD_STAGE===-1) rows+='<div class="wad-row h" style="display:block;background:#fff;color:#0f172a;font-size:12px;border-top:1px solid var(--line)">'+esc(st.name)+'</div>';
     st.steps.forEach(function(s){ const t=byName[s.name], m=(t&&S.per[t.id])||{sent:0,delivered:0,read:0,clicked:0,replied:0,btn:{}}, btns=t?knButtons(t):[], nd1=Math.max(0,m.sent-m.delivered);
-      const pic=watLinks(s.attach).reverse().concat(s.preview||[]).filter(function(u){ return u&&/\.(jpe?g|png|webp|gif)(\?|$)/i.test(u); })[0], k=watKind(s.type);
+      const pic=watLinks(s.attach).reverse().concat(s.preview||[]).filter(function(u){ return u&&/\.(jpe?g|png|webp|gif)(\?|$)/i.test(u); })[0]||(function(){ const x=((t&&t.components)||[]).map(watHead).filter(Boolean)[0]; return x&&x.fmt==='IMAGE'?x.url:''; })(), k=watKind(s.type);
       const pi=window._watRows.push({p:p,st:st,s:s,m:{sent:m.sent,delivered:m.delivered,read:m.read,clicked:m.clicked,replied:m.replied,failed:nd1,reasons:{}},meta:t?[t]:[],tracksFail:true,failLabel:'Not delivered',range:r,btns:btns,btnCount:m.btn})-1;
       rows+='<div class="wad-row" onclick="watPop('+pi+')"><div class="d" style="font-size:12px;color:var(--slate);font-weight:600">'+(s.day==null?'':'Day <b style="color:#0f172a;font-size:15px">'+s.day+'</b>')+'</div>'
         +'<div class="th">'+(pic?'<img src="'+esc(pic)+'" alt="" loading="lazy">':'<i class="'+k[0]+'"></i>')+'</div>'
@@ -55301,6 +55389,8 @@ if(typeof USAGE_MAP!=='undefined'){
       meta:function(v){ return {period:monCaPeriod(v)}; }},
     caSt:{key:function(v){ try{ if(v===CA_ST) return null; }catch(e){} return monCaKey('filter_by_status_active_inactive_both'); },
       meta:function(v){ return v?{status:String(v)}:null; }},
+    caTypeSet:{key:function(){ return monCaKey('filter_by_campaign_type'); },
+      meta:function(k,on){ try{ const t=CA_TYPES.filter(function(x){ return x[0]===k; })[0]; return {type:t?t[1]:String(k), shown:on?'yes':'no'}; }catch(e){ return null; } }},
     caCmpToggle:{key:function(){ return monCaKey('toggle_compare_with_another_period'); },
       meta:function(on){ return {compare:on?'on':'off'}; }},
     caCmpPick:{key:function(){ return monCaKey('select_compare_period'); },
