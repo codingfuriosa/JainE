@@ -8,7 +8,7 @@
      GET  /client               name of the app, for the page grok-connect.html
      POST /approve              a signed-in SUPER ADMIN presses Allow on grok-connect.html
      POST /token                Grok swaps the one-time code for its key (1 hour, renewed by itself, stops after 60 unused days)
-     POST /mcp                  the questions: list_data, describe_data, get_data
+     POST /mcp                  the questions: list_data, describe_data, get_data, find_document, read_document
 
    READ ONLY: there is no tool that writes, and the database side (migration 20261231200000) could not write either.
    Keys are kept only as SHA-256 hashes. verify_jwt is off because Grok has no JAIN-E login; the key is the check. */
@@ -116,7 +116,7 @@ function mcp(hash: string) {
   const ro = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
   return createMcpHandler(() => {
     const s = new McpServer({ name: "jain-e", title: "JAIN-E (read only)", version: "1.0.0" }, {
-      instructions: "Read-only look-up of JAIN-E, the ERP of Jain Group: projects, units, bookings, payments and dues, tickets, calls, WhatsApp, tasks, purchase, site work and ads. " +
+      instructions: "Read-only look-up of JAIN-E, the ERP of Jain Group: projects, units, bookings, payments and dues, tickets, calls, WhatsApp, tasks, purchase, site work, ads and the document library with legal papers. " +
         "First list_data, then describe_data for the column names, then get_data. Amounts are in Indian rupees and times in Indian time. " +
         "For totals use measures and group_by instead of adding rows yourself. If a list is not there, that data is not shared: say so and never guess.",
     });
@@ -139,6 +139,10 @@ function mcp(hash: string) {
         limit: z.number().int().min(1).max(200).optional().describe("Default 50, most 200"), offset: z.number().int().min(0).optional(),
       }),
     }, (a) => ask({ action: "get", ...a }));
+    s.registerTool("find_document", { title: "Search the documents", annotations: ro, description: "Searches titles and words of the document library (legal papers, cases, land and title papers, permissions, RERA, brochures, forms). Gives matching documents with a short piece of text.",
+      inputSchema: z.object({ words: z.string().min(2).max(200).describe("Words to look for. Put a phrase in double quotes"), limit: z.number().int().min(1).max(20).optional() }) }, (a) => ask({ action: "find_document", ...a }));
+    s.registerTool("read_document", { title: "Read one document", annotations: ro, description: "Gives the words of one document, in parts of 25,000 letters. The words were read from scans by a computer, so check important names, dates and amounts in the original.",
+      inputSchema: z.object({ document_id: z.number().int(), part: z.number().int().min(1).optional().describe("Default 1. The answer says how many parts there are") }) }, (a) => ask({ action: "read_document", ...a }));
     return s;
   });
 }
