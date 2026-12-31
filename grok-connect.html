@@ -46,8 +46,8 @@ const FN=SUPABASE_URL+'/functions/v1/jaine-connector', LINK='https://jaingroupe.
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY), app=document.getElementById('app'), Q=new URLSearchParams(location.search);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=t=>t?new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'never';
-const CAN=['Projects, units and bookings','Payments and dues','Tickets, calls and WhatsApp','Tasks and workflows','Purchase','Site work','Ads reports','Words of all documents, including legal papers'];
-const CANNOT=['Passwords and API keys','Aadhaar, PAN and KYC papers','Bank account numbers','HR and salaries','Original files and call recordings'];
+const CAN=['Projects, units and bookings','Payments and dues','Tickets, calls and WhatsApp','Tasks and workflows','Purchase','Site work','Ads and competitor reports','CRM leads, callers and channel partners','HR candidates, interviews and tests','Court cases and all documents','Meetings, including what was said'];
+const CANNOT=['Passwords and API keys','Aadhaar, PAN and KYC papers','Bank account numbers','Salary, income, UPI and birth dates','Original files and call recordings'];
 const list=(a,c,i)=>'<ul class="'+c+'">'+a.map(x=>'<li><i class="fa-solid '+i+'"></i>'+esc(x)+'</li>').join('')+'</ul>';
 const card=h=>{app.innerHTML='<div class="card">'+h+'</div>';};
 
@@ -63,7 +63,7 @@ async function askAllow(session){
   const c=await r.json();
   card('<h1>Allow '+esc(c.name)+' to read JAIN-E?</h1><p class="sub">Signed in as '+esc(session.user.email)+'. After you allow, you go back to <b>'+esc(c.host)+'</b>.</p>'
     +'<div class="cols"><div><h2>It can read</h2>'+list(CAN,'yes','fa-check')+'</div><div><h2>Not shared</h2>'+list(CANNOT,'no','fa-xmark')+'</div></div>'
-    +'<div class="note">It cannot change anything in JAIN-E. What it reads, including customer names, phone numbers, chats and legal papers, goes to xAI, the company that runs Grok. Everyone who can use this connection in Grok can ask about this data.</div>'
+    +'<div class="note">It cannot change anything in JAIN-E. What it reads, including names, phone numbers, chats, staff calls, meetings and legal papers, goes to xAI, the company that runs Grok. Everyone who can use this connection in Grok can ask about this data.</div>'
     +'<div id="e"></div><div class="acts"><button class="btn main" id="yes">Allow reading</button><button class="btn" id="no">Do not allow</button></div>');
   document.getElementById('no').onclick=()=>card('<h1>Not allowed</h1><p class="sub">Nothing was shared. You can close this tab.</p>');
   document.getElementById('yes').onclick=async e=>{

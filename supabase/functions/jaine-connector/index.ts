@@ -116,7 +116,7 @@ function mcp(hash: string) {
   const ro = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
   return createMcpHandler(() => {
     const s = new McpServer({ name: "jain-e", title: "JAIN-E (read only)", version: "1.0.0" }, {
-      instructions: "Read-only look-up of JAIN-E, the ERP of Jain Group: projects, units, bookings, payments and dues, tickets, calls, WhatsApp, tasks, purchase, site work, ads and the document library with legal papers. " +
+      instructions: "Read-only look-up of JAIN-E, the ERP of Jain Group: projects, units, bookings, payments and dues, tickets, calls, WhatsApp, tasks, purchase, site work, ads, CRM leads and callers, channel partners, court cases, HR recruitment, meetings, competitors and the document library with legal papers. " +
         "First list_data, then describe_data for the column names, then get_data. Amounts are in Indian rupees and times in Indian time. " +
         "For totals use measures and group_by instead of adding rows yourself. If a list is not there, that data is not shared: say so and never guess.",
     });
